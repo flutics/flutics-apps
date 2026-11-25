@@ -1,12 +1,11 @@
-import { useState } from 'react';
-import { Button, Card, Col, Row, Select, Space, Switch, Tabs, Timeline, Typography, theme } from 'antd';
-import { Link, navigateApp, toast, useAction, useQuery } from '@flutics/sdk';
-import { EmptyState } from '../components/EmptyState';
-import { InventoryTable } from '../components/InventoryTable';
-import { PageHeader } from '../components/PageHeader';
-import { SeverityPill } from '../components/SeverityPill';
-import { ALERT_EVENT_KIND, formatQty } from '../utils/labels';
-import { tabularNums } from '../utils/money';
+import { useMemo, useState } from 'react';
+import { Button, Col, Row, Segmented, Select, Switch, theme } from 'antd';
+import { CheckCircleOutlined, CheckOutlined, LinkOutlined, LockOutlined, MailOutlined, ShopOutlined } from '@ant-design/icons';
+import { Link, navigateApp, useQuery } from '@flutics/sdk';
+import { EmptyState, Meter, PageHeader, PageSkeleton, Panel, Pill, Sku, StatGrid, StatTile, tabular, toneColors } from '../components/ui';
+import { useBreakpoint } from '../hooks/useBreakpoint';
+import { useRun } from '../hooks/useRun';
+import { ALERT_EVENT_KIND, ALERT_SEVERITY, formatQty, relativeTime } from '../utils/labels';
 
 type AlertRow = {
   id: string;
@@ -17,134 +16,203 @@ type AlertRow = {
   status: string;
   available_now: number;
   min_qty: number;
+  shortage_qty: number | null;
   trigger_count: number;
+  last_triggered_at: string | null;
   draft_number: string | null;
   draft_line_id: string | null;
 };
 
+type Settings = { auto_draft_on_alert?: boolean; draft_approval_required?: boolean; alert_email_enabled?: boolean };
+
+const STATUSES = [
+  { key: 'open', label: 'Abertos' },
+  { key: 'acknowledged', label: 'Reconhecidos' },
+  { key: 'resolved', label: 'Resolvidos' },
+];
+
 export function AlertsPage() {
   const { token } = theme.useToken();
-  const [status, setStatus] = useState<string | undefined>('open');
+  const mobile = useBreakpoint(767);
+  const [status, setStatus] = useState('open');
   const [sort, setSort] = useState('severity');
-  const kpis = useQuery<{ alerts_open: number }>('stock_kpis');
-  const openCount = Number(kpis.rows[0]?.alerts_open ?? 0);
-  const list = useQuery<AlertRow>('alerts_list', { status, sort });
+  const list = useQuery<AlertRow>('alerts_list', { sort });
+  const drafts = useQuery<{ id: string; number: string }>('drafts_list', { status: 'all' });
   const events = useQuery<Record<string, unknown>>('alert_events_recent', { limit: 15 });
-  const settings = useQuery<Record<string, unknown>>('get_settings');
-  const saveSettings = useAction('save_settings');
-  const ack = useAction('acknowledge_alert');
+  const settings = useQuery<Settings>('get_settings');
+  const { run, busy } = useRun();
   const s = settings.rows[0];
 
+  const counts = useMemo(() => {
+    const c: Record<string, number> = { open: 0, acknowledged: 0, resolved: 0 };
+    for (const a of list.rows) c[a.status] = (c[a.status] ?? 0) + 1;
+    return c;
+  }, [list.rows]);
+  // alerts_list orders recent/triggers ascending; the UI wants newest / most triggered first.
+  const time = (a: AlertRow) => (a.last_triggered_at ? Date.parse(a.last_triggered_at) : 0);
+  const rows = list.rows
+    .filter((a) => a.status === status)
+    .sort((a, b) => (sort === 'recent' ? time(b) - time(a) : sort === 'triggers' ? b.trigger_count - a.trigger_count || time(b) - time(a) : 0));
+  const live = list.rows.filter((a) => a.status !== 'resolved');
+  const draftId = (n: string | null) => drafts.rows.find((d) => d.number === n)?.id;
+
+  if (list.loading && !list.data) return <PageSkeleton />;
+
   return (
-    <Row gutter={[16, 16]}>
-      <Col xs={24} lg={16}>
-        <Space direction="vertical" style={{ width: '100%' }}>
-          <PageHeader title="Alertas de estoque" />
-          <Tabs
-            activeKey={status ?? 'open'}
-            onChange={(k) => setStatus(k === 'all' ? undefined : k)}
-            items={[
-              { key: 'open', label: `Abertos · ${openCount}` },
-              { key: 'acknowledged', label: 'Reconhecidos' },
-              { key: 'resolved', label: 'Resolvidos' },
-            ]}
-          />
-          <Select value={sort} onChange={setSort} style={{ width: 200 }} options={[
-            { value: 'severity', label: 'Ordenar: gravidade' },
-            { value: 'recent', label: 'Mais recentes' },
-            { value: 'triggers', label: 'Mais disparos' },
-          ]} />
-          {list.rows.length === 0 && !list.loading ? (
-            <EmptyState title="Nenhum alerta neste filtro" description="Alertas resolvidos ou reconhecidos aparecem nos outros separadores." />
-          ) : (
-          <InventoryTable
-            rowKey="id"
-            loading={list.loading}
-            dataSource={list.rows}
-            columns={[
-              {
-                title: 'Item',
-                render: (_, r) => (
-                  <Link to={`/item/${r.item_id}`}>
-                    <div>{r.item_name}</div>
-                    <Typography.Text type="secondary">{r.sku}</Typography.Text>
-                  </Link>
-                ),
-              },
-              { title: 'Situação', dataIndex: 'severity', render: (v: string) => <SeverityPill severity={v} /> },
-              {
-                title: 'Disp.',
-                render: (_, r) => (
-                  <span style={tabularNums}>
-                    {formatQty(r.available_now)} · min. {formatQty(r.min_qty)}
-                  </span>
-                ),
-              },
-              { title: 'Disparos', dataIndex: 'trigger_count', align: 'right', render: (v) => <span style={tabularNums}>{v}×</span> },
-              {
-                title: 'Minuta',
-                dataIndex: 'draft_number',
-                render: (n: string | null) => (n ? <Link to="/minutas">{n}</Link> : <Typography.Text type="warning">Sem fornecedor</Typography.Text>),
-              },
-              {
-                title: '',
-                render: (_, r) =>
-                  r.status === 'open' ? (
-                    <Space>
-                      <Button size="small" type="primary" loading={ack.loading} onClick={async () => { await ack.run({ alert_id: r.id }); toast('Alerta reconhecido'); }}>
-                        Reconhecer
-                      </Button>
-                      {!r.draft_number && (
-                        <Button size="small" onClick={() => navigateApp(`/item/${r.item_id}`)}>
+    <>
+      <PageHeader eyebrow="Compras" title="Alertas de estoque" subtitle="Um alerta por item quando o disponível cai abaixo do mínimo ou falta material para pedidos." />
+
+      <StatGrid min={mobile ? 100 : 200}>
+        <StatTile label="Abertos" value={counts.open} tone={counts.open ? 'danger' : undefined} hint="aguardando ação" />
+        <StatTile label="Falta p/ pedidos" value={live.filter((a) => a.severity === 'shortage').length} tone={live.some((a) => a.severity === 'shortage') ? 'danger' : undefined} hint="pedidos sem material" />
+        <StatTile label="Sem minuta" value={live.filter((a) => !a.draft_number).length} tone={live.some((a) => !a.draft_number) ? 'warning' : undefined} hint="defina um fornecedor" />
+        {!mobile && <StatTile label="Reconhecidos" value={counts.acknowledged} hint="em acompanhamento" />}
+      </StatGrid>
+
+      <Row gutter={[20, 20]}>
+        <Col xs={24} xl={16}>
+          <Panel padded={false}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', justifyContent: 'space-between', padding: 14, borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
+              <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+                <Segmented
+                  value={status}
+                  onChange={(v) => setStatus(String(v))}
+                  options={STATUSES.map((st) => ({ value: st.key, label: `${st.label} · ${counts[st.key] ?? 0}` }))}
+                />
+              </div>
+              <Select
+                value={sort}
+                onChange={setSort}
+                style={{ width: mobile ? '100%' : 190 }}
+                options={[
+                  { value: 'severity', label: 'Mais graves primeiro' },
+                  { value: 'recent', label: 'Mais recentes' },
+                  { value: 'triggers', label: 'Mais disparos' },
+                ]}
+              />
+            </div>
+            {rows.length === 0 ? (
+              <EmptyState
+                icon={<CheckCircleOutlined />}
+                title={status === 'open' ? 'Nenhum alerta aberto' : status === 'acknowledged' ? 'Nenhum alerta reconhecido' : 'Nenhum alerta resolvido'}
+                description={status === 'open' ? 'Tudo em dia: nenhum item abaixo do mínimo agora.' : 'Alertas aparecem aqui conforme mudam de situação.'}
+              />
+            ) : (
+              rows.map((a, i) => {
+                const sev = ALERT_SEVERITY[a.severity] ?? { label: a.severity, tone: 'warning' as const };
+                const c = toneColors(token, sev.tone);
+                const did = draftId(a.draft_number);
+                return (
+                  <div key={a.id} style={{ display: 'flex', gap: 14, padding: '16px 18px', borderTop: i ? `1px solid ${token.colorBorderSecondary}` : undefined, flexWrap: mobile ? 'wrap' : 'nowrap', alignItems: 'center' }}>
+                    <span style={{ alignSelf: 'stretch', width: 3, borderRadius: 3, background: c.solid, flexShrink: 0 }} />
+                    <div style={{ flex: '1 1 220px', minWidth: 0 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <Pill tone={sev.tone}>{sev.label}</Pill>
+                        <span style={{ fontSize: 12, color: token.colorTextTertiary }}>
+                          {a.trigger_count}× · {relativeTime(a.last_triggered_at)}
+                        </span>
+                      </div>
+                      <Link to={`/item/${a.item_id}`} style={{ display: 'block', marginTop: 6, color: token.colorText, fontWeight: 600 }}>
+                        {a.item_name}
+                      </Link>
+                      <div style={{ marginTop: 3 }}>
+                        <Sku>{a.sku}</Sku>
+                      </div>
+                    </div>
+                    <div style={{ flex: mobile ? '1 1 100%' : '0 0 170px', minWidth: 0 }}>
+                      <div style={{ ...tabular, fontSize: 13, marginBottom: 6 }}>
+                        <b style={{ color: c.fg }}>{formatQty(a.available_now)}</b>
+                        <span style={{ color: token.colorTextTertiary }}> de mín. {formatQty(a.min_qty)}</span>
+                      </div>
+                      <Meter value={Number(a.available_now)} min={Number(a.min_qty)} tone={sev.tone} />
+                      {Number(a.shortage_qty) > 0 && <div style={{ ...tabular, fontSize: 12, color: c.fg, marginTop: 6 }}>faltam {formatQty(a.shortage_qty)} p/ pedidos</div>}
+                    </div>
+                    <div style={{ flex: mobile ? '1 1 100%' : '0 0 auto', display: 'flex', gap: 8, alignItems: 'center', justifyContent: mobile ? 'space-between' : 'flex-end', minWidth: mobile ? 0 : 230 }}>
+                      {a.draft_number ? (
+                        <Link to={did ? `/minutas/${did}` : '/minutas'} style={{ fontSize: 13, fontWeight: 500, display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                          <LinkOutlined /> {a.draft_number}
+                        </Link>
+                      ) : (
+                        <Button size="small" icon={<ShopOutlined />} onClick={() => navigateApp(`/item/${a.item_id}`)}>
                           Definir fornecedor
                         </Button>
                       )}
-                    </Space>
-                  ) : null,
-              },
-            ]}
-          />
-          )}
-        </Space>
-      </Col>
-      <Col xs={24} lg={8}>
-        <Card title="Regras de alerta" size="small" style={{ marginBottom: token.marginMD }}>
-          <Space direction="vertical" style={{ width: '100%' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Um alerta por item</span>
-              <Switch checked disabled />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Criar minuta automática</span>
-              <Switch
-                checked={Boolean(s?.auto_draft_on_alert ?? true)}
-                onChange={async (v) => {
-                  await saveSettings.run({ singleton: 'main', auto_draft_on_alert: v });
-                  toast('Configuração salva');
-                }}
-              />
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-              <span>Aprovação da minuta</span>
-              <Switch checked={Boolean(s?.draft_approval_required ?? true)} disabled />
-            </div>
-          </Space>
-        </Card>
-        <Card title="Histórico" size="small">
-          <Timeline
-            items={events.rows.map((e) => ({
-              children: (
+                      {a.status === 'open' && (
+                        <Button
+                          size="small"
+                          type="primary"
+                          ghost
+                          icon={<CheckOutlined />}
+                          loading={busy === `ack:${a.id}`}
+                          onClick={() => run('acknowledge_alert', { alert_id: a.id }, { success: 'Alerta reconhecido', refetch: [list, events], key: `ack:${a.id}` })}
+                        >
+                          Reconhecer
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </Panel>
+        </Col>
+
+        <Col xs={24} xl={8}>
+          <Panel title="Regras" style={{ marginBottom: 20 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                 <div>
-                  <Typography.Text>{ALERT_EVENT_KIND[String(e.kind)] ?? String(e.kind)}</Typography.Text>
-                  <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-                    {String(e.sku ?? '')}
-                  </Typography.Text>
+                  <div style={{ fontWeight: 550 }}>Criar minuta automática</div>
+                  <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>Adiciona o item à minuta do fornecedor preferido.</div>
                 </div>
-              ),
-            }))}
-          />
-        </Card>
-      </Col>
-    </Row>
+                <Switch
+                  checked={Boolean(s?.auto_draft_on_alert ?? true)}
+                  loading={busy === 'save_settings'}
+                  disabled={!s}
+                  aria-label="Criar minuta automática"
+                  onChange={(v) => run('save_settings', { singleton: 'main', auto_draft_on_alert: v }, { success: v ? 'Minutas automáticas ativadas' : 'Minutas automáticas desativadas', refetch: [settings] })}
+                />
+              </div>
+              {[
+                { icon: <LockOutlined />, title: 'Aprovação da minuta', on: s?.draft_approval_required ?? true, text: 'Minutas exigem aprovação antes do envio.' },
+                { icon: <MailOutlined />, title: 'E-mail para compras', on: s?.alert_email_enabled ?? true, text: 'Novos alertas e agravamentos notificam o grupo compras.' },
+              ].map((r) => (
+                <div key={r.title} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                  <div>
+                    <div style={{ fontWeight: 550 }}>{r.title}</div>
+                    <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{r.text}</div>
+                  </div>
+                  <Pill tone={r.on ? 'success' : 'neutral'}>{r.on ? 'Ligado' : 'Desligado'}</Pill>
+                </div>
+              ))}
+            </div>
+          </Panel>
+          <Panel title="Histórico recente">
+            {events.rows.length === 0 ? (
+              <div style={{ color: token.colorTextTertiary, fontSize: 13 }}>Sem eventos recentes.</div>
+            ) : (
+              <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+                {events.rows.map((e, i) => {
+                  const k = ALERT_EVENT_KIND[String(e.kind)] ?? { label: String(e.kind), tone: 'neutral' as const };
+                  const c = toneColors(token, k.tone);
+                  return (
+                    <li key={String(e.id)} style={{ display: 'flex', gap: 12, position: 'relative', paddingBottom: i === events.rows.length - 1 ? 0 : 16 }}>
+                      {i < events.rows.length - 1 && <span style={{ position: 'absolute', left: 4, top: 14, bottom: 0, width: 1, background: token.colorBorderSecondary }} />}
+                      <span style={{ width: 9, height: 9, borderRadius: 99, background: c.solid, marginTop: 6, flexShrink: 0, boxShadow: `0 0 0 3px ${c.bg}` }} />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ fontWeight: 550, fontSize: 13.5 }}>{k.label}</div>
+                        <div style={{ fontSize: 12, color: token.colorTextTertiary, display: 'flex', gap: 6, alignItems: 'center', marginTop: 2 }}>
+                          <Sku>{String(e.sku ?? '')}</Sku> {relativeTime(e.at)}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </Panel>
+        </Col>
+      </Row>
+    </>
   );
 }
