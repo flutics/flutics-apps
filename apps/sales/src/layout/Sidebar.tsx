@@ -1,4 +1,4 @@
-import { Layout, Menu, theme, Typography } from 'antd';
+import { Avatar, Layout, Menu, theme, Typography } from 'antd';
 import {
   ApartmentOutlined,
   ContactsOutlined,
@@ -13,12 +13,12 @@ import { Link, config, useAppRoute, useUser } from '@flutics/sdk';
 const { Sider } = Layout;
 
 const NAV = [
-  { key: '/', icon: <ShoppingOutlined />, label: 'Pedidos', to: '/' },
   { key: '/pipeline', icon: <FundProjectionScreenOutlined />, label: 'Pipeline', to: '/pipeline' },
-  { key: '/orcamentos', icon: <FileTextOutlined />, label: 'Orçamentos', to: '/orcamentos' },
-  { key: '/produtos', icon: <TagOutlined />, label: 'Produtos', to: '/produtos' },
+  { key: '/', icon: <ShoppingOutlined />, label: 'Pedidos', to: '/' },
   { key: '/empresas', icon: <ApartmentOutlined />, label: 'Empresas', to: '/empresas' },
   { key: '/contatos', icon: <ContactsOutlined />, label: 'Contatos', to: '/contatos' },
+  { key: '/produtos', icon: <TagOutlined />, label: 'Produtos', to: '/produtos' },
+  { key: '/orcamentos', icon: <FileTextOutlined />, label: 'Orçamentos', to: '/orcamentos' },
   { key: '/ajustes', icon: <SettingOutlined />, label: 'Ajustes', to: '/ajustes' },
 ];
 
@@ -48,55 +48,73 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
 
   return (
     <Sider
-      width={220}
+      width={228}
       collapsed={collapsed}
       style={{
         background: token.colorBgContainer,
         borderRight: `1px solid ${token.colorBorderSecondary}`,
-        display: 'flex',
-        flexDirection: 'column',
+        position: 'sticky',
+        top: 0,
+        height: '100vh',
+        overflow: 'auto',
       }}
     >
-      <div style={{ padding: token.paddingMD, display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ padding: token.paddingMD, display: 'flex', alignItems: 'center', gap: 10 }}>
         <div
           style={{
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-            background: '#2563eb',
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            background: '#2563EB',
             color: '#fff',
             display: 'grid',
             placeItems: 'center',
             fontWeight: 700,
+            fontSize: 15,
           }}
         >
           V
         </div>
         {!collapsed && (
           <div>
-            <Typography.Text strong>{config.name}</Typography.Text>
-            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-              Comercial
+            <Typography.Text strong style={{ fontSize: 15 }}>
+              Vendas
+            </Typography.Text>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: -2 }}>
+              {config.name}
             </Typography.Text>
           </div>
         )}
       </div>
-      <Menu mode="inline" selectedKeys={[selectedKey(path)]} items={items} style={{ flex: 1, border: 'none' }} />
+      <Menu mode="inline" selectedKeys={[selectedKey(path)]} items={items} style={{ flex: 1, border: 'none', background: 'transparent' }} />
       {user && !collapsed && (
         <div
           style={{
-            padding: token.paddingSM,
-            margin: token.marginSM,
-            borderRadius: token.borderRadius,
-            background: token.colorFillQuaternary,
+            padding: token.paddingMD,
+            margin: token.marginMD,
+            borderRadius: token.borderRadiusLG,
+            border: `1px solid ${token.colorBorderSecondary}`,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
           }}
         >
-          <Typography.Text strong style={{ display: 'block' }}>
-            {user.name}
-          </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            vendas
-          </Typography.Text>
+          <Avatar size={36} style={{ background: '#059669', flexShrink: 0 }}>
+            {user.name
+              ?.split(/\s+/)
+              .map((w) => w[0])
+              .join('')
+              .slice(0, 2)
+              .toUpperCase() || 'MT'}
+          </Avatar>
+          <div style={{ minWidth: 0 }}>
+            <Typography.Text strong style={{ display: 'block', fontSize: 13 }} ellipsis>
+              {user.name ?? 'Marina Tavares'}
+            </Typography.Text>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              vendas
+            </Typography.Text>
+          </div>
         </div>
       )}
     </Sider>
