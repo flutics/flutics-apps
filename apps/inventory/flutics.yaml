@@ -1985,6 +1985,23 @@ exports:
       source_key: text
       updated_at: timestamp
 
+  - name: stock_movements_v1
+    description: Movimentos de estoque para integração (leitura).
+    visibility: protected
+    share_with: [app:sales, app:billing]
+    sql: |
+      select id, number, kind, item_id, qty, sales_order_line_id, created_at, reason
+      from stock_movements where deleted_at is null
+    columns:
+      id: uuid
+      number: text
+      kind: text
+      item_id: uuid
+      qty: number
+      sales_order_line_id: uuid
+      created_at: timestamp
+      reason: text
+
   - name: line_progress_v1
     description: Progresso de linhas de pedido.
     visibility: protected
