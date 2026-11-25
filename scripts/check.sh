@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+FORBIDDEN='Meadow|allanbr|Allan|Brunstein|app\.allanbr\.net'
+STAGED=()
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  mapfile -t STAGED < <(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
+fi
+
+if ((${#STAGED[@]})); then
+  for f in "${STAGED[@]}"; do
+    [[ -f "$f" ]] || continue
+  case "$f" in scripts/check.sh|.githooks/*) continue ;; esac
+    if grep -qE "$FORBIDDEN" "$f"; then
+      echo "check.sh: forbidden term in staged file: $f" >&2
+      exit 1
+    fi
+  done
+fi
+
+npm run typecheck
+
+flutics_validate() {
+  local app_dir="$1"
+  if command -v flutics >/dev/null 2>&1; then
+    flutics validate "$app_dir"
+    return
+  fi
+  if [[ -f "$ROOT/../flutics/go.mod" ]]; then
+    (cd "$ROOT/../flutics" && go run ./cmd/flutics validate "$app_dir")
+    return
+  fi
+  echo "check.sh: skip flutics validate (no flutics on PATH, no ../flutics checkout)" >&2
+}
+
+if ((${#STAGED[@]})); then
+  mapfile -t APPS < <(printf '%s\n' "${STAGED[@]}" | grep -E '^apps/[^/]+/' | cut -d/ -f1,2 | sort -u || true)
+  if ((${#APPS[@]})); then
+    for app in "${APPS[@]}"; do
+      if [[ -f "$app/flutics.yaml" ]]; then
+        flutics_validate "$ROOT/$app"
+      fi
+    done
+  fi
+fi
+
+echo "check.sh: ok"
