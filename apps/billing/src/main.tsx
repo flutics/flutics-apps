@@ -1,0 +1,50 @@
+import { AppShell } from './layout/AppShell';
+import { useAppRoute } from '@flutics/sdk';
+import { ReceivablesPage } from './pages/ReceivablesPage';
+import { InvoicesPage } from './pages/InvoicesPage';
+import { InvoiceDetailPage } from './pages/InvoiceDetailPage';
+import { ClientsPage } from './pages/ClientsPage';
+import { ClientDetailPage } from './pages/ClientDetailPage';
+import { PaymentsPage } from './pages/PaymentsPage';
+import { ImportPage } from './pages/ImportPage';
+import { InvoiceFromOrderPage } from './pages/InvoiceFromOrderPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+function decodeSeg(seg: string): string {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+}
+
+function Router() {
+  const { path } = useAppRoute();
+  const p = path || '/';
+
+  const invMatch = p.match(/^\/faturas\/([^/]+)\/?$/);
+  if (invMatch) return <InvoiceDetailPage invoiceId={decodeSeg(invMatch[1])} />;
+
+  const clientMatch = p.match(/^\/clientes\/([^/]+)\/?$/);
+  if (clientMatch) return <ClientDetailPage clientId={decodeSeg(clientMatch[1])} />;
+
+  const orderBillMatch = p.match(/^\/pedidos\/([^/]+)\/faturar\/?$/);
+  if (orderBillMatch) return <InvoiceFromOrderPage orderId={decodeSeg(orderBillMatch[1])} />;
+
+  if (p === '/faturas' || p.startsWith('/faturas/')) return <InvoicesPage />;
+  if (p === '/clientes' || p.startsWith('/clientes/')) return <ClientsPage />;
+  if (p === '/pagamentos') return <PaymentsPage />;
+  if (p === '/importar' || p.startsWith('/importar/')) return <ImportPage />;
+  if (p === '/ajustes') return <SettingsPage />;
+
+  if (p === '/' || p === '') return <ReceivablesPage />;
+  return <ReceivablesPage />;
+}
+
+export default function BillingApp() {
+  return (
+    <AppShell>
+      <Router />
+    </AppShell>
+  );
+}

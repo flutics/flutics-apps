@@ -1,0 +1,803 @@
+manifest: 1
+name: Faturamento
+slug: billing
+version: 0.1.0
+description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
+category: Finance
+color: "#1d4ed8"
+toolchain: "2026.10"
+owners: [group:finance, group:ops-admin]
+agent: all
+
+imports:
+  - sales.order_lines_v1
+  - sales.accounts_v1
+
+sequences:
+  - name: nf
+    mask: "NF-{yy}-{0000}"
+
+state_machines:
+  invoice:
+    table: invoices
+    field: status
+    transitions:
+      draft: { issue: issued, void: void }
+      issued: { void: void }
+      partial: { void: void }
+      paid: { void: void }
+      void: {}
+
+tables:
+  settings:
+    columns:
+      singleton: { type: text, required: true, unique: true, default: main, max_length: 16 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      locale: { type: text, default: "pt-BR", max_length: 16 }
+      timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
+      country: { type: text, default: BR, max_length: 2 }
+      tax_id_label: { type: text, default: CNPJ, max_length: 32 }
+      legal_name: { type: text, max_length: 240 }
+      trade_name: { type: text, max_length: 240 }
+    hooks:
+      - |
+        create or replace function {schema}.fx_exponent(cur text) returns int
+        language sql immutable as $$
+        select case upper(cur) when 'JPY' then 0 when 'CLP' then 0 else 2 end
+        $$;
+        create sequence if not exists {schema}.seq_nf;
+        create or replace view {schema}.v_billed_qty_v1 as
+        select il.sales_order_line_id as order_line_id,
+               coalesce(sum(il.qty) filter (where i.status <> 'void'), 0) as billed_qty
+        from {schema}.invoice_lines il
+        join {schema}.invoices i on i.id = il.invoice_id and i.deleted_at is null
+        where il.deleted_at is null and il.sales_order_line_id is not null
+        group by il.sales_order_line_id;
+        create or replace function {schema}.billing_invoice_from_order(
+          p_client_id uuid,
+          p_order_id uuid,
+          p_order_number text,
+          p_lines json,
+          p_installments json,
+          p_client_ref uuid,
+          p_currency text default 'BRL'
+        ) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
+        declare
+          v_inv uuid;
+          v_num text;
+          v_line json;
+          v_inst json;
+          v_seq int := 0;
+          v_ln int := 0;
+          v_sub bigint := 0;
+          v_oid uuid;
+          v_qty numeric(18,4);
+          v_billed numeric(18,4);
+          v_order_qty numeric(18,4);
+        begin
+          if p_client_ref is not null then
+            select id into v_inv from {schema}.invoices where client_ref = p_client_ref and deleted_at is null limit 1;
+            if v_inv is not null then return v_inv; end if;
+          end if;
+          if p_lines is null or json_array_length(p_lines) = 0 then
+            raise exception 'NO_LINES';
+          end if;
+          for v_line in select * from json_array_elements(p_lines) loop
+            v_oid := (v_line->>'sales_order_line_id')::uuid;
+            v_qty := coalesce((v_line->>'qty')::numeric, 0);
+            if v_oid is not null then
+              select coalesce(billed_qty, 0) into v_billed from {schema}.v_billed_qty_v1 where order_line_id = v_oid;
+              select qty into v_order_qty from order_lines_v1 where id = v_oid;
+              if v_order_qty is not null and coalesce(v_billed, 0) + v_qty > v_order_qty then
+                raise exception 'OVER_BILL';
+              end if;
+            end if;
+          end loop;
+          v_num := 'NF-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nf')::text, 4, '0');
+          insert into {schema}.invoices (number, client_id, status, currency, sales_order_id, sales_order_number, client_ref, issued_at)
+          values (v_num, p_client_id, 'issued', coalesce(p_currency, 'BRL'), p_order_id, p_order_number, p_client_ref, now())
+          returning id into v_inv;
+          for v_line in select * from json_array_elements(p_lines) loop
+            v_ln := v_ln + 1;
+            insert into {schema}.invoice_lines (
+              invoice_id, line_no, sales_order_line_id, product_id, product_code, description,
+              qty, uom, unit_price_minor, line_total_minor
+            ) values (
+              v_inv, coalesce((v_line->>'line_no')::int, v_ln),
+              (v_line->>'sales_order_line_id')::uuid,
+              (v_line->>'product_id')::uuid,
+              v_line->>'product_code',
+              v_line->>'description',
+              (v_line->>'qty')::numeric,
+              coalesce(v_line->>'uom', 'un'),
+              coalesce((v_line->>'unit_price_minor')::bigint, 0),
+              coalesce((v_line->>'line_total_minor')::bigint, 0)
+            );
+            v_sub := v_sub + coalesce((v_line->>'line_total_minor')::bigint, 0);
+          end loop;
+          update {schema}.invoices set subtotal_minor = v_sub, total_minor = v_sub where id = v_inv;
+          v_seq := 0;
+          for v_inst in select * from json_array_elements(coalesce(p_installments, '[]'::json)) loop
+            v_seq := v_seq + 1;
+            insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
+            values (
+              v_inv,
+              coalesce((v_inst->>'seq')::int, v_seq),
+              (v_inst->>'due_date')::date,
+              (v_inst->>'amount_minor')::bigint,
+              coalesce(v_inst->>'status', 'open')
+            );
+          end loop;
+          if p_installments is null or json_array_length(p_installments) = 0 then
+            insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
+            values (v_inv, 1, current_date + 30, v_sub, 'open');
+          end if;
+          return v_inv;
+        end;
+        $fn$;
+        create or replace function {schema}.billing_void_invoice(p_invoice_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $void$
+        begin
+          update {schema}.invoices set status = 'void', voided_at = now() where id = p_invoice_id and status <> 'void' and deleted_at is null;
+          update {schema}.installments set status = 'void' where invoice_id = p_invoice_id and deleted_at is null and status <> 'void';
+          return found;
+        end;
+        $void$;
+        create or replace function {schema}.billing_record_payment(
+          p_invoice_id uuid, p_installment_id uuid, p_amount_minor bigint, p_method text, p_paid_at timestamp, p_client_ref uuid,
+          p_pix_e2e text default null, p_boleto_nosso_numero text default null
+        ) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $pay$
+        declare v_pay uuid; v_open bigint; v_total bigint; v_paid bigint;
+        begin
+          if p_client_ref is not null then
+            select id into v_pay from {schema}.payments where client_ref = p_client_ref and deleted_at is null limit 1;
+            if v_pay is not null then return v_pay; end if;
+          end if;
+          insert into {schema}.payments (invoice_id, installment_id, amount_minor, method, paid_at, status, client_ref, pix_e2e_id, boleto_nosso_numero)
+          values (p_invoice_id, p_installment_id, p_amount_minor, coalesce(p_method, 'transfer'), coalesce(p_paid_at, now()), 'posted', p_client_ref, p_pix_e2e, p_boleto_nosso_numero)
+          returning id into v_pay;
+          if p_installment_id is not null then
+            update {schema}.installments set status = 'paid', paid_at = coalesce(p_paid_at, now())
+            where id = p_installment_id and deleted_at is null;
+          end if;
+          select total_minor into v_total from {schema}.invoices where id = p_invoice_id;
+          select coalesce(sum(amount_minor), 0) into v_paid from {schema}.payments where invoice_id = p_invoice_id and status = 'posted' and deleted_at is null;
+          if v_paid >= v_total then
+            update {schema}.invoices set status = 'paid', paid_at = now() where id = p_invoice_id;
+          elsif v_paid > 0 then
+            update {schema}.invoices set status = 'partial' where id = p_invoice_id and status not in ('void','paid');
+          end if;
+          return v_pay;
+        end;
+        $pay$;
+        create or replace function {schema}.billing_reverse_payment(p_payment_id uuid, p_reason text) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rev$
+        declare v_rec record; v_new uuid;
+        begin
+          select * into v_rec from {schema}.payments where id = p_payment_id and status = 'posted' and deleted_at is null for update;
+          if not found then raise exception 'NOT_FOUND'; end if;
+          update {schema}.payments set status = 'reversed', reversal_reason = p_reason where id = p_payment_id;
+          insert into {schema}.payments (invoice_id, installment_id, amount_minor, method, paid_at, status, reverses_id, reversal_reason)
+          values (v_rec.invoice_id, v_rec.installment_id, -v_rec.amount_minor, v_rec.method, now(), 'posted', p_payment_id, p_reason)
+          returning id into v_new;
+          if v_rec.installment_id is not null then
+            update {schema}.installments set status = 'open', paid_at = null where id = v_rec.installment_id;
+          end if;
+          update {schema}.invoices set status = case
+            when status = 'void' then 'void'
+            when (select coalesce(sum(amount_minor),0) from {schema}.payments where invoice_id = v_rec.invoice_id and status = 'posted' and deleted_at is null) <= 0 then 'issued'
+            else 'partial'
+          end where id = v_rec.invoice_id;
+          return v_new;
+        end;
+        $rev$;
+        create or replace function {schema}.billing_seed_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
+        declare
+          v_client uuid;
+          v_inv uuid;
+          v_num text;
+        begin
+          insert into {schema}.settings (singleton, currency, locale, timezone, country, tax_id_label, legal_name, trade_name)
+          values ('main', 'BRL', 'pt-BR', 'America/Sao_Paulo', 'BR', 'CNPJ', 'Lumina Bronze Iluminação Ltda', 'Lumina Bronze')
+          on conflict (singleton) where deleted_at is null do update set legal_name = excluded.legal_name, trade_name = excluded.trade_name;
+          insert into {schema}.clients (legal_name, trade_name, tax_id, tax_id_type, country, currency, status, payment_terms)
+          values
+            ('Hotel Serra Azul Ltda', 'Hotel Serra Azul', '12.345.678/0001-90', 'cnpj', 'BR', 'BRL', 'active', '30/60/90'),
+            ('Distribuidora Lumen Sul Ltda', 'Lumen Sul', '98.765.432/0001-10', 'cnpj', 'BR', 'BRL', 'active', '28DDL'),
+            ('Studio Arquitetura Vereda', 'Studio Vereda', null, 'none', 'BR', 'BRL', 'active', 'à vista')
+          on conflict do nothing;
+          select id into v_client from {schema}.clients where legal_name = 'Hotel Serra Azul Ltda' and deleted_at is null limit 1;
+          v_num := 'NF-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nf')::text, 4, '0');
+          insert into {schema}.invoices (number, client_id, status, currency, sales_order_id, sales_order_number, subtotal_minor, total_minor, issued_at)
+          select v_num, v_client, 'partial', 'BRL', 'a1000000-0000-4000-8000-000000000142'::uuid, 'PV-26-0142', 6936000, 6936000, now() - interval '12 days'
+          where v_client is not null and not exists (select 1 from {schema}.invoices where number = v_num and deleted_at is null)
+          returning id into v_inv;
+          if v_inv is not null then
+            update {schema}.invoices set
+              pix_copy_paste = '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865405289.005802BR5925Lumina Bronze Iluminação6009Sao Paulo62070503***6304ABCD',
+              boleto_linha_digitavel = '34191.79001 01043.510047 91020.150008 8 84400000028900'
+            where id = v_inv;
+            insert into {schema}.invoice_lines (invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor)
+            values (v_inv, 1, 'PD-AUR-40-BE', 'Pendente Aurora Ø40 — parcial', 12, 'un', 289000, 3468000);
+            insert into {schema}.invoice_lines (invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor)
+            values (v_inv, 2, 'AR-LIS', 'Arandela Lis', 28, 'un', 124000, 3472000);
+            insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status, paid_at)
+            values
+              (v_inv, 1, current_date - 2, 2312000, 'paid', now() - interval '5 days'),
+              (v_inv, 2, current_date + 28, 2312000, 'open', null),
+              (v_inv, 3, current_date + 58, 2312000, 'open', null);
+            insert into {schema}.payments (invoice_id, installment_id, amount_minor, method, paid_at, status)
+            select v_inv, id, 2312000, 'pix', now() - interval '5 days', 'posted'
+            from {schema}.installments where invoice_id = v_inv and seq = 1 limit 1;
+          end if;
+          v_num := 'NF-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nf')::text, 4, '0');
+          insert into {schema}.invoices (number, client_id, status, currency, sales_order_id, sales_order_number, subtotal_minor, total_minor, issued_at, pix_copy_paste, boleto_linha_digitavel)
+          select v_num, v_client, 'issued', 'BRL', 'a1000000-0000-4000-8000-000000000088'::uuid, 'PV-26-0088', 2890000, 2890000, now() - interval '45 days',
+            '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400015204000053039865405289.005802BR5925Lumina Bronze Iluminação6009Sao Paulo62070503***6304EF01',
+            '23793.38128 60000.000003 00000.000408 1 84380000028900'
+          where v_client is not null and not exists (select 1 from {schema}.invoices where sales_order_number = 'PV-26-0088' and deleted_at is null)
+          returning id into v_inv;
+          if v_inv is not null then
+            insert into {schema}.invoice_lines (invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor)
+            values (v_inv, 1, 'PD-AUR-40-BE', 'Pendente Aurora Ø40', 10, 'un', 289000, 2890000);
+            insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
+            values (v_inv, 1, current_date + 14, 2890000, 'open');
+          end if;
+          return true;
+        end;
+        $seed$;
+        create or replace function {schema}.billing_import_client_from_sales(p_account_id uuid) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $imp$
+        declare v_id uuid;
+        begin
+          if not exists (select 1 from accounts_v1 where id = p_account_id) then
+            raise exception 'NOT_FOUND';
+          end if;
+          select id into v_id from {schema}.clients where sales_account_id = p_account_id and deleted_at is null limit 1;
+          if v_id is not null then return v_id; end if;
+          insert into {schema}.clients (legal_name, trade_name, tax_id, tax_id_type, country, currency, status, sales_account_id)
+          select legal_name, trade_name, tax_id, tax_id_type, country, currency,
+                 case status when 'active' then 'active' else 'inactive' end, id
+          from accounts_v1 where id = p_account_id
+          returning id into v_id;
+          return v_id;
+        end;
+        $imp$;
+        create or replace function {schema}.billing_clear_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        begin
+          delete from {schema}.payments where deleted_at is null;
+          delete from {schema}.installments where deleted_at is null;
+          delete from {schema}.invoice_lines where deleted_at is null;
+          delete from {schema}.invoices where deleted_at is null;
+          delete from {schema}.clients where deleted_at is null;
+          return true;
+        end;
+        $clear$;
+    rls:
+      select: "true"
+      insert: "has_group('ops-admin') or has_group('finance')"
+      update: "has_group('ops-admin') or has_group('finance')"
+      delete: "false"
+
+  clients:
+    columns:
+      legal_name: { type: text, required: true, max_length: 240 }
+      trade_name: { type: text, max_length: 240 }
+      tax_id_type: { type: enum, values: [cnpj, cpf, ein, vat, other, none], default: none }
+      tax_id: { type: text, max_length: 32 }
+      country: { type: text, default: BR, max_length: 2 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      email: { type: text, max_length: 320 }
+      phone: { type: text, max_length: 40 }
+      status: { type: enum, values: [active, inactive], default: active }
+      payment_terms: { type: text, max_length: 120 }
+      sales_account_id: { type: uuid }
+      notes: { type: text, max_length: 4000 }
+    indexes: [[status], [legal_name]]
+    hooks:
+      - "create unique index if not exists clients_tax_uq on {schema}.clients (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
+    rls:
+      select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('finance') or has_group('ops-admin')"
+      update: "has_group('finance') or has_group('ops-admin')"
+      delete: "has_group('finance')"
+
+  invoices:
+    columns:
+      number: { type: text, required: true, unique: true, max_length: 32 }
+      client_id: { type: ref, table: clients, required: true }
+      status: { type: enum, values: [draft, issued, partial, paid, void], default: draft }
+      currency: { type: text, default: BRL, max_length: 3 }
+      sales_order_id: { type: uuid }
+      sales_order_number: { type: text, max_length: 32 }
+      subtotal_minor: { type: bigint, default: 0, min: 0 }
+      tax_minor: { type: bigint, default: 0, min: 0 }
+      discount_minor: { type: bigint, default: 0, min: 0 }
+      total_minor: { type: bigint, default: 0, min: 0 }
+      issued_at: { type: timestamp }
+      due_at: { type: date }
+      paid_at: { type: timestamp }
+      voided_at: { type: timestamp }
+      client_ref: { type: uuid }
+      notes: { type: text, max_length: 4000 }
+      pix_copy_paste: { type: text, max_length: 512 }
+      boleto_barcode: { type: text, max_length: 120 }
+      boleto_linha_digitavel: { type: text, max_length: 120 }
+    indexes: [[client_id, status], [status, issued_at]]
+    hooks:
+      - "create unique index if not exists invoices_client_ref_uq on {schema}.invoices (client_ref) where client_ref is not null and deleted_at is null"
+    rls:
+      select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('finance') or has_group('ops-admin')"
+      update: "has_group('finance') or has_group('ops-admin')"
+      delete: "has_group('finance')"
+
+  invoice_lines:
+    columns:
+      invoice_id: { type: ref, table: invoices, on_delete: cascade, required: true }
+      line_no: { type: int, required: true, min: 1 }
+      sales_order_line_id: { type: uuid }
+      product_id: { type: uuid }
+      product_code: { type: text, max_length: 64 }
+      description: { type: text, max_length: 400 }
+      qty: { type: "numeric(18,4)", required: true, min: 0.0001 }
+      uom: { type: text, default: un, max_length: 16 }
+      unit_price_minor: { type: bigint, default: 0, min: 0 }
+      line_total_minor: { type: bigint, default: 0, min: 0 }
+    hooks:
+      - "create unique index if not exists invoice_lines_uq on {schema}.invoice_lines (invoice_id, line_no) where deleted_at is null"
+    rls:
+      select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('finance') or has_group('ops-admin')"
+      update: "has_group('finance') or has_group('ops-admin')"
+      delete: "has_group('finance')"
+
+  installments:
+    columns:
+      invoice_id: { type: ref, table: invoices, on_delete: cascade, required: true }
+      seq: { type: int, required: true, min: 1 }
+      due_date: { type: date, required: true }
+      amount_minor: { type: bigint, required: true, min: 0 }
+      status: { type: enum, values: [open, paid, overdue, void], default: open }
+      paid_at: { type: timestamp }
+    hooks:
+      - "create unique index if not exists installments_uq on {schema}.installments (invoice_id, seq) where deleted_at is null"
+    rls:
+      select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('finance') or has_group('ops-admin')"
+      update: "has_group('finance') or has_group('ops-admin')"
+      delete: "has_group('finance')"
+
+  payments:
+    columns:
+      invoice_id: { type: ref, table: invoices, on_delete: cascade, required: true }
+      installment_id: { type: ref, table: installments, on_delete: "set null" }
+      amount_minor: { type: bigint, required: true }
+      method: { type: enum, values: [pix, boleto, transfer, card, cash, other], default: transfer }
+      paid_at: { type: timestamp, default: $now }
+      status: { type: enum, values: [posted, reversed], default: posted }
+      client_ref: { type: uuid }
+      reverses_id: { type: uuid }
+      reversal_reason: { type: text, max_length: 400 }
+      pix_e2e_id: { type: text, max_length: 64 }
+      boleto_nosso_numero: { type: text, max_length: 32 }
+    hooks:
+      - "create unique index if not exists payments_client_ref_uq on {schema}.payments (client_ref) where client_ref is not null and deleted_at is null"
+    rls:
+      select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('finance') or has_group('ops-admin')"
+      update: "has_group('finance') or has_group('ops-admin')"
+      delete: "has_group('finance')"
+
+queries:
+  - id: get_settings
+    description: Configuração da empresa emissora (singleton).
+    sql: |
+      select singleton, currency, locale, timezone, country, tax_id_label, legal_name, trade_name
+      from settings where singleton = 'main' and deleted_at is null
+      order by singleton
+    args: {}
+    rate_limit: 120/min
+
+  - id: receivables_aging
+    description: Posição de recebíveis por faixa de vencimento.
+    sql: |
+      with open_inst as (
+        select inst.id, inst.invoice_id, inst.due_date, inst.amount_minor, inst.status,
+               i.number, i.client_id, c.trade_name, c.legal_name, i.currency,
+               greatest(0, current_date - inst.due_date) as days_past
+        from installments inst
+        join invoices i on i.id = inst.invoice_id and i.deleted_at is null
+        join clients c on c.id = i.client_id and c.deleted_at is null
+        where inst.deleted_at is null and inst.status in ('open','overdue')
+          and i.status in ('issued','partial')
+      ),
+      bucketed as (
+        select *,
+          case
+            when days_past <= 0 then 'a_vencer'
+            when days_past between 1 and 30 then '1_30'
+            when days_past between 31 and 60 then '31_60'
+            when days_past between 61 and 90 then '61_90'
+            else '90_plus'
+          end as bucket
+        from open_inst
+      )
+      select bucket, count(*)::int as parcelas, coalesce(sum(amount_minor),0) as total_minor, currency
+      from bucketed
+      group by bucket, currency
+      order by bucket, currency
+    args: {}
+    rate_limit: 120/min
+
+  - id: receivables_open
+    description: Parcelas em aberto com cliente e fatura.
+    sql: |
+      select inst.id, inst.invoice_id, inst.seq, inst.due_date, inst.amount_minor, inst.status,
+             i.number as invoice_number, i.currency, i.sales_order_number,
+             c.id as client_id, coalesce(c.trade_name, c.legal_name) as client_name,
+             greatest(0, current_date - inst.due_date) as days_past
+      from installments inst
+      join invoices i on i.id = inst.invoice_id and i.deleted_at is null
+      join clients c on c.id = i.client_id and c.deleted_at is null
+      where inst.deleted_at is null and inst.status in ('open','overdue')
+        and i.status in ('issued','partial')
+        and (:client_id is null or c.id = :client_id)
+      order by inst.due_date, i.number, inst.seq
+      limit coalesce(:limit, 100)
+    args:
+      client_id: { type: uuid, optional: true, description: Filtrar por cliente. }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 500 }
+    rate_limit: 120/min
+
+  - id: invoices_list
+    description: Lista de faturas com filtros.
+    sql: |
+      select i.id, i.number, i.status, i.currency, i.total_minor, i.issued_at, i.sales_order_id, i.sales_order_number,
+             c.id as client_id, coalesce(c.trade_name, c.legal_name) as client_name
+      from invoices i
+      join clients c on c.id = i.client_id and c.deleted_at is null
+      where i.deleted_at is null
+        and (:status is null or i.status = :status)
+        and (:q is null or i.number ilike '%'||:q||'%' or c.legal_name ilike '%'||:q||'%' or coalesce(c.trade_name,'') ilike '%'||:q||'%' or coalesce(i.sales_order_number,'') ilike '%'||:q||'%')
+      order by i.issued_at desc nulls last, i.number desc
+      limit coalesce(:limit, 50) offset coalesce(:offset, 0)
+    args:
+      status: { type: enum, ref: invoices.status, optional: true }
+      q: { type: text, optional: true, max_length: 120 }
+      limit: { type: int, optional: true, default: 50, min: 1, max: 200 }
+      offset: { type: int, optional: true, default: 0, min: 0 }
+    rate_limit: 120/min
+
+  - id: invoice_detail
+    description: Cabeçalho da fatura.
+    sql: |
+      select i.*, coalesce(c.trade_name, c.legal_name) as client_name, c.tax_id, c.tax_id_type, c.country as client_country
+      from invoices i
+      join clients c on c.id = i.client_id and c.deleted_at is null
+      where i.id = :invoice_id and i.deleted_at is null
+      order by i.number, i.id
+    args:
+      invoice_id: { type: uuid, required: true }
+    rate_limit: 120/min
+
+  - id: invoice_lines_list
+    description: Linhas da fatura.
+    sql: |
+      select l.id, l.invoice_id, l.line_no, l.sales_order_line_id, l.product_id, l.product_code,
+             l.description, l.qty, l.uom, l.unit_price_minor, l.line_total_minor,
+             i.sales_order_id, i.sales_order_number
+      from invoice_lines l
+      join invoices i on i.id = l.invoice_id and i.deleted_at is null
+      where l.invoice_id = :invoice_id and l.deleted_at is null
+      order by l.line_no, l.id
+    args:
+      invoice_id: { type: uuid, required: true }
+    rate_limit: 120/min
+
+  - id: installments_list
+    description: Parcelas de uma fatura.
+    sql: |
+      select id, invoice_id, seq, due_date, amount_minor, status, paid_at
+      from installments
+      where invoice_id = :invoice_id and deleted_at is null
+      order by seq, id
+    args:
+      invoice_id: { type: uuid, required: true }
+    rate_limit: 120/min
+
+  - id: payments_list
+    description: Pagamentos registrados (filtro opcional por fatura).
+    sql: |
+      select p.id, p.invoice_id, p.installment_id, p.amount_minor, p.method, p.paid_at, p.status,
+             i.number as invoice_number, i.currency,
+             coalesce(c.trade_name, c.legal_name) as client_name
+      from payments p
+      join invoices i on i.id = p.invoice_id and i.deleted_at is null
+      join clients c on c.id = i.client_id and c.deleted_at is null
+      where p.deleted_at is null and p.status = 'posted'
+        and (:invoice_id is null or p.invoice_id = :invoice_id)
+      order by p.paid_at desc, p.id desc
+      limit coalesce(:limit, 100)
+    args:
+      invoice_id: { type: uuid, optional: true }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 200 }
+    rate_limit: 120/min
+
+  - id: clients_list
+    description: Clientes de faturamento.
+    sql: |
+      select id, legal_name, trade_name, tax_id, tax_id_type, country, currency, status, payment_terms, sales_account_id
+      from clients
+      where deleted_at is null
+        and (:status is null or status = :status)
+        and (:q is null or legal_name ilike '%'||:q||'%' or coalesce(trade_name,'') ilike '%'||:q||'%')
+      order by legal_name, id
+      limit coalesce(:limit, 100)
+    args:
+      status: { type: enum, ref: clients.status, optional: true }
+      q: { type: text, optional: true, max_length: 120 }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 200 }
+    rate_limit: 120/min
+
+  - id: client_detail
+    description: Detalhe de cliente.
+    sql: |
+      select id, legal_name, trade_name, tax_id, tax_id_type, country, currency, email, phone, status, payment_terms, sales_account_id, notes
+      from clients where id = :client_id and deleted_at is null
+      order by legal_name, id
+    args:
+      client_id: { type: uuid, required: true }
+    rate_limit: 120/min
+
+  - id: product_billing_report
+    description: Faturado, pago e em aberto por produto e mês.
+    sql: |
+      select date_trunc('month', i.issued_at)::date as month,
+             coalesce(l.product_code, '—') as product_code,
+             coalesce(sum(l.line_total_minor) filter (where i.status <> 'void'), 0) as billed_minor,
+             coalesce(sum(l.line_total_minor) filter (where i.status = 'paid'), 0) as paid_minor,
+             coalesce(sum(l.line_total_minor) filter (where i.status in ('issued','partial')), 0) as open_minor,
+             max(i.currency) as currency
+      from invoice_lines l
+      join invoices i on i.id = l.invoice_id and i.deleted_at is null
+      where l.deleted_at is null and i.issued_at is not null
+      group by 1, 2
+      order by month desc, product_code
+      limit coalesce(:limit, 200)
+    args:
+      limit: { type: int, optional: true, default: 200, min: 1, max: 500 }
+    rate_limit: 60/min
+
+  - id: sales_accounts_import
+    description: Contas do app Vendas disponíveis para importar como clientes.
+    sql: |
+      select id, legal_name, trade_name, tax_id, tax_id_type, country, currency, status
+      from accounts_v1
+      where (:q is null or legal_name ilike '%'||:q||'%' or coalesce(trade_name,'') ilike '%'||:q||'%')
+      order by legal_name
+      limit coalesce(:limit, 50)
+    args:
+      q: { type: text, optional: true, max_length: 120 }
+      limit: { type: int, optional: true, default: 50, min: 1, max: 100 }
+    rate_limit: 60/min
+
+  - id: sales_order_lines_import
+    description: Linhas de pedido com quantidades já faturadas (requer Vendas).
+    sql: |
+      select ol.id as sales_order_line_id, ol.order_id, ol.order_number, ol.line_no, ol.product_id,
+             ol.qty as order_qty, ol.uom, ol.unit_price_minor, ol.line_total_minor,
+             coalesce(b.billed_qty, 0) as billed_qty,
+             greatest(0, ol.qty - coalesce(b.billed_qty, 0)) as open_qty
+      from order_lines_v1 ol
+      left join (
+        select il.sales_order_line_id as order_line_id,
+               coalesce(sum(il.qty) filter (where i.status <> 'void'), 0) as billed_qty
+        from invoice_lines il
+        join invoices i on i.id = il.invoice_id and i.deleted_at is null
+        where il.deleted_at is null and il.sales_order_line_id is not null
+        group by il.sales_order_line_id
+      ) b on b.order_line_id = ol.id
+      where (:order_number is null or ol.order_number ilike '%'||:order_number||'%')
+        and ol.cancelled is not true
+      order by ol.order_number, ol.line_no
+      limit coalesce(:limit, 100)
+    args:
+      order_number: { type: text, optional: true, max_length: 32 }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 200 }
+    rate_limit: 60/min
+
+  - id: search
+    description: Busca global de faturas e clientes (número de pedido no cabeçalho da fatura).
+    sql: |
+      with term as (select coalesce(trim(:q), '') as q)
+      (select 'invoice'::text as kind, i.id, i.number as label, coalesce(c.trade_name, c.legal_name) as sublabel, '/faturas/'||i.id::text as route
+       from invoices i join clients c on c.id = i.client_id, term t
+       where i.deleted_at is null and (t.q = '' or i.number ilike '%'||t.q||'%' or coalesce(i.sales_order_number,'') ilike '%'||t.q||'%')
+       order by i.number desc limit 8)
+      union all
+      (select 'client', c.id, coalesce(c.trade_name, c.legal_name), c.tax_id, '/clientes/'||c.id::text
+       from clients c, term t
+       where c.deleted_at is null and (t.q = '' or c.legal_name ilike '%'||t.q||'%')
+       order by c.legal_name limit 8)
+      order by kind, label
+    args:
+      q: { type: text, required: true, max_length: 120 }
+    rate_limit: 120/min
+
+actions:
+  - id: save_settings
+    description: Atualiza dados da empresa emissora.
+    kind: merge_data
+    require: finance
+    table: settings
+    key: [singleton]
+    args:
+      singleton: { default: main }
+      currency: { optional: true }
+      locale: { optional: true }
+      timezone: { optional: true }
+      country: { optional: true }
+      tax_id_label: { optional: true }
+      legal_name: { optional: true }
+      trade_name: { optional: true }
+    rate_limit: 30/min
+
+  - id: save_client
+    description: Cria ou atualiza cliente de faturamento.
+    kind: merge_data
+    require: finance
+    table: clients
+    args:
+      id: { optional: true }
+      legal_name: {}
+      trade_name: { optional: true }
+      tax_id_type: { optional: true }
+      tax_id: { optional: true }
+      country: { optional: true }
+      currency: { optional: true }
+      email: { optional: true }
+      phone: { optional: true }
+      status: { optional: true }
+      payment_terms: { optional: true }
+      sales_account_id: { optional: true }
+      notes: { optional: true }
+    rate_limit: 60/min
+
+  - id: import_client_from_sales
+    description: Importa conta do Vendas como cliente local.
+    kind: transaction
+    require: finance
+    args:
+      sales_account_id: { type: uuid, required: true }
+    assertions:
+      - id: import_ok
+        sql: "select billing_import_client_from_sales(:sales_account_id)"
+        error: { code: IMPORT_FAILED, message: Não foi possível importar a conta. }
+    rate_limit: 30/min
+
+  - id: invoice_from_order
+    description: Gera fatura a partir de linhas JSON e parcelas; impede super-faturamento.
+    kind: transaction
+    require: finance
+    args:
+      client_id: { type: uuid, required: true }
+      order_id: { type: uuid, optional: true }
+      order_number: { type: text, optional: true, max_length: 32 }
+      lines: { type: json, required: true, description: "Array de linhas com qty, unit_price_minor, sales_order_line_id, etc." }
+      installments: { type: json, optional: true, description: "Array de parcelas com due_date e amount_minor." }
+      client_ref: { type: uuid, optional: true }
+      currency: { type: text, optional: true, max_length: 3 }
+    assertions:
+      - id: created
+        sql: |
+          select billing_invoice_from_order(:client_id, :order_id, :order_number, :lines::json, :installments::json, :client_ref, :currency)
+        error: { code: INVOICE_FAILED, message: Não foi possível gerar a fatura. Verifique quantidades já faturadas. }
+    rate_limit: 30/min
+
+  - id: record_payment
+    description: Registra pagamento (idempotente via client_ref).
+    kind: transaction
+    require: finance
+    args:
+      invoice_id: { type: uuid, required: true }
+      installment_id: { type: uuid, optional: true }
+      amount_minor: { type: bigint, required: true }
+      method: { type: enum, ref: payments.method, optional: true }
+      paid_at: { type: timestamp, optional: true }
+      client_ref: { type: uuid, optional: true }
+      pix_e2e: { type: text, optional: true, max_length: 64 }
+      boleto_nosso_numero: { type: text, optional: true, max_length: 32 }
+    assertions:
+      - id: pay_ok
+        sql: |
+          select billing_record_payment(:invoice_id, :installment_id, :amount_minor, :method, :paid_at, :client_ref, :pix_e2e, :boleto_nosso_numero)
+        error: { code: PAYMENT_FAILED, message: Falha ao registrar pagamento. }
+    rate_limit: 60/min
+
+  - id: reverse_payment
+    description: Estorna pagamento registrado.
+    kind: transaction
+    require: finance
+    args:
+      payment_id: { type: uuid, required: true }
+      reason: { type: text, optional: true, max_length: 400 }
+    assertions:
+      - id: rev_ok
+        sql: "select billing_reverse_payment(:payment_id, :reason)"
+        error: { code: REVERSE_FAILED, message: Pagamento não encontrado ou já estornado. }
+    rate_limit: 30/min
+
+  - id: void_invoice
+    description: Anula fatura e libera quantidades faturadas no pedido.
+    kind: transaction
+    require: finance
+    args:
+      invoice_id: { type: uuid, required: true }
+    assertions:
+      - id: void_ok
+        sql: "select billing_void_invoice(:invoice_id)"
+        error: { code: VOID_FAILED, message: Fatura não encontrada ou já anulada. }
+    rate_limit: 30/min
+
+  - id: seed_sample
+    description: Carrega dados de demonstração Lumina Bronze.
+    kind: transaction
+    require: ops-admin
+    assertions:
+      - id: seed_ok
+        sql: "select billing_seed_sample()"
+        error: { code: SEED_FAILED, message: Falha ao carregar amostra. }
+    rate_limit: 5/min
+
+  - id: clear_sample
+    description: Remove dados de demonstração.
+    kind: transaction
+    require: ops-admin
+    assertions:
+      - id: clear_ok
+        sql: "select billing_clear_sample()"
+        error: { code: CLEAR_FAILED, message: Falha ao limpar amostra. }
+    rate_limit: 5/min
+
+exports:
+  - name: order_billing_v1
+    description: Situação de faturamento por linha de pedido (billed/open/paid) para o app Vendas.
+    visibility: protected
+    sql: |
+      select
+        il.sales_order_line_id,
+        max(i.sales_order_id) as order_id,
+        max(i.sales_order_number) as order_number,
+        max(il.line_no) as line_no,
+        max(il.product_id) as product_id,
+        coalesce(sum(il.qty) filter (where i.status <> 'void'), 0) as billed_qty,
+        coalesce(sum(il.qty) filter (where i.status = 'paid'), 0) as paid_qty,
+        coalesce(sum(il.line_total_minor) filter (where i.status <> 'void'), 0) as billed_minor,
+        coalesce(sum(il.line_total_minor) filter (where i.status = 'paid'), 0) as paid_minor,
+        case
+          when coalesce(sum(il.qty) filter (where i.status = 'paid'), 0) > 0
+            and coalesce(sum(il.qty) filter (where i.status <> 'void'), 0) = coalesce(sum(il.qty) filter (where i.status = 'paid'), 0)
+          then 'paid'
+          when coalesce(sum(il.qty) filter (where i.status <> 'void'), 0) > 0 then 'partial'
+          else 'open'
+        end as billing_status
+      from invoice_lines il
+      join invoices i on i.id = il.invoice_id and i.deleted_at is null
+      where il.deleted_at is null and il.sales_order_line_id is not null
+      group by il.sales_order_line_id
+    columns:
+      sales_order_line_id: uuid
+      order_id: uuid
+      order_number: text
+      line_no: int
+      product_id: uuid
+      billed_qty: number
+      paid_qty: number
+      billed_minor: bigint
+      paid_minor: bigint
+      billing_status: text
