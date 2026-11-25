@@ -1,0 +1,112 @@
+import { useEffect, useState, type ReactNode, type CSSProperties, type MouseEvent } from 'react';
+import { SAMPLE, INVOICE_ID } from '../fixtures/sampleData';
+
+type Result<T> = { columns: { name: string; type: string }[]; rows: T[]; row_count: number; ms: number };
+
+const listeners = new Set<() => void>();
+function initialRoute() {
+  const hash = window.location.hash.replace(/^#/, '');
+  const q = new URLSearchParams(window.location.search).get('route');
+  const p = hash || q || '/';
+  return { path: p.startsWith('/') ? p : `/${p}`, search: '' };
+}
+
+let route = initialRoute();
+
+export function navigateApp(appPath = '/', search = '', replace = false) {
+  route = { path: appPath, search };
+  if (!replace) window.history.pushState({}, '', `#${appPath}`);
+  listeners.forEach((l) => l());
+}
+
+export function useAppRoute() {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const l = () => bump((x) => x + 1);
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, []);
+  return route;
+}
+
+function table<T>(rows: T[]): Result<T> {
+  return { columns: [], rows, row_count: rows.length, ms: 1 };
+}
+
+const QUERY_MAP: Record<string, unknown> = { ...SAMPLE };
+
+function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
+  const all = (QUERY_MAP[id] as unknown[]) ?? [];
+  if (id === 'invoice_detail' && args?.invoice_id) {
+    return all.filter((r) => (r as { id: string }).id === args.invoice_id);
+  }
+  if (id === 'client_detail' && args?.client_id) return all;
+  if (id === 'search' && args?.q) {
+    const q = String(args.q).toLowerCase().trim();
+    if (!q) return [];
+    return (SAMPLE.search as { label: string; sublabel: string }[]).filter(
+      (x) => x.label.toLowerCase().includes(q) || x.sublabel.toLowerCase().includes(q),
+    );
+  }
+  return all;
+}
+
+export function useQuery<T>(id: string, args?: Record<string, unknown>, opts?: { enabled?: boolean }) {
+  const enabled = opts?.enabled ?? true;
+  const [rows, setRows] = useState<T[]>([]);
+  const [loading, setLoading] = useState(enabled);
+  useEffect(() => {
+    if (!enabled) return;
+    setLoading(true);
+    const t = setTimeout(() => {
+      setRows(queryRows(id, args) as T[]);
+      setLoading(false);
+    }, 80);
+    return () => clearTimeout(t);
+  }, [id, JSON.stringify(args), enabled]);
+  return {
+    rows,
+    loading,
+    error: null,
+    refetch: async () => table(queryRows(id, args) as T[]),
+    data: null,
+  };
+}
+
+export function useAction(_id?: string) {
+  return { run: async () => table([{ id: INVOICE_ID }]), loading: false, error: null };
+}
+
+export function toast() {}
+
+export const config = { app: 'billing', app_id: 'billing', name: 'Flutics', version: '0.1.0', toolchain: '2026.10' };
+
+export function useUser() {
+  return { id: '1', name: 'Marina Tavares', email: 'marina@example.com' };
+}
+
+export function Link({
+  to = '/',
+  children,
+  style,
+  onClick,
+}: {
+  to?: string;
+  children: ReactNode;
+  style?: CSSProperties;
+  onClick?: (e: MouseEvent) => void;
+}) {
+  return (
+    <a
+      href={`#${to}`}
+      style={style}
+      onClick={(e) => {
+        e.preventDefault();
+        navigateApp(to);
+        onClick?.(e);
+      }}
+    >
+      {children}
+    </a>
+  );
+}
