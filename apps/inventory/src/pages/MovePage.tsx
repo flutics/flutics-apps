@@ -1,5 +1,7 @@
 import { useState } from 'react';
-import { Button, Card, Form, Input, InputNumber, Select, Space, Table, Typography } from 'antd';
+import { Button, Card, Form, Input, InputNumber, Select, Space } from 'antd';
+import { InventoryTable } from '../components/InventoryTable';
+import { PageHeader } from '../components/PageHeader';
 import { toast, useAction, useQuery } from '@flutics/sdk';
 import { MOVEMENT_KIND, formatQty } from '../utils/labels';
 import { tabularNums } from '../utils/money';
@@ -40,7 +42,7 @@ export function MovePage() {
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%', maxWidth: 520 }}>
-      <Typography.Title level={4}>Movimentar</Typography.Title>
+      <PageHeader title="Movimentar" />
       <Card>
         <Form layout="vertical" onFinish={onFinish}>
           <Form.Item label="SKU / leitor">
@@ -67,7 +69,7 @@ export function MovePage() {
         </Form>
       </Card>
       <Card title="Movimentações recentes" size="small">
-        <Table
+        <InventoryTable
           size="small"
           rowKey="id"
           pagination={false}

@@ -1,18 +1,36 @@
 import type { ThemeConfig } from 'antd';
 import { theme as antdTheme } from 'antd';
 
-/** Flutics v1 shared Ant Design theme — spacing, radius, type ramp, sales/inventory aligned. */
-export function buildFluticsTheme(mode: 'light' | 'dark'): ThemeConfig {
+export const FLUTICS_ACCENTS = {
+  sales: '#2563EB',
+  inventory: '#0e7c66',
+} as const;
+
+export type FluticsAccent = keyof typeof FLUTICS_ACCENTS;
+
+function hexRgb(hex: string): [number, number, number] {
+  const h = hex.replace('#', '');
+  return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
+}
+
+function primaryTint(hex: string, alpha: number): string {
+  const [r, g, b] = hexRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/** Flutics v1 shared Ant Design theme — spacing, radius, type ramp; per-app accent. */
+export function buildFluticsTheme(mode: 'light' | 'dark', accent: FluticsAccent = 'sales'): ThemeConfig {
   const dark = mode === 'dark';
+  const primary = FLUTICS_ACCENTS[accent];
   return {
     algorithm: dark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
     token: {
-      colorPrimary: '#2563EB',
-      colorInfo: '#2563EB',
+      colorPrimary: primary,
+      colorInfo: primary,
       colorSuccess: '#059669',
       colorWarning: '#D97706',
       colorError: '#DC2626',
-      colorLink: '#2563EB',
+      colorLink: primary,
       borderRadius: 8,
       borderRadiusLG: 12,
       borderRadiusSM: 6,
@@ -55,8 +73,8 @@ export function buildFluticsTheme(mode: 'light' | 'dark'): ThemeConfig {
         itemHeight: 40,
         itemMarginInline: 8,
         itemBorderRadius: 8,
-        itemSelectedColor: '#2563EB',
-        itemSelectedBg: dark ? 'rgba(37, 99, 235, 0.18)' : '#EFF6FF',
+        itemSelectedColor: primary,
+        itemSelectedBg: dark ? primaryTint(primary, 0.18) : primaryTint(primary, 0.08),
         itemHoverBg: dark ? 'rgba(255,255,255,0.04)' : '#F9FAFB',
         iconSize: 16,
       },
@@ -64,7 +82,7 @@ export function buildFluticsTheme(mode: 'light' | 'dark'): ThemeConfig {
         headerBg: dark ? '#1A1F2B' : '#F9FAFB',
         headerColor: dark ? '#9CA3AF' : '#6B7280',
         headerSplitColor: dark ? '#2A3140' : '#E5E7EB',
-        rowHoverBg: dark ? 'rgba(37, 99, 235, 0.08)' : '#F0F7FF',
+        rowHoverBg: dark ? primaryTint(primary, 0.08) : primaryTint(primary, 0.06),
         cellPaddingBlock: 14,
         cellPaddingBlockMD: 12,
         cellPaddingInline: 16,
@@ -122,4 +140,14 @@ export const fluticsRadius = {
   md: 8,
   lg: 12,
   pill: 999,
+} as const;
+
+export const fluticsType = {
+  caption: 12,
+  body: 14,
+  bodyStrong: 14,
+  titleSm: 16,
+  title: 18,
+  titleLg: 20,
+  display: 24,
 } as const;

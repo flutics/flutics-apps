@@ -79,7 +79,7 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
             width: 32,
             height: 32,
             borderRadius: 8,
-            background: '#0e7c66',
+            background: token.colorPrimary,
             color: '#fff',
             display: 'grid',
             placeItems: 'center',
@@ -97,7 +97,13 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
           </div>
         )}
       </div>
-      <Menu mode="inline" selectedKeys={[selected]} items={items} style={{ flex: 1, border: 'none' }} />
+      <Menu
+        mode="inline"
+        className="flutics-menu"
+        selectedKeys={[selected]}
+        items={items}
+        style={{ flex: 1, border: 'none' }}
+      />
       {user && !collapsed && (
         <div
           style={{
@@ -105,14 +111,39 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
             margin: token.marginSM,
             borderRadius: token.borderRadius,
             background: token.colorFillQuaternary,
+            display: 'flex',
+            gap: token.marginSM,
+            alignItems: 'center',
           }}
         >
+          <div
+            style={{
+              width: 32,
+              height: 32,
+              borderRadius: 999,
+              background: token.colorPrimaryBg,
+              color: token.colorPrimary,
+              display: 'grid',
+              placeItems: 'center',
+              fontWeight: 600,
+              fontSize: 12,
+              flexShrink: 0,
+            }}
+          >
+            {user.name
+              .split(/\s+/)
+              .slice(0, 2)
+              .map((p) => p[0]?.toUpperCase() ?? '')
+              .join('')}
+          </div>
+          <div>
           <Typography.Text strong style={{ display: 'block' }}>
             {user.name}
           </Typography.Text>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
             compras
           </Typography.Text>
+          </div>
         </div>
       )}
     </Sider>

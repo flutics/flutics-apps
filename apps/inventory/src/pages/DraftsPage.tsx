@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Col, InputNumber, List, Row, Space, Table, Typography, theme } from 'antd';
+import { Button, Card, Col, InputNumber, List, Row, Space, Typography, theme } from 'antd';
+import { InventoryTable } from '../components/InventoryTable';
 import { DownloadOutlined, FilePdfOutlined, LockOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useAction, useAppRoute, useQuery } from '@flutics/sdk';
 import { DRAFT_STATUS } from '../utils/labels';
@@ -104,7 +105,7 @@ export function DraftsPage() {
                 )}
               </Space>
             </Card>
-            <Table
+            <InventoryTable
               rowKey="id"
               dataSource={lines.rows}
               columns={[
