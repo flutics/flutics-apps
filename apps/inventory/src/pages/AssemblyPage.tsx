@@ -12,7 +12,7 @@ export function AssemblyPage() {
   const flushAlertEmails = useAction('flush_stock_alert_emails');
 
   const postMovement = async (args: Record<string, unknown>) => {
-    await post.run(args);
+    await post.run({ ...args, client_ref: crypto.randomUUID() });
     while (true) {
       try {
         await flushAlertEmails.run({});
@@ -32,6 +32,7 @@ export function AssemblyPage() {
       reason: 'Consumo na montagem',
     });
     toast('Componentes consumidos');
+    await queue.refetch();
   };
 
   const onOutput = async (values: Record<string, unknown>) => {
@@ -44,6 +45,7 @@ export function AssemblyPage() {
       reason: 'Saída de montagem',
     });
     toast('Produto acabado registrado');
+    await queue.refetch();
   };
 
   return (
