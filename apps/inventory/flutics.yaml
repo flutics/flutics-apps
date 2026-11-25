@@ -1,0 +1,1698 @@
+manifest: 1
+name: Estoque
+slug: inventory
+version: 0.1.0
+description: Estoque, compras e fornecedores para operações industriais.
+category: Operations
+color: "#0e7c66"
+toolchain: "2026.10"
+owners: [group:ops-admin]
+agent: all
+
+sequences:
+  - name: mc
+    mask: "MC-{yy}-{0000}"
+  - name: mv
+    mask: "MV-{yy}{mm}-{00000}"
+
+state_machines:
+  purchase_draft:
+    table: purchase_drafts
+    field: status
+    transitions:
+      draft: { approve: approved, cancel: cancelled }
+      approved: { send: sent, cancel: cancelled }
+      sent: { receive_partial: partially_received, receive_full: received, cancel: cancelled }
+      partially_received: { receive_full: received, cancel: cancelled }
+
+tables:
+  settings:
+    columns:
+      singleton: { type: text, required: true, unique: true, default: "main", max_length: 16 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      locale: { type: text, default: "pt-BR", max_length: 16 }
+      timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
+      default_location_id: { type: uuid }
+      alert_email_enabled: { type: boolean, default: true }
+      auto_draft_on_alert: { type: boolean, default: true }
+      draft_approval_required: { type: boolean, default: true }
+    hooks:
+      - |
+        create or replace function {schema}.fx_exponent(cur text) returns int
+        language sql immutable as $$
+        select case upper(cur) when 'JPY' then 0 when 'CLP' then 0 else 2 end
+        $$;
+        create or replace function {schema}.round_half_even(val numeric, places int) returns numeric
+        language plpgsql immutable as $fn$
+        declare p int := greatest(0, places);
+        declare factor numeric := power(10::numeric, p);
+        declare scaled numeric;
+        declare whole numeric;
+        declare rem numeric;
+        begin
+        if val is null then return null; end if;
+        scaled := val * factor;
+        whole := trunc(scaled);
+        rem := scaled - whole;
+        if abs(rem) > 0.5 then
+        return (sign(val) * (abs(whole) + 1)) / factor;
+        elsif abs(rem) < 0.5 then
+        return whole / factor;
+        else
+        if mod(abs(whole), 2) = 0 then
+        return whole / factor;
+        else
+        return (sign(val) * (abs(whole) + 1)) / factor;
+        end if;
+        end if;
+        end;
+        $fn$;
+        create sequence if not exists {schema}.seq_mc;
+        create sequence if not exists {schema}.seq_mv;
+    rls:
+      select: "true"
+      insert: "has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+
+  suppliers:
+    columns:
+      name: { type: text, required: true, max_length: 200 }
+      trade_name: { type: text, max_length: 200 }
+      tax_id_type: { type: enum, values: [cnpj, cpf, ein, vat, other, none], default: none }
+      tax_id: { type: text, max_length: 32 }
+      category: { type: text, max_length: 120 }
+      city: { type: text, max_length: 120 }
+      email: { type: text, max_length: 200 }
+      phone: { type: text, max_length: 40 }
+      website: { type: text, max_length: 200 }
+      address: { type: json }
+      payment_terms: { type: text, max_length: 120 }
+      lead_time_days: { type: int, min: 0 }
+      min_order_minor: { type: bigint, min: 0 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      rating: { type: int, min: 0, max: 5 }
+      status: { type: enum, values: [active, evaluating, inactive], default: active }
+      active: { type: boolean, default: true }
+    hooks:
+      - "create unique index if not exists suppliers_tax_id_uq on {schema}.suppliers (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('ops-admin') or has_group('viewer')"
+      insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      update: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+
+  supplier_contacts:
+    columns:
+      supplier_id: { type: ref, table: suppliers, on_delete: cascade, required: true }
+      full_name: { type: text, required: true, max_length: 160 }
+      email: { type: text, max_length: 200 }
+      phone: { type: text, max_length: 40 }
+      role: { type: enum, values: [sales, finance, logistics, quality, other], default: sales }
+      role_note: { type: text, max_length: 200 }
+      is_primary: { type: boolean, default: false }
+      receives_drafts: { type: boolean, default: false }
+    hooks:
+      - "create unique index if not exists supplier_contacts_primary_uq on {schema}.supplier_contacts (supplier_id) where is_primary and deleted_at is null"
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('ops-admin') or has_group('viewer')"
+      insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      update: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+
+  items:
+    columns:
+      sku: { type: text, required: true, unique: true, max_length: 40 }
+      name: { type: text, required: true, max_length: 200 }
+      kind: { type: enum, values: [raw_material, component, semi_finished, finished_good, packaging, consumable], required: true }
+      uom: { type: text, default: un, max_length: 16 }
+      category: { type: text, max_length: 80 }
+      spec: { type: text, max_length: 400 }
+      track_lots: { type: boolean, default: false }
+      min_qty: { type: "numeric(18,4)", default: 0, min: 0 }
+      reorder_qty: { type: "numeric(18,4)", default: 0, min: 0 }
+      preferred_supplier_id: { type: ref, table: suppliers }
+      std_cost_minor: { type: bigint, min: 0 }
+      active: { type: boolean, default: true }
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
+      insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      update: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+
+  supplier_items:
+    columns:
+      supplier_id: { type: ref, table: suppliers, on_delete: cascade, required: true }
+      item_id: { type: ref, table: items, on_delete: cascade, required: true }
+      supplier_sku: { type: text, max_length: 80 }
+      description: { type: text, max_length: 400 }
+      price_minor: { type: bigint, min: 0 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      price_valid_until: { type: date }
+      moq: { type: "numeric(18,4)", default: 1, min: 0.0001 }
+      pack_qty: { type: "numeric(18,4)", default: 1, min: 0.0001 }
+      lead_time_days: { type: int, min: 0 }
+      preferred: { type: boolean, default: false }
+      active: { type: boolean, default: true }
+    hooks:
+      - "create unique index if not exists supplier_items_sup_item_uq on {schema}.supplier_items (supplier_id, item_id) where deleted_at is null"
+      - "create unique index if not exists supplier_items_pref_uq on {schema}.supplier_items (item_id) where preferred and active and deleted_at is null"
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('ops-admin') or has_group('viewer')"
+      insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      update: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+
+  locations:
+    columns:
+      code: { type: text, required: true, unique: true, max_length: 24 }
+      name: { type: text, required: true, max_length: 120 }
+      kind: { type: enum, values: [warehouse, bin, wip, shipping, quarantine], default: warehouse }
+      parent_id: { type: ref, table: locations }
+      reservable: { type: boolean, default: true }
+      sort: { type: int, default: 10 }
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('viewer')"
+      insert: "has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+
+  lots:
+    columns:
+      item_id: { type: ref, table: items, on_delete: cascade, required: true }
+      lot_code: { type: text, required: true, max_length: 80 }
+      received_on: { type: date }
+      supplier_id: { type: ref, table: suppliers }
+      notes: { type: text, max_length: 400 }
+    hooks:
+      - "create unique index if not exists lots_item_code_uq on {schema}.lots (item_id, lot_code) where deleted_at is null"
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer')"
+      insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      update: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+
+  purchase_drafts:
+    columns:
+      number: { type: text, required: true, unique: true, max_length: 32 }
+      supplier_id: { type: ref, table: suppliers }
+      status: { type: enum, values: [draft, approved, sent, partially_received, received, cancelled], default: draft }
+      origin: { type: enum, values: [auto_alert, run, manual], default: manual }
+      currency: { type: text, default: BRL, max_length: 3 }
+      total_minor: { type: bigint, default: 0, min: 0 }
+      expected_on: { type: date }
+      notes: { type: text, max_length: 2000 }
+      run_id: { type: ref, table: replenishment_runs }
+      approved_by: { type: user }
+      approved_at: { type: timestamp }
+      sent_at: { type: timestamp }
+      sent_to: { type: text, max_length: 400 }
+      client_ref: { type: uuid, unique: true }
+    hooks:
+      - "create unique index if not exists purchase_drafts_open_uq on {schema}.purchase_drafts (coalesce(supplier_id, '00000000-0000-0000-0000-000000000000'::uuid), currency) where status = 'draft' and deleted_at is null"
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('finance') or has_group('viewer')"
+      insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      update: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      delete: "false"
+
+  purchase_draft_lines:
+    columns:
+      draft_id: { type: ref, table: purchase_drafts, on_delete: cascade, required: true }
+      item_id: { type: ref, table: items, on_delete: restrict, required: true }
+      supplier_item_id: { type: ref, table: supplier_items }
+      reason: { type: enum, values: [shortage, low_stock, manual], default: manual }
+      qty_suggested: { type: "numeric(18,4)", min: 0 }
+      qty: { type: "numeric(18,4)", min: 0.0001 }
+      qty_locked: { type: boolean, default: false }
+      uom: { type: text, max_length: 16 }
+      unit_price_minor: { type: bigint, default: 0, min: 0 }
+      line_total_minor: { type: bigint, default: 0, min: 0 }
+      order_refs: { type: json }
+      alert_id: { type: ref, table: stock_alerts }
+      received_qty: { type: "numeric(18,4)", default: 0, min: 0 }
+    hooks:
+      - "create unique index if not exists purchase_draft_lines_uq on {schema}.purchase_draft_lines (draft_id, item_id) where deleted_at is null"
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('finance') or has_group('viewer')"
+      insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      update: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+
+  replenishment_runs:
+    columns:
+      scope: { type: enum, values: [all, shortages, low_stock], required: true }
+      supplier_id: { type: uuid }
+      result: { type: json }
+      client_ref: { type: uuid, unique: true }
+    hooks:
+      - |
+        create or replace function {schema}.trg_replenishment_run() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        
+        declare
+        v_item record;
+        v_qty_sugg numeric(18,4);
+        v_draft_id uuid;
+        v_line_id uuid;
+        v_number text;
+        v_count int := 0;
+        begin
+        for v_item in
+        select i.id as item_id, i.uom, i.min_qty, i.reorder_qty,
+        coalesce(sum(b.on_hand - b.reserved),0) as available,
+        si.id as sup_item, si.supplier_id, si.moq, si.pack_qty, si.price_minor
+        from {schema}.items i
+        left join {schema}.stock_balances b on b.item_id = i.id
+        left join {schema}.supplier_items si on si.item_id = i.id and si.active and si.preferred
+        where i.active and i.deleted_at is null
+        and (new.scope = 'all' or (new.scope = 'low_stock' and coalesce(sum(b.on_hand - b.reserved),0) < i.min_qty))
+        group by i.id, i.uom, i.min_qty, i.reorder_qty, si.id, si.supplier_id, si.moq, si.pack_qty, si.price_minor
+        loop
+        if new.supplier_id is not null and v_item.supplier_id is distinct from new.supplier_id then continue; end if;
+        if new.scope = 'shortages' and not exists (select 1 from {schema}.shortages s where s.item_id = v_item.item_id and s.status = 'open') then continue; end if;
+        v_qty_sugg := greatest(v_item.reorder_qty, v_item.min_qty - v_item.available);
+        if v_qty_sugg <= 0 then continue; end if;
+        if coalesce(v_item.moq,1) > 0 then v_qty_sugg := ceil(v_qty_sugg / v_item.moq) * v_item.moq; end if;
+        if coalesce(v_item.pack_qty,1) > 0 then v_qty_sugg := ceil(v_qty_sugg / v_item.pack_qty) * v_item.pack_qty; end if;
+        select id into v_draft_id from {schema}.purchase_drafts where status = 'draft'
+        and coalesce(supplier_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(v_item.supplier_id, '00000000-0000-0000-0000-000000000000'::uuid)
+        and deleted_at is null limit 1;
+        if v_draft_id is null then
+        v_number := ('MC-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_mc')::text, 4, '0'));
+        insert into {schema}.purchase_drafts (number, supplier_id, status, origin, currency, run_id, client_ref)
+        values (v_number, v_item.supplier_id, 'draft', 'run', 'BRL', new.id, gen_random_uuid())
+        returning id into v_draft_id;
+        else
+        update {schema}.purchase_drafts set run_id = new.id where id = v_draft_id;
+        end if;
+        insert into {schema}.purchase_draft_lines (draft_id, item_id, supplier_item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor)
+        values (v_draft_id, v_item.item_id, v_item.sup_item, 'low_stock', v_qty_sugg, v_qty_sugg, v_item.uom,
+        coalesce(v_item.price_minor,0), coalesce(v_item.price_minor,0) * v_qty_sugg::bigint)
+        on conflict do nothing;
+        v_count := v_count + 1;
+        end loop;
+        update {schema}.replenishment_runs set result = json_build_object('lines', v_count) where id = new.id;
+        return new;
+        end;
+        
+        $$;
+        drop trigger if exists trg_trg_replenishment_run on {schema}.replenishment_runs;
+        create trigger trg_trg_replenishment_run after insert on {schema}.replenishment_runs for each row execute function {schema}.trg_replenishment_run();
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer')"
+      insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+
+  stock_movements:
+    columns:
+      number: { type: text, required: true, unique: true, max_length: 32 }
+      kind: { type: enum, values: [receipt, issue, transfer, adjustment, assembly_consume, assembly_output, ship, count], required: true }
+      item_id: { type: ref, table: items, on_delete: restrict, required: true }
+      from_location_id: { type: ref, table: locations }
+      to_location_id: { type: ref, table: locations }
+      lot_id: { type: ref, table: lots }
+      qty: { type: "numeric(18,4)", required: true, min: 0.0001 }
+      unit_cost_minor: { type: bigint, min: 0 }
+      sales_order_line_id: { type: uuid }
+      purchase_draft_line_id: { type: ref, table: purchase_draft_lines }
+      reason: { type: text, max_length: 400 }
+      reverses_id: { type: uuid, unique: true }
+      client_ref: { type: uuid, unique: true }
+    indexes: [[item_id, created_at], [sales_order_line_id]]
+    hooks:
+      - |
+        create or replace function {schema}.trg_stock_movement() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        
+        declare
+        v_lot_key text := '';
+        v_row record;
+        v_on_hand numeric(18,4);
+        v_reserved numeric(18,4);
+        v_available numeric(18,4);
+        v_min numeric(18,4);
+        v_shortage numeric(18,4);
+        v_incoming numeric(18,4);
+        v_sev text;
+        v_alert_id uuid;
+        v_old_sev text;
+        v_auto boolean;
+        v_pref_sup uuid;
+        v_draft_id uuid;
+        v_draft_line_id uuid;
+        v_qty_sugg numeric(18,4);
+        v_moq numeric(18,4);
+        v_pack numeric(18,4);
+        v_price bigint;
+        v_sup_item uuid;
+        v_loc uuid;
+        v_number text;
+        begin
+        if new.lot_id is not null then
+        select coalesce(lot_code, '') into v_lot_key from {schema}.lots where id = new.lot_id;
+        end if;
+        
+        if new.kind in ('receipt', 'assembly_output') then
+        if new.to_location_id is null then raise exception 'to_location required'; end if;
+        insert into {schema}.stock_balances (item_id, location_id, lot_key, on_hand, reserved, last_movement_at)
+        values (new.item_id, new.to_location_id, v_lot_key, new.qty, 0, now())
+        on conflict (item_id, location_id, lot_key) where deleted_at is null
+        do update set on_hand = {schema}.stock_balances.on_hand + excluded.on_hand,
+        last_movement_at = now();
+        elsif new.kind in ('issue', 'assembly_consume', 'ship') then
+        if new.from_location_id is null then raise exception 'from_location required'; end if;
+        select on_hand, reserved into v_on_hand, v_reserved from {schema}.stock_balances
+        where item_id = new.item_id and location_id = new.from_location_id and lot_key = v_lot_key
+        for update;
+        if v_on_hand is null or v_on_hand < new.qty then
+        raise exception 'insufficient stock';
+        end if;
+        update {schema}.stock_balances set on_hand = on_hand - new.qty, last_movement_at = now()
+        where item_id = new.item_id and location_id = new.from_location_id and lot_key = v_lot_key;
+        if new.kind in ('assembly_consume','ship') and new.sales_order_line_id is not null then
+        update {schema}.reservations set status = 'consumed'
+        where sales_order_line_id = new.sales_order_line_id and item_id = new.item_id and status = 'active';
+        update {schema}.stock_balances set reserved = greatest(0, reserved - new.qty)
+        where item_id = new.item_id and location_id = new.from_location_id and lot_key = v_lot_key;
+        if new.kind = 'ship' then
+        insert into {schema}.line_progress (sales_order_line_id, shipped_qty, shipped_at)
+        values (new.sales_order_line_id, new.qty, now())
+        on conflict (sales_order_line_id) do update
+        set shipped_qty = {schema}.line_progress.shipped_qty + excluded.shipped_qty,
+        shipped_at = now();
+        else
+        insert into {schema}.line_progress (sales_order_line_id, assembly_started_at)
+        values (new.sales_order_line_id, now())
+        on conflict (sales_order_line_id) do update
+        set assembly_started_at = coalesce({schema}.line_progress.assembly_started_at, excluded.assembly_started_at);
+        end if;
+        end if;
+        elsif new.kind = 'transfer' then
+        if new.from_location_id is null or new.to_location_id is null then raise exception 'locations required'; end if;
+        select on_hand into v_on_hand from {schema}.stock_balances
+        where item_id = new.item_id and location_id = new.from_location_id and lot_key = v_lot_key for update;
+        if v_on_hand is null or v_on_hand < new.qty then raise exception 'insufficient stock'; end if;
+        update {schema}.stock_balances set on_hand = on_hand - new.qty, last_movement_at = now()
+        where item_id = new.item_id and location_id = new.from_location_id and lot_key = v_lot_key;
+        insert into {schema}.stock_balances (item_id, location_id, lot_key, on_hand, reserved, last_movement_at)
+        values (new.item_id, new.to_location_id, v_lot_key, new.qty, 0, now())
+        on conflict (item_id, location_id, lot_key) where deleted_at is null
+        do update set on_hand = {schema}.stock_balances.on_hand + excluded.on_hand, last_movement_at = now();
+        elsif new.kind in ('adjustment','count') then
+        v_loc := coalesce(new.to_location_id, new.from_location_id);
+        if v_loc is null then raise exception 'location required'; end if;
+        insert into {schema}.stock_balances (item_id, location_id, lot_key, on_hand, reserved, last_movement_at)
+        values (new.item_id, v_loc, v_lot_key, greatest(0, new.qty), 0, now())
+        on conflict (item_id, location_id, lot_key) where deleted_at is null
+        do update set on_hand = greatest(0, {schema}.stock_balances.on_hand + (new.qty - case when new.kind = 'count' then {schema}.stock_balances.on_hand else 0 end)),
+        last_movement_at = now();
+        end if;
+        
+        if new.kind = 'assembly_output' and new.sales_order_line_id is not null then
+        insert into {schema}.line_progress (sales_order_line_id, finished_qty, finished_at)
+        values (new.sales_order_line_id, new.qty, now())
+        on conflict (sales_order_line_id) do update
+        set finished_qty = {schema}.line_progress.finished_qty + excluded.finished_qty,
+        finished_at = now();
+        end if;
+        
+        if new.kind = 'receipt' and new.purchase_draft_line_id is not null then
+        update {schema}.purchase_draft_lines set received_qty = received_qty + new.qty where id = new.purchase_draft_line_id;
+        update {schema}.shortages set status = 'covered'
+        where covered_by_draft_line_id = new.purchase_draft_line_id and status = 'open';
+        select pd.id, pd.status into v_draft_id, v_sev from {schema}.purchase_draft_lines pdl
+        join {schema}.purchase_drafts pd on pd.id = pdl.draft_id
+        where pdl.id = new.purchase_draft_line_id;
+        if v_draft_id is not null then
+        select bool_and(received_qty >= qty) into v_auto from {schema}.purchase_draft_lines where draft_id = v_draft_id and deleted_at is null;
+        update {schema}.purchase_drafts set status = case when v_auto then 'received' else 'partially_received' end where id = v_draft_id;
+        end if;
+        end if;
+        
+        select coalesce(sum(b.on_hand),0), coalesce(sum(b.reserved),0), coalesce(i.min_qty,0)
+        into v_on_hand, v_reserved, v_min
+        from {schema}.items i
+        left join {schema}.stock_balances b on b.item_id = i.id and b.deleted_at is null
+        left join {schema}.locations l on l.id = b.location_id and l.reservable
+        where i.id = new.item_id group by i.min_qty;
+        v_available := v_on_hand - v_reserved;
+        select coalesce(sum(qty_short),0) into v_shortage from {schema}.shortages
+        where item_id = new.item_id and status = 'open' and deleted_at is null;
+        select coalesce(sum(pdl.qty - pdl.received_qty),0) into v_incoming
+        from {schema}.purchase_draft_lines pdl
+        join {schema}.purchase_drafts pd on pd.id = pdl.draft_id
+        where pdl.item_id = new.item_id and pd.status in ('draft','approved','sent','partially_received') and pdl.deleted_at is null and pd.deleted_at is null;
+        
+        select auto_draft_on_alert into v_auto from {schema}.settings where singleton = 'main' and deleted_at is null limit 1;
+        
+        if v_shortage > 0 or (v_min > 0 and (v_available <= 0 or v_available < v_min)) then
+        v_sev := case when v_shortage > 0 then 'shortage' when v_available <= 0 then 'stockout' else 'low_stock' end;
+        select id, severity into v_alert_id, v_old_sev from {schema}.stock_alerts
+        where item_id = new.item_id and status in ('open','acknowledged') and deleted_at is null
+        order by created_at limit 1 for update;
+        if v_alert_id is null then
+        insert into {schema}.stock_alerts (item_id, severity, status, available_now, min_qty, shortage_qty, first_triggered_at, last_triggered_at, last_movement_id)
+        values (new.item_id, v_sev, 'open', v_available, v_min, v_shortage, now(), now(), new.id)
+        returning id into v_alert_id;
+        insert into {schema}.stock_alert_events (alert_id, kind, movement_id, data, at)
+        values (v_alert_id, 'opened', new.id, json_build_object('available', v_available), now());
+        else
+        update {schema}.stock_alerts set trigger_count = trigger_count + 1, last_triggered_at = now(),
+        available_now = v_available, min_qty = v_min, shortage_qty = v_shortage, last_movement_id = new.id,
+        severity = case
+        when v_sev = 'shortage' or v_old_sev = 'shortage' then 'shortage'
+        when v_sev = 'stockout' or v_old_sev = 'stockout' then 'stockout'
+        else 'low_stock' end
+        where id = v_alert_id;
+        insert into {schema}.stock_alert_events (alert_id, kind, movement_id, data, at)
+        values (v_alert_id, case when v_sev <> v_old_sev then 'escalated' else 'retriggered' end, new.id,
+        json_build_object('available', v_available), now());
+        end if;
+        
+        if coalesce(v_auto, true) then
+        select si.supplier_id, si.id, si.moq, si.pack_qty, si.price_minor
+        into v_pref_sup, v_sup_item, v_moq, v_pack, v_price
+        from {schema}.supplier_items si
+        where si.item_id = new.item_id and si.active and si.preferred and si.deleted_at is null
+        order by si.updated_at desc limit 1;
+        v_qty_sugg := v_shortage + greatest(0, v_min - v_available - v_incoming);
+        if v_min > 0 and v_available < v_min then
+        select coalesce(reorder_qty,0) into v_reserved from {schema}.items where id = new.item_id;
+        v_qty_sugg := greatest(v_qty_sugg, v_reserved);
+        end if;
+        if coalesce(v_moq,1) > 0 then v_qty_sugg := ceil(v_qty_sugg / v_moq) * v_moq; end if;
+        if coalesce(v_pack,1) > 0 then v_qty_sugg := ceil(v_qty_sugg / v_pack) * v_pack; end if;
+        if v_qty_sugg <= 0 then v_qty_sugg := coalesce(v_moq,1); end if;
+        select id into v_draft_id from {schema}.purchase_drafts
+        where status = 'draft' and coalesce(supplier_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(v_pref_sup, '00000000-0000-0000-0000-000000000000'::uuid)
+        and currency = 'BRL' and deleted_at is null limit 1 for update;
+        if v_draft_id is null then
+        v_number := ('MC-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_mc')::text, 4, '0'));
+        insert into {schema}.purchase_drafts (number, supplier_id, status, origin, currency, notes)
+        values (v_number, v_pref_sup, 'draft', 'auto_alert', 'BRL', 'Gerado por alerta')
+        returning id into v_draft_id;
+        end if;
+        select id, qty_locked into v_draft_line_id, v_auto from {schema}.purchase_draft_lines
+        where draft_id = v_draft_id and item_id = new.item_id and deleted_at is null limit 1 for update;
+        if v_draft_line_id is null then
+        insert into {schema}.purchase_draft_lines (draft_id, item_id, supplier_item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor, alert_id)
+        values (v_draft_id, new.item_id, v_sup_item, case when v_shortage > 0 then 'shortage' else 'low_stock' end,
+        v_qty_sugg, v_qty_sugg, (select uom from {schema}.items where id = new.item_id), coalesce(v_price,0),
+        coalesce(v_price,0) * v_qty_sugg::bigint, v_alert_id)
+        returning id into v_draft_line_id;
+        insert into {schema}.stock_alert_events (alert_id, kind, data, at)
+        values (v_alert_id, 'draft_line_added', json_build_object('draft_line_id', v_draft_line_id, 'qty', v_qty_sugg), now());
+        else
+        update {schema}.purchase_draft_lines set qty_suggested = v_qty_sugg,
+        qty = case when qty_locked then qty else v_qty_sugg end,
+        unit_price_minor = coalesce(v_price, unit_price_minor),
+        line_total_minor = coalesce(v_price, unit_price_minor) * qty::bigint
+        where id = v_draft_line_id;
+        end if;
+        update {schema}.stock_alerts set draft_line_id = v_draft_line_id where id = v_alert_id;
+        update {schema}.purchase_drafts set total_minor = (
+        select coalesce(sum(line_total_minor),0) from {schema}.purchase_draft_lines where draft_id = v_draft_id and deleted_at is null
+        ) where id = v_draft_id;
+        end if;
+        else
+        update {schema}.stock_alerts set status = 'resolved', resolved_at = now()
+        where item_id = new.item_id and status <> 'resolved' and deleted_at is null
+        returning id into v_alert_id;
+        if v_alert_id is not null then
+        insert into {schema}.stock_alert_events (alert_id, kind, movement_id, at)
+        values (v_alert_id, 'resolved', new.id, now());
+        end if;
+        end if;
+        return new;
+        end;
+        
+        $$;
+        drop trigger if exists trg_trg_stock_movement on {schema}.stock_movements;
+        create trigger trg_trg_stock_movement after insert on {schema}.stock_movements for each row execute function {schema}.trg_stock_movement();
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('viewer')"
+      insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      update: "false"
+      delete: "false"
+
+  stock_balances:
+    columns:
+      item_id: { type: ref, table: items, on_delete: cascade, required: true }
+      location_id: { type: ref, table: locations, on_delete: cascade, required: true }
+      lot_key: { type: text, default: "", max_length: 80 }
+      on_hand: { type: "numeric(18,4)", default: 0 }
+      reserved: { type: "numeric(18,4)", default: 0 }
+      last_movement_at: { type: timestamp }
+    hooks:
+      - "create unique index if not exists stock_balances_uq on {schema}.stock_balances (item_id, location_id, lot_key) where deleted_at is null"
+      - "alter table {schema}.stock_balances drop constraint if exists stock_balances_on_hand_nonneg"
+      - "alter table {schema}.stock_balances add constraint stock_balances_on_hand_nonneg check (on_hand >= 0)"
+      - "alter table {schema}.stock_balances drop constraint if exists stock_balances_reserved_nonneg"
+      - "alter table {schema}.stock_balances add constraint stock_balances_reserved_nonneg check (reserved >= 0)"
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('viewer')"
+      insert: "false"
+      update: "false"
+      delete: "false"
+
+  reservations:
+    columns:
+      sales_order_line_id: { type: uuid, required: true }
+      sales_order_id: { type: uuid, required: true }
+      order_number: { type: text, max_length: 40 }
+      item_id: { type: ref, table: items, on_delete: cascade, required: true }
+      location_id: { type: ref, table: locations, on_delete: cascade, required: true }
+      qty: { type: "numeric(18,4)", required: true, min: 0.0001 }
+      status: { type: enum, values: [active, consumed, released], default: active }
+      revision: { type: int, default: 0 }
+      source_key: { type: text, unique: true, max_length: 200 }
+    indexes: [[sales_order_line_id]]
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('viewer')"
+      insert: "false"
+      update: "false"
+      delete: "false"
+
+  reservation_requests:
+    columns:
+      sales_order_id: { type: uuid, required: true }
+      revision: { type: int, required: true }
+      kind: { type: enum, values: [reserve, release], required: true }
+      payload: { type: json }
+      result: { type: json }
+      status: { type: enum, values: [done, partial, failed], default: done }
+      source_key: { type: text, unique: true, max_length: 200 }
+    hooks:
+      - |
+        create or replace function {schema}.trg_reservation_request() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        
+        declare
+        v_payload jsonb;
+        v_line jsonb;
+        v_item uuid;
+        v_qty numeric(18,4);
+        v_need numeric(18,4);
+        v_avail numeric(18,4);
+        v_reserved numeric(18,4);
+        v_loc record;
+        v_short numeric(18,4);
+        v_total_reserved numeric(18,4) := 0;
+        v_total_short numeric(18,4) := 0;
+        begin
+        if new.status <> 'done' and new.status is not null then return new; end if;
+        v_payload := coalesce(new.payload, '[]'::jsonb);
+        if new.kind = 'reserve' then
+        for v_line in select * from jsonb_array_elements(v_payload) loop
+        v_item := (v_line->>'item_id')::uuid;
+        v_qty := (v_line->>'qty')::numeric;
+        v_need := v_qty;
+        for v_loc in
+        select b.location_id, greatest(0, b.on_hand - b.reserved) as avail, l.sort
+        from {schema}.stock_balances b
+        join {schema}.locations l on l.id = b.location_id and l.reservable
+        where b.item_id = v_item and b.deleted_at is null
+        order by l.sort, b.location_id
+        loop
+        exit when v_need <= 0;
+        v_avail := v_loc.avail;
+        if v_avail <= 0 then continue; end if;
+        v_reserved := least(v_need, v_avail);
+        update {schema}.stock_balances set reserved = reserved + v_reserved
+        where item_id = v_item and location_id = v_loc.location_id;
+        insert into {schema}.reservations (sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key)
+        values ((v_line->>'sales_order_line_id')::uuid, new.sales_order_id, v_line->>'order_number', v_item,
+        v_loc.location_id, v_reserved, 'active', new.revision,
+        new.source_key || ':' || v_item::text || ':' || v_loc.location_id::text);
+        v_need := v_need - v_reserved;
+        v_total_reserved := v_total_reserved + v_reserved;
+        end loop;
+        if v_need > 0 then
+        insert into {schema}.shortages (sales_order_line_id, sales_order_id, order_number, item_id, qty_short, status)
+        values ((v_line->>'sales_order_line_id')::uuid, new.sales_order_id, v_line->>'order_number', v_item, v_need, 'open')
+        on conflict do nothing;
+        v_total_short := v_total_short + v_need;
+        end if;
+        insert into {schema}.line_progress (sales_order_line_id, reserved_pct)
+        values ((v_line->>'sales_order_line_id')::uuid, least(100, (v_qty - v_need) / nullif(v_qty,0) * 100))
+        on conflict (sales_order_line_id) do update set reserved_pct = excluded.reserved_pct,
+        reserved_complete_at = case when excluded.reserved_pct >= 100 then now() else {schema}.line_progress.reserved_complete_at end;
+        end loop;
+        update {schema}.reservation_requests set status = case when v_total_short > 0 then 'partial' else 'done' end,
+        result = json_build_object('reserved', v_total_reserved, 'short', v_total_short) where id = new.id;
+        elsif new.kind = 'release' then
+        update {schema}.reservations set status = 'released'
+        where sales_order_id = new.sales_order_id and revision = new.revision and status = 'active';
+        update {schema}.stock_balances b set reserved = greatest(0, reserved - r.qty)
+        from {schema}.reservations r
+        where r.item_id = b.item_id and r.location_id = b.location_id and r.sales_order_id = new.sales_order_id and r.revision = new.revision;
+        update {schema}.shortages set status = 'cancelled'
+        where sales_order_id = new.sales_order_id and status = 'open';
+        update {schema}.reservation_requests set status = 'done', result = json_build_object('released', true) where id = new.id;
+        end if;
+        return new;
+        end;
+        
+        $$;
+        drop trigger if exists trg_trg_reservation_request on {schema}.reservation_requests;
+        create trigger trg_trg_reservation_request after insert on {schema}.reservation_requests for each row execute function {schema}.trg_reservation_request();
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
+      insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      update: "false"
+      delete: "false"
+
+  shortages:
+    columns:
+      sales_order_line_id: { type: uuid, required: true }
+      sales_order_id: { type: uuid, required: true }
+      order_number: { type: text, max_length: 40 }
+      item_id: { type: ref, table: items, on_delete: cascade, required: true }
+      qty_short: { type: "numeric(18,4)", required: true, min: 0.0001 }
+      status: { type: enum, values: [open, covered, cancelled], default: open }
+      covered_by_draft_line_id: { type: ref, table: purchase_draft_lines }
+    hooks:
+      - "create unique index if not exists shortages_open_uq on {schema}.shortages (sales_order_line_id, item_id) where status = 'open' and deleted_at is null"
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('viewer')"
+      insert: "false"
+      update: "false"
+      delete: "false"
+
+  stock_alerts:
+    columns:
+      item_id: { type: ref, table: items, on_delete: cascade, required: true }
+      severity: { type: enum, values: [low_stock, stockout, shortage], required: true }
+      status: { type: enum, values: [open, acknowledged, resolved], default: open }
+      available_now: { type: "numeric(18,4)", default: 0 }
+      min_qty: { type: "numeric(18,4)", default: 0 }
+      shortage_qty: { type: "numeric(18,4)", default: 0 }
+      trigger_count: { type: int, default: 1, min: 1 }
+      first_triggered_at: { type: timestamp }
+      last_triggered_at: { type: timestamp }
+      last_movement_id: { type: uuid }
+      draft_line_id: { type: ref, table: purchase_draft_lines }
+      acknowledged_by: { type: user }
+      resolved_at: { type: timestamp }
+    hooks:
+      - "create unique index if not exists stock_alerts_item_open_uq on {schema}.stock_alerts (item_id) where status <> 'resolved' and deleted_at is null"
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('viewer')"
+      insert: "false"
+      update: "has_group('purchasing') or has_group('purchasing-lead') or has_group('warehouse') or has_group('ops-admin')"
+      delete: "false"
+
+  stock_alert_events:
+    columns:
+      alert_id: { type: ref, table: stock_alerts, on_delete: cascade, required: true }
+      kind: { type: enum, values: [opened, retriggered, escalated, draft_line_added, acknowledged, resolved], required: true }
+      movement_id: { type: uuid }
+      data: { type: json }
+      at: { type: timestamp, default: $now }
+    indexes: [[alert_id, at]]
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('viewer')"
+      insert: "false"
+      update: "false"
+      delete: "false"
+
+  line_progress:
+    columns:
+      sales_order_line_id: { type: uuid, required: true, unique: true }
+      reserved_complete_at: { type: timestamp }
+      reserved_pct: { type: "numeric(5,2)", default: 0, min: 0, max: 100 }
+      assembly_started_at: { type: timestamp }
+      finished_qty: { type: "numeric(18,4)", default: 0, min: 0 }
+      finished_at: { type: timestamp }
+      shipped_qty: { type: "numeric(18,4)", default: 0, min: 0 }
+      shipped_at: { type: timestamp }
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('viewer')"
+      insert: "false"
+      update: "false"
+      delete: "false"
+
+queries:
+  - id: stock_kpis
+    description: KPIs agregados do estoque para o painel principal.
+    sql: |
+      select
+        (select count(*) from items i where i.active and i.deleted_at is null) as active_items,
+        (select count(*) from stock_alerts a where a.status in ('open','acknowledged') and a.deleted_at is null) as alerts_open,
+        (select count(*) from purchase_drafts d where d.status = 'draft' and d.deleted_at is null) as drafts_open,
+        (select count(*) from items i where i.active and i.deleted_at is null
+          and coalesce((select sum(b.on_hand - b.reserved) from stock_balances b where b.item_id = i.id and b.deleted_at is null),0) < i.min_qty) as below_min,
+        (select count(*) from items i where i.active and i.deleted_at is null
+          and coalesce((select sum(b.on_hand) from stock_balances b where b.item_id = i.id and b.deleted_at is null),0) <= 0) as stockouts
+      from settings s where s.singleton = 'main' and s.deleted_at is null
+      order by s.singleton, s.id
+    rate_limit: 120/min
+
+  - id: stock_list
+    description: Lista paginada de itens com saldos, disponível e alertas.
+    sql: |
+      with bal as (
+        select b.item_id,
+               coalesce(sum(b.on_hand),0) as on_hand,
+               coalesce(sum(b.reserved),0) as reserved,
+               coalesce(sum(b.on_hand - b.reserved),0) as available
+        from stock_balances b
+        join locations l on l.id = b.location_id and l.reservable
+        where b.deleted_at is null and (:location_id is null or b.location_id = :location_id)
+        group by b.item_id
+      ), incoming as (
+        select pdl.item_id, coalesce(sum(pdl.qty - pdl.received_qty),0) as incoming_qty
+        from purchase_draft_lines pdl
+        join purchase_drafts pd on pd.id = pdl.draft_id
+        where pd.status in ('draft','approved','sent','partially_received')
+          and pdl.deleted_at is null and pd.deleted_at is null
+        group by pdl.item_id
+      ), alert as (
+        select distinct on (item_id) item_id, severity, status
+        from stock_alerts where status in ('open','acknowledged') and deleted_at is null
+        order by item_id, last_triggered_at desc
+      )
+      select i.id, i.sku, i.name, i.kind, i.uom, i.min_qty,
+             coalesce(bal.on_hand,0) as on_hand, coalesce(bal.reserved,0) as reserved,
+             coalesce(bal.available,0) as available, coalesce(inc.incoming_qty,0) as incoming_qty,
+             a.severity as alert_severity,
+             case
+               when exists (select 1 from shortages s where s.item_id = i.id and s.status = 'open') then 'shortage'
+               when coalesce(bal.available,0) <= 0 and i.min_qty > 0 then 'stockout'
+               when coalesce(bal.on_hand,0) < i.min_qty then 'below_min'
+               else 'ok'
+             end as situation
+      from items i
+      left join bal on bal.item_id = i.id
+      left join incoming inc on inc.item_id = i.id
+      left join alert a on a.item_id = i.id
+      where i.active and i.deleted_at is null
+        and (:filter is null or :filter = 'all'
+          or (:filter = 'attention' and (coalesce(bal.available,0) < i.min_qty or a.item_id is not null))
+          or (:filter = 'raw_material' and i.kind = 'raw_material')
+          or (:filter = 'component' and i.kind = 'component')
+          or (:filter = 'semi_finished' and i.kind = 'semi_finished')
+          or (:filter = 'finished_good' and i.kind = 'finished_good')
+          or (:filter = 'packaging' and i.kind = 'packaging')
+          or (:filter = 'consumable' and i.kind = 'consumable'))
+        and (:q is null or i.sku ilike '%' || :q || '%' or i.name ilike '%' || :q || '%')
+      order by i.name, i.id
+      limit :limit offset :offset
+    args:
+      filter: { type: enum, values: [all, attention, raw_material, component, semi_finished, finished_good, packaging, consumable], optional: true, description: Filtro por tipo ou atenção. }
+      location_id: { type: uuid, optional: true, description: Restringe saldos a um local. }
+      q: { type: text, optional: true, max_length: 80, description: Busca por SKU ou nome. }
+      limit: { type: int, default: 50, min: 1, max: 200, description: Tamanho da página. }
+      offset: { type: int, default: 0, min: 0, description: Deslocamento da página. }
+    rate_limit: 120/min
+
+  - id: item_detail
+    description: Cabeçalho de um item de estoque.
+    sql: |
+      select i.id, i.sku, i.name, i.kind, i.uom, i.category, i.spec, i.min_qty, i.reorder_qty,
+             i.std_cost_minor, i.active, s.name as preferred_supplier
+      from items i left join suppliers s on s.id = i.preferred_supplier_id
+      where i.id = :item_id and i.deleted_at is null
+      order by i.id
+    args:
+      item_id: { type: uuid, required: true, description: Id do item. }
+    rate_limit: 120/min
+
+  - id: item_balances
+    description: Saldos do item por local e lote.
+    sql: |
+      select b.id, b.location_id, l.code as location_code, l.name as location_name, b.lot_key,
+             b.on_hand, b.reserved, (b.on_hand - b.reserved) as available, b.last_movement_at
+      from stock_balances b join locations l on l.id = b.location_id
+      where b.item_id = :item_id and b.deleted_at is null
+      order by l.sort, l.code, b.lot_key, b.id
+    args:
+      item_id: { type: uuid, required: true, description: Id do item. }
+    rate_limit: 120/min
+
+  - id: item_movements
+    description: Histórico de movimentações do item.
+    sql: |
+      select m.id, m.number, m.kind, m.qty, m.reason, m.created_at, m.reverses_id,
+             fl.name as from_location, tl.name as to_location
+      from stock_movements m
+      left join locations fl on fl.id = m.from_location_id
+      left join locations tl on tl.id = m.to_location_id
+      where m.item_id = :item_id and m.deleted_at is null
+      order by m.created_at desc, m.id desc
+    args:
+      item_id: { type: uuid, required: true, description: Id do item. }
+    rate_limit: 120/min
+
+  - id: item_reservations
+    description: Reservas ativas e históricas do item.
+    sql: |
+      select r.id, r.order_number, r.sales_order_line_id, r.qty, r.status, r.location_id, r.revision, r.created_at
+      from reservations r where r.item_id = :item_id and r.deleted_at is null
+      order by r.created_at desc, r.id
+    args:
+      item_id: { type: uuid, required: true, description: Id do item. }
+    rate_limit: 120/min
+
+  - id: item_suppliers
+    description: Fornecedores mapeados para o item.
+    sql: |
+      select si.id, si.supplier_id, s.name as supplier, si.supplier_sku, si.price_minor, si.currency,
+             si.moq, si.pack_qty, si.lead_time_days, si.preferred, si.active
+      from supplier_items si join suppliers s on s.id = si.supplier_id
+      where si.item_id = :item_id and si.deleted_at is null
+      order by si.preferred desc, s.name, si.id
+    args:
+      item_id: { type: uuid, required: true, description: Id do item. }
+    rate_limit: 120/min
+
+  - id: alerts_list
+    description: Alertas de estoque com severidade e vínculo de minuta.
+    sql: |
+      select a.id, a.item_id, i.sku, i.name as item_name, a.severity, a.status, a.available_now, a.min_qty,
+             a.shortage_qty, a.trigger_count, a.last_triggered_at, pd.number as draft_number, a.draft_line_id
+      from stock_alerts a
+      join items i on i.id = a.item_id
+      left join purchase_draft_lines pdl on pdl.id = a.draft_line_id
+      left join purchase_drafts pd on pd.id = pdl.draft_id
+      where a.deleted_at is null
+        and (:status is null or a.status = :status)
+        and (:location_id is null or :location_id is not distinct from :location_id)
+      order by case when :sort = 'triggers' then a.trigger_count when :sort = 'recent' then extract(epoch from a.last_triggered_at) else
+        case a.severity when 'shortage' then 0 when 'stockout' then 1 else 2 end end,
+        a.last_triggered_at desc, a.id
+    args:
+      status: { type: enum, ref: stock_alerts.status, optional: true, description: Filtrar por status do alerta. }
+      sort: { type: enum, values: [severity, recent, triggers], optional: true, default: severity, description: Ordenação da lista. }
+      location_id: { type: uuid, optional: true, description: Reservado para filtro futuro por local. }
+    rate_limit: 120/min
+
+  - id: alert_events_recent
+    description: Linha do tempo recente de eventos de alerta.
+    sql: |
+      select e.id, e.alert_id, e.kind, e.at, e.movement_id, e.data, i.sku
+      from stock_alert_events e
+      join stock_alerts a on a.id = e.alert_id
+      join items i on i.id = a.item_id
+      where e.deleted_at is null
+      order by e.at desc, e.id desc
+      limit :limit
+    args:
+      limit: { type: int, default: 30, min: 1, max: 200, description: Quantidade de eventos. }
+    rate_limit: 120/min
+
+  - id: drafts_list
+    description: Lista de minutas de compra.
+    sql: |
+      select d.id, d.number, d.status, d.origin, d.currency, d.total_minor, d.expected_on,
+             s.name as supplier, d.updated_at
+      from purchase_drafts d left join suppliers s on s.id = d.supplier_id
+      where d.deleted_at is null
+        and (:status is null or :status = 'all' or d.status = :status)
+      order by d.updated_at desc, d.id desc
+    args:
+      status: { type: enum, values: [all, draft, approved, sent, partially_received, received, cancelled], optional: true, description: Filtrar minutas por status. }
+    rate_limit: 120/min
+
+  - id: draft_detail
+    description: Detalhe de uma minuta de compra.
+    sql: |
+      select d.id, d.number, d.status, d.origin, d.currency, d.total_minor, d.expected_on, d.notes,
+             d.approved_at, d.sent_at, d.sent_to, s.id as supplier_id, s.name as supplier, s.payment_terms
+      from purchase_drafts d left join suppliers s on s.id = d.supplier_id
+      where d.id = :draft_id and d.deleted_at is null
+      order by d.id
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+    rate_limit: 120/min
+
+  - id: draft_lines
+    description: Linhas de uma minuta de compra.
+    sql: |
+      select l.id, l.item_id, i.sku, i.name as item_name, l.reason, l.qty_suggested, l.qty, l.qty_locked,
+             l.uom, l.unit_price_minor, l.line_total_minor, l.received_qty, l.alert_id
+      from purchase_draft_lines l join items i on i.id = l.item_id
+      where l.draft_id = :draft_id and l.deleted_at is null
+      order by i.name, l.id
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+    rate_limit: 120/min
+
+  - id: suppliers_list
+    description: Lista de fornecedores com filtros.
+    sql: |
+      select s.id, s.name, s.category, s.city, s.status, s.lead_time_days, s.min_order_minor, s.currency, s.rating,
+        (select count(*) from supplier_items si where si.supplier_id = s.id and si.deleted_at is null) as item_count,
+        (select pd.number from purchase_drafts pd where pd.supplier_id = s.id and pd.status = 'draft' and pd.deleted_at is null order by pd.updated_at desc limit 1) as open_draft
+      from suppliers s
+      where s.deleted_at is null and s.active
+        and (:filter is null or :filter = 'all'
+          or (:filter = 'open_draft' and exists (select 1 from purchase_drafts pd where pd.supplier_id = s.id and pd.status = 'draft'))
+          or (:filter = 'evaluating' and s.status = 'evaluating')
+          or (:filter = 'inactive' and s.status = 'inactive'))
+        and (:category is null or s.category = :category)
+        and (:q is null or s.name ilike '%' || :q || '%')
+      order by s.name, s.id
+    args:
+      filter: { type: enum, values: [all, open_draft, evaluating, inactive], optional: true, description: Filtro de situação. }
+      q: { type: text, optional: true, max_length: 80, description: Busca por nome. }
+      category: { type: text, optional: true, max_length: 80, description: Categoria do fornecedor. }
+    rate_limit: 120/min
+
+  - id: supplier_detail
+    description: Detalhe de fornecedor.
+    sql: |
+      select s.id, s.name, s.trade_name, s.category, s.city, s.email, s.phone, s.website, s.payment_terms,
+             s.lead_time_days, s.min_order_minor, s.currency, s.rating, s.status
+      from suppliers s where s.id = :supplier_id and s.deleted_at is null
+      order by s.id
+    args:
+      supplier_id: { type: uuid, required: true, description: Id do fornecedor. }
+    rate_limit: 120/min
+
+  - id: supplier_items_list
+    description: Itens fornecidos por um fornecedor.
+    sql: |
+      select si.id, si.item_id, i.sku, i.name, si.supplier_sku, si.price_minor, si.currency, si.moq, si.pack_qty,
+             si.lead_time_days, si.preferred, si.price_valid_until
+      from supplier_items si join items i on i.id = si.item_id
+      where si.supplier_id = :supplier_id and si.deleted_at is null
+      order by si.preferred desc, i.name, si.id
+    args:
+      supplier_id: { type: uuid, required: true, description: Id do fornecedor. }
+    rate_limit: 120/min
+
+  - id: supplier_contacts_list
+    description: Contatos de um fornecedor.
+    sql: |
+      select c.id, c.full_name, c.email, c.phone, c.role, c.role_note, c.is_primary, c.receives_drafts
+      from supplier_contacts c
+      where c.supplier_id = :supplier_id and c.deleted_at is null
+      order by c.is_primary desc, c.full_name, c.id
+    args:
+      supplier_id: { type: uuid, required: true, description: Id do fornecedor. }
+    rate_limit: 120/min
+
+  - id: supplier_drafts
+    description: Minutas recentes de um fornecedor.
+    sql: |
+      select d.id, d.number, d.status, d.total_minor, d.updated_at
+      from purchase_drafts d
+      where d.supplier_id = :supplier_id and d.deleted_at is null
+      order by d.updated_at desc, d.id desc
+      limit 20
+    args:
+      supplier_id: { type: uuid, required: true, description: Id do fornecedor. }
+    rate_limit: 120/min
+
+  - id: supplier_receipts
+    description: Recebimentos recentes ligados a minutas do fornecedor.
+    sql: |
+      select m.id, m.number, m.qty, m.created_at, i.sku, pd.number as draft_number
+      from stock_movements m
+      join purchase_draft_lines pdl on pdl.id = m.purchase_draft_line_id
+      join purchase_drafts pd on pd.id = pdl.draft_id
+      join items i on i.id = m.item_id
+      where pd.supplier_id = :supplier_id and m.kind = 'receipt' and m.deleted_at is null
+      order by m.created_at desc, m.id desc
+      limit 30
+    args:
+      supplier_id: { type: uuid, required: true, description: Id do fornecedor. }
+    rate_limit: 120/min
+
+  - id: locations_list
+    description: Locais de estoque ordenados.
+    sql: |
+      select id, code, name, kind, parent_id, reservable, sort
+      from locations where deleted_at is null
+      order by sort, code, id
+    rate_limit: 120/min
+
+  - id: movements_recent
+    description: Movimentações recentes do workspace.
+    sql: |
+      select m.id, m.number, m.kind, m.qty, i.sku, m.created_at, m.reason
+      from stock_movements m join items i on i.id = m.item_id
+      where m.deleted_at is null
+      order by m.created_at desc, m.id desc
+      limit :limit
+    args:
+      limit: { type: int, default: 30, min: 1, max: 200, description: Quantidade de linhas. }
+    rate_limit: 120/min
+
+  - id: assembly_queue
+    description: Linhas com reservas ativas prontas para montagem.
+    sql: |
+      select lp.sales_order_line_id, r.order_number, r.item_id, i.sku, i.name,
+             sum(r.qty) filter (where r.status = 'active') as reserved_qty, lp.reserved_pct, lp.assembly_started_at
+      from reservations r
+      join items i on i.id = r.item_id
+      left join line_progress lp on lp.sales_order_line_id = r.sales_order_line_id
+      where r.status = 'active' and r.deleted_at is null
+      group by lp.sales_order_line_id, r.order_number, r.item_id, i.sku, i.name, lp.reserved_pct, lp.assembly_started_at
+      order by lp.reserved_pct desc nulls last, r.order_number, r.item_id
+    rate_limit: 120/min
+
+  - id: replenishment_preview
+    description: Prévia de itens que uma reposição automática incluiria.
+    sql: |
+      select i.id, i.sku, i.name, i.min_qty,
+             coalesce(sum(b.on_hand - b.reserved),0) as available, i.reorder_qty
+      from items i
+      left join stock_balances b on b.item_id = i.id and b.deleted_at is null
+      where i.active and i.deleted_at is null
+        and (:scope is null or :scope = 'all'
+          or (:scope = 'low_stock' and coalesce((select sum(b2.on_hand - b2.reserved) from stock_balances b2 where b2.item_id = i.id),0) < i.min_qty)
+          or (:scope = 'shortages' and exists (select 1 from shortages s where s.item_id = i.id and s.status = 'open')))
+      group by i.id, i.sku, i.name, i.min_qty, i.reorder_qty
+      order by i.name, i.id
+      limit 100
+    args:
+      scope: { type: enum, ref: replenishment_runs.scope, optional: true, description: Escopo da reposição. }
+    rate_limit: 60/min
+
+  - id: get_settings
+    description: Configurações globais do app Estoque.
+    sql: |
+      select id, singleton, currency, locale, timezone, default_location_id,
+             alert_email_enabled, auto_draft_on_alert, draft_approval_required
+      from settings where singleton = 'main' and deleted_at is null
+      order by singleton, id
+    rate_limit: 60/min
+
+  - id: search
+    description: Busca global por itens, fornecedores, minutas e alertas.
+    sql: |
+      with q as (select trim(:q) as term)
+      (select 'item'::text as kind, i.id, i.sku as label, i.name as subtitle, i.id::text as ref
+       from items i, q where i.deleted_at is null and i.active and (q.term is null or i.sku ilike '%'||q.term||'%' or i.name ilike '%'||q.term||'%')
+       order by i.name, i.id limit 15)
+      union all
+      (select 'supplier', s.id, s.name, s.category, s.id::text
+       from suppliers s, q where s.deleted_at is null and (q.term is null or s.name ilike '%'||q.term||'%')
+       order by s.name, s.id limit 10)
+      union all
+      (select 'draft', d.id, d.number, coalesce(sp.name,'Sem fornecedor'), d.id::text
+       from purchase_drafts d left join suppliers sp on sp.id = d.supplier_id, q
+       where d.deleted_at is null and (q.term is null or d.number ilike '%'||q.term||'%')
+       order by d.number desc, d.id limit 10)
+      union all
+      (select 'alert', a.id, i.sku, a.severity::text, a.id::text
+       from stock_alerts a join items i on i.id = a.item_id, q
+       where a.deleted_at is null and a.status <> 'resolved' and (q.term is null or i.sku ilike '%'||q.term||'%')
+       order by a.last_triggered_at desc, a.id limit 10)
+      order by kind, label, id
+    args:
+      q: { type: text, required: true, max_length: 120, description: Termo de busca. }
+    rate_limit: 120/min
+
+  - id: draft_supplier_emails
+    description: E-mails de contatos que recebem minutas para um fornecedor.
+    agent: false
+    sql: |
+      select sc.email
+      from purchase_drafts pd
+      join supplier_contacts sc on sc.supplier_id = pd.supplier_id
+      where pd.id = :draft_id and sc.receives_drafts and sc.email is not null and sc.deleted_at is null
+      order by sc.is_primary desc, sc.full_name, sc.id
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+    rate_limit: 60/min
+
+actions:
+  - id: post_movement
+    description: Registra uma movimentação de estoque no ledger append-only.
+    kind: transaction
+    agent: false
+    args:
+      kind: { type: enum, ref: stock_movements.kind, required: true, description: Tipo de movimento. }
+      item_id: { type: uuid, required: true, description: Item movimentado. }
+      from_location_id: { type: uuid, optional: true, description: Local de saída. }
+      to_location_id: { type: uuid, optional: true, description: Local de entrada. }
+      lot_id: { type: uuid, optional: true, description: Lote opcional. }
+      qty: { type: number, required: true, description: Quantidade. }
+      unit_cost_minor: { type: bigint, optional: true, description: Custo unitário em centavos. }
+      sales_order_line_id: { type: uuid, optional: true, description: Linha de pedido vinculada. }
+      purchase_draft_line_id: { type: uuid, optional: true, description: Linha de minuta para recebimento. }
+      reason: { type: text, optional: true, max_length: 400, description: Motivo livre. }
+      client_ref: { type: uuid, optional: true, description: Chave idempotente do cliente. }
+    mutations:
+      - kind: sequence.next
+        sequence: mv
+        into: mv_number
+      - kind: insert
+        table: stock_movements
+        into: movement_id
+        args:
+          number: ":mv_number"
+          kind: ":kind"
+          item_id: ":item_id"
+          from_location_id: ":from_location_id"
+          to_location_id: ":to_location_id"
+          lot_id: ":lot_id"
+          qty: ":qty"
+          unit_cost_minor: ":unit_cost_minor"
+          sales_order_line_id: ":sales_order_line_id"
+          purchase_draft_line_id: ":purchase_draft_line_id"
+          reason: ":reason"
+          client_ref: ":client_ref"
+    rate_limit: 120/min
+
+  - id: reverse_movement
+    description: Estorna uma movimentação criando linha reversa no ledger.
+    kind: transaction
+    agent: false
+    args:
+      movement_id: { type: uuid, required: true, description: Movimento original. }
+      reason: { type: text, optional: true, max_length: 400, description: Motivo do estorno. }
+    assertions:
+      - id: exists
+        sql: "select reverses_id is null from stock_movements where id = :movement_id for update"
+        error: { code: ALREADY_REVERSED, message: Movimento já estornado. }
+    mutations:
+      - kind: update
+        table: stock_movements
+        where: "id = :movement_id"
+        capture:
+          kind: kind
+          item_id: item_id
+          from_location_id: from_location_id
+          to_location_id: to_location_id
+          lot_id: lot_id
+          qty: qty
+          unit_cost_minor: unit_cost_minor
+          sales_order_line_id: sales_order_line_id
+          purchase_draft_line_id: purchase_draft_line_id
+        set:
+          reason: reason
+      - kind: sequence.next
+        sequence: mv
+        into: rev_number
+      - kind: insert
+        table: stock_movements
+        args:
+          number: ":rev_number"
+          kind: ":kind"
+          item_id: ":item_id"
+          from_location_id: ":to_location_id"
+          to_location_id: ":from_location_id"
+          lot_id: ":lot_id"
+          qty: ":qty"
+          unit_cost_minor: ":unit_cost_minor"
+          sales_order_line_id: ":sales_order_line_id"
+          purchase_draft_line_id: ":purchase_draft_line_id"
+          reason: ":reason"
+          reverses_id: ":movement_id"
+    rate_limit: 60/min
+
+  - id: reserve_for_order_v1
+    description: Reserva estoque para linhas de pedido externo (contrato v1).
+    kind: transaction
+    args:
+      sales_order_id: { type: uuid, required: true, description: Id do pedido de venda. }
+      revision: { type: int, required: true, description: Revisão do pedido. }
+      source_key: { type: text, required: true, max_length: 200, description: Chave idempotente. }
+      payload: { type: json, required: true, description: "Lista JSON de linhas com item_id, qty e sales_order_line_id." }
+    assertions:
+      - id: fresh
+        sql: "select not exists (select 1 from reservation_requests where source_key = :source_key)"
+        error: { code: DUPLICATE, message: Requisição já processada. }
+    mutations:
+      - kind: insert
+        table: reservation_requests
+        args:
+          sales_order_id: ":sales_order_id"
+          revision: ":revision"
+          kind: reserve
+          payload: ":payload"
+          source_key: ":source_key"
+    rate_limit: 120/min
+
+  - id: release_order_v1
+    description: Libera reservas de um pedido (contrato v1).
+    kind: transaction
+    args:
+      sales_order_id: { type: uuid, required: true, description: Id do pedido. }
+      revision: { type: int, required: true, description: Revisão. }
+      source_key: { type: text, required: true, max_length: 200, description: Chave idempotente. }
+    assertions:
+      - id: fresh
+        sql: "select not exists (select 1 from reservation_requests where source_key = :source_key)"
+        error: { code: DUPLICATE, message: Requisição já processada. }
+    mutations:
+      - kind: insert
+        table: reservation_requests
+        args:
+          sales_order_id: ":sales_order_id"
+          revision: ":revision"
+          kind: release
+          source_key: ":source_key"
+    rate_limit: 120/min
+
+  - id: generate_purchase_drafts
+    description: Dispara execução de reposição automática.
+    kind: transaction
+    agent: true
+    args:
+      scope: { type: enum, ref: replenishment_runs.scope, required: true, description: Escopo da reposição. }
+      supplier_id: { type: uuid, optional: true, description: Fornecedor opcional. }
+      client_ref: { type: uuid, optional: true, description: Idempotência. }
+    mutations:
+      - kind: insert
+        table: replenishment_runs
+        args:
+          scope: ":scope"
+          supplier_id: ":supplier_id"
+          client_ref: ":client_ref"
+    rate_limit: 30/min
+
+  - id: edit_draft_line
+    description: Edita quantidade de linha da minuta e trava qty_locked.
+    kind: transaction
+    agent: true
+    args:
+      line_id: { type: uuid, required: true, description: Id da linha. }
+      qty: { type: number, required: true, description: Nova quantidade. }
+    mutations:
+      - kind: update
+        table: purchase_draft_lines
+        where: "id = :line_id"
+        set:
+          qty: ":qty"
+          qty_locked: true
+    rate_limit: 60/min
+
+  - id: add_draft_line
+    description: Adiciona item manualmente a uma minuta rascunho.
+    kind: transaction
+    agent: true
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+      item_id: { type: uuid, required: true, description: Item. }
+      qty: { type: number, required: true, description: Quantidade. }
+      unit_price_minor: { type: bigint, optional: true, description: Preço unitário. }
+    mutations:
+      - kind: insert
+        table: purchase_draft_lines
+        args:
+          draft_id: ":draft_id"
+          item_id: ":item_id"
+          reason: manual
+          qty_suggested: ":qty"
+          qty: ":qty"
+          unit_price_minor: ":unit_price_minor"
+    rate_limit: 60/min
+
+  - id: move_draft_line
+    description: Move linha de minuta para outra minuta rascunho.
+    kind: transaction
+    agent: true
+    args:
+      line_id: { type: uuid, required: true, description: Linha a mover. }
+      target_draft_id: { type: uuid, required: true, description: Minuta destino. }
+    mutations:
+      - kind: update
+        table: purchase_draft_lines
+        where: "id = :line_id"
+        set:
+          draft_id: ":target_draft_id"
+    rate_limit: 60/min
+
+  - id: approve_purchase_draft
+    description: Aprova minuta de compra em rascunho.
+    kind: transaction
+    require: purchasing-lead
+    agent: true
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+    mutations:
+      - kind: transition
+        machine: purchase_draft
+        row: draft_id
+        event: approve
+    rate_limit: 30/min
+
+  - id: send_purchase_draft
+    description: Envia minuta aprovada ao fornecedor por e-mail.
+    kind: transaction
+    agent: { enabled: true, confirm: true }
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+    mutations:
+      - kind: transition
+        machine: purchase_draft
+        row: draft_id
+        event: send
+    after_commit:
+      - email:
+          to_query: draft_supplier_emails
+          subject: "Minuta de compra Lumina Bronze"
+          text: "Segue minuta de compra do workspace Flutics Lumina Bronze."
+    rate_limit: 20/min
+
+  - id: cancel_purchase_draft
+    description: Cancela minuta de compra.
+    kind: transaction
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+    mutations:
+      - kind: transition
+        machine: purchase_draft
+        row: draft_id
+        event: cancel
+    rate_limit: 30/min
+
+  - id: receive_draft_line
+    description: Registra recebimento de linha de minuta com movimento de entrada.
+    kind: transaction
+    agent: false
+    args:
+      line_id: { type: uuid, required: true, description: Linha da minuta. }
+      qty: { type: number, required: true, description: Quantidade recebida. }
+      location_id: { type: uuid, required: true, description: Local de destino. }
+    mutations:
+      - kind: update
+        table: purchase_draft_lines
+        where: "id = :line_id"
+        capture:
+          item_id: item_id
+        set:
+          qty: qty
+      - kind: sequence.next
+        sequence: mv
+        into: mv_number
+      - kind: insert
+        table: stock_movements
+        args:
+          number: ":mv_number"
+          kind: receipt
+          item_id: ":item_id"
+          to_location_id: ":location_id"
+          qty: ":qty"
+          purchase_draft_line_id: ":line_id"
+          reason: "Recebimento de minuta"
+    rate_limit: 60/min
+
+  - id: acknowledge_alert
+    description: Reconhece alerta de estoque aberto.
+    kind: transaction
+    agent: true
+    args:
+      alert_id: { type: uuid, required: true, description: Id do alerta. }
+    mutations:
+      - kind: update
+        table: stock_alerts
+        where: "id = :alert_id and status = 'open'"
+        set:
+          status: acknowledged
+    rate_limit: 60/min
+
+  - id: set_preferred_supplier
+    description: Define fornecedor preferido para um item.
+    kind: transaction
+    agent: true
+    args:
+      item_id: { type: uuid, required: true, description: Id do item. }
+      supplier_item_id: { type: uuid, required: true, description: Linha supplier_items. }
+    mutations:
+      - kind: update
+        optional: true
+        table: supplier_items
+        where: "item_id = :item_id and preferred"
+        set:
+          preferred: false
+      - kind: update
+        table: supplier_items
+        where: "id = :supplier_item_id and item_id = :item_id"
+        capture:
+          supplier_id: supplier_id
+        set:
+          preferred: true
+      - kind: update
+        table: items
+        where: "id = :item_id"
+        set:
+          preferred_supplier_id: ":supplier_id"
+    rate_limit: 60/min
+
+  - id: save_item
+    description: Cria ou atualiza item de estoque por SKU.
+    kind: merge_data
+    table: items
+    key: [sku]
+    upsert: true
+    args:
+      sku: { description: SKU único. }
+      name: { description: Nome do item. }
+      kind: { optional: true, description: Tipo do item. }
+      uom: { optional: true, description: Unidade. }
+      category: { optional: true, description: Categoria. }
+      min_qty: { optional: true, description: Estoque mínimo. }
+      reorder_qty: { optional: true, description: Quantidade de recompra. }
+      active: { optional: true, description: Ativo. }
+    rate_limit: 60/min
+
+  - id: save_supplier
+    description: Cria ou atualiza fornecedor.
+    kind: merge_data
+    table: suppliers
+    key: [id]
+    args:
+      id: { optional: true, description: Id para atualização. }
+      name: { description: Nome do fornecedor. }
+      trade_name: { optional: true, description: Nome fantasia. }
+      category: { optional: true, description: Categoria. }
+      city: { optional: true, description: Cidade. }
+      email: { optional: true, description: E-mail. }
+      status: { optional: true, description: Situação. }
+    rate_limit: 60/min
+
+  - id: save_supplier_contact
+    description: Cria ou atualiza contato de fornecedor.
+    kind: merge_data
+    table: supplier_contacts
+    key: [id]
+    args:
+      id: { optional: true, description: Id do contato. }
+      supplier_id: { description: Fornecedor. }
+      full_name: { description: Nome. }
+      email: { optional: true, description: E-mail. }
+      receives_drafts: { optional: true, description: Recebe minutas. }
+    rate_limit: 60/min
+
+  - id: save_supplier_item
+    description: Mapeia item a fornecedor.
+    kind: merge_data
+    table: supplier_items
+    key: [supplier_id, item_id]
+    upsert: true
+    args:
+      supplier_id: { description: Fornecedor. }
+      item_id: { description: Item. }
+      supplier_sku: { optional: true, description: SKU do fornecedor. }
+      price_minor: { optional: true, description: Preço em centavos. }
+      moq: { optional: true, description: MOQ. }
+      pack_qty: { optional: true, description: Embalagem. }
+      preferred: { optional: true, description: Preferido. }
+    rate_limit: 60/min
+
+  - id: save_location
+    description: Cria ou atualiza local de estoque.
+    kind: merge_data
+    table: locations
+    key: [code]
+    upsert: true
+    args:
+      code: { description: Código do local. }
+      name: { description: Nome. }
+      kind: { optional: true, description: Tipo. }
+      reservable: { optional: true, description: Reservável. }
+      sort: { optional: true, description: Ordem. }
+    rate_limit: 60/min
+
+  - id: save_settings
+    description: Atualiza configurações globais.
+    kind: merge_data
+    table: settings
+    key: [singleton]
+    args:
+      singleton: { default: main, description: Chave singleton. }
+      currency: { optional: true, description: Moeda padrão. }
+      locale: { optional: true, description: Locale. }
+      auto_draft_on_alert: { optional: true, description: Gera minuta ao alertar. }
+    rate_limit: 30/min
+
+  - id: seed_sample_data
+    description: Carrega dados fictícios Lumina Bronze Iluminação para demonstração.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    mutations:
+      - kind: merge
+        table: settings
+        key: [singleton]
+        upsert: true
+        args:
+          singleton: main
+          currency: BRL
+          locale: "pt-BR"
+          timezone: "America/Sao_Paulo"
+      - kind: merge
+        table: locations
+        key: [code]
+        upsert: true
+        args:
+          code: MATRIZ
+          name: Matriz
+          kind: warehouse
+          sort: 1
+      - kind: merge
+        table: suppliers
+        key: [name]
+        upsert: true
+        args:
+          name: Vidraria Horizonte
+          category: Vidros e difusores
+          city: Joinville
+          email: pedidos@vhorizonte.ind.br
+          payment_terms: "30 dias boleto"
+          lead_time_days: 28
+          min_order_minor: 150000
+          rating: 4
+          status: active
+      - kind: merge
+        table: items
+        key: [sku]
+        upsert: true
+        args:
+          sku: DV-LIS
+          name: Difusor vidro opalino Lis
+          kind: component
+          uom: un
+          min_qty: 40
+          reorder_qty: 60
+      - kind: insert
+        table: purchase_drafts
+        args:
+          number: MC-26-0031
+          status: draft
+          origin: manual
+          currency: BRL
+          notes: "Minuta demo Lumina Bronze"
+    rate_limit: 5/min
+
+  - id: clear_sample_data
+    description: Remove dados de exemplo Lumina Bronze.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    mutations:
+      - kind: delete
+        optional: true
+        table: purchase_drafts
+        where: "number like 'MC-26-%'"
+      - kind: delete
+        optional: true
+        table: items
+        where: "sku in ('DV-LIS','KF-M6','DR-LED20','LG-CUSN10')"
+      - kind: delete
+        optional: true
+        table: suppliers
+        where: "name = 'Vidraria Horizonte'"
+    rate_limit: 5/min
+
+exports:
+  - name: items_v1
+    description: Itens de estoque para apps consumidores.
+    visibility: protected
+    share_with: [app:sales, app:billing]
+    sql: |
+      select id, sku, name, kind, uom, category, min_qty, reorder_qty, std_cost_minor, active, preferred_supplier_id, updated_at
+      from items where deleted_at is null
+    columns:
+      id: uuid
+      sku: text
+      name: text
+      kind: text
+      uom: text
+      category: text
+      min_qty: number
+      reorder_qty: number
+      std_cost_minor: bigint
+      active: boolean
+      preferred_supplier_id: uuid
+      updated_at: timestamp
+
+  - name: suppliers_v1
+    description: Fornecedores para integração.
+    visibility: protected
+    share_with: [app:sales, app:billing]
+    sql: |
+      select id, name, category, city, status, lead_time_days, min_order_minor, currency, rating, active, updated_at
+      from suppliers where deleted_at is null
+    columns:
+      id: uuid
+      name: text
+      category: text
+      city: text
+      status: text
+      lead_time_days: int
+      min_order_minor: bigint
+      currency: text
+      rating: int
+      active: boolean
+      updated_at: timestamp
+
+  - name: stock_v1
+    description: Saldos com disponível derivado.
+    visibility: protected
+    share_with: [app:sales, app:billing]
+    sql: |
+      select b.item_id, b.location_id, b.lot_key, b.on_hand, b.reserved, (b.on_hand - b.reserved) as available, b.last_movement_at
+      from stock_balances b where b.deleted_at is null
+    columns:
+      item_id: uuid
+      location_id: uuid
+      lot_key: text
+      on_hand: number
+      reserved: number
+      available: number
+      last_movement_at: timestamp
+
+  - name: reservations_v1
+    description: Reservas ativas exportáveis.
+    visibility: protected
+    share_with: [app:sales, app:billing]
+    sql: |
+      select id, sales_order_id, sales_order_line_id, order_number, item_id, location_id, qty, status, revision, source_key, updated_at
+      from reservations where deleted_at is null
+    columns:
+      id: uuid
+      sales_order_id: uuid
+      sales_order_line_id: uuid
+      order_number: text
+      item_id: uuid
+      location_id: uuid
+      qty: number
+      status: text
+      revision: int
+      source_key: text
+      updated_at: timestamp
+
+  - name: line_progress_v1
+    description: Progresso de linhas de pedido.
+    visibility: protected
+    share_with: [app:sales, app:billing]
+    sql: |
+      select sales_order_line_id, reserved_pct, reserved_complete_at, assembly_started_at,
+             finished_qty, finished_at, shipped_qty, shipped_at, updated_at
+      from line_progress where deleted_at is null
+    columns:
+      sales_order_line_id: uuid
+      reserved_pct: number
+      reserved_complete_at: timestamp
+      assembly_started_at: timestamp
+      finished_qty: number
+      finished_at: timestamp
+      shipped_qty: number
+      shipped_at: timestamp
+      updated_at: timestamp
+
+  - name: reserve_for_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales, app:billing]
+
+  - name: release_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales, app:billing]
