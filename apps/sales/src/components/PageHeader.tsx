@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Space, Typography, theme } from 'antd';
 
-export function PageHeader({ title, extra }: { title: string; extra?: ReactNode }) {
+export function PageHeader({ title, extra }: { title: ReactNode; extra?: ReactNode }) {
   const { token } = theme.useToken();
   return (
     <div

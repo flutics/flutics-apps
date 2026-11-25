@@ -41,6 +41,8 @@ const QUERY_MAP: Record<string, unknown> = {
   order_events_list: SAMPLE.order_events_list,
   order_availability: SAMPLE.order_availability,
   line_status: SAMPLE.line_status,
+  line_availability: SAMPLE.line_availability,
+  line_movements: SAMPLE.line_movements,
   pipeline: SAMPLE.pipeline,
   products_list: SAMPLE.products_list,
   product_detail: SAMPLE.product_detail,
@@ -67,6 +69,12 @@ function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
       if (args?.line_id && row.line_id !== args.line_id) return false;
       return true;
     });
+  }
+  if (id === 'line_availability' && args?.line_id) {
+    return (SAMPLE.line_availability as { order_line_id: string }[]).filter((r) => r.order_line_id === args.line_id);
+  }
+  if (id === 'line_movements' && args?.line_id) {
+    return (SAMPLE.line_movements as unknown[]) ?? [];
   }
   if (id === 'quote_detail' && args?.quote_id) return all.filter((r) => (r as { id: string }).id === args.quote_id);
   if (id === 'account_detail' && args?.account_id) return all;

@@ -6,7 +6,7 @@ Flutics app for pipeline, quotes, orders, accounts, and contacts. Tenant = works
 
 **Inventory (phase 1, required):** imports in `flutics.yaml`:
 
-- Views: `inventory.items_v1`, `inventory.stock_v1`, `inventory.reservations_v1`, `inventory.line_progress_v1`
+- Views: `inventory.items_v1`, `inventory.stock_v1`, `inventory.reservations_v1`, `inventory.line_progress_v1`, `inventory.stock_movements_v1`
 - Actions: `inventory.reserve_for_order_v1`, `inventory.release_order_v1`
 
 **Billing / Inbox (phase 2, optional):** not declared as hard `imports:` until those apps ship. UI placeholders (faturamento tabs on order/item screens) are ready; wire `billing.*` exports when Billing is published.
