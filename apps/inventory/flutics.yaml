@@ -125,6 +125,7 @@ tables:
           v_number text;
           v_event_id uuid;
           v_event_kind text;
+          v_new_sev text;
         begin
           select coalesce(sum(b.on_hand),0), coalesce(sum(b.reserved),0), coalesce(i.min_qty,0)
           into v_on_hand, v_reserved, v_min
@@ -154,13 +155,18 @@ tables:
               returning id into v_event_id;
               perform {schema}.maybe_enqueue_stock_alert_email(v_event_id, p_movement_id, p_reservation_request_id);
             else
-              v_event_kind := case when v_sev <> v_old_sev then 'escalated' else 'retriggered' end;
-              update {schema}.stock_alerts set trigger_count = trigger_count + 1, last_triggered_at = now(),
-              available_now = v_available, min_qty = v_min, shortage_qty = v_shortage, last_movement_id = p_movement_id,
-              severity = case
+              v_new_sev := case
               when v_sev = 'shortage' or v_old_sev = 'shortage' then 'shortage'
               when v_sev = 'stockout' or v_old_sev = 'stockout' then 'stockout'
-              else 'low_stock' end
+              else 'low_stock' end;
+              v_event_kind := case
+              when v_new_sev = v_old_sev then 'retriggered'
+              when v_new_sev = 'shortage' and v_old_sev is distinct from 'shortage' then 'escalated'
+              when v_new_sev = 'stockout' and v_old_sev = 'low_stock' then 'escalated'
+              else 'retriggered' end;
+              update {schema}.stock_alerts set trigger_count = trigger_count + 1, last_triggered_at = now(),
+              available_now = v_available, min_qty = v_min, shortage_qty = v_shortage, last_movement_id = p_movement_id,
+              severity = v_new_sev
               where id = v_alert_id;
               insert into {schema}.stock_alert_events (alert_id, kind, movement_id, data, at)
               values (v_alert_id, v_event_kind, p_movement_id, json_build_object('available', v_available), now())
@@ -319,11 +325,22 @@ tables:
         create or replace function {schema}.lumina_clear_sample() returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
         begin
-          delete from {schema}.purchase_drafts where number like 'MC-26-00%' and deleted_at is null;
-          delete from {schema}.stock_movements where deleted_at is null and reason in ('Saldo inicial demo') and item_id in (
+          delete from {schema}.purchase_draft_lines where deleted_at is null and item_id in (
             select id from {schema}.items where sku in (
               'DV-LIS','DV-ANT','DR-LED20','LG-CUSN10','BR-FUND','AR-MONT','MOD-12W','SF-LUM80','PA-LUM80','PA-LUM40','CX-EXP','ETQ-BR'
             ) and deleted_at is null
+          );
+          delete from {schema}.purchase_drafts where deleted_at is null and (
+            number in ('MC-26-0031', 'MC-26-0028')
+            or notes in ('Gerado por alerta', 'Minuta demo Lumina Bronze')
+          );
+          delete from {schema}.stock_movements where deleted_at is null and (
+            reason in ('Saldo inicial demo')
+            or item_id in (
+              select id from {schema}.items where sku in (
+                'DV-LIS','DV-ANT','DR-LED20','LG-CUSN10','BR-FUND','AR-MONT','MOD-12W','SF-LUM80','PA-LUM80','PA-LUM40','CX-EXP','ETQ-BR'
+              ) and deleted_at is null
+            )
           );
           delete from {schema}.reservations where deleted_at is null and order_number = 'PV-24088';
           delete from {schema}.shortages where deleted_at is null and order_number = 'PV-24088';
@@ -975,7 +992,7 @@ tables:
     rls:
       select: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
       insert: "false"
-      update: "has_group('ops-admin')"
+      update: "has_group('purchasing') or has_group('purchasing-lead') or has_group('warehouse') or has_group('ops-admin')"
       delete: "false"
 
   line_progress:
@@ -1627,7 +1644,7 @@ actions:
     after_commit:
       - email:
           to_query: draft_supplier_emails
-          subject: "[Flutics] Minuta de compra {{draft_id}}"
+          subject: "[Flutics] Minuta de compra {{args.draft_id}}"
           text: "Segue minuta de compra gerada no app Flutics Estoque. Consulte o número da minuta no sistema."
     rate_limit: 20/min
 
@@ -1684,14 +1701,14 @@ actions:
     after_commit:
       - email:
           to_query: purchasing_group_emails
-          idempotency_key: "stock-alert-{{event_id}}"
-          subject: "[Flutics] Alerta {{severity}} — {{item_sku}}"
+          idempotency_key: "stock-alert-{{args.event_id}}"
+          subject: "[Flutics] Alerta {{args.severity}} — {{args.item_sku}}"
           text: |
             Alerta de estoque no app Flutics Estoque.
 
-            Item: {{item_sku}} — {{item_name}}
-            Severidade: {{event_kind}} ({{severity}})
-            Minuta: {{draft_number}}
+            Item: {{args.item_sku}} — {{args.item_name}}
+            Severidade: {{args.event_kind}} ({{args.severity}})
+            Minuta: {{args.draft_number}}
             Localize o alerta no app (Alertas ou busca ⌘K pelo SKU).
 
             — Flutics

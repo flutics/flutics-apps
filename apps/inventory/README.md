@@ -9,12 +9,10 @@ Colunas `sales_order_id` e `sales_order_line_id` já são `uuid` livres. Depois 
 
 ```yaml
 imports:
-  - app: sales
-    tables:
-      - sales.products_v1
-      - sales.bom_lines_v1
-      - sales.order_requirements_v1
-      - sales.order_lines_v1
+  - sales.products_v1
+  - sales.bom_lines_v1
+  - sales.order_requirements_v1
+  - sales.order_lines_v1
 ```
 
 Revalide e publique de novo para amarrar reservas e progresso de linha ao CRM.

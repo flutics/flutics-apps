@@ -54,7 +54,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(`http://127.0.0.1:5199/?theme=${theme}${hash}`);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: path.join(dir, `mobile-${theme}-${name}.png`), fullPage: true });
+      await page.screenshot({ path: path.join(dir, `mobile-${theme}-${name}.png`), fullPage: false });
     });
   }
 
@@ -66,6 +66,6 @@ for (const theme of ['light', 'dark'] as const) {
     await page.waitForTimeout(300);
     await page.keyboard.type('DV');
     await page.waitForTimeout(400);
-    await page.screenshot({ path: path.join(dir, `mobile-${theme}-busca.png`), fullPage: true });
+    await page.screenshot({ path: path.join(dir, `mobile-${theme}-busca.png`), fullPage: false });
   });
 }
