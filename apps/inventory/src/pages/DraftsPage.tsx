@@ -19,6 +19,7 @@ export function DraftsPage() {
   const send = useAction('send_purchase_draft');
   const cancel = useAction('cancel_purchase_draft');
   const receive = useAction('receive_draft_line');
+  const flushAlertEmails = useAction('flush_stock_alert_emails');
   const locations = useQuery<{ id: string; name: string }>('locations_list');
   const [defaultLoc, setDefaultLoc] = useState<string | undefined>();
 
@@ -139,6 +140,13 @@ export function DraftsPage() {
                         onClick={async () => {
                           if (!defaultLoc) return;
                           await receive.run({ line_id: r.id, item_id: r.item_id, qty: r.qty, location_id: defaultLoc });
+                          while (true) {
+                            try {
+                              await flushAlertEmails.run({});
+                            } catch {
+                              break;
+                            }
+                          }
                           toast('Recebimento registrado');
                         }}
                       >
