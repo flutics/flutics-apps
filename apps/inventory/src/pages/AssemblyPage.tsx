@@ -1,4 +1,6 @@
-import { Button, Card, Form, InputNumber, Select, Space, Table, Typography } from 'antd';
+import { Button, Card, Form, InputNumber, Select, Space } from 'antd';
+import { InventoryTable } from '../components/InventoryTable';
+import { PageHeader } from '../components/PageHeader';
 import { toast, useAction, useQuery } from '@flutics/sdk';
 import { formatQty } from '../utils/labels';
 import { tabularNums } from '../utils/money';
@@ -46,9 +48,9 @@ export function AssemblyPage() {
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <Typography.Title level={4}>Montagem</Typography.Title>
+      <PageHeader title="Montagem" />
       <Card title="Fila de montagem" size="small">
-        <Table
+        <InventoryTable
           rowKey="sales_order_line_id"
           dataSource={queue.rows}
           columns={[

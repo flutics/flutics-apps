@@ -1,4 +1,6 @@
-import { Button, Card, Space, Table, Tabs, Typography, theme } from 'antd';
+import { Button, Card, Space, Tabs, Typography, theme } from 'antd';
+import { InventoryTable } from '../components/InventoryTable';
+import { PageSkeleton } from '../components/PageSkeleton';
 import { StarFilled, StarOutlined } from '@ant-design/icons';
 import { Link, toast, useAction, useQuery } from '@flutics/sdk';
 import { MOVEMENT_KIND, ITEM_KIND, formatQty } from '../utils/labels';
@@ -16,7 +18,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
   const prefer = useAction('set_preferred_supplier');
   const row = detail.rows[0];
 
-  if (!row && detail.loading) return <Typography.Text>Carregando…</Typography.Text>;
+  if (!row && detail.loading) return <PageSkeleton rows={4} />;
   if (!row) return <Typography.Text type="danger">Item não encontrado</Typography.Text>;
 
   return (
@@ -35,7 +37,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
             key: 'balances',
             label: 'Saldos',
             children: (
-              <Table
+              <InventoryTable
                 rowKey="id"
                 dataSource={balances.rows}
                 pagination={false}
@@ -53,7 +55,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
             key: 'movements',
             label: 'Movimentações',
             children: (
-              <Table
+              <InventoryTable
                 rowKey="id"
                 dataSource={movements.rows}
                 columns={[
@@ -92,7 +94,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
             key: 'reservations',
             label: 'Reservas',
             children: (
-              <Table
+              <InventoryTable
                 rowKey="id"
                 dataSource={reservations.rows}
                 columns={[
@@ -107,7 +109,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
             key: 'suppliers',
             label: 'Fornecedores',
             children: (
-              <Table
+              <InventoryTable
                 rowKey="id"
                 dataSource={suppliers.rows}
                 columns={[

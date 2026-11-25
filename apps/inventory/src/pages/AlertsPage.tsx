@@ -1,7 +1,11 @@
 import { useState } from 'react';
-import { Button, Card, Col, Row, Select, Space, Switch, Table, Tabs, Timeline, Typography, theme } from 'antd';
+import { Button, Card, Col, Row, Select, Space, Switch, Tabs, Timeline, Typography, theme } from 'antd';
 import { Link, navigateApp, toast, useAction, useQuery } from '@flutics/sdk';
-import { ALERT_SEVERITY, formatQty } from '../utils/labels';
+import { EmptyState } from '../components/EmptyState';
+import { InventoryTable } from '../components/InventoryTable';
+import { PageHeader } from '../components/PageHeader';
+import { SeverityPill } from '../components/SeverityPill';
+import { formatQty } from '../utils/labels';
 import { tabularNums } from '../utils/money';
 
 type AlertRow = {
@@ -33,7 +37,7 @@ export function AlertsPage() {
     <Row gutter={[16, 16]}>
       <Col xs={24} lg={16}>
         <Space direction="vertical" style={{ width: '100%' }}>
-          <Typography.Title level={4}>Alertas de estoque</Typography.Title>
+          <PageHeader title="Alertas de estoque" />
           <Tabs
             activeKey={status ?? 'open'}
             onChange={(k) => setStatus(k === 'all' ? undefined : k)}
@@ -48,7 +52,10 @@ export function AlertsPage() {
             { value: 'recent', label: 'Mais recentes' },
             { value: 'triggers', label: 'Mais disparos' },
           ]} />
-          <Table
+          {list.rows.length === 0 && !list.loading ? (
+            <EmptyState title="Nenhum alerta neste filtro" description="Alertas resolvidos ou reconhecidos aparecem nos outros separadores." />
+          ) : (
+          <InventoryTable
             rowKey="id"
             loading={list.loading}
             dataSource={list.rows}
@@ -62,7 +69,7 @@ export function AlertsPage() {
                   </Link>
                 ),
               },
-              { title: 'Situação', dataIndex: 'severity', render: (v: string) => ALERT_SEVERITY[v] ?? v },
+              { title: 'Situação', dataIndex: 'severity', render: (v: string) => <SeverityPill severity={v} /> },
               {
                 title: 'Disp.',
                 render: (_, r) => (
@@ -95,6 +102,7 @@ export function AlertsPage() {
               },
             ]}
           />
+          )}
         </Space>
       </Col>
       <Col xs={24} lg={8}>

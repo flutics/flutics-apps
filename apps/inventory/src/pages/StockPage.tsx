@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Button, Card, Col, Input, Progress, Row, Select, Space, Table, Tabs, Typography, theme } from 'antd';
+import { Button, Card, Input, Progress, Select, Space, Tabs, Typography, theme } from 'antd';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useAction, useQuery } from '@flutics/sdk';
+import { EmptyState } from '../components/EmptyState';
+import { InventoryTable } from '../components/InventoryTable';
+import { MetricStrip } from '../components/MetricStrip';
+import { PageHeader } from '../components/PageHeader';
+import { PageSkeleton } from '../components/PageSkeleton';
 import { SituationTag } from '../components/SituationTag';
 import { SampleDataBar } from '../components/SampleDataBar';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -41,6 +46,12 @@ const FILTERS = [
   { value: 'finished_good', label: 'Acabados' },
 ];
 
+function availableColor(situation: string, token: ReturnType<typeof theme.useToken>['token']) {
+  if (situation === 'shortage' || situation === 'stockout') return token.colorError;
+  if (situation === 'below_min') return token.colorWarning;
+  return token.colorText;
+}
+
 export function StockPage() {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);
@@ -73,14 +84,23 @@ export function StockPage() {
         ),
       },
       { title: 'Tipo', dataIndex: 'kind', render: (v: string) => ITEM_KIND[v] ?? v },
-      { title: 'Em estoque', dataIndex: 'on_hand', align: 'right' as const, render: (v: number) => <span style={tabularNums}>{formatQty(v)}</span> },
-      { title: 'Reservado', dataIndex: 'reserved', align: 'right' as const, render: (v: number) => <span style={tabularNums}>{formatQty(v)}</span> },
-      { title: 'Disponível', dataIndex: 'available', align: 'right' as const, render: (v: number) => <span style={tabularNums}>{formatQty(v)}</span> },
-      { title: 'Mínimo', dataIndex: 'min_qty', align: 'right' as const, render: (v: number, row: StockRow) => <span style={tabularNums}>{formatQty(v, row.uom)}</span> },
-      { title: 'A receber', dataIndex: 'incoming_qty', align: 'right' as const, render: (v: number) => <span style={tabularNums}>{v ? formatQty(v) : '—'}</span> },
+      { title: 'Em estoque', dataIndex: 'on_hand', align: 'right' as const, render: (v: number) => <span className="flutics-tabular" style={tabularNums}>{formatQty(v)}</span> },
+      { title: 'Reservado', dataIndex: 'reserved', align: 'right' as const, render: (v: number) => <span className="flutics-tabular" style={tabularNums}>{formatQty(v)}</span> },
+      {
+        title: 'Disponível',
+        dataIndex: 'available',
+        align: 'right' as const,
+        render: (v: number, row: StockRow) => (
+          <span className="flutics-tabular" style={{ ...tabularNums, color: availableColor(row.situation, token), fontWeight: 600 }}>
+            {formatQty(v)}
+          </span>
+        ),
+      },
+      { title: 'Mínimo', dataIndex: 'min_qty', align: 'right' as const, render: (v: number, row: StockRow) => <span className="flutics-tabular" style={tabularNums}>{formatQty(v, row.uom)}</span> },
+      { title: 'A receber', dataIndex: 'incoming_qty', align: 'right' as const, render: (v: number) => <span className="flutics-tabular" style={tabularNums}>{v ? formatQty(v) : '—'}</span> },
       { title: 'Situação', dataIndex: 'situation', render: (v: string) => <SituationTag situation={v} /> },
     ],
-    [],
+    [token],
   );
 
   const exportCsv = async () => {
@@ -99,55 +119,50 @@ export function StockPage() {
     toast('CSV exportado');
   };
 
+  if (list.loading && list.rows.length === 0) {
+    return <PageSkeleton rows={8} />;
+  }
+
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          Estoque
-        </Typography.Title>
-        <Space wrap>
-          <Button icon={<DownloadOutlined />} onClick={exportCsv}>
-            Exportar CSV
-          </Button>
-          <Button
-            loading={replenish.loading}
-            onClick={async () => {
-              await replenish.run({ scope: 'low_stock' });
-              toast('Minuta gerada');
-              navigateApp('/minutas');
-            }}
-          >
-            Gerar minuta
-          </Button>
-          <Button type="primary" onClick={() => navigateApp('/movimentar')}>
-            Movimentar
-          </Button>
-          <Button icon={<PlusOutlined />}>Novo item</Button>
-        </Space>
-      </div>
+      <PageHeader
+        title="Estoque"
+        extra={
+          <>
+            <Button icon={<DownloadOutlined />} onClick={exportCsv}>
+              Exportar CSV
+            </Button>
+            <Button
+              loading={replenish.loading}
+              onClick={async () => {
+                await replenish.run({ scope: 'low_stock' });
+                toast('Minuta gerada');
+                navigateApp('/minutas');
+              }}
+            >
+              Gerar minuta
+            </Button>
+            <Button type="primary" onClick={() => navigateApp('/movimentar')}>
+              Movimentar
+            </Button>
+            <Button icon={<PlusOutlined />}>Novo item</Button>
+          </>
+        }
+      />
 
       <SampleDataBar />
 
-      <Row gutter={[12, 12]}>
-        {[
+      <MetricStrip
+        items={[
           { label: 'Itens ativos', value: k?.active_items ?? '—' },
-          { label: 'Abaixo do mínimo', value: k?.below_min ?? '—' },
-          { label: 'Sem estoque ou com falta', value: k?.stockouts ?? '—' },
-          { label: 'Alertas abertos', value: k?.alerts_open ?? '—' },
-          { label: 'Minutas abertas', value: k?.drafts_open ?? '—' },
-        ].map((c) => (
-          <Col xs={12} md={8} lg={4} key={c.label}>
-            <Card size="small" styles={{ body: { padding: token.paddingSM } }}>
-              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                {c.label}
-              </Typography.Text>
-              <div style={{ ...tabularNums, fontSize: 22, fontWeight: 600 }}>{c.value}</div>
-            </Card>
-          </Col>
-        ))}
-      </Row>
+          { label: 'Abaixo do mínimo', value: k?.below_min ?? '—', emphasize: k?.below_min ? 'warning' : 'default' },
+          { label: 'Sem estoque ou com falta', value: k?.stockouts ?? '—', emphasize: k?.stockouts ? 'danger' : 'default' },
+          { label: 'Alertas abertos', value: k?.alerts_open ?? '—', emphasize: k?.alerts_open ? 'danger' : 'default' },
+          { label: 'Minutas abertas', value: k?.drafts_open ?? '—', emphasize: k?.drafts_open ? 'warning' : 'default' },
+        ]}
+      />
 
-      <Tabs activeKey={filter} onChange={setFilter} items={FILTERS.map((f) => ({ key: f.value, label: f.label }))} size="small" />
+      <Tabs activeKey={filter} onChange={setFilter} items={FILTERS.map((f) => ({ key: f.value, label: f.label }))} />
       <Space wrap>
         <Input.Search placeholder="Buscar SKU ou nome" allowClear onSearch={setQ} style={{ width: 220 }} />
         <Select
@@ -162,30 +177,36 @@ export function StockPage() {
 
       {mobile ? (
         <Space direction="vertical" style={{ width: '100%' }}>
-          {list.rows.map((row) => (
-            <Card key={row.id} size="small">
-              <Link to={`/item/${row.id}`}>
-                <Typography.Text strong>{row.name}</Typography.Text>
-              </Link>
-              <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-                {row.sku}
-              </Typography.Text>
-              <div style={{ marginTop: 8 }}>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  Disponível {formatQty(row.available, row.uom)} / mín. {formatQty(row.min_qty, row.uom)}
+          {list.rows.length === 0 ? (
+            <EmptyState title="Nenhum item neste filtro" description="Ajuste os filtros ou carregue dados de exemplo." />
+          ) : (
+            list.rows.map((row) => (
+              <Card key={row.id} size="small" style={{ borderRadius: token.borderRadiusLG }}>
+                <Link to={`/item/${row.id}`}>
+                  <Typography.Text strong>{row.name}</Typography.Text>
+                </Link>
+                <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                  {row.sku}
                 </Typography.Text>
-                <Progress
-                  percent={Math.min(100, (Number(row.available) / Math.max(Number(row.min_qty), 1)) * 100)}
-                  showInfo={false}
-                  strokeColor={row.situation === 'ok' ? token.colorSuccess : token.colorWarning}
-                />
-              </div>
-              <SituationTag situation={row.situation} />
-            </Card>
-          ))}
+                <div style={{ marginTop: 8 }}>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    Disponível {formatQty(row.available, row.uom)} / mín. {formatQty(row.min_qty, row.uom)}
+                  </Typography.Text>
+                  <Progress
+                    percent={Math.min(100, (Number(row.available) / Math.max(Number(row.min_qty), 1)) * 100)}
+                    showInfo={false}
+                    strokeColor={row.situation === 'ok' ? token.colorSuccess : token.colorWarning}
+                  />
+                </div>
+                <SituationTag situation={row.situation} />
+              </Card>
+            ))
+          )}
         </Space>
+      ) : list.rows.length === 0 ? (
+        <EmptyState title="Nenhum item neste filtro" description="Ajuste os filtros ou carregue dados de exemplo." />
       ) : (
-        <Table rowKey="id" loading={list.loading} dataSource={list.rows} columns={columns} pagination={{ pageSize: 50 }} size="middle" />
+        <InventoryTable rowKey="id" loading={list.loading} dataSource={list.rows} columns={columns} pagination={{ pageSize: 50 }} />
       )}
       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
         Disponível = em estoque − reservado
