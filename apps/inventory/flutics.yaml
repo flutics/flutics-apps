@@ -86,11 +86,13 @@ tables:
           select id into v_loc from {schema}.locations where code = 'MATRIZ' and deleted_at is null limit 1;
           select id into v_loc2 from {schema}.locations where code = 'WIP-MNT' and deleted_at is null limit 1;
           update {schema}.settings set default_location_id = v_loc where singleton = 'main' and deleted_at is null;
-          insert into {schema}.suppliers (name, trade_name, category, city, email, payment_terms, lead_time_days, min_order_minor, currency, rating, status) values
+          insert into {schema}.suppliers (name, trade_name, category, city, email, payment_terms, lead_time_days, min_order_minor, currency, rating, status)
+          select * from (values
             ('Vidraria Horizonte', 'Horizonte Vidros', 'Vidros e difusores', 'Joinville', 'pedidos@vhorizonte.ind.br', '30 dias boleto', 28, 150000, 'BRL', 4, 'active'),
             ('Fundição Vale do Bronze', 'FVB', 'Metais não ferrosos', 'São Leopoldo', 'compras@fvb.ind.br', '45 dias', 21, 80000, 'BRL', 5, 'active'),
             ('Eletro Lâmpadas Sul', 'EL Sul', 'LED e drivers', 'Curitiba', 'vendas@elsul.ind.br', '28 ddl', 14, 60000, 'BRL', 4, 'active')
-          on conflict do nothing;
+          ) v(name, trade_name, category, city, email, payment_terms, lead_time_days, min_order_minor, currency, rating, status)
+          where not exists (select 1 from {schema}.suppliers s where s.name = v.name and s.deleted_at is null);
           select id into v_sup1 from {schema}.suppliers where name = 'Vidraria Horizonte' and deleted_at is null limit 1;
           select id into v_sup2 from {schema}.suppliers where name = 'Fundição Vale do Bronze' and deleted_at is null limit 1;
           select id into v_sup3 from {schema}.suppliers where name = 'Eletro Lâmpadas Sul' and deleted_at is null limit 1;
