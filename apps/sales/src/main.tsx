@@ -1,0 +1,67 @@
+import { AppShell } from './layout/AppShell';
+import { useAppRoute } from '@flutics/sdk';
+import { OrdersPage } from './pages/OrdersPage';
+import { OrderDetailPage } from './pages/OrderDetailPage';
+import { LineItemPage } from './pages/LineItemPage';
+import { PipelinePage } from './pages/PipelinePage';
+import { QuotesPage } from './pages/QuotesPage';
+import { QuoteDetailPage } from './pages/QuoteDetailPage';
+import { ProductsPage } from './pages/ProductsPage';
+import { ProductDetailPage } from './pages/ProductDetailPage';
+import { AccountsPage } from './pages/AccountsPage';
+import { AccountDetailPage } from './pages/AccountDetailPage';
+import { ContactsPage } from './pages/ContactsPage';
+import { ContactDetailPage } from './pages/ContactDetailPage';
+import { SettingsPage } from './pages/SettingsPage';
+
+function decodeSeg(seg: string): string {
+  try {
+    return decodeURIComponent(seg);
+  } catch {
+    return seg;
+  }
+}
+
+function Router() {
+  const { path } = useAppRoute();
+  const p = path || '/';
+
+  const lineMatch = p.match(/^\/pedidos\/([^/]+)\/itens\/([^/]+)\/?$/);
+  if (lineMatch) {
+    return <LineItemPage orderId={decodeSeg(lineMatch[1])} lineId={decodeSeg(lineMatch[2])} />;
+  }
+
+  const orderMatch = p.match(/^\/pedidos\/([^/]+)\/?$/);
+  if (orderMatch) return <OrderDetailPage orderId={decodeSeg(orderMatch[1])} />;
+
+  if (p === '/pipeline' || p.startsWith('/pipeline/')) return <PipelinePage />;
+
+  const quoteMatch = p.match(/^\/orcamentos\/([^/]+)\/?$/);
+  if (quoteMatch) return <QuoteDetailPage quoteId={decodeSeg(quoteMatch[1])} />;
+  if (p === '/orcamentos' || p.startsWith('/orcamentos/')) return <QuotesPage />;
+
+  const productMatch = p.match(/^\/produtos\/([^/]+)\/?$/);
+  if (productMatch) return <ProductDetailPage productId={decodeSeg(productMatch[1])} />;
+  if (p === '/produtos' || p.startsWith('/produtos/')) return <ProductsPage />;
+
+  const accountMatch = p.match(/^\/empresas\/([^/]+)\/?$/);
+  if (accountMatch) return <AccountDetailPage accountId={decodeSeg(accountMatch[1])} />;
+  if (p === '/empresas' || p.startsWith('/empresas/')) return <AccountsPage />;
+
+  const contactMatch = p.match(/^\/contatos\/([^/]+)\/?$/);
+  if (contactMatch) return <ContactDetailPage contactId={decodeSeg(contactMatch[1])} />;
+  if (p === '/contatos' || p.startsWith('/contatos/')) return <ContactsPage />;
+
+  if (p === '/ajustes' || p.startsWith('/ajustes/')) return <SettingsPage />;
+
+  if (p === '/' || p === '') return <OrdersPage />;
+  return <OrdersPage />;
+}
+
+export default function SalesApp() {
+  return (
+    <AppShell>
+      <Router />
+    </AppShell>
+  );
+}
