@@ -69,6 +69,106 @@ tables:
         $fn$;
         create sequence if not exists {schema}.seq_mc;
         create sequence if not exists {schema}.seq_mv;
+        create or replace function {schema}.lumina_seed_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
+        declare
+          v_loc uuid; v_loc2 uuid; v_sup1 uuid; v_sup2 uuid; v_sup3 uuid;
+          v_item uuid; v_draft uuid; v_line uuid; v_mv text;
+        begin
+          insert into {schema}.settings (singleton, currency, locale, timezone, alert_email_enabled, auto_draft_on_alert, draft_approval_required)
+          values ('main', 'BRL', 'pt-BR', 'America/Sao_Paulo', true, true, true)
+          on conflict (singleton) where deleted_at is null do update set currency = excluded.currency, locale = excluded.locale, timezone = excluded.timezone;
+          insert into {schema}.locations (code, name, kind, reservable, sort) values
+            ('MATRIZ', 'Matriz — expedição', 'warehouse', true, 1),
+            ('WIP-MNT', 'WIP montagem', 'wip', true, 2),
+            ('QUAR-01', 'Quarentena entrada', 'quarantine', false, 3)
+          on conflict (code) where deleted_at is null do update set name = excluded.name;
+          select id into v_loc from {schema}.locations where code = 'MATRIZ' and deleted_at is null limit 1;
+          select id into v_loc2 from {schema}.locations where code = 'WIP-MNT' and deleted_at is null limit 1;
+          update {schema}.settings set default_location_id = v_loc where singleton = 'main' and deleted_at is null;
+          insert into {schema}.suppliers (name, trade_name, category, city, email, payment_terms, lead_time_days, min_order_minor, currency, rating, status) values
+            ('Vidraria Horizonte', 'Horizonte Vidros', 'Vidros e difusores', 'Joinville', 'pedidos@vhorizonte.ind.br', '30 dias boleto', 28, 150000, 'BRL', 4, 'active'),
+            ('Fundição Vale do Bronze', 'FVB', 'Metais não ferrosos', 'São Leopoldo', 'compras@fvb.ind.br', '45 dias', 21, 80000, 'BRL', 5, 'active'),
+            ('Eletro Lâmpadas Sul', 'EL Sul', 'LED e drivers', 'Curitiba', 'vendas@elsul.ind.br', '28 ddl', 14, 60000, 'BRL', 4, 'active')
+          on conflict do nothing;
+          select id into v_sup1 from {schema}.suppliers where name = 'Vidraria Horizonte' and deleted_at is null limit 1;
+          select id into v_sup2 from {schema}.suppliers where name = 'Fundição Vale do Bronze' and deleted_at is null limit 1;
+          select id into v_sup3 from {schema}.suppliers where name = 'Eletro Lâmpadas Sul' and deleted_at is null limit 1;
+          insert into {schema}.supplier_contacts (supplier_id, full_name, email, role, is_primary, receives_drafts) values
+            (v_sup1, 'Marina Kostka', 'marina@vhorizonte.ind.br', 'sales', true, true),
+            (v_sup2, 'Ricardo Paiva', 'ricardo@fvb.ind.br', 'sales', true, true),
+            (v_sup3, 'Fernanda Lima', 'fernanda@elsul.ind.br', 'logistics', true, true)
+          on conflict do nothing;
+          insert into {schema}.items (sku, name, kind, uom, category, min_qty, reorder_qty, preferred_supplier_id) values
+            ('LG-CUSN10', 'Lingote bronze CuSn10', 'raw_material', 'kg', 'Ligas', 500, 250, v_sup2),
+            ('BR-FUND', 'Bronze fundido 5kg barra', 'raw_material', 'un', 'Ligas', 40, 40, v_sup2),
+            ('DV-LIS', 'Difusor vidro opalino Lis', 'component', 'un', 'Óptica', 40, 60, v_sup1),
+            ('DV-ANT', 'Difusor vidro antiquado', 'component', 'un', 'Óptica', 30, 45, v_sup1),
+            ('AR-MONT', 'Armação latão usinada', 'component', 'un', 'Mecânica', 25, 30, v_sup2),
+            ('DR-LED20', 'Driver LED 20W dimável', 'component', 'un', 'Elétrica', 50, 80, v_sup3),
+            ('MOD-12W', 'Módulo LED 12W quente', 'component', 'un', 'Elétrica', 60, 100, v_sup3),
+            ('SF-LUM80', 'Corpo luminária SF-80 semiacabado', 'semi_finished', 'un', 'WIP', 10, 15, v_sup2),
+            ('PA-LUM80', 'Luminária pendente LUM-80', 'finished_good', 'un', 'Acabados', 8, 12, null),
+            ('PA-LUM40', 'Luminária de mesa LUM-40', 'finished_good', 'un', 'Acabados', 6, 10, null),
+            ('CX-EXP', 'Caixa exportação LUM', 'packaging', 'un', 'Embalagem', 100, 150, null),
+            ('ETQ-BR', 'Etiqueta bronze patinado', 'consumable', 'un', 'Consumíveis', 200, 300, null)
+          on conflict (sku) where deleted_at is null do update set name = excluded.name, min_qty = excluded.min_qty, reorder_qty = excluded.reorder_qty;
+          insert into {schema}.supplier_items (supplier_id, item_id, supplier_sku, price_minor, moq, pack_qty, lead_time_days, preferred, active)
+          select v_sup1, i.id, 'VH-'||i.sku, 2500, 10, 10, 28, true, true from {schema}.items i where i.sku in ('DV-LIS','DV-ANT')
+          on conflict do nothing;
+          insert into {schema}.supplier_items (supplier_id, item_id, supplier_sku, price_minor, moq, pack_qty, lead_time_days, preferred, active)
+          select v_sup2, i.id, 'FVB-'||i.sku, case i.sku when 'LG-CUSN10' then 8900 else 42000 end, case i.sku when 'LG-CUSN10' then 100 else 5 end, 5, 21, true, true
+          from {schema}.items i where i.sku in ('LG-CUSN10','BR-FUND','AR-MONT')
+          on conflict do nothing;
+          insert into {schema}.supplier_items (supplier_id, item_id, supplier_sku, price_minor, moq, pack_qty, lead_time_days, preferred, active)
+          select v_sup3, i.id, 'ELS-'||i.sku, 12500, 20, 20, 14, true, true from {schema}.items i where i.sku in ('DR-LED20','MOD-12W')
+          on conflict do nothing;
+          insert into {schema}.purchase_drafts (number, supplier_id, status, origin, currency, total_minor, notes)
+          values ('MC-26-0031', v_sup1, 'draft', 'manual', 'BRL', 0, 'Minuta demo Lumina Bronze')
+          on conflict (number) where deleted_at is null do nothing returning id into v_draft;
+          if v_draft is null then select id into v_draft from {schema}.purchase_drafts where number = 'MC-26-0031' and deleted_at is null; end if;
+          select id into v_item from {schema}.items where sku = 'DV-LIS' and deleted_at is null;
+          insert into {schema}.purchase_draft_lines (draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor)
+          values (v_draft, v_item, 'low_stock', 60, 60, 'un', 2500, 150000)
+          on conflict do nothing;
+          insert into {schema}.purchase_drafts (number, supplier_id, status, origin, currency, total_minor, approved_at, sent_at, sent_to, notes)
+          values ('MC-26-0028', v_sup3, 'sent', 'manual', 'BRL', 250000, now() - interval '3 days', now() - interval '2 days', 'fernanda@elsul.ind.br', 'Pedido LED enviado')
+          on conflict (number) where deleted_at is null do nothing;
+          update {schema}.purchase_drafts set total_minor = (select coalesce(sum(line_total_minor),0) from {schema}.purchase_draft_lines where draft_id = v_draft and deleted_at is null) where id = v_draft;
+          v_mv := 'MV-'||to_char(now(),'YY')||to_char(now(),'MM')||'-'||lpad(nextval('{schema}.seq_mv')::text,5,'0');
+          select id into v_item from {schema}.items where sku = 'LG-CUSN10' and deleted_at is null;
+          insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason) values (v_mv, 'receipt', v_item, v_loc, 412, 'Saldo inicial demo')
+          on conflict do nothing;
+          v_mv := 'MV-'||to_char(now(),'YY')||to_char(now(),'MM')||'-'||lpad(nextval('{schema}.seq_mv')::text,5,'0');
+          select id into v_item from {schema}.items where sku = 'DV-LIS' and deleted_at is null;
+          insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason) values (v_mv, 'receipt', v_item, v_loc, 22, 'Saldo inicial demo')
+          on conflict do nothing;
+          update {schema}.stock_balances set reserved = 22 where item_id = v_item and location_id = v_loc and lot_key = '';
+          insert into {schema}.shortages (sales_order_line_id, sales_order_id, order_number, item_id, qty_short, status)
+          select gen_random_uuid(), gen_random_uuid(), 'PV-24088', id, 18, 'open' from {schema}.items where sku = 'DV-LIS'
+          on conflict do nothing;
+          insert into {schema}.reservations (sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key)
+          select gen_random_uuid(), gen_random_uuid(), 'PV-24088', v_item, v_loc, 22, 'active', 1, 'demo:'||v_item::text||':'||v_loc::text
+          on conflict do nothing;
+          insert into {schema}.stock_alert_events (alert_id, kind, data, at)
+          select a.id, 'opened', json_build_object('available', a.available_now), a.first_triggered_at
+          from {schema}.stock_alerts a join {schema}.items i on i.id = a.item_id
+          where i.sku = 'DV-LIS' and a.deleted_at is null and not exists (
+            select 1 from {schema}.stock_alert_events e where e.alert_id = a.id and e.kind = 'opened' and e.deleted_at is null);
+          return true;
+        end;
+        $seed$;
+        create or replace function {schema}.lumina_clear_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        begin
+          delete from {schema}.purchase_drafts where number like 'MC-26-00%' and deleted_at is null;
+          delete from {schema}.items where sku in (
+            'DV-LIS','DV-ANT','KF-M6','DR-LED20','LG-CUSN10','BR-FUND','AR-MONT','MOD-12W','SF-LUM80','PA-LUM80','PA-LUM40','CX-EXP','ETQ-BR'
+          ) and deleted_at is null;
+          delete from {schema}.suppliers where name in ('Vidraria Horizonte','Fundição Vale do Bronze','Eletro Lâmpadas Sul') and deleted_at is null;
+          return true;
+        end;
+        $clear$;
     rls:
       select: "true"
       insert: "has_group('ops-admin')"
@@ -203,6 +303,27 @@ tables:
       client_ref: { type: uuid, unique: true }
     hooks:
       - "create unique index if not exists purchase_drafts_open_uq on {schema}.purchase_drafts (coalesce(supplier_id, '00000000-0000-0000-0000-000000000000'::uuid), currency) where status = 'draft' and deleted_at is null"
+      - |
+        create or replace function {schema}.trg_purchase_draft_status() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if new.status = 'approved' and old.status is distinct from new.status then
+            new.approved_by := flutics_rt.current_user_id();
+            new.approved_at := now();
+          end if;
+          if new.status = 'sent' and old.status is distinct from new.status then
+            new.sent_at := now();
+            if coalesce(trim(new.sent_to), '') = '' and new.supplier_id is not null then
+              select nullif(string_agg(sc.email, ', ' order by sc.is_primary desc, sc.full_name), '')
+              into new.sent_to
+              from {schema}.supplier_contacts sc
+              where sc.supplier_id = new.supplier_id and sc.receives_drafts and sc.email is not null and sc.deleted_at is null;
+            end if;
+          end if;
+          return new;
+        end;
+        $$;
+        drop trigger if exists trg_trg_purchase_draft_status on {schema}.purchase_drafts;
+        create trigger trg_trg_purchase_draft_status before update of status on {schema}.purchase_drafts for each row execute function {schema}.trg_purchase_draft_status();
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('finance') or has_group('viewer')"
       insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
@@ -226,6 +347,47 @@ tables:
       received_qty: { type: "numeric(18,4)", default: 0, min: 0 }
     hooks:
       - "create unique index if not exists purchase_draft_lines_uq on {schema}.purchase_draft_lines (draft_id, item_id) where deleted_at is null"
+      - |
+        create or replace function {schema}.trg_purchase_draft_line_biu() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_cur text; v_exp int;
+        begin
+          select coalesce(d.currency, 'BRL') into v_cur from {schema}.purchase_drafts d where d.id = new.draft_id;
+          v_exp := {schema}.fx_exponent(v_cur);
+          if new.unit_price_minor is null then new.unit_price_minor := 0; end if;
+          if tg_op = 'INSERT' and (new.uom is null or new.uom = '') then
+            select i.uom into new.uom from {schema}.items i where i.id = new.item_id;
+          end if;
+          if tg_op = 'INSERT' and new.unit_price_minor = 0 then
+            select si.price_minor into new.unit_price_minor
+            from {schema}.supplier_items si
+            join {schema}.purchase_drafts pd on pd.id = new.draft_id
+            where si.item_id = new.item_id and si.supplier_id = pd.supplier_id and si.active and si.deleted_at is null
+            order by si.preferred desc, si.updated_at desc limit 1;
+            new.unit_price_minor := coalesce(new.unit_price_minor, 0);
+          end if;
+          new.line_total_minor := ({schema}.round_half_even(new.unit_price_minor::numeric * new.qty, v_exp))::bigint;
+          return new;
+        end;
+        $$;
+        create or replace function {schema}.trg_purchase_draft_line_retotal() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_id uuid;
+        begin
+          if tg_op = 'DELETE' then v_id := old.draft_id; else v_id := new.draft_id; end if;
+          update {schema}.purchase_drafts set total_minor = (
+            select coalesce(sum(line_total_minor), 0) from {schema}.purchase_draft_lines where draft_id = v_id and deleted_at is null
+          ) where id = v_id and deleted_at is null;
+          if tg_op = 'UPDATE' and old.draft_id is distinct from new.draft_id then
+            update {schema}.purchase_drafts set total_minor = (
+              select coalesce(sum(line_total_minor), 0) from {schema}.purchase_draft_lines where draft_id = old.draft_id and deleted_at is null
+            ) where id = old.draft_id and deleted_at is null;
+          end if;
+          return coalesce(new, old);
+        end;
+        $$;
+        drop trigger if exists trg_trg_purchase_draft_line_biu on {schema}.purchase_draft_lines;
+        create trigger trg_trg_purchase_draft_line_biu before insert or update of qty, unit_price_minor, draft_id on {schema}.purchase_draft_lines for each row execute function {schema}.trg_purchase_draft_line_biu();
+        drop trigger if exists trg_trg_purchase_draft_line_retotal on {schema}.purchase_draft_lines;
+        create trigger trg_trg_purchase_draft_line_retotal after insert or update or delete on {schema}.purchase_draft_lines for each row execute function {schema}.trg_purchase_draft_line_retotal();
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('finance') or has_group('viewer')"
       insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
@@ -251,14 +413,18 @@ tables:
         begin
         for v_item in
         select i.id as item_id, i.uom, i.min_qty, i.reorder_qty,
-        coalesce(sum(b.on_hand - b.reserved),0) as available,
+        coalesce(bal.available, 0) as available,
         si.id as sup_item, si.supplier_id, si.moq, si.pack_qty, si.price_minor
         from {schema}.items i
-        left join {schema}.stock_balances b on b.item_id = i.id
-        left join {schema}.supplier_items si on si.item_id = i.id and si.active and si.preferred
+        left join (
+          select b.item_id, sum(b.on_hand - b.reserved) as available
+          from {schema}.stock_balances b where b.deleted_at is null group by b.item_id
+        ) bal on bal.item_id = i.id
+        left join {schema}.supplier_items si on si.item_id = i.id and si.active and si.preferred and si.deleted_at is null
         where i.active and i.deleted_at is null
-        and (new.scope = 'all' or (new.scope = 'low_stock' and coalesce(sum(b.on_hand - b.reserved),0) < i.min_qty))
-        group by i.id, i.uom, i.min_qty, i.reorder_qty, si.id, si.supplier_id, si.moq, si.pack_qty, si.price_minor
+        and (new.scope = 'all'
+          or (new.scope = 'low_stock' and coalesce(bal.available, 0) < i.min_qty)
+          or new.scope = 'shortages')
         loop
         if new.supplier_id is not null and v_item.supplier_id is distinct from new.supplier_id then continue; end if;
         if new.scope = 'shortages' and not exists (select 1 from {schema}.shortages s where s.item_id = v_item.item_id and s.status = 'open') then continue; end if;
@@ -279,7 +445,8 @@ tables:
         end if;
         insert into {schema}.purchase_draft_lines (draft_id, item_id, supplier_item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor)
         values (v_draft_id, v_item.item_id, v_item.sup_item, 'low_stock', v_qty_sugg, v_qty_sugg, v_item.uom,
-        coalesce(v_item.price_minor,0), coalesce(v_item.price_minor,0) * v_qty_sugg::bigint)
+        coalesce(v_item.price_minor,0),
+        ({schema}.round_half_even(coalesce(v_item.price_minor,0)::numeric * v_qty_sugg, {schema}.fx_exponent('BRL')))::bigint)
         on conflict do nothing;
         v_count := v_count + 1;
         end loop;
@@ -488,7 +655,7 @@ tables:
         insert into {schema}.purchase_draft_lines (draft_id, item_id, supplier_item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor, alert_id)
         values (v_draft_id, new.item_id, v_sup_item, case when v_shortage > 0 then 'shortage' else 'low_stock' end,
         v_qty_sugg, v_qty_sugg, (select uom from {schema}.items where id = new.item_id), coalesce(v_price,0),
-        coalesce(v_price,0) * v_qty_sugg::bigint, v_alert_id)
+        ({schema}.round_half_even(coalesce(v_price,0)::numeric * v_qty_sugg, {schema}.fx_exponent('BRL')))::bigint, v_alert_id)
         returning id into v_draft_line_id;
         insert into {schema}.stock_alert_events (alert_id, kind, data, at)
         values (v_alert_id, 'draft_line_added', json_build_object('draft_line_id', v_draft_line_id, 'qty', v_qty_sugg), now());
@@ -496,7 +663,7 @@ tables:
         update {schema}.purchase_draft_lines set qty_suggested = v_qty_sugg,
         qty = case when qty_locked then qty else v_qty_sugg end,
         unit_price_minor = coalesce(v_price, unit_price_minor),
-        line_total_minor = coalesce(v_price, unit_price_minor) * qty::bigint
+        line_total_minor = ({schema}.round_half_even(coalesce(v_price, unit_price_minor)::numeric * qty, {schema}.fx_exponent('BRL')))::bigint
         where id = v_draft_line_id;
         end if;
         update {schema}.stock_alerts set draft_line_id = v_draft_line_id where id = v_alert_id;
@@ -685,6 +852,17 @@ tables:
       resolved_at: { type: timestamp }
     hooks:
       - "create unique index if not exists stock_alerts_item_open_uq on {schema}.stock_alerts (item_id) where status <> 'resolved' and deleted_at is null"
+      - |
+        create or replace function {schema}.trg_stock_alert_ack() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if new.status = 'acknowledged' and old.status is distinct from new.status then
+            new.acknowledged_by := flutics_rt.current_user_id();
+          end if;
+          return new;
+        end;
+        $$;
+        drop trigger if exists trg_trg_stock_alert_ack on {schema}.stock_alerts;
+        create trigger trg_trg_stock_alert_ack before update of status on {schema}.stock_alerts for each row execute function {schema}.trg_stock_alert_ack();
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('viewer')"
       insert: "false"
@@ -1327,7 +1505,14 @@ actions:
     agent: { enabled: true, confirm: true }
     args:
       draft_id: { type: uuid, required: true, description: Id da minuta. }
+      sent_to: { type: text, optional: true, max_length: 400, description: Destinatários explícitos (e-mails). }
     mutations:
+      - kind: update
+        optional: true
+        table: purchase_drafts
+        where: "id = :draft_id and status = 'approved'"
+        set:
+          sent_to: ":sent_to"
       - kind: transition
         machine: purchase_draft
         row: draft_id
@@ -1357,16 +1542,14 @@ actions:
     agent: false
     args:
       line_id: { type: uuid, required: true, description: Linha da minuta. }
+      item_id: { type: uuid, required: true, description: Item da linha. }
       qty: { type: number, required: true, description: Quantidade recebida. }
       location_id: { type: uuid, required: true, description: Local de destino. }
+    assertions:
+      - id: line_item
+        sql: "select item_id = :item_id from purchase_draft_lines where id = :line_id and deleted_at is null"
+        error: { code: LINE_MISMATCH, message: Linha da minuta não corresponde ao item. }
     mutations:
-      - kind: update
-        table: purchase_draft_lines
-        where: "id = :line_id"
-        capture:
-          item_id: item_id
-        set:
-          qty: qty
       - kind: sequence.next
         sequence: mv
         into: mv_number
@@ -1516,58 +1699,10 @@ actions:
     kind: transaction
     require: ops-admin
     args: {}
-    mutations:
-      - kind: merge
-        table: settings
-        key: [singleton]
-        upsert: true
-        args:
-          singleton: main
-          currency: BRL
-          locale: "pt-BR"
-          timezone: "America/Sao_Paulo"
-      - kind: merge
-        table: locations
-        key: [code]
-        upsert: true
-        args:
-          code: MATRIZ
-          name: Matriz
-          kind: warehouse
-          sort: 1
-      - kind: merge
-        table: suppliers
-        key: [name]
-        upsert: true
-        args:
-          name: Vidraria Horizonte
-          category: Vidros e difusores
-          city: Joinville
-          email: pedidos@vhorizonte.ind.br
-          payment_terms: "30 dias boleto"
-          lead_time_days: 28
-          min_order_minor: 150000
-          rating: 4
-          status: active
-      - kind: merge
-        table: items
-        key: [sku]
-        upsert: true
-        args:
-          sku: DV-LIS
-          name: Difusor vidro opalino Lis
-          kind: component
-          uom: un
-          min_qty: 40
-          reorder_qty: 60
-      - kind: insert
-        table: purchase_drafts
-        args:
-          number: MC-26-0031
-          status: draft
-          origin: manual
-          currency: BRL
-          notes: "Minuta demo Lumina Bronze"
+    assertions:
+      - id: seed_ok
+        sql: "select lumina_seed_sample()"
+        error: { code: SEED_FAILED, message: Falha ao carregar dados de exemplo. }
     rate_limit: 5/min
 
   - id: clear_sample_data
@@ -1575,19 +1710,10 @@ actions:
     kind: transaction
     require: ops-admin
     args: {}
-    mutations:
-      - kind: delete
-        optional: true
-        table: purchase_drafts
-        where: "number like 'MC-26-%'"
-      - kind: delete
-        optional: true
-        table: items
-        where: "sku in ('DV-LIS','KF-M6','DR-LED20','LG-CUSN10')"
-      - kind: delete
-        optional: true
-        table: suppliers
-        where: "name = 'Vidraria Horizonte'"
+    assertions:
+      - id: clear_ok
+        sql: "select lumina_clear_sample()"
+        error: { code: CLEAR_FAILED, message: Falha ao limpar dados de exemplo. }
     rate_limit: 5/min
 
 exports:

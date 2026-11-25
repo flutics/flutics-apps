@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Col, InputNumber, List, Row, Space, Table, Typography } from 'antd';
+import { Button, Card, Col, InputNumber, List, Row, Space, Table, Typography, theme } from 'antd';
 import { DownloadOutlined, FilePdfOutlined, LockOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useAction, useAppRoute, useQuery } from '@flutics/sdk';
 import { DRAFT_STATUS } from '../utils/labels';
@@ -8,6 +8,7 @@ import { saveCsv } from '../utils/csv';
 import { savePdf } from '../utils/pdf';
 
 export function DraftsPage() {
+  const { token } = theme.useToken();
   const route = useAppRoute();
   const draftId = route.path.match(/^\/minutas\/([^/]+)/)?.[1];
   const list = useQuery<Record<string, unknown>>('drafts_list', { status: 'all' });
@@ -55,7 +56,7 @@ export function DraftsPage() {
           loading={list.loading}
           renderItem={(item) => (
             <List.Item
-              style={{ cursor: 'pointer', background: item.id === draftId ? '#f0f0f0' : undefined }}
+              style={{ cursor: 'pointer', background: item.id === draftId ? token.colorFillAlter : undefined }}
               onClick={() => navigateApp(`/minutas/${item.id}`)}
             >
               <List.Item.Meta
@@ -137,7 +138,7 @@ export function DraftsPage() {
                         size="small"
                         onClick={async () => {
                           if (!defaultLoc) return;
-                          await receive.run({ line_id: r.id, qty: r.qty, location_id: defaultLoc });
+                          await receive.run({ line_id: r.id, item_id: r.item_id, qty: r.qty, location_id: defaultLoc });
                           toast('Recebimento registrado');
                         }}
                       >

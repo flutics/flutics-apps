@@ -1,10 +1,10 @@
 export const SAMPLE = {
   stock_kpis: {
-    active_items: 214,
+    active_items: 12,
     below_min: 3,
-    stockouts: 3,
-    alerts_open: 6,
-    drafts_open: 5,
+    stockouts: 1,
+    alerts_open: 2,
+    drafts_open: 1,
   },
   stock_list: [
     {
@@ -30,11 +30,27 @@ export const SAMPLE = {
       on_hand: 412,
       reserved: 0,
       available: 412,
-      incoming_qty: 250,
+      incoming_qty: 0,
       situation: 'below_min',
     },
+    {
+      id: 'i3',
+      sku: 'PA-LUM80',
+      name: 'Luminária pendente LUM-80',
+      kind: 'finished_good',
+      uom: 'un',
+      min_qty: 8,
+      on_hand: 14,
+      reserved: 2,
+      available: 12,
+      incoming_qty: 0,
+      situation: 'ok',
+    },
   ],
-  locations_list: [{ id: 'loc1', code: 'MATRIZ', name: 'Matriz' }],
+  locations_list: [
+    { id: 'loc1', code: 'MATRIZ', name: 'Matriz — expedição' },
+    { id: 'loc2', code: 'WIP-MNT', name: 'WIP montagem' },
+  ],
   alerts_list: [
     {
       id: 'a1',
@@ -49,7 +65,39 @@ export const SAMPLE = {
       draft_number: 'MC-26-0031',
       draft_line_id: 'dl1',
     },
+    {
+      id: 'a2',
+      item_id: 'i2',
+      sku: 'LG-CUSN10',
+      item_name: 'Lingote bronze CuSn10',
+      severity: 'low_stock',
+      status: 'open',
+      available_now: 412,
+      min_qty: 500,
+      trigger_count: 2,
+      draft_number: null,
+      draft_line_id: null,
+    },
   ],
-  drafts_list: [{ id: 'd1', number: 'MC-26-0031', status: 'draft', total_minor: 150000, supplier: 'Vidraria Horizonte' }],
-  suppliers_list: [{ id: 's1', name: 'Vidraria Horizonte', category: 'Vidros', city: 'Joinville', item_count: 12, open_draft: 'MC-26-0031' }],
+  drafts_list: [
+    { id: 'd1', number: 'MC-26-0031', status: 'draft', total_minor: 150000, supplier: 'Vidraria Horizonte' },
+    { id: 'd2', number: 'MC-26-0028', status: 'sent', total_minor: 250000, supplier: 'Eletro Lâmpadas Sul' },
+  ],
+  suppliers_list: [
+    { id: 's1', name: 'Vidraria Horizonte', category: 'Vidros e difusores', city: 'Joinville', item_count: 4, open_draft: 'MC-26-0031' },
+    { id: 's2', name: 'Fundição Vale do Bronze', category: 'Metais não ferrosos', city: 'São Leopoldo', item_count: 5, open_draft: null },
+    { id: 's3', name: 'Eletro Lâmpadas Sul', category: 'LED e drivers', city: 'Curitiba', item_count: 3, open_draft: null },
+  ],
+  assembly_queue: [
+    {
+      sales_order_line_id: 'so1',
+      order_number: 'PV-24088',
+      item_id: 'i3',
+      sku: 'PA-LUM80',
+      name: 'Luminária pendente LUM-80',
+      reserved_qty: 2,
+      reserved_pct: 100,
+      assembly_started_at: null,
+    },
+  ],
 };
