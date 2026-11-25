@@ -69,6 +69,162 @@ tables:
         $fn$;
         create sequence if not exists {schema}.seq_mc;
         create sequence if not exists {schema}.seq_mv;
+        create or replace function {schema}.maybe_enqueue_stock_alert_email(
+          p_event_id uuid, p_movement_id uuid, p_reservation_request_id uuid
+        ) returns void language plpgsql security definer set search_path = {schema}, flutics_rt, public as $mail$
+        declare
+          v_event record;
+          v_draft text;
+        begin
+          if not coalesce((select alert_email_enabled from {schema}.settings where singleton = 'main' and deleted_at is null limit 1), false) then
+            return;
+          end if;
+          select e.id, e.kind, e.alert_id, e.movement_id, i.sku as item_sku, i.name as item_name, a.severity::text as severity
+          into v_event
+          from {schema}.stock_alert_events e
+          join {schema}.stock_alerts a on a.id = e.alert_id and a.deleted_at is null
+          join {schema}.items i on i.id = a.item_id and i.deleted_at is null
+          where e.id = p_event_id and e.deleted_at is null;
+          if v_event.id is null or v_event.kind not in ('opened', 'escalated') then return; end if;
+          if exists (select 1 from {schema}.stock_alert_email_outbox o where o.event_id = p_event_id and o.deleted_at is null) then return; end if;
+          select pd.number into v_draft
+          from {schema}.stock_alerts a
+          left join {schema}.purchase_draft_lines pdl on pdl.id = a.draft_line_id and pdl.deleted_at is null
+          left join {schema}.purchase_drafts pd on pd.id = pdl.draft_id and pd.deleted_at is null
+          where a.id = v_event.alert_id and a.deleted_at is null limit 1;
+          insert into {schema}.stock_alert_email_outbox (
+            event_id, movement_id, reservation_request_id, alert_id, item_sku, item_name, severity, event_kind, draft_number, status
+          ) values (
+            p_event_id, coalesce(p_movement_id, v_event.movement_id), p_reservation_request_id,
+            v_event.alert_id, v_event.item_sku, v_event.item_name, v_event.severity, v_event.kind::text, v_draft, 'pending'
+          );
+        end;
+        $mail$;
+        create or replace function {schema}.apply_stock_alert_for_item(
+          p_item_id uuid, p_movement_id uuid, p_reservation_request_id uuid default null
+        ) returns void language plpgsql security definer set search_path = {schema}, flutics_rt, public as $alert$
+        declare
+          v_on_hand numeric(18,4);
+          v_reserved numeric(18,4);
+          v_min numeric(18,4);
+          v_available numeric(18,4);
+          v_shortage numeric(18,4);
+          v_incoming numeric(18,4);
+          v_sev text;
+          v_alert_id uuid;
+          v_old_sev text;
+          v_auto boolean;
+          v_pref_sup uuid;
+          v_draft_id uuid;
+          v_draft_line_id uuid;
+          v_qty_sugg numeric(18,4);
+          v_moq numeric(18,4);
+          v_pack numeric(18,4);
+          v_price bigint;
+          v_sup_item uuid;
+          v_number text;
+          v_event_id uuid;
+          v_event_kind text;
+        begin
+          select coalesce(sum(b.on_hand),0), coalesce(sum(b.reserved),0), coalesce(i.min_qty,0)
+          into v_on_hand, v_reserved, v_min
+          from {schema}.items i
+          left join {schema}.stock_balances b on b.item_id = i.id and b.deleted_at is null
+          left join {schema}.locations l on l.id = b.location_id and l.reservable
+          where i.id = p_item_id group by i.min_qty;
+          v_available := v_on_hand - v_reserved;
+          select coalesce(sum(qty_short),0) into v_shortage from {schema}.shortages
+          where item_id = p_item_id and status = 'open' and deleted_at is null;
+          select coalesce(sum(pdl.qty - pdl.received_qty),0) into v_incoming
+          from {schema}.purchase_draft_lines pdl
+          join {schema}.purchase_drafts pd on pd.id = pdl.draft_id
+          where pdl.item_id = p_item_id and pd.status in ('draft','approved','sent','partially_received') and pdl.deleted_at is null and pd.deleted_at is null;
+          select auto_draft_on_alert into v_auto from {schema}.settings where singleton = 'main' and deleted_at is null limit 1;
+          if v_shortage > 0 or (v_min > 0 and (v_available <= 0 or v_available < v_min)) then
+            v_sev := case when v_shortage > 0 then 'shortage' when v_available <= 0 then 'stockout' else 'low_stock' end;
+            select id, severity into v_alert_id, v_old_sev from {schema}.stock_alerts
+            where item_id = p_item_id and status in ('open','acknowledged') and deleted_at is null
+            order by created_at limit 1 for update;
+            if v_alert_id is null then
+              insert into {schema}.stock_alerts (item_id, severity, status, available_now, min_qty, shortage_qty, first_triggered_at, last_triggered_at, last_movement_id)
+              values (p_item_id, v_sev, 'open', v_available, v_min, v_shortage, now(), now(), p_movement_id)
+              returning id into v_alert_id;
+              insert into {schema}.stock_alert_events (alert_id, kind, movement_id, data, at)
+              values (v_alert_id, 'opened', p_movement_id, json_build_object('available', v_available), now())
+              returning id into v_event_id;
+              perform {schema}.maybe_enqueue_stock_alert_email(v_event_id, p_movement_id, p_reservation_request_id);
+            else
+              v_event_kind := case when v_sev <> v_old_sev then 'escalated' else 'retriggered' end;
+              update {schema}.stock_alerts set trigger_count = trigger_count + 1, last_triggered_at = now(),
+              available_now = v_available, min_qty = v_min, shortage_qty = v_shortage, last_movement_id = p_movement_id,
+              severity = case
+              when v_sev = 'shortage' or v_old_sev = 'shortage' then 'shortage'
+              when v_sev = 'stockout' or v_old_sev = 'stockout' then 'stockout'
+              else 'low_stock' end
+              where id = v_alert_id;
+              insert into {schema}.stock_alert_events (alert_id, kind, movement_id, data, at)
+              values (v_alert_id, v_event_kind, p_movement_id, json_build_object('available', v_available), now())
+              returning id into v_event_id;
+              if v_event_kind = 'escalated' then
+                perform {schema}.maybe_enqueue_stock_alert_email(v_event_id, p_movement_id, p_reservation_request_id);
+              end if;
+            end if;
+            if coalesce(v_auto, true) then
+              select si.supplier_id, si.id, si.moq, si.pack_qty, si.price_minor
+              into v_pref_sup, v_sup_item, v_moq, v_pack, v_price
+              from {schema}.supplier_items si
+              where si.item_id = p_item_id and si.active and si.preferred and si.deleted_at is null
+              order by si.updated_at desc limit 1;
+              v_qty_sugg := v_shortage + greatest(0, v_min - v_available - v_incoming);
+              if v_min > 0 and v_available < v_min then
+                select coalesce(reorder_qty,0) into v_reserved from {schema}.items where id = p_item_id;
+                v_qty_sugg := greatest(v_qty_sugg, v_reserved);
+              end if;
+              if coalesce(v_moq,1) > 0 then v_qty_sugg := ceil(v_qty_sugg / v_moq) * v_moq; end if;
+              if coalesce(v_pack,1) > 0 then v_qty_sugg := ceil(v_qty_sugg / v_pack) * v_pack; end if;
+              if v_qty_sugg <= 0 then v_qty_sugg := coalesce(v_moq,1); end if;
+              select id into v_draft_id from {schema}.purchase_drafts
+              where status = 'draft' and coalesce(supplier_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(v_pref_sup, '00000000-0000-0000-0000-000000000000'::uuid)
+              and currency = 'BRL' and deleted_at is null limit 1 for update;
+              if v_draft_id is null then
+                v_number := ('MC-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_mc')::text, 4, '0'));
+                insert into {schema}.purchase_drafts (number, supplier_id, status, origin, currency, notes)
+                values (v_number, v_pref_sup, 'draft', 'auto_alert', 'BRL', 'Gerado por alerta')
+                returning id into v_draft_id;
+              end if;
+              select id into v_draft_line_id from {schema}.purchase_draft_lines
+              where draft_id = v_draft_id and item_id = p_item_id and deleted_at is null limit 1 for update;
+              if v_draft_line_id is null then
+                insert into {schema}.purchase_draft_lines (draft_id, item_id, supplier_item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor, alert_id)
+                values (v_draft_id, p_item_id, v_sup_item, case when v_shortage > 0 then 'shortage' else 'low_stock' end,
+                v_qty_sugg, v_qty_sugg, (select uom from {schema}.items where id = p_item_id), coalesce(v_price,0),
+                ({schema}.round_half_even(coalesce(v_price,0)::numeric * v_qty_sugg, {schema}.fx_exponent('BRL')))::bigint, v_alert_id)
+                returning id into v_draft_line_id;
+                insert into {schema}.stock_alert_events (alert_id, kind, data, at)
+                values (v_alert_id, 'draft_line_added', json_build_object('draft_line_id', v_draft_line_id, 'qty', v_qty_sugg), now());
+              else
+                update {schema}.purchase_draft_lines set qty_suggested = v_qty_sugg,
+                qty = case when qty_locked then qty else v_qty_sugg end,
+                unit_price_minor = coalesce(v_price, unit_price_minor),
+                line_total_minor = ({schema}.round_half_even(coalesce(v_price, unit_price_minor)::numeric * qty, {schema}.fx_exponent('BRL')))::bigint
+                where id = v_draft_line_id;
+              end if;
+              update {schema}.stock_alerts set draft_line_id = v_draft_line_id where id = v_alert_id;
+              update {schema}.purchase_drafts set total_minor = (
+                select coalesce(sum(line_total_minor),0) from {schema}.purchase_draft_lines where draft_id = v_draft_id and deleted_at is null
+              ) where id = v_draft_id;
+            end if;
+          else
+            update {schema}.stock_alerts set status = 'resolved', resolved_at = now()
+            where item_id = p_item_id and status <> 'resolved' and deleted_at is null
+            returning id into v_alert_id;
+            if v_alert_id is not null then
+              insert into {schema}.stock_alert_events (alert_id, kind, movement_id, at)
+              values (v_alert_id, 'resolved', p_movement_id, now());
+            end if;
+          end if;
+        end;
+        $alert$;
         create or replace function {schema}.lumina_seed_sample() returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
         declare
@@ -164,8 +320,15 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
         begin
           delete from {schema}.purchase_drafts where number like 'MC-26-00%' and deleted_at is null;
+          delete from {schema}.stock_movements where deleted_at is null and reason in ('Saldo inicial demo') and item_id in (
+            select id from {schema}.items where sku in (
+              'DV-LIS','DV-ANT','DR-LED20','LG-CUSN10','BR-FUND','AR-MONT','MOD-12W','SF-LUM80','PA-LUM80','PA-LUM40','CX-EXP','ETQ-BR'
+            ) and deleted_at is null
+          );
+          delete from {schema}.reservations where deleted_at is null and order_number = 'PV-24088';
+          delete from {schema}.shortages where deleted_at is null and order_number = 'PV-24088';
           delete from {schema}.items where sku in (
-            'DV-LIS','DV-ANT','KF-M6','DR-LED20','LG-CUSN10','BR-FUND','AR-MONT','MOD-12W','SF-LUM80','PA-LUM80','PA-LUM40','CX-EXP','ETQ-BR'
+            'DV-LIS','DV-ANT','DR-LED20','LG-CUSN10','BR-FUND','AR-MONT','MOD-12W','SF-LUM80','PA-LUM80','PA-LUM40','CX-EXP','ETQ-BR'
           ) and deleted_at is null;
           delete from {schema}.suppliers where name in ('Vidraria Horizonte','Fundição Vale do Bronze','Eletro Lâmpadas Sul') and deleted_at is null;
           return true;
@@ -588,100 +751,7 @@ tables:
         end if;
         end if;
         
-        select coalesce(sum(b.on_hand),0), coalesce(sum(b.reserved),0), coalesce(i.min_qty,0)
-        into v_on_hand, v_reserved, v_min
-        from {schema}.items i
-        left join {schema}.stock_balances b on b.item_id = i.id and b.deleted_at is null
-        left join {schema}.locations l on l.id = b.location_id and l.reservable
-        where i.id = new.item_id group by i.min_qty;
-        v_available := v_on_hand - v_reserved;
-        select coalesce(sum(qty_short),0) into v_shortage from {schema}.shortages
-        where item_id = new.item_id and status = 'open' and deleted_at is null;
-        select coalesce(sum(pdl.qty - pdl.received_qty),0) into v_incoming
-        from {schema}.purchase_draft_lines pdl
-        join {schema}.purchase_drafts pd on pd.id = pdl.draft_id
-        where pdl.item_id = new.item_id and pd.status in ('draft','approved','sent','partially_received') and pdl.deleted_at is null and pd.deleted_at is null;
-        
-        select auto_draft_on_alert into v_auto from {schema}.settings where singleton = 'main' and deleted_at is null limit 1;
-        
-        if v_shortage > 0 or (v_min > 0 and (v_available <= 0 or v_available < v_min)) then
-        v_sev := case when v_shortage > 0 then 'shortage' when v_available <= 0 then 'stockout' else 'low_stock' end;
-        select id, severity into v_alert_id, v_old_sev from {schema}.stock_alerts
-        where item_id = new.item_id and status in ('open','acknowledged') and deleted_at is null
-        order by created_at limit 1 for update;
-        if v_alert_id is null then
-        insert into {schema}.stock_alerts (item_id, severity, status, available_now, min_qty, shortage_qty, first_triggered_at, last_triggered_at, last_movement_id)
-        values (new.item_id, v_sev, 'open', v_available, v_min, v_shortage, now(), now(), new.id)
-        returning id into v_alert_id;
-        insert into {schema}.stock_alert_events (alert_id, kind, movement_id, data, at)
-        values (v_alert_id, 'opened', new.id, json_build_object('available', v_available), now());
-        else
-        update {schema}.stock_alerts set trigger_count = trigger_count + 1, last_triggered_at = now(),
-        available_now = v_available, min_qty = v_min, shortage_qty = v_shortage, last_movement_id = new.id,
-        severity = case
-        when v_sev = 'shortage' or v_old_sev = 'shortage' then 'shortage'
-        when v_sev = 'stockout' or v_old_sev = 'stockout' then 'stockout'
-        else 'low_stock' end
-        where id = v_alert_id;
-        insert into {schema}.stock_alert_events (alert_id, kind, movement_id, data, at)
-        values (v_alert_id, case when v_sev <> v_old_sev then 'escalated' else 'retriggered' end, new.id,
-        json_build_object('available', v_available), now());
-        end if;
-        
-        if coalesce(v_auto, true) then
-        select si.supplier_id, si.id, si.moq, si.pack_qty, si.price_minor
-        into v_pref_sup, v_sup_item, v_moq, v_pack, v_price
-        from {schema}.supplier_items si
-        where si.item_id = new.item_id and si.active and si.preferred and si.deleted_at is null
-        order by si.updated_at desc limit 1;
-        v_qty_sugg := v_shortage + greatest(0, v_min - v_available - v_incoming);
-        if v_min > 0 and v_available < v_min then
-        select coalesce(reorder_qty,0) into v_reserved from {schema}.items where id = new.item_id;
-        v_qty_sugg := greatest(v_qty_sugg, v_reserved);
-        end if;
-        if coalesce(v_moq,1) > 0 then v_qty_sugg := ceil(v_qty_sugg / v_moq) * v_moq; end if;
-        if coalesce(v_pack,1) > 0 then v_qty_sugg := ceil(v_qty_sugg / v_pack) * v_pack; end if;
-        if v_qty_sugg <= 0 then v_qty_sugg := coalesce(v_moq,1); end if;
-        select id into v_draft_id from {schema}.purchase_drafts
-        where status = 'draft' and coalesce(supplier_id, '00000000-0000-0000-0000-000000000000'::uuid) = coalesce(v_pref_sup, '00000000-0000-0000-0000-000000000000'::uuid)
-        and currency = 'BRL' and deleted_at is null limit 1 for update;
-        if v_draft_id is null then
-        v_number := ('MC-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_mc')::text, 4, '0'));
-        insert into {schema}.purchase_drafts (number, supplier_id, status, origin, currency, notes)
-        values (v_number, v_pref_sup, 'draft', 'auto_alert', 'BRL', 'Gerado por alerta')
-        returning id into v_draft_id;
-        end if;
-        select id, qty_locked into v_draft_line_id, v_auto from {schema}.purchase_draft_lines
-        where draft_id = v_draft_id and item_id = new.item_id and deleted_at is null limit 1 for update;
-        if v_draft_line_id is null then
-        insert into {schema}.purchase_draft_lines (draft_id, item_id, supplier_item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor, alert_id)
-        values (v_draft_id, new.item_id, v_sup_item, case when v_shortage > 0 then 'shortage' else 'low_stock' end,
-        v_qty_sugg, v_qty_sugg, (select uom from {schema}.items where id = new.item_id), coalesce(v_price,0),
-        ({schema}.round_half_even(coalesce(v_price,0)::numeric * v_qty_sugg, {schema}.fx_exponent('BRL')))::bigint, v_alert_id)
-        returning id into v_draft_line_id;
-        insert into {schema}.stock_alert_events (alert_id, kind, data, at)
-        values (v_alert_id, 'draft_line_added', json_build_object('draft_line_id', v_draft_line_id, 'qty', v_qty_sugg), now());
-        else
-        update {schema}.purchase_draft_lines set qty_suggested = v_qty_sugg,
-        qty = case when qty_locked then qty else v_qty_sugg end,
-        unit_price_minor = coalesce(v_price, unit_price_minor),
-        line_total_minor = ({schema}.round_half_even(coalesce(v_price, unit_price_minor)::numeric * qty, {schema}.fx_exponent('BRL')))::bigint
-        where id = v_draft_line_id;
-        end if;
-        update {schema}.stock_alerts set draft_line_id = v_draft_line_id where id = v_alert_id;
-        update {schema}.purchase_drafts set total_minor = (
-        select coalesce(sum(line_total_minor),0) from {schema}.purchase_draft_lines where draft_id = v_draft_id and deleted_at is null
-        ) where id = v_draft_id;
-        end if;
-        else
-        update {schema}.stock_alerts set status = 'resolved', resolved_at = now()
-        where item_id = new.item_id and status <> 'resolved' and deleted_at is null
-        returning id into v_alert_id;
-        if v_alert_id is not null then
-        insert into {schema}.stock_alert_events (alert_id, kind, movement_id, at)
-        values (v_alert_id, 'resolved', new.id, now());
-        end if;
-        end if;
+        perform {schema}.apply_stock_alert_for_item(new.item_id, new.id, null);
         return new;
         end;
         
@@ -757,6 +827,7 @@ tables:
         v_short numeric(18,4);
         v_total_reserved numeric(18,4) := 0;
         v_total_short numeric(18,4) := 0;
+        v_item_row record;
         begin
         if new.status <> 'done' and new.status is not null then return new; end if;
         v_payload := coalesce(new.payload, '[]'::jsonb);
@@ -798,6 +869,9 @@ tables:
         end loop;
         update {schema}.reservation_requests set status = case when v_total_short > 0 then 'partial' else 'done' end,
         result = json_build_object('reserved', v_total_reserved, 'short', v_total_short) where id = new.id;
+        for v_item_row in select distinct (elem->>'item_id')::uuid as item_id from jsonb_array_elements(v_payload) elem loop
+          perform {schema}.apply_stock_alert_for_item(v_item_row.item_id, null, new.id);
+        end loop;
         elsif new.kind = 'release' then
         update {schema}.reservations set status = 'released'
         where sales_order_id = new.sales_order_id and revision = new.revision and status = 'active';
@@ -883,6 +957,25 @@ tables:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('viewer')"
       insert: "false"
       update: "false"
+      delete: "false"
+
+  stock_alert_email_outbox:
+    columns:
+      event_id: { type: ref, table: stock_alert_events, on_delete: cascade, required: true, unique: true }
+      movement_id: { type: uuid }
+      reservation_request_id: { type: uuid }
+      alert_id: { type: ref, table: stock_alerts, on_delete: cascade, required: true }
+      item_sku: { type: text, required: true, max_length: 64 }
+      item_name: { type: text, required: true, max_length: 200 }
+      severity: { type: text, required: true, max_length: 32 }
+      event_kind: { type: text, required: true, max_length: 32 }
+      draft_number: { type: text, max_length: 32 }
+      status: { type: enum, values: [pending, sent, skipped], default: pending }
+    indexes: [[status, created_at], [movement_id], [reservation_request_id]]
+    rls:
+      select: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+      insert: "false"
+      update: "has_group('ops-admin')"
       delete: "false"
 
   line_progress:
@@ -1275,6 +1368,17 @@ queries:
       q: { type: text, required: true, max_length: 120, description: Termo de busca. }
     rate_limit: 120/min
 
+  - id: purchasing_group_emails
+    description: E-mails do grupo compras (workspace).
+    agent: false
+    sql: |
+      select distinct gm.email
+      from flutics_group_members gm
+      join flutics_groups g on g.id = gm.group_id and g.slug = 'purchasing'
+      where gm.email is not null and btrim(gm.email) <> ''
+      order by gm.email
+    rate_limit: 120/min
+
   - id: draft_supplier_emails
     description: E-mails de contatos que recebem minutas para um fornecedor.
     agent: false
@@ -1389,6 +1493,7 @@ actions:
     mutations:
       - kind: insert
         table: reservation_requests
+        into: reservation_request_id
         args:
           sales_order_id: ":sales_order_id"
           revision: ":revision"
@@ -1522,9 +1627,75 @@ actions:
     after_commit:
       - email:
           to_query: draft_supplier_emails
-          subject: "Minuta de compra Lumina Bronze"
-          text: "Segue minuta de compra do workspace Flutics Lumina Bronze."
+          subject: "[Flutics] Minuta de compra {{draft_id}}"
+          text: "Segue minuta de compra gerada no app Flutics Estoque. Consulte o número da minuta no sistema."
     rate_limit: 20/min
+
+  - id: flush_stock_alert_emails
+    description: Envia um e-mail pendente de alerta de estoque para o grupo compras (outbox + after_commit).
+    kind: transaction
+    agent: true
+    args:
+      outbox_id: { type: uuid, optional: true, description: "Id da linha na outbox de e-mail." }
+      movement_id: { type: uuid, optional: true, description: Filtrar pendentes da movimentação. }
+      reservation_request_id: { type: uuid, optional: true, description: Filtrar pendentes da reserva. }
+    assertions:
+      - id: can_send
+        sql: |
+          select coalesce((select alert_email_enabled from settings where singleton = 'main' and deleted_at is null limit 1), false)
+          and exists (
+            select 1 from stock_alert_email_outbox o
+            where o.deleted_at is null and o.status = 'pending'
+            and (:outbox_id is null or o.id = :outbox_id)
+            and (:movement_id is null or o.movement_id = :movement_id)
+            and (:reservation_request_id is null or o.reservation_request_id = :reservation_request_id)
+          )
+          and exists (
+            select 1 from flutics_group_members gm
+            join flutics_groups g on g.id = gm.group_id and g.slug = 'purchasing'
+            where gm.email is not null and btrim(gm.email) <> ''
+          )
+        error:
+          code: NOTHING_TO_SEND
+          message: "Nada a enviar; e-mail de alerta desligado ou sem destinatários em compras."
+    mutations:
+      - kind: update
+        table: stock_alert_email_outbox
+        where: |
+          id = (
+            select o.id from stock_alert_email_outbox o
+            where o.deleted_at is null and o.status = 'pending'
+            and (:outbox_id is null or o.id = :outbox_id)
+            and (:movement_id is null or o.movement_id = :movement_id)
+            and (:reservation_request_id is null or o.reservation_request_id = :reservation_request_id)
+            order by o.created_at, o.id
+            limit 1
+          )
+        set:
+          status: sent
+        capture:
+          item_sku: item_sku
+          item_name: item_name
+          severity: severity
+          event_kind: event_kind
+          draft_number: draft_number
+          alert_id: alert_id
+          event_id: event_id
+    after_commit:
+      - email:
+          to_query: purchasing_group_emails
+          idempotency_key: "stock-alert-{{event_id}}"
+          subject: "[Flutics] Alerta {{severity}} — {{item_sku}}"
+          text: |
+            Alerta de estoque no app Flutics Estoque.
+
+            Item: {{item_sku}} — {{item_name}}
+            Severidade: {{event_kind}} ({{severity}})
+            Minuta: {{draft_number}}
+            Localize o alerta no app (Alertas ou busca ⌘K pelo SKU).
+
+            — Flutics
+    rate_limit: 60/min
 
   - id: cancel_purchase_draft
     description: Cancela minuta de compra.
@@ -1557,6 +1728,7 @@ actions:
         into: mv_number
       - kind: insert
         table: stock_movements
+        into: movement_id
         args:
           number: ":mv_number"
           kind: receipt
