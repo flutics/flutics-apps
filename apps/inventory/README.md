@@ -9,8 +9,10 @@ Colunas `sales_order_id` e `sales_order_line_id` já são `uuid` livres. Depois 
 
 ```yaml
 imports:
-  - app: sales
-    tables: [orders, order_lines]
+  - sales.products_v1
+  - sales.bom_lines_v1
+  - sales.order_requirements_v1
+  - sales.order_lines_v1
 ```
 
 Revalide e publique de novo para amarrar reservas e progresso de linha ao CRM.
@@ -34,3 +36,7 @@ Testes de triggers Postgres (requer `$HOME/.config/flutics/testpg.env`):
 ```bash
 apps/inventory/tests/run_triggers_test.sh
 ```
+
+### E-mail de alertas
+
+Alertas novos ou escalados enfileiram linhas em `stock_alert_email_outbox` quando `settings.alert_email_enabled` está ativo. A entrega usa o comando transacional `flush_stock_alert_emails` (`after_commit` → grupo `purchasing`). Após `post_movement` ou `reserve_for_order_v1`, chame `flush_stock_alert_emails` com `movement_id` ou `reservation_request_id` até não haver mais pendências (ou ignore 422).

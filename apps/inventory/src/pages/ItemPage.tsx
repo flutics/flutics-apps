@@ -12,6 +12,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
   const reservations = useQuery<Record<string, unknown>>('item_reservations', { item_id: itemId });
   const suppliers = useQuery<Record<string, unknown>>('item_suppliers', { item_id: itemId });
   const reverse = useAction('reverse_movement');
+  const flushAlertEmails = useAction('flush_stock_alert_emails');
   const prefer = useAction('set_preferred_supplier');
   const row = detail.rows[0];
 
@@ -69,6 +70,13 @@ export function ItemPage({ itemId }: { itemId: string }) {
                           size="small"
                           onClick={async () => {
                             await reverse.run({ movement_id: r.id });
+                            while (true) {
+                              try {
+                                await flushAlertEmails.run({});
+                              } catch {
+                                break;
+                              }
+                            }
                             toast('Movimento estornado');
                           }}
                         >
