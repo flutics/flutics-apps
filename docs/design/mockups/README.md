@@ -1,6 +1,8 @@
-# Flutics v1 design mockups (Sales / Vendas)
+# Flutics v1 design mockups
 
-Reference PNGs for desktop (1440×900) and mobile layouts. Used for Playwright screenshot comparison in `apps/sales`.
+Reference PNGs for desktop (1440×900) and mobile layouts. Compare against each app’s `docs/screenshots/` when validating design PRs.
+
+## Sales / Vendas
 
 | Screen | Desktop | Mobile |
 |--------|---------|--------|
@@ -12,3 +14,15 @@ Reference PNGs for desktop (1440×900) and mobile layouts. Used for Playwright s
 | Contatos list | `d-11-contatos.png` | — |
 
 Detail and search mockups (`d-10-empresa`, `d-12-contato`, `d-16-busca`, `m-06-contato`, `m-07-pipeline`) follow the same tokens and list-page patterns when not present in this bundle.
+
+## Inventory / Estoque
+
+| Screen | File |
+|--------|------|
+| Estoque | `d-04-estoque.png` |
+| Alertas | `d-05-alertas.png` |
+| Estoque baixo (mobile) | `m-03-estoque-baixo.png` |
+| Minuta de compra | `d-06-minuta.png` |
+| Fornecedores | `d-13-fornecedores.png` |
+| Fornecedor detail | `d-14-fornecedor.png` |
+| Busca (⌘K) | `d-16-busca.png` |
