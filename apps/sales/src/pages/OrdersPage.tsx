@@ -1,11 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Card, Col, Input, Row, Select, Space, Statistic, Table, Tag, Typography, theme } from 'antd';
+import { Button, Input, Select, Space, Table, theme } from 'antd';
+import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
+import { EmptyState } from '../components/EmptyState';
+import { ListSegmentTabs } from '../components/ListSegmentTabs';
+import { MetricStrip } from '../components/MetricStrip';
+import { PageHeader } from '../components/PageHeader';
+import { PageSkeleton } from '../components/PageSkeleton';
 import { ReconciliationBanner } from '../components/ReconciliationBanner';
-import { StageChip } from '../components/StageChip';
+import { ReservationChip } from '../components/ReservationChip';
+import { StageChipGroup } from '../components/StageChipGroup';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { ORDER_STATUS_LABEL, RESERVATION_LABEL, formatDatePt } from '../utils/labels';
+import { formatDatePt } from '../utils/labels';
 
 type OrderRow = {
   id: string;
@@ -21,15 +28,31 @@ type OrderRow = {
 
 type LineStageAgg = { order_id: string; stage: string; stage_no: number };
 
+const STATUS_TABS = [
+  { key: 'open', label: 'Abertos' },
+  { key: 'draft', label: 'Rascunho' },
+  { key: 'delivered', label: 'Entregues' },
+  { key: 'cancelled', label: 'Cancelados' },
+  { key: 'all', label: 'Todos' },
+];
+
+function matchesTab(status: string, tab: string) {
+  if (tab === 'all') return true;
+  if (tab === 'draft') return status === 'draft';
+  if (tab === 'cancelled') return status === 'cancelled';
+  if (tab === 'delivered') return status === 'delivered' || status === 'closed';
+  return !['cancelled', 'closed', 'draft'].includes(status);
+}
+
 export function OrdersPage() {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);
-  const [status, setStatus] = useState<string | undefined>();
+  const [statusTab, setStatusTab] = useState('all');
   const [reservation, setReservation] = useState<string | undefined>();
   const [q, setQ] = useState('');
   const list = useQuery<OrderRow>(
     'orders_list',
-    { status, reservation_state: reservation, q: q || undefined, limit: 200, offset: 0 },
+    { reservation_state: reservation, q: q || undefined, limit: 200, offset: 0 },
     { enabled: true },
   );
   const needsReservation = useQuery<{ id: string; number: string; account_name: string; revision: number }>(
@@ -37,23 +60,41 @@ export function OrdersPage() {
   );
   const lineStages = useQuery<LineStageAgg>('line_status', {});
 
-  const stageByOrder = useMemo(() => {
-    const m = new Map<string, { stage: string; stage_no: number }>();
+  const stagesByOrder = useMemo(() => {
+    const m = new Map<string, string[]>();
     for (const row of lineStages.rows) {
-      const prev = m.get(row.order_id);
-      if (!prev || row.stage_no > prev.stage_no) m.set(row.order_id, { stage: row.stage, stage_no: row.stage_no });
+      const listStages = m.get(row.order_id) ?? [];
+      listStages.push(row.stage);
+      m.set(row.order_id, listStages);
     }
     return m;
   }, [lineStages.rows]);
 
+  const filteredRows = useMemo(() => {
+    return list.rows.filter((r) => matchesTab(r.status, statusTab));
+  }, [list.rows, statusTab]);
+
   const kpis = useMemo(() => {
     const rows = list.rows;
-    const open = rows.filter((r) => !['cancelled', 'closed'].includes(r.status));
+    const open = rows.filter((r) => !['cancelled', 'closed', 'draft'].includes(r.status));
     const awaiting = needsReservation.rows.length;
-    const inFulfillment = rows.filter((r) => r.status === 'in_fulfillment').length;
     const openValue = open.reduce((s, r) => s + Number(r.total_minor ?? 0), 0);
-  return { openCount: open.length, awaiting, inFulfillment, openValue, currency: rows[0]?.currency ?? 'BRL' };
-  }, [list.rows, needsReservation.rows]);
+    const shortLines = lineStages.rows.filter((l) => l.stage === 'pedido' || l.stage === 'pecas_reservadas').length;
+    const dueSoon = open.filter((r) => {
+      if (!r.promised_date) return false;
+      const d = new Date(r.promised_date).getTime();
+      const now = Date.now();
+      return d >= now && d - now < 7 * 864e5;
+    }).length;
+    return {
+      openCount: open.length,
+      openValue,
+      awaiting,
+      shortLines,
+      dueSoon,
+      currency: rows[0]?.currency ?? 'BRL',
+    };
+  }, [list.rows, needsReservation.rows, lineStages.rows]);
 
   const refetchAll = () => {
     list.refetch();
@@ -61,118 +102,114 @@ export function OrdersPage() {
     lineStages.refetch();
   };
 
-  return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        Pedidos
-      </Typography.Title>
+  if (list.loading && !list.rows.length) {
+    return <PageSkeleton rows={8} />;
+  }
 
-      <Row gutter={[token.marginMD, token.marginMD]}>
-        <Col xs={12} sm={6}>
-          <Card size="small">
-            <Statistic title="Pedidos abertos" value={kpis.openCount} valueStyle={tabularNums} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={6}>
-          <Card size="small">
-            <Statistic title="Sem reserva" value={kpis.awaiting} valueStyle={{ ...tabularNums, color: token.colorWarning }} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={6}>
-          <Card size="small">
-            <Statistic title="Em atendimento" value={kpis.inFulfillment} valueStyle={tabularNums} />
-          </Card>
-        </Col>
-        <Col xs={12} sm={6}>
-          <Card size="small">
-            <Statistic
-              title="Valor em aberto"
-              value={formatMinor(kpis.openValue, kpis.currency)}
-              valueStyle={{ ...tabularNums, fontSize: mobile ? 16 : 20 }}
-            />
-          </Card>
-        </Col>
-      </Row>
+  return (
+    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+      <PageHeader
+        title="Pedidos"
+        extra={
+          <>
+            <Button icon={<DownloadOutlined />}>Exportar CSV</Button>
+            <Button type="primary" icon={<PlusOutlined />}>
+              Novo pedido
+            </Button>
+          </>
+        }
+      />
+
+      <MetricStrip
+        items={[
+          { label: 'Pedidos abertos', value: kpis.openCount },
+          { label: 'Valor em aberto', value: formatMinor(kpis.openValue, kpis.currency) },
+          { label: 'Aguardando reserva', value: kpis.awaiting, emphasize: kpis.awaiting ? 'warning' : 'default' },
+          { label: 'Itens com falta de material', value: kpis.shortLines, emphasize: kpis.shortLines ? 'danger' : 'default' },
+          { label: 'Entrega nos próximos 7 dias', value: kpis.dueSoon },
+        ]}
+      />
 
       <ReconciliationBanner orders={needsReservation.rows} onReserved={refetchAll} />
 
-      <Space wrap style={{ width: '100%' }}>
+      <ListSegmentTabs tabs={STATUS_TABS} active={statusTab} onChange={setStatusTab} />
+
+      <Space wrap style={{ width: '100%', marginTop: token.marginSM }}>
         <Input
-          placeholder="Buscar número ou cliente"
+          placeholder="Buscar pedido ou cliente"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          style={{ width: mobile ? '100%' : 260 }}
+          style={{ width: mobile ? '100%' : 280 }}
           allowClear
         />
         <Select
           allowClear
-          placeholder="Status"
-          style={{ minWidth: 160 }}
-          value={status}
-          onChange={setStatus}
-          options={Object.entries(ORDER_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
-        />
-        <Select
-          allowClear
-          placeholder="Reserva"
+          placeholder="Reserva: todas"
           style={{ minWidth: 160 }}
           value={reservation}
           onChange={setReservation}
-          options={Object.entries(RESERVATION_LABEL).map(([value, label]) => ({ value, label }))}
+          options={[
+            { value: 'pending', label: 'Pendente' },
+            { value: 'partial', label: 'Parcial' },
+            { value: 'full', label: 'Completa' },
+            { value: 'none', label: 'Sem reserva' },
+          ]}
         />
       </Space>
 
-      <Table<OrderRow>
-        rowKey="id"
-        size="middle"
-        loading={list.loading}
-        dataSource={list.rows}
-        pagination={{ pageSize: 25, showSizeChanger: false }}
-        scroll={{ x: mobile ? 800 : undefined }}
-        columns={[
-          {
-            title: 'Pedido',
-            dataIndex: 'number',
-            render: (n: string, r) => (
-              <Link to={`/pedidos/${r.id}`}>
-                <Typography.Text strong>{n}</Typography.Text>
-              </Link>
-            ),
-          },
-          {
-            title: 'Cliente',
-            render: (_, r) => r.trade_name ?? r.legal_name,
-          },
-          {
-            title: 'Status',
-            dataIndex: 'status',
-            render: (s: string) => <Tag>{ORDER_STATUS_LABEL[s] ?? s}</Tag>,
-          },
-          {
-            title: 'Reserva',
-            dataIndex: 'reservation_state',
-            render: (s: string) => RESERVATION_LABEL[s] ?? s,
-          },
-          {
-            title: 'Etapa itens',
-            render: (_, r) => {
-              const st = stageByOrder.get(r.id)?.stage;
-              return st ? <StageChip stage={st} /> : <Typography.Text type="secondary">—</Typography.Text>;
+      {!filteredRows.length && !list.loading ? (
+        <EmptyState
+          title="Nenhum pedido neste filtro"
+          description="Ajuste os filtros ou crie um novo pedido para começar."
+        />
+      ) : (
+        <Table<OrderRow>
+          rowKey="id"
+          size="middle"
+          loading={list.loading}
+          dataSource={filteredRows}
+          pagination={{ pageSize: 10, showTotal: (t, range) => `${range[0]}-${range[1]} de ${t}` }}
+          scroll={{ x: mobile ? 980 : undefined }}
+          sticky={{ offsetHeader: 0 }}
+          locale={{ emptyText: 'Nenhum pedido' }}
+          columns={[
+            {
+              title: 'Pedido',
+              dataIndex: 'number',
+              fixed: mobile ? undefined : 'left',
+              render: (n: string, r) => (
+                <Link to={`/pedidos/${r.id}`}>
+                  <span style={{ color: token.colorPrimary, fontWeight: 600 }}>{n}</span>
+                </Link>
+              ),
             },
-          },
-          {
-            title: 'Promessa',
-            dataIndex: 'promised_date',
-            render: (d: string | null) => <span style={tabularNums}>{formatDatePt(d)}</span>,
-          },
-          {
-            title: 'Total',
-            dataIndex: 'total_minor',
-            align: 'right',
-            render: (v: number, r) => <span style={tabularNums}>{formatMinor(v, r.currency)}</span>,
-          },
-        ]}
-      />
+            {
+              title: 'Cliente',
+              render: (_, r) => r.trade_name ?? r.legal_name,
+            },
+            {
+              title: 'Valor',
+              dataIndex: 'total_minor',
+              align: 'right',
+              render: (v: number, r) => <span style={tabularNums}>{formatMinor(v, r.currency)}</span>,
+            },
+            {
+              title: 'Entrega prometida',
+              dataIndex: 'promised_date',
+              render: (d: string | null) => <span style={tabularNums}>{formatDatePt(d)}</span>,
+            },
+            {
+              title: 'Reserva',
+              dataIndex: 'reservation_state',
+              render: (s: string) => <ReservationChip state={s} />,
+            },
+            {
+              title: 'Itens por etapa',
+              render: (_, r) => <StageChipGroup stages={stagesByOrder.get(r.id) ?? []} />,
+            },
+          ]}
+        />
+      )}
     </Space>
   );
 }

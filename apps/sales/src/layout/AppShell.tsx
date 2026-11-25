@@ -27,10 +27,29 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <Layout style={{ minHeight: '100vh', background: token.colorBgLayout }}>
       {!mobile && <Sidebar />}
-      <Layout>
-        <HeaderBar onSearchOpen={() => setSearchOpen(true)} />
-        <Content style={{ padding: mobile ? token.paddingSM : token.paddingLG, paddingBottom: mobile ? 72 : token.paddingLG }}>
-          {children}
+      <Layout style={{ background: token.colorBgLayout }}>
+        <HeaderBar onSearchOpen={() => setSearchOpen(true)} mobile={mobile} />
+        <Content
+          style={{
+            padding: mobile ? token.paddingMD : token.paddingLG,
+            paddingBottom: mobile ? 80 : token.paddingLG,
+            maxWidth: 1600,
+            margin: '0 auto',
+            width: '100%',
+            boxSizing: 'border-box',
+          }}
+        >
+          <div
+            style={{
+              background: token.colorBgContainer,
+              border: `1px solid ${token.colorBorderSecondary}`,
+              borderRadius: token.borderRadiusLG,
+              padding: mobile ? token.paddingMD : token.paddingLG,
+              minHeight: mobile ? 'auto' : 640,
+            }}
+          >
+            {children}
+          </div>
         </Content>
       </Layout>
       {mobile && <MobileTabBar />}

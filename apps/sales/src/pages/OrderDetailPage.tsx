@@ -1,5 +1,5 @@
-import { Button, Card, Descriptions, Space, Table, Tag, Timeline, Typography, theme } from 'antd';
-import { ArrowLeftOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Descriptions, Space, Table, Tag, Timeline, Typography, theme } from 'antd';
+import { ArrowLeftOutlined, RightOutlined } from '@ant-design/icons';
 import { Link, navigateApp, query, toast, useAction, useQuery } from '@flutics/sdk';
 import { releaseSourceKey } from '../domain/lineStage';
 import {
@@ -8,7 +8,10 @@ import {
   resolveReservationState,
   type AvailabilityRow,
 } from '../domain/reservation';
+import { EntityAvatar } from '../components/EntityAvatar';
+import { ReservationChip } from '../components/ReservationChip';
 import { StageChip } from '../components/StageChip';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { ORDER_STATUS_LABEL, RESERVATION_LABEL, formatDatePt, formatQty } from '../utils/labels';
 
@@ -36,6 +39,7 @@ type LineStatus = { line_id: string; stage: string };
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
   const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
   const confirm = useAction('confirm_order');
   const reserve = useAction('inventory__reserve_for_order_v1');
   const release = useAction('inventory__release_order_v1');
@@ -112,6 +116,66 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   };
 
   const cancellable = !['draft', 'cancelled', 'closed'].includes(status);
+  const shortTotal = availability.rows.reduce((s, r) => s + Math.max(0, Number(r.short_qty ?? 0)), 0);
+
+  if (mobile) {
+    return (
+      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigateApp('/')} style={{ paddingLeft: 0 }}>
+          Voltar
+        </Button>
+        <div>
+          <Typography.Title level={4} style={{ margin: 0 }}>
+            {String(row.number)}
+          </Typography.Title>
+          <Typography.Text type="secondary" style={{ display: 'block' }}>
+            {String(row.trade_name ?? row.account_name)}
+          </Typography.Text>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+          <Typography.Text style={{ ...tabularNums, fontSize: 22, fontWeight: 700 }}>
+            {formatMinor(Number(row.total_minor), currency)}
+          </Typography.Text>
+          <ReservationChip state={String(row.reservation_state)} />
+        </div>
+        {shortTotal > 0 && (
+          <Alert type="warning" showIcon message="Faltam componentes" description="A reserva não cobre todos os itens do pedido." />
+        )}
+        <Typography.Text strong style={{ marginTop: token.marginXS }}>
+          Itens ({lines.rows.length})
+        </Typography.Text>
+        <Space direction="vertical" size="small" style={{ width: '100%' }}>
+          {lines.rows.map((l) => (
+            <Card
+              key={l.id}
+              size="small"
+              hoverable
+              onClick={() => navigateApp(`/pedidos/${orderId}/itens/${l.id}`)}
+              styles={{ body: { padding: 12 } }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <EntityAvatar label={l.product_name ?? l.product_code ?? 'Item'} id={l.id} size={40} />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Typography.Text strong ellipsis style={{ display: 'block' }}>
+                    {l.product_name ?? l.product_code ?? '—'}
+                  </Typography.Text>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    {formatQty(Number(l.qty), l.uom)} · <StageChip stage={stageMap.get(l.id)} />
+                  </Typography.Text>
+                </div>
+                <RightOutlined style={{ color: token.colorTextTertiary }} />
+              </div>
+            </Card>
+          ))}
+        </Space>
+        {status === 'confirmed' && ['none', 'pending', 'partial'].includes(String(row.reservation_state)) && (
+          <Button block type="primary" loading={reserve.loading || setResult.loading} onClick={reserveNow}>
+            Reservar agora
+          </Button>
+        )}
+      </Space>
+    );
+  }
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>

@@ -82,7 +82,7 @@ export const SEGMENT_LABEL: Record<string, string> = {
 };
 
 export const ACCOUNT_STATUS_LABEL: Record<string, string> = {
-  prospect: 'Prospecto',
+  prospect: 'Prospect',
   active: 'Ativo',
   inactive: 'Inativo',
 };
@@ -95,8 +95,16 @@ export const PRODUCT_STATUS_LABEL: Record<string, string> = {
 
 export function formatQty(qty: number | null | undefined, uom?: string): string {
   if (qty == null) return '—';
-  const s = Number(qty).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+  const n = Number(qty);
+  if (!Number.isFinite(n)) return '—';
+  const s = n.toLocaleString('pt-BR', { maximumFractionDigits: 4 });
   return uom ? `${s} ${uom}` : s;
+}
+
+export function formatInstagram(handle: string | null | undefined): string {
+  if (!handle) return '—';
+  const h = handle.trim().replace(/^@+/, '');
+  return h ? `@${h}` : '—';
 }
 
 export function formatDatePt(iso: string | null | undefined): string {
