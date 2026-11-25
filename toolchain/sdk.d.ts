@@ -51,4 +51,15 @@ declare module '@flutics/sdk' {
     style?: React.CSSProperties;
     onClick?: (event: React.MouseEvent) => void;
   }): JSX.Element;
+  export type FilePayload = Uint8Array | ArrayBuffer | Blob | string;
+  export type FileOptions = {
+    filename: string;
+    contentType?: string;
+  };
+  export const files: {
+    save(data: FilePayload, options: FileOptions): Promise<void>;
+    open(data: FilePayload, options: FileOptions): Promise<void>;
+  };
+  export function saveFile(data: FilePayload, options: FileOptions): Promise<void>;
+  export function openFile(data: FilePayload, options: FileOptions): Promise<void>;
 }
