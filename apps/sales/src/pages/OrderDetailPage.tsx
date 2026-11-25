@@ -1,10 +1,11 @@
 import { Button, Card, Descriptions, Space, Table, Tag, Timeline, Typography, theme } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { Link, navigateApp, query, toast, useAction, useQuery } from '@flutics/sdk';
+import { releaseSourceKey } from '../domain/lineStage';
 import {
   loadReservePayload,
   reservationSourceKey,
-  reservationStateFromAvailability,
+  resolveReservationState,
   type AvailabilityRow,
 } from '../domain/reservation';
 import { StageChip } from '../components/StageChip';
@@ -37,6 +38,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const { token } = theme.useToken();
   const confirm = useAction('confirm_order');
   const reserve = useAction('inventory__reserve_for_order_v1');
+  const release = useAction('inventory__release_order_v1');
+  const cancel = useAction('cancel_order');
   const setResult = useAction('set_reservation_result');
   const header = useQuery<OrderHeader>('order_detail', { order_id: orderId });
   const lines = useQuery<OrderLine>('order_lines', { order_id: orderId });
@@ -65,7 +68,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         payload,
       });
       const avail = await query<AvailabilityRow>('order_availability', { order_id: orderId });
-      await setResult.run({ order_id: orderId, reservation_state: reservationStateFromAvailability(avail.rows) });
+      const { state, requireFullBlocked } = await resolveReservationState(avail.rows);
+      await setResult.run({ order_id: orderId, reservation_state: state });
+      if (requireFullBlocked) toast('Falta material; política exige reserva completa', 'error');
     }
     toast('Pedido confirmado');
     await Promise.all([header.refetch(), lines.refetch(), availability.refetch(), events.refetch(), lineStatus.refetch()]);
@@ -85,11 +90,28 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       payload,
     });
     const avail = await query<AvailabilityRow>('order_availability', { order_id: orderId });
-    const reservation_state = reservationStateFromAvailability(avail.rows);
+    const { state: reservation_state, requireFullBlocked } = await resolveReservationState(avail.rows);
     await setResult.run({ order_id: orderId, reservation_state });
-    toast(reservation_state === 'full' ? 'Reserva completa' : 'Reserva parcial registrada');
+    if (requireFullBlocked) toast('Falta material; política exige reserva completa', 'error');
+    else toast(reservation_state === 'full' ? 'Reserva completa' : 'Reserva parcial registrada');
     await Promise.all([header.refetch(), availability.refetch(), events.refetch()]);
   };
+
+  const cancelWithRelease = async () => {
+    const revision = Number(row.revision ?? 1);
+    if (['pending', 'partial', 'full'].includes(String(row.reservation_state))) {
+      await release.run({
+        sales_order_id: orderId,
+        revision,
+        source_key: releaseSourceKey(orderId, revision),
+      });
+    }
+    await cancel.run({ order_id: orderId });
+    toast('Pedido cancelado');
+    await Promise.all([header.refetch(), events.refetch(), availability.refetch()]);
+  };
+
+  const cancellable = !['draft', 'cancelled', 'closed'].includes(status);
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -110,6 +132,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         {status === 'confirmed' && ['none', 'pending'].includes(String(row.reservation_state)) && (
           <Button loading={reserve.loading || setResult.loading} onClick={reserveNow}>
             Reservar agora
+          </Button>
+        )}
+        {cancellable && status !== 'draft' && (
+          <Button danger loading={cancel.loading || release.loading} onClick={cancelWithRelease}>
+            Cancelar pedido
           </Button>
         )}
       </Space>

@@ -4,7 +4,7 @@ import { query } from '@flutics/sdk';
 import {
   loadReservePayload,
   reservationSourceKey,
-  reservationStateFromAvailability,
+  resolveReservationState,
   type AvailabilityRow,
 } from '../domain/reservation';
 
@@ -35,16 +35,17 @@ export function ReconciliationBanner({
       return;
     }
     const revision = Number(order.revision ?? 1);
-    const avail = await query<AvailabilityRow>('order_availability', { order_id: order.id });
     await reserve.run({
       sales_order_id: order.id,
       revision,
       source_key: reservationSourceKey(order.id, revision),
       payload,
     });
-    const reservation_state = reservationStateFromAvailability(avail.rows);
+    const avail = await query<AvailabilityRow>('order_availability', { order_id: order.id });
+    const { state: reservation_state, requireFullBlocked } = await resolveReservationState(avail.rows);
     await setResult.run({ order_id: order.id, reservation_state });
-    toast(reservation_state === 'full' ? 'Reserva completa' : 'Reserva parcial registrada');
+    if (requireFullBlocked) toast('Falta material; política exige reserva completa', 'error');
+    else toast(reservation_state === 'full' ? 'Reserva completa' : 'Reserva parcial registrada');
     onReserved();
   };
 

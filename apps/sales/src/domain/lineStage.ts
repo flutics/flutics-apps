@@ -33,3 +33,7 @@ export function deriveLineStage(input: LineStageInput): LineStage {
 export function reservationSourceKey(orderId: string, revision: number): string {
   return `res:${orderId}:${revision}`;
 }
+
+export function releaseSourceKey(orderId: string, revision: number): string {
+  return `rel:${orderId}:${revision}`;
+}

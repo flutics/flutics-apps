@@ -118,7 +118,9 @@ tables:
         begin
           perform 1 from {schema}.quotes where id = p_quote_id and status in ('sent','accepted') and deleted_at is null for update;
           if not found then return false; end if;
-          if p_client_ref is not null and exists (select 1 from {schema}.sales_orders where client_ref = p_client_ref) then
+          if p_client_ref is not null and exists (
+            select 1 from {schema}.sales_orders where client_ref = p_client_ref and quote_id = p_quote_id and deleted_at is null
+          ) then
             return true;
           end if;
           update {schema}.quotes set status = 'accepted' where id = p_quote_id;
@@ -887,7 +889,7 @@ queries:
     rate_limit: 120/min
 
   - id: product_detail
-    description: Produto, linhas de BOM e linhas de pedido abertas por etapa derivada.
+    description: Detalhe de produto do catálogo comercial (BOM em product_bom_list).
     sql: |
       select p.id, p.code, p.name, p.family, p.finish, p.make_policy, p.bom_revision, p.inventory_item_id,
              p.list_price_minor, p.currency, p.status
@@ -1203,6 +1205,20 @@ actions:
       - id: has_lines
         sql: "select exists (select 1 from sales_order_lines where order_id = :order_id and deleted_at is null and not cancelled)"
         error: { code: NO_LINES, message: Pedido sem linhas ativas. }
+      - id: material_defined
+        sql: |
+          select not exists (
+            select 1 from sales_order_lines l
+            join products p on p.id = l.product_id and p.deleted_at is null
+            left join lateral (
+              select count(*)::int as c from bom_lines b
+              where b.product_id = p.id and b.deleted_at is null
+                and b.revision = coalesce(l.bom_revision, p.bom_revision)
+            ) bl on true
+            where l.order_id = :order_id and l.deleted_at is null and not coalesce(l.cancelled, false)
+              and p.inventory_item_id is null and coalesce(bl.c, 0) = 0
+          )
+        error: { code: NO_MATERIAL, message: Linha sem item de estoque ou BOM para reserva. }
     mutations:
       - kind: transition
         machine: sales_order

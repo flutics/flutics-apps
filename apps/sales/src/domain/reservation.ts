@@ -25,11 +25,25 @@ export async function loadReservePayload(orderId: string): Promise<ReservePayloa
     }));
 }
 
-export function reservationStateFromAvailability(rows: AvailabilityRow[]): 'partial' | 'full' {
-  const shortTotal = rows
+export function shortQtyTotal(rows: AvailabilityRow[]): number {
+  return rows
     .filter((r) => r.item_id && Number(r.qty_required) > 0)
     .reduce((s, r) => s + Number(r.short_qty ?? 0), 0);
-  return shortTotal > 0 ? 'partial' : 'full';
+}
+
+export function reservationStateFromAvailability(rows: AvailabilityRow[]): 'partial' | 'full' {
+  return shortQtyTotal(rows) > 0 ? 'partial' : 'full';
+}
+
+export async function resolveReservationState(
+  rows: AvailabilityRow[],
+): Promise<{ state: 'partial' | 'full' | 'pending'; requireFullBlocked: boolean }> {
+  const shortTotal = shortQtyTotal(rows);
+  if (shortTotal === 0) return { state: 'full', requireFullBlocked: false };
+  const settings = await query<{ require_full_reservation: boolean }>('get_settings');
+  const requireFull = Boolean(settings.rows[0]?.require_full_reservation);
+  if (requireFull) return { state: 'pending', requireFullBlocked: true };
+  return { state: 'partial', requireFullBlocked: false };
 }
 
 export { reservationSourceKey };

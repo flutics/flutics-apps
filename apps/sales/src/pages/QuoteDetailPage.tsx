@@ -1,10 +1,11 @@
 import { Button, Card, Descriptions, Space, Table, Tag, Typography } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
-import { navigateApp, useQuery } from '@flutics/sdk';
+import { navigateApp, toast, useAction, useQuery } from '@flutics/sdk';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { QUOTE_STATUS_LABEL, formatDatePt } from '../utils/labels';
 
 export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
+  const accept = useAction('accept_quote');
   const detail = useQuery<Record<string, unknown>>('quote_detail', { quote_id: quoteId });
   const lines = useQuery<{
     line_no: number;
@@ -31,6 +32,20 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
           {String(row.number)}
         </Typography.Title>
         <Tag>{QUOTE_STATUS_LABEL[String(row.status)] ?? String(row.status)}</Tag>
+        {['sent', 'accepted'].includes(String(row.status)) && (
+          <Button
+            type="primary"
+            loading={accept.loading}
+            onClick={async () => {
+              await accept.run({ quote_id: quoteId });
+              toast('Pedido rascunho criado a partir do orçamento');
+              await detail.refetch();
+              navigateApp('/');
+            }}
+          >
+            Aceitar e gerar pedido
+          </Button>
+        )}
       </Space>
 
       <Card>
