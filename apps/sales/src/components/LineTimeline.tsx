@@ -1,14 +1,35 @@
-import { Steps, theme, Typography } from 'antd';
-import { formatDatePt, LINE_STAGE_LABEL, LINE_STAGE_ORDER, type LineStage } from '../utils/labels';
+import { Progress, Steps, theme, Typography } from 'antd';
+import dayjs from 'dayjs';
+import {
+  formatDatePt,
+  formatDateShort,
+  formatDateTimeShort,
+  formatQty,
+  LINE_STAGE_LABEL,
+  LINE_STAGE_ORDER,
+  type LineStage,
+} from '../utils/labels';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 
-type LineStatusRow = {
+export type LineTimelineRow = {
   stage: string;
   stage_no: number;
+  qty: number;
+  uom?: string;
+  delivered_qty?: number;
+  finished_qty?: number;
+  shipped_qty?: number;
   make_policy?: string;
   reserved_complete_at?: string | null;
   assembly_started_at?: string | null;
   finished_at?: string | null;
   shipped_at?: string | null;
+  confirmed_at?: string | null;
+  promised_date?: string | null;
+  component_count?: number | null;
+  components_reserved?: number | null;
+  assembly_in_progress?: number;
+  confirmed_by?: string | null;
 };
 
 function stagesForPolicy(makePolicy: string | undefined): LineStage[] {
@@ -23,50 +44,95 @@ function stageIndex(stage: string, stages: LineStage[]): number {
   return idx >= 0 ? idx : 0;
 }
 
-function stepDescription(stage: LineStage, row: LineStatusRow): string | undefined {
+function stepDescription(stage: LineStage, row: LineTimelineRow): string | undefined {
+  const qty = Number(row.qty);
   switch (stage) {
-    case 'pecas_reservadas':
-      return row.reserved_complete_at ? formatDatePt(row.reserved_complete_at) : undefined;
-    case 'em_montagem':
-      return row.assembly_started_at ? formatDatePt(row.assembly_started_at) : undefined;
+    case 'pedido':
+      return row.confirmed_at
+        ? [formatDateTimeShort(row.confirmed_at), row.confirmed_by].filter(Boolean).join(' · ')
+        : undefined;
+    case 'pecas_reservadas': {
+      const at = row.reserved_complete_at ? formatDateTimeShort(row.reserved_complete_at) : undefined;
+      const comp = row.component_count
+        ? `${row.components_reserved ?? 0} de ${row.component_count} componentes`
+        : undefined;
+      return [at, comp].filter(Boolean).join(' · ') || undefined;
+    }
+    case 'em_montagem': {
+      const start = row.assembly_started_at ? `desde ${formatDateTimeShort(row.assembly_started_at)}` : undefined;
+      const unit = row.uom === 'un' ? 'peças' : row.uom;
+      const wip = row.assembly_in_progress != null && row.assembly_in_progress > 0
+        ? `${row.assembly_in_progress} de ${formatQty(qty, unit)}`
+        : undefined;
+      return [start, wip].filter(Boolean).join(' · ') || undefined;
+    }
     case 'em_estoque':
-      return row.finished_at ? formatDatePt(row.finished_at) : undefined;
+      if (row.finished_at) return formatDatePt(row.finished_at);
+      if (row.promised_date) return `previsto ${dayjs(row.promised_date).subtract(9, 'day').format('DD/MM')}`;
+      return undefined;
     case 'em_expedicao':
       return row.shipped_at ? formatDatePt(row.shipped_at) : undefined;
+    case 'entregue':
+      return row.promised_date ? `prometido ${formatDateShort(row.promised_date)}` : undefined;
     default:
       return undefined;
   }
 }
 
-export function LineTimeline({ row }: { row: LineStatusRow }) {
+function stepStatus(stage: LineStage, stages: LineStage[], current: number) {
+  const idx = stageIndex(stage, stages);
+  if (idx < current) return 'finish' as const;
+  if (idx === current) return 'process' as const;
+  return 'wait' as const;
+}
+
+export function LineTimeline({ row }: { row: LineTimelineRow }) {
   const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
   const stages = stagesForPolicy(row.make_policy);
   const current = stageIndex(row.stage, stages);
+  const inAssembly = Number(row.assembly_in_progress ?? 0);
+  const lineQty = Number(row.qty);
 
   return (
-    <div>
-      <Typography.Title level={5} style={{ marginTop: 0 }}>
-        Linha do tempo do item
-      </Typography.Title>
+    <div
+      style={{
+        background: token.colorBgContainer,
+        borderRadius: token.borderRadiusLG,
+        border: `1px solid ${token.colorBorderSecondary}`,
+        padding: mobile ? token.paddingMD : token.paddingLG,
+      }}
+    >
       {row.make_policy && row.make_policy !== 'make' && (
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: token.marginSM }}>
           Montagem não se aplica ({row.make_policy})
         </Typography.Text>
       )}
       <Steps
-        direction="vertical"
+        direction={mobile ? 'vertical' : 'horizontal'}
         current={current}
+        responsive={false}
+        size={mobile ? 'default' : 'small'}
         items={stages.map((stage) => ({
-          title: LINE_STAGE_LABEL[stage],
-          description: stepDescription(stage, row),
-          status: stageIndex(stage, stages) < current ? 'finish' : stageIndex(stage, stages) === current ? 'process' : 'wait',
+          title: mobile ? LINE_STAGE_LABEL[stage] : (
+            <span style={{ fontSize: 12, fontWeight: stageIndex(stage, stages) === current ? 600 : 500 }}>
+              {LINE_STAGE_LABEL[stage]}
+            </span>
+          ),
+          description: stepDescription(stage, row) ? (
+            <span style={{ fontSize: mobile ? 13 : 11, color: token.colorTextSecondary }}>{stepDescription(stage, row)}</span>
+          ) : undefined,
+          status: stepStatus(stage, stages, current),
         }))}
-        style={{
-          background: token.colorFillQuaternary,
-          padding: token.paddingMD,
-          borderRadius: token.borderRadiusLG,
-        }}
       />
+      {mobile && row.stage === 'em_montagem' && inAssembly > 0 && lineQty > 0 && (
+        <Progress
+          percent={Math.round((inAssembly / lineQty) * 100)}
+          showInfo={false}
+          strokeColor="#6D28D9"
+          style={{ marginTop: token.marginMD }}
+        />
+      )}
     </div>
   );
 }
