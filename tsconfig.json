@@ -18,5 +18,5 @@
       "react-dom": ["node_modules/@types/react-dom"]
     }
   },
-  "include": ["apps/*/src/**/*.ts", "apps/*/src/**/*.tsx", "toolchain/**/*.d.ts"]
+  "include": ["apps/*/src/**/*.ts", "apps/*/src/**/*.tsx", "docs/design/tokens/**/*.ts", "toolchain/**/*.d.ts"]
 }
