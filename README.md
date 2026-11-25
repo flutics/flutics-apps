@@ -1,0 +1,63 @@
+# Flutics default app suite
+
+Official Flutics v1 apps maintained in this repository:
+
+| App | Path | Purpose |
+| --- | --- | --- |
+| Inventory | `apps/inventory` | Stock, purchasing, suppliers |
+| Sales | `apps/sales` | CRM, pipeline, accounts |
+| Billing | `apps/billing` | Invoices, subscriptions, payments |
+| Inbox | `apps/inbox` | Shared messaging and tasks |
+
+Each app is a Flutics package:
+
+```
+apps/<slug>/
+  flutics.yaml    # manifest (tables, queries, actions; toolchain: "2026.10")
+  src/main.tsx    # default-exported React UI (@flutics/sdk + antd)
+  tests/          # optional app tests
+```
+
+Shared TypeScript types for `@flutics/sdk` live under [`toolchain/sdk.d.ts`](toolchain/sdk.d.ts). At publish time the platform serves the runtime SDK from its toolchain import map; locally you typecheck against those declarations.
+
+## Local checks
+
+From the repo root:
+
+```bash
+npm ci
+npm run typecheck          # apps/*/src/**/*.{ts,tsx}
+```
+
+With the [Flutics CLI](https://github.com/flutics/flutics) on your `PATH` (or a sibling checkout at `../flutics`):
+
+```bash
+flutics validate apps/<slug>
+```
+
+The pre-commit hook runs [`scripts/check.sh`](scripts/check.sh): TypeScript, manifest validation for touched apps, and a scan for disallowed product/host strings.
+
+## Publishing
+
+Sign in and select a workspace, then publish from an app directory or pass its path:
+
+```bash
+flutics login --url https://<your-flutics-host>
+flutics workspace use <workspace-slug>
+flutics validate apps/inventory
+flutics publish apps/inventory
+```
+
+Config-as-code for workspace settings (groups, SSO, storage, etc.) uses `flutics infra plan` / `flutics infra apply`. Agents can apply the same manifests with MCP `apply_config` after `validate_manifest` and a dry-run publish.
+
+Bump `version` in each app's `flutics.yaml` on every publish. Use `flutics publish --dry-run` before the real push.
+
+## Contributing
+
+Install hooks once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+Open issues and pull requests against this repository. Keep manifests valid (`toolchain: "2026.10"`, semver `version`, quoted where YAML would coerce numbers).
