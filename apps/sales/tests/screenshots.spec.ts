@@ -37,4 +37,18 @@ for (const theme of ['light', 'dark'] as const) {
     await page.waitForTimeout(600);
     await page.screenshot({ path: path.join(dir, `mobile-${theme}-item-status.png`), fullPage: true });
   });
+
+  for (const { name, hash } of [
+    { name: 'pedidos', hash: '#/' },
+    { name: 'pipeline', hash: '#/pipeline' },
+    { name: 'empresas', hash: '#/empresas' },
+    { name: 'contatos', hash: '#/contatos' },
+  ]) {
+    test(`mobile ${theme} ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`http://127.0.0.1:5199/?theme=${theme}${hash}`);
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: path.join(dir, `mobile-${theme}-${name}.png`), fullPage: true });
+    });
+  }
 }

@@ -1,19 +1,18 @@
 import { Alert, Button, Space, theme, Typography } from 'antd';
 import { toast, useAction } from '@flutics/sdk';
 import { query } from '@flutics/sdk';
+import {
+  loadReservePayload,
+  reservationSourceKey,
+  reservationStateFromAvailability,
+  type AvailabilityRow,
+} from '../domain/reservation';
 
 type OrderNeedingReservation = {
   id: string;
   number: string;
   account_name: string;
   revision?: number;
-};
-
-type AvailabilityRow = {
-  order_line_id: string;
-  item_id: string;
-  qty_required: number;
-  short_qty: number;
 };
 
 export function ReconciliationBanner({
@@ -30,27 +29,20 @@ export function ReconciliationBanner({
   if (orders.length === 0) return null;
 
   const reserveOne = async (order: OrderNeedingReservation) => {
-    const avail = await query<AvailabilityRow>('order_availability', { order_id: order.id });
-    const lines = avail.rows.filter((r) => r.item_id && Number(r.qty_required) > 0);
-    if (lines.length === 0) {
+    const payload = await loadReservePayload(order.id);
+    if (payload.length === 0) {
       toast('Nenhum requisito de material para reservar', 'error');
       return;
     }
-    const payload = lines.map((r) => ({
-      sales_order_line_id: r.order_line_id,
-      item_id: r.item_id,
-      qty: Number(r.qty_required),
-    }));
     const revision = Number(order.revision ?? 1);
-    const source_key = `sales:reserve:${order.id}:${revision}`;
+    const avail = await query<AvailabilityRow>('order_availability', { order_id: order.id });
     await reserve.run({
       sales_order_id: order.id,
       revision,
-      source_key,
+      source_key: reservationSourceKey(order.id, revision),
       payload,
     });
-    const shortTotal = lines.reduce((s, r) => s + Number(r.short_qty ?? 0), 0);
-    const reservation_state = shortTotal > 0 ? 'partial' : 'full';
+    const reservation_state = reservationStateFromAvailability(avail.rows);
     await setResult.run({ order_id: order.id, reservation_state });
     toast(reservation_state === 'full' ? 'Reserva completa' : 'Reserva parcial registrada');
     onReserved();

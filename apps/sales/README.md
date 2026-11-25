@@ -37,4 +37,4 @@ Screenshots land in `apps/sales/docs/screenshots/` (Vite harness + mocked `@flut
 
 ## Line stages (derived, never stored)
 
-`Pedido` → `Peças reservadas` → `Em montagem` → `Em estoque` → `Em expedição` → `Entregue`, from `line_status` + `inventory.line_progress_v1`.
+`Pedido` → `Peças reservadas` → `Em montagem` → `Em estoque` → `Em expedição` → `Entregue`, from query `line_status` + `inventory.line_progress_v1`. Export `line_status_v1` uses sales-local facts only (validator cannot join imports in exports); runtime SQL view `v_line_status_v1` in the tenant schema matches the query when Inventory is installed.

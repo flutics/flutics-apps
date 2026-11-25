@@ -1,6 +1,12 @@
 import { Button, Card, Descriptions, Space, Table, Tag, Timeline, Typography, theme } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
-import { Link, navigateApp, useQuery } from '@flutics/sdk';
+import { Link, navigateApp, query, toast, useAction, useQuery } from '@flutics/sdk';
+import {
+  loadReservePayload,
+  reservationSourceKey,
+  reservationStateFromAvailability,
+  type AvailabilityRow,
+} from '../domain/reservation';
 import { StageChip } from '../components/StageChip';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { ORDER_STATUS_LABEL, RESERVATION_LABEL, formatDatePt, formatQty } from '../utils/labels';
@@ -29,6 +35,9 @@ type LineStatus = { line_id: string; stage: string };
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
   const { token } = theme.useToken();
+  const confirm = useAction('confirm_order');
+  const reserve = useAction('inventory__reserve_for_order_v1');
+  const setResult = useAction('set_reservation_result');
   const header = useQuery<OrderHeader>('order_detail', { order_id: orderId });
   const lines = useQuery<OrderLine>('order_lines', { order_id: orderId });
   const events = useQuery<EventRow>('order_events_list', { order_id: orderId });
@@ -42,6 +51,45 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   if (!row) return <Typography.Text type="danger">Pedido não encontrado</Typography.Text>;
 
   const currency = String(row.currency ?? 'BRL');
+  const status = String(row.status ?? '');
+
+  const confirmAndReserve = async () => {
+    await confirm.run({ order_id: orderId });
+    const revision = 1;
+    const payload = await loadReservePayload(orderId);
+    if (payload.length > 0) {
+      await reserve.run({
+        sales_order_id: orderId,
+        revision,
+        source_key: reservationSourceKey(orderId, revision),
+        payload,
+      });
+      const avail = await query<AvailabilityRow>('order_availability', { order_id: orderId });
+      await setResult.run({ order_id: orderId, reservation_state: reservationStateFromAvailability(avail.rows) });
+    }
+    toast('Pedido confirmado');
+    await Promise.all([header.refetch(), lines.refetch(), availability.refetch(), events.refetch(), lineStatus.refetch()]);
+  };
+
+  const reserveNow = async () => {
+    const revision = Number(row.revision ?? 1);
+    const payload = await loadReservePayload(orderId);
+    if (payload.length === 0) {
+      toast('Nenhum requisito de material para reservar', 'error');
+      return;
+    }
+    await reserve.run({
+      sales_order_id: orderId,
+      revision,
+      source_key: reservationSourceKey(orderId, revision),
+      payload,
+    });
+    const avail = await query<AvailabilityRow>('order_availability', { order_id: orderId });
+    const reservation_state = reservationStateFromAvailability(avail.rows);
+    await setResult.run({ order_id: orderId, reservation_state });
+    toast(reservation_state === 'full' ? 'Reserva completa' : 'Reserva parcial registrada');
+    await Promise.all([header.refetch(), availability.refetch(), events.refetch()]);
+  };
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -52,8 +100,18 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         <Typography.Title level={4} style={{ margin: 0 }}>
           {String(row.number)}
         </Typography.Title>
-        <Tag>{ORDER_STATUS_LABEL[String(row.status)] ?? String(row.status)}</Tag>
+        <Tag>{ORDER_STATUS_LABEL[status] ?? status}</Tag>
         <Tag color="blue">{RESERVATION_LABEL[String(row.reservation_state)] ?? String(row.reservation_state)}</Tag>
+        {status === 'draft' && (
+          <Button type="primary" loading={confirm.loading || reserve.loading || setResult.loading} onClick={confirmAndReserve}>
+            Confirmar pedido
+          </Button>
+        )}
+        {status === 'confirmed' && ['none', 'pending'].includes(String(row.reservation_state)) && (
+          <Button loading={reserve.loading || setResult.loading} onClick={reserveNow}>
+            Reservar agora
+          </Button>
+        )}
       </Space>
 
       <Card>
