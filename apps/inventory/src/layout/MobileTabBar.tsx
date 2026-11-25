@@ -1,70 +1,124 @@
-import type { CSSProperties } from 'react';
-import { Badge, theme } from 'antd';
-import {
-  AlertOutlined,
-  DatabaseOutlined,
-  EllipsisOutlined,
-  FileTextOutlined,
-  SwapOutlined,
-} from '@ant-design/icons';
-import { Link, useAppRoute, useQuery } from '@flutics/sdk';
+import { useState } from 'react';
+import { Drawer, theme } from 'antd';
+import { AlertOutlined, AppstoreOutlined, FileTextOutlined, MenuOutlined, RightOutlined, SwapOutlined } from '@ant-design/icons';
+import { Link, navigateApp, useAppRoute } from '@flutics/sdk';
+import { tabular, toneColors } from '../components/ui';
+import { activeKey, useNav } from './nav';
 
-type KpiRow = { alerts_open: number; drafts_open: number };
+const PRIMARY = ['/', '/movimentar', '/alertas', '/minutas'];
 
 export function MobileTabBar() {
   const { token } = theme.useToken();
   const route = useAppRoute();
-  const kpis = useQuery<KpiRow>('stock_kpis');
-  const alerts = Number(kpis.rows[0]?.alerts_open ?? 0);
-  const drafts = Number(kpis.rows[0]?.drafts_open ?? 0);
-  const path = route.path || '/';
+  const { groups, alerts, drafts } = useNav();
+  const [more, setMore] = useState(false);
+  const current = activeKey(route.path);
 
-  const tabStyle = (key: string): CSSProperties => ({
+  const tabs = [
+    { key: '/', label: 'Estoque', icon: <AppstoreOutlined /> },
+    { key: '/movimentar', label: 'Movimentar', icon: <SwapOutlined /> },
+    { key: '/alertas', label: 'Alertas', icon: <AlertOutlined />, count: alerts, tone: 'danger' as const },
+    { key: '/minutas', label: 'Minutas', icon: <FileTextOutlined />, count: drafts, tone: 'warning' as const },
+  ];
+
+  const color = (on: boolean) => (on ? token.colorPrimary : token.colorTextSecondary);
+  const tabStyle = (on: boolean) => ({
     flex: 1,
-    textAlign: 'center',
-    padding: '8px 4px',
+    display: 'flex',
+    flexDirection: 'column' as const,
+    alignItems: 'center',
+    gap: 3,
+    padding: '8px 2px 6px',
     fontSize: 11,
-    color: path === key || (key === '/' && path.startsWith('/item/')) ? token.colorPrimary : token.colorTextSecondary,
+    fontWeight: on ? 600 : 500,
+    color: color(on),
+    background: 'none',
+    border: 0,
+    font: 'inherit',
+    cursor: 'pointer',
   });
 
   return (
-    <nav
-      style={{
-        position: 'fixed',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        display: 'flex',
-        background: token.colorBgContainer,
-        borderTop: `1px solid ${token.colorBorderSecondary}`,
-        zIndex: 100,
-        paddingBottom: 'env(safe-area-inset-bottom)',
-      }}
-    >
-      <Link to="/" style={tabStyle('/')}>
-        <DatabaseOutlined style={{ display: 'block', fontSize: 18 }} />
-        Estoque
-      </Link>
-      <Link to="/movimentar" style={tabStyle('/movimentar')}>
-        <SwapOutlined style={{ display: 'block', fontSize: 18 }} />
-        Movimentar
-      </Link>
-      <Link to="/alertas" style={tabStyle('/alertas')}>
-        <Badge count={alerts} size="small" offset={[4, -2]}>
-          <AlertOutlined style={{ display: 'block', fontSize: 18 }} />
-        </Badge>
-        Alertas
-      </Link>
-      <Link to="/minutas" style={tabStyle('/minutas')}>
-        <Badge count={drafts} size="small" offset={[4, -2]} color={token.colorWarning}>
-          <FileTextOutlined style={{ display: 'block', fontSize: 18 }} />
-        </Badge>
-        Minutas
-      </Link>
-      <Link to="/fornecedores" style={tabStyle('/more')}>
-        <EllipsisOutlined style={{ display: 'block', fontSize: 18 }} />
-        Mais
-      </Link>
-    </nav>
+    <>
+      <nav
+        aria-label="Navegação"
+        style={{
+          position: 'fixed',
+          bottom: 0,
+          left: 0,
+          right: 0,
+          zIndex: 100,
+          display: 'flex',
+          background: `${token.colorBgContainer}f2`,
+          backdropFilter: 'saturate(180%) blur(10px)',
+          borderTop: `1px solid ${token.colorBorderSecondary}`,
+          paddingBottom: 'env(safe-area-inset-bottom)',
+        }}
+      >
+        {tabs.map((t) => {
+          const on = current === t.key;
+          const c = toneColors(token, t.tone ?? 'neutral');
+          return (
+            <Link key={t.key} to={t.key} style={tabStyle(on)}>
+              <span style={{ position: 'relative', fontSize: 19, lineHeight: 1 }}>
+                {t.icon}
+                {t.count ? (
+                  <span style={{ ...tabular, position: 'absolute', top: -5, left: 13, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 99, fontSize: 10, lineHeight: '16px', fontWeight: 700, textAlign: 'center', background: c.solid, color: '#fff', boxShadow: `0 0 0 2px ${token.colorBgContainer}` }}>
+                    {t.count}
+                  </span>
+                ) : null}
+              </span>
+              {t.label}
+            </Link>
+          );
+        })}
+        <button type="button" style={tabStyle(!PRIMARY.includes(current))} onClick={() => setMore(true)} aria-label="Mais opções">
+          <span style={{ fontSize: 19, lineHeight: 1 }}>
+            <MenuOutlined />
+          </span>
+          Mais
+        </button>
+      </nav>
+      <Drawer
+        open={more}
+        onClose={() => setMore(false)}
+        placement="bottom"
+        height="auto"
+        title="Mais"
+        styles={{ body: { padding: '8px 12px 24px' }, content: { borderRadius: '16px 16px 0 0' } }}
+      >
+        {groups.flatMap((g) => g.items).filter((it) => !PRIMARY.includes(it.key)).map((it) => (
+          <button
+            key={it.key}
+            type="button"
+            onClick={() => {
+              setMore(false);
+              navigateApp(it.key);
+            }}
+            className="inv-rowcard"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 12,
+              width: '100%',
+              padding: '14px 12px',
+              border: 0,
+              borderRadius: 12,
+              background: current === it.key ? `${token.colorPrimary}14` : 'none',
+              color: token.colorText,
+              font: 'inherit',
+              fontSize: 15,
+              fontWeight: 500,
+              cursor: 'pointer',
+              textAlign: 'left',
+            }}
+          >
+            <span style={{ fontSize: 18, color: token.colorPrimary }}>{it.icon}</span>
+            <span style={{ flex: 1 }}>{it.label}</span>
+            <RightOutlined style={{ fontSize: 12, color: token.colorTextTertiary }} />
+          </button>
+        ))}
+      </Drawer>
+    </>
   );
 }

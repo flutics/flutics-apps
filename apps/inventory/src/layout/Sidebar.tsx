@@ -1,151 +1,100 @@
-import { Badge, Layout, Menu, theme, Typography } from 'antd';
-import {
-  AlertOutlined,
-  BuildOutlined,
-  DatabaseOutlined,
-  FileTextOutlined,
-  ShopOutlined,
-  SwapOutlined,
-} from '@ant-design/icons';
-import { Link, config, useAppRoute, useQuery, useUser } from '@flutics/sdk';
+import { theme } from 'antd';
+import { GoldOutlined } from '@ant-design/icons';
+import { Link, config, useAppRoute, useUser } from '@flutics/sdk';
+import { Avatar, tabular, toneColors } from '../components/ui';
+import { activeKey, useNav } from './nav';
 
-const { Sider } = Layout;
+export function Brand() {
+  const { token } = theme.useToken();
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <span
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 10,
+          display: 'grid',
+          placeItems: 'center',
+          color: '#fff',
+          fontSize: 16,
+          background: `linear-gradient(135deg, ${token.colorPrimary}, ${token.colorPrimary}cc)`,
+          boxShadow: `0 4px 10px ${token.colorPrimary}40`,
+        }}
+      >
+        <GoldOutlined />
+      </span>
+      <div style={{ lineHeight: 1.2 }}>
+        <div style={{ fontWeight: 650, fontSize: 15, color: token.colorText }}>{config.name || 'Estoque'}</div>
+        <div style={{ fontSize: 11.5, color: token.colorTextTertiary }}>Flutics</div>
+      </div>
+    </div>
+  );
+}
 
-type KpiRow = { alerts_open: number; drafts_open: number };
-
-export function Sidebar({ collapsed }: { collapsed?: boolean }) {
+export function Sidebar() {
   const { token } = theme.useToken();
   const route = useAppRoute();
   const user = useUser();
-  const kpis = useQuery<KpiRow>('stock_kpis', {}, { enabled: true });
-
-  const path = route.path || '/';
-  const selected = path.startsWith('/item/')
-    ? '/'
-    : path.startsWith('/minutas')
-      ? '/minutas'
-      : path.startsWith('/fornecedores')
-        ? '/fornecedores'
-        : path;
-
-  const alerts = Number(kpis.rows[0]?.alerts_open ?? 0);
-  const drafts = Number(kpis.rows[0]?.drafts_open ?? 0);
-
-  const items = [
-    { key: '/', icon: <DatabaseOutlined />, label: <Link to="/">Estoque</Link> },
-    { key: '/movimentar', icon: <SwapOutlined />, label: <Link to="/movimentar">Movimentar</Link> },
-    {
-      key: '/alertas',
-      icon: <AlertOutlined />,
-      label: (
-        <Link to="/alertas">
-          Alertas
-          {alerts > 0 && (
-            <Badge count={alerts} size="small" style={{ marginLeft: 8 }} color={token.colorError} />
-          )}
-        </Link>
-      ),
-    },
-    {
-      key: '/minutas',
-      icon: <FileTextOutlined />,
-      label: (
-        <Link to="/minutas">
-          Minutas
-          {drafts > 0 && (
-            <Badge count={drafts} size="small" style={{ marginLeft: 8 }} color={token.colorWarning} />
-          )}
-        </Link>
-      ),
-    },
-    { key: '/montagem', icon: <BuildOutlined />, label: <Link to="/montagem">Montagem</Link> },
-    { key: '/fornecedores', icon: <ShopOutlined />, label: <Link to="/fornecedores">Fornecedores</Link> },
-  ];
+  const { groups } = useNav();
+  const current = activeKey(route.path);
 
   return (
-    <Sider
-      width={220}
-      collapsed={collapsed}
-      style={{
-        background: token.colorBgContainer,
-        borderRight: `1px solid ${token.colorBorderSecondary}`,
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      <div style={{ padding: token.paddingMD, display: 'flex', alignItems: 'center', gap: 8 }}>
-        <div
-          style={{
-            width: 32,
-            height: 32,
-            borderRadius: 8,
-            background: token.colorPrimary,
-            color: '#fff',
-            display: 'grid',
-            placeItems: 'center',
-            fontWeight: 700,
-          }}
-        >
-          E
-        </div>
-        {!collapsed && (
-          <div>
-            <Typography.Text strong>{config.name}</Typography.Text>
-            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-              Operações
-            </Typography.Text>
-          </div>
-        )}
+    <aside style={{ width: 240, flexShrink: 0, background: token.colorBgContainer, borderRight: `1px solid ${token.colorBorderSecondary}` }}>
+      <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ padding: '18px 18px 14px' }}>
+        <Brand />
       </div>
-      <Menu
-        mode="inline"
-        className="flutics-menu"
-        selectedKeys={[selected]}
-        items={items}
-        style={{ flex: 1, border: 'none' }}
-      />
-      {user && !collapsed && (
-        <div
-          style={{
-            padding: token.paddingSM,
-            margin: token.marginSM,
-            borderRadius: token.borderRadius,
-            background: token.colorFillQuaternary,
-            display: 'flex',
-            gap: token.marginSM,
-            alignItems: 'center',
-          }}
-        >
-          <div
-            style={{
-              width: 32,
-              height: 32,
-              borderRadius: 999,
-              background: token.colorPrimaryBg,
-              color: token.colorPrimary,
-              display: 'grid',
-              placeItems: 'center',
-              fontWeight: 600,
-              fontSize: 12,
-              flexShrink: 0,
-            }}
-          >
-            {user.name
-              .split(/\s+/)
-              .slice(0, 2)
-              .map((p) => p[0]?.toUpperCase() ?? '')
-              .join('')}
+      <nav aria-label="Navegação principal" style={{ flex: 1, overflowY: 'auto', padding: '4px 10px' }}>
+        {groups.map((g) => (
+          <div key={g.title} style={{ marginBottom: 18 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: token.colorTextTertiary, padding: '6px 10px' }}>
+              {g.title}
+            </div>
+            {g.items.map((it) => {
+              const active = current === it.key;
+              const c = toneColors(token, it.tone ?? 'neutral');
+              return (
+                <Link
+                  key={it.key}
+                  to={it.key}
+                  className={active ? 'inv-nav inv-nav-active' : 'inv-nav'}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    height: 38,
+                    padding: '0 10px',
+                    margin: '1px 0',
+                    borderRadius: 9,
+                    fontSize: 14,
+                    fontWeight: active ? 600 : 500,
+                    color: active ? token.colorPrimary : token.colorTextSecondary,
+                    background: active ? `${token.colorPrimary}17` : undefined,
+                  }}
+                >
+                  <span style={{ fontSize: 15, display: 'inline-flex' }}>{it.icon}</span>
+                  <span style={{ flex: 1, color: active ? undefined : token.colorText }}>{it.label}</span>
+                  {it.count ? (
+                    <span style={{ ...tabular, minWidth: 20, padding: '0 6px', height: 20, lineHeight: '20px', textAlign: 'center', borderRadius: 99, fontSize: 11.5, fontWeight: 600, background: c.bg, color: c.fg }}>
+                      {it.count}
+                    </span>
+                  ) : null}
+                </Link>
+              );
+            })}
           </div>
-          <div>
-          <Typography.Text strong style={{ display: 'block' }}>
-            {user.name}
-          </Typography.Text>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            compras
-          </Typography.Text>
+        ))}
+      </nav>
+      {user && (
+        <div style={{ margin: 12, padding: 10, borderRadius: 12, background: token.colorFillQuaternary, display: 'flex', gap: 10, alignItems: 'center' }}>
+          <Avatar name={user.name} size={32} />
+          <div style={{ minWidth: 0 }}>
+            <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</div>
+            <div style={{ fontSize: 12, color: token.colorTextTertiary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</div>
           </div>
         </div>
       )}
-    </Sider>
+      </div>
+    </aside>
   );
 }
