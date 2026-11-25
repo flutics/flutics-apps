@@ -20,12 +20,12 @@ type SearchRow = {
 };
 
 const KIND_META: Record<string, { title: string; icon: ReactNode; path: (id: string) => string }> = {
-  order: { title: 'PEDIDOS', icon: <ShoppingOutlined />, path: (id) => `/pedidos/${id}` },
-  quote: { title: 'ORÇAMENTOS', icon: <FileTextOutlined />, path: (id) => `/orcamentos/${id}` },
-  product: { title: 'PRODUTOS', icon: <InboxOutlined />, path: (id) => `/produtos/${id}` },
-  account: { title: 'EMPRESAS', icon: <ApartmentOutlined />, path: (id) => `/empresas/${id}` },
-  contact: { title: 'CONTATOS', icon: <UserOutlined />, path: (id) => `/contatos/${id}` },
-  opportunity: { title: 'PIPELINE', icon: <RocketOutlined />, path: () => '/pipeline' },
+  order: { title: 'Pedidos', icon: <ShoppingOutlined />, path: (id) => `/pedidos/${id}` },
+  quote: { title: 'Orçamentos', icon: <FileTextOutlined />, path: (id) => `/orcamentos/${id}` },
+  product: { title: 'Produtos', icon: <InboxOutlined />, path: (id) => `/produtos/${id}` },
+  account: { title: 'Empresas', icon: <ApartmentOutlined />, path: (id) => `/empresas/${id}` },
+  contact: { title: 'Contatos', icon: <UserOutlined />, path: (id) => `/contatos/${id}` },
+  opportunity: { title: 'Pipeline', icon: <RocketOutlined />, path: () => '/pipeline' },
 };
 
 const FILTER_CHIPS = [
