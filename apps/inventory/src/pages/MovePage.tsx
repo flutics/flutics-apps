@@ -14,7 +14,7 @@ const KINDS = [
   { value: 'receipt', icon: <ArrowDownOutlined />, hint: 'Chegada de material', from: false, to: true },
   { value: 'issue', icon: <ArrowUpOutlined />, hint: 'Baixa para uso ou perda', from: true, to: false },
   { value: 'transfer', icon: <SwapOutlined />, hint: 'Entre dois locais', from: true, to: true },
-  { value: 'adjustment', icon: <ControlOutlined />, hint: 'Soma ou subtrai do saldo', from: false, to: true },
+  { value: 'adjustment', icon: <ControlOutlined />, hint: 'Acrescenta ao saldo', from: false, to: true },
   { value: 'count', icon: <NumberOutlined />, hint: 'Define o saldo contado', from: false, to: true },
 ] as const;
 
@@ -33,6 +33,7 @@ export function MovePage() {
   const items = useQuery<StockRow>('stock_list', { q: q || undefined, limit: 20 });
   const locations = useQuery<Loc>('locations_list');
   const recent = useQuery<Record<string, unknown>>('movements_recent', { limit: 12 });
+  const presetItem = useQuery<{ id: string; sku: string; name: string; uom: string }>('item_detail', { item_id: preset }, { enabled: Boolean(preset) });
   const { run, busy } = useRun();
 
   const meta = KINDS.find((k) => k.value === kind) ?? KINDS[0];
@@ -46,12 +47,12 @@ export function MovePage() {
 
   useEffect(() => {
     if (!preset || itemId) return;
-    const hit = items.rows.find((r) => r.id === preset);
-    if (hit) {
-      setPicked(hit);
-      form.setFieldValue('item_id', hit.id);
-    }
-  }, [preset, items.rows, itemId, form]);
+    const d = presetItem.rows[0];
+    if (!d) return;
+    const hit = items.rows.find((r) => r.id === d.id);
+    setPicked(hit ?? { id: d.id, sku: d.sku, name: d.name, uom: d.uom, available: NaN, on_hand: NaN, situation: '' });
+    form.setFieldValue('item_id', d.id);
+  }, [preset, presetItem.rows, items.rows, itemId, form]);
 
   const pick = (id: string) => {
     const hit = options.find((r) => r.id === id) ?? null;
@@ -162,10 +163,12 @@ export function MovePage() {
               {item && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '10px 12px', margin: '-8px 0 20px', borderRadius: 10, background: token.colorFillQuaternary, fontSize: 13 }}>
                   <Link to={`/item/${item.id}`} style={{ fontWeight: 600 }}>{item.name}</Link>
+                  {Number.isFinite(item.on_hand) && (
                   <span style={{ ...tabular, color: token.colorTextSecondary, display: 'inline-flex', gap: 10, alignItems: 'center' }}>
                     em estoque {formatQty(item.on_hand, item.uom)} · disp. {formatQty(item.available, item.uom)}
                     {SITUATION[item.situation] && <Pill tone={SITUATION[item.situation].tone}>{SITUATION[item.situation].label}</Pill>}
                   </span>
+                  )}
                 </div>
               )}
 
@@ -201,17 +204,12 @@ export function MovePage() {
                 <Col xs={24} sm={10}>
                   <Form.Item
                     name="qty"
-                    label={kind === 'adjustment' ? 'Ajuste (+/−)' : kind === 'count' ? 'Quantidade contada' : 'Quantidade'}
-                    extra={kind === 'adjustment' ? 'Use valor negativo para reduzir o saldo.' : undefined}
+                    label={kind === 'count' ? 'Quantidade contada' : 'Quantidade'}
+                    extra={kind === 'adjustment' ? 'Para reduzir o saldo, use Saída ou Contagem.' : kind === 'count' ? 'Para zerar o saldo, registre uma Saída.' : undefined}
                     rules={[
                       { required: true, message: 'Informe a quantidade' },
                       {
-                        validator: (_, v) => {
-                          if (v == null) return Promise.resolve();
-                          if (kind === 'adjustment' ? v === 0 : kind === 'count' ? v < 0 : v <= 0)
-                            return Promise.reject(new Error(kind === 'adjustment' ? 'O ajuste não pode ser zero' : kind === 'count' ? 'A contagem não pode ser negativa' : 'A quantidade deve ser maior que zero'));
-                          return Promise.resolve();
-                        },
+                        validator: (_, v) => (v == null || v > 0 ? Promise.resolve() : Promise.reject(new Error('A quantidade deve ser maior que zero'))),
                       },
                     ]}
                   >

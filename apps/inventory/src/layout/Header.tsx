@@ -3,7 +3,6 @@ import { SearchOutlined, SwapOutlined } from '@ant-design/icons';
 import { navigateApp } from '@flutics/sdk';
 import { Brand } from './Sidebar';
 
-const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 
 export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; mobile: boolean }) {
   const { token } = theme.useToken();
@@ -36,6 +35,7 @@ export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; 
             type="button"
             onClick={onSearchOpen}
             className="inv-searchbtn"
+            aria-label="Buscar (atalho /)"
             style={{
               all: 'unset',
               boxSizing: 'border-box',
@@ -55,7 +55,7 @@ export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; 
           >
             <SearchOutlined />
             <span style={{ flex: 1 }}>Buscar itens, fornecedores, minutas…</span>
-            <kbd className="inv-kbd">{isMac ? '⌘' : 'Ctrl'} K</kbd>
+            <kbd className="inv-kbd" title="Atalho: /">/</kbd>
           </button>
           <div style={{ flex: 1 }} />
           <Button type="primary" icon={<SwapOutlined />} onClick={() => navigateApp('/movimentar')}>

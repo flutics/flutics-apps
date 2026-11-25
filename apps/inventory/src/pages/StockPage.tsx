@@ -152,7 +152,7 @@ export function StockPage() {
           onClick={() => setFilter(filter === 'attention' ? 'all' : 'attention')}
         />
         <StatTile label="Sem estoque" value={n(k?.stockouts)} tone={k?.stockouts ? 'danger' : undefined} icon={<StopOutlined />} hint="saldo zerado em todos os locais" />
-        <StatTile label="Alertas abertos" value={n(k?.alerts_open)} tone={k?.alerts_open ? 'danger' : undefined} icon={<AlertOutlined />} hint="abertos + reconhecidos" onClick={() => navigateApp('/alertas')} />
+        <StatTile label="Alertas ativos" value={n(k?.alerts_open)} tone={k?.alerts_open ? 'danger' : undefined} icon={<AlertOutlined />} hint="abertos + reconhecidos" onClick={() => navigateApp('/alertas')} />
         <StatTile label="Minutas em rascunho" value={n(k?.drafts_open)} tone={k?.drafts_open ? 'warning' : undefined} icon={<FileTextOutlined />} hint="aguardando aprovação" onClick={() => navigateApp('/minutas')} />
       </StatGrid>
 

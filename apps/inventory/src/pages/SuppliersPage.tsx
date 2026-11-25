@@ -5,7 +5,7 @@ import { Link, navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { Avatar, EmptyState, Field, PageHeader, PageSkeleton, Panel, Pill, RowCard, Sku, StatGrid, StatTile, tabular } from '../components/ui';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
-import { DRAFT_STATUS, SUPPLIER_STATUS, formatDate, formatQty, relativeTime } from '../utils/labels';
+import { CONTACT_ROLE, DRAFT_STATUS, SUPPLIER_STATUS, formatDate, formatQty, relativeTime } from '../utils/labels';
 import { formatMinor } from '../utils/money';
 
 type Row = Record<string, unknown>;
@@ -208,7 +208,7 @@ function SupplierDetail({ id }: { id: string }) {
                 <span style={{ fontWeight: 600 }}>{String(c.full_name)}</span>
                 {c.is_primary ? <Pill tone="primary" dot={false}>Principal</Pill> : null}
               </div>
-              {c.role ? <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{String(c.role)}</div> : null}
+              {c.role ? <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{CONTACT_ROLE[String(c.role)] ?? String(c.role)}{c.role_note ? ` · ${String(c.role_note)}` : ''}</div> : null}
               {c.email ? (
                 <a href={`mailto:${String(c.email)}`} style={{ display: 'block', fontSize: 13, marginTop: 4, overflowWrap: 'anywhere' }}>
                   <MailOutlined style={{ marginRight: 6 }} />

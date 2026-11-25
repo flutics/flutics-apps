@@ -83,6 +83,14 @@ export const SUPPLIER_STATUS: Record<string, { label: string; tone: Tone }> = {
   inactive: { label: 'Inativo', tone: 'neutral' },
 };
 
+export const CONTACT_ROLE: Record<string, string> = {
+  sales: 'Comercial',
+  finance: 'Financeiro',
+  logistics: 'Logística',
+  quality: 'Qualidade',
+  other: 'Outro',
+};
+
 export function formatQty(n: number | string | null | undefined, uom?: string): string {
   if (n == null || n === '') return '—';
   const v = typeof n === 'string' ? Number(n) : n;

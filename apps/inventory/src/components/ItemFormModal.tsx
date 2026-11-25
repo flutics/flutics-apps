@@ -45,7 +45,7 @@ export function ItemFormModal({ open, onClose, refetch }: { open: boolean; onClo
             </Form.Item>
           </Col>
           <Col xs={12}>
-            <Form.Item name="kind" label="Tipo" rules={[{ required: true }]}>
+            <Form.Item name="kind" label="Tipo" rules={[{ required: true, message: 'Escolha o tipo' }]}>
               <Select options={Object.entries(ITEM_KIND).map(([value, label]) => ({ value, label }))} />
             </Form.Item>
           </Col>

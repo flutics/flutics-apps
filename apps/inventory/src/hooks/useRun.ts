@@ -22,6 +22,8 @@ export type RunOptions = {
   refetch?: Refetchable[];
   /** Deliver queued stock-alert e-mails (movements, receipts). */
   flushAlerts?: boolean;
+  /** Busy key; defaults to the action id. Use a row key so only that row spins. */
+  key?: string;
 };
 
 // Each call sends one pending e-mail and fails with NOTHING_TO_SEND when the outbox is empty.
@@ -40,7 +42,7 @@ async function flushAlertEmails() {
 export function useRun() {
   const [busy, setBusy] = useState<string | null>(null);
   const run = useCallback(async <T = Record<string, unknown>>(id: string, args: Record<string, unknown>, opts: RunOptions = {}) => {
-    setBusy(id);
+    setBusy(opts.key ?? id);
     try {
       const res = await action<T>(id, args);
       if (opts.flushAlerts) await flushAlertEmails();

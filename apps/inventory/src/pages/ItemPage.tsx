@@ -143,15 +143,16 @@ export function ItemPage({ itemId }: { itemId: string }) {
                       align: 'right',
                       width: 110,
                       render: (_, r) =>
-                        !r.reverses_id && !reversed.has(r.id) ? (
+                        // reverse_movement swaps from/to and keeps the kind, which only balances for transfers.
+                        r.kind === 'transfer' && !r.reverses_id && !reversed.has(r.id) ? (
                           <Popconfirm
                             title="Estornar movimentação?"
                             description="Um lançamento reverso é criado no histórico."
                             okText="Estornar"
                             cancelText="Cancelar"
-                            onConfirm={() => run('reverse_movement', { movement_id: r.id }, { success: 'Movimentação estornada', flushAlerts: true, refetch: [movements, balances] })}
+                            onConfirm={() => run('reverse_movement', { movement_id: r.id }, { success: 'Movimentação estornada', flushAlerts: true, refetch: [movements, balances], key: `rev:${String(r.id)}` })}
                           >
-                            <Button size="small" type="text" icon={<RollbackOutlined />} loading={busy === 'reverse_movement'}>
+                            <Button size="small" type="text" icon={<RollbackOutlined />} loading={busy === `rev:${String(r.id)}`}>
                               Estornar
                             </Button>
                           </Popconfirm>
@@ -220,8 +221,8 @@ export function ItemPage({ itemId }: { itemId: string }) {
                             size="small"
                             type="text"
                             icon={<StarOutlined />}
-                            loading={busy === 'set_preferred_supplier'}
-                            onClick={() => run('set_preferred_supplier', { item_id: itemId, supplier_item_id: r.id }, { success: 'Fornecedor preferido atualizado', refetch: [suppliers, detail] })}
+                            loading={busy === `pref:${String(r.id)}`}
+                            onClick={() => run('set_preferred_supplier', { item_id: itemId, supplier_item_id: r.id }, { success: 'Fornecedor preferido atualizado', refetch: [suppliers, detail], key: `pref:${String(r.id)}` })}
                           >
                             Preferir
                           </Button>

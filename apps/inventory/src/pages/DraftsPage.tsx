@@ -181,18 +181,21 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
 
   const qtyCell = (l: Row) => {
     const key = String(l.id);
-    if (!editable || l.qty_locked)
+    const lock = l.qty_locked ? (
+      <Tooltip title="Quantidade definida manualmente; a reposição automática não a altera">
+        <LockOutlined style={{ color: token.colorWarning }} aria-label="Quantidade manual" />
+      </Tooltip>
+    ) : null;
+    if (!editable)
       return (
         <span style={{ ...tabular, fontWeight: 600, display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-          {l.qty_locked ? (
-            <Tooltip title="Quantidade travada pela regra de reposição">
-              <LockOutlined style={{ color: token.colorWarning }} />
-            </Tooltip>
-          ) : null}
+          {lock}
           {formatQty(Number(l.qty), String(l.uom ?? ''))}
         </span>
       );
     return (
+      <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
+      {lock}
       <InputNumber
         size="small"
         min={0.0001}
@@ -204,6 +207,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
         style={{ width: 120 }}
         aria-label={`Quantidade de ${String(l.sku)}`}
       />
+      </span>
     );
   };
 
@@ -331,7 +335,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
               },
               { title: 'Motivo', dataIndex: 'reason', width: 150, render: (v: string) => (LINE_REASON[v] ? <Pill tone={LINE_REASON[v].tone}>{LINE_REASON[v].label}</Pill> : '—') },
               { title: 'Sugerido', dataIndex: 'qty_suggested', align: 'right', width: 90, render: (v) => <span style={{ ...tabular, color: token.colorTextSecondary }}>{v == null ? '—' : formatQty(Number(v))}</span> },
-              { title: 'Quantidade', key: 'qty', align: 'right', width: 150, render: (_, l) => qtyCell(l) },
+              { title: 'Quantidade', key: 'qty', align: 'right', width: 170, render: (_, l) => qtyCell(l) },
               ...(RECEIVABLE.includes(status) || status === 'received' ? [{ title: 'Recebido', key: 'rec', align: 'right' as const, width: 110, render: (_: unknown, l: Row) => receivedCell(l) }] : []),
               { title: 'Preço unit.', dataIndex: 'unit_price_minor', align: 'right', width: 120, render: (v) => <span style={tabular}>{money(v)}</span> },
               { title: 'Total', dataIndex: 'line_total_minor', align: 'right', width: 130, render: (v) => <b style={tabular}>{money(v)}</b> },

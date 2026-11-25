@@ -48,7 +48,11 @@ export function AlertsPage() {
     for (const a of list.rows) c[a.status] = (c[a.status] ?? 0) + 1;
     return c;
   }, [list.rows]);
-  const rows = list.rows.filter((a) => a.status === status);
+  // alerts_list orders recent/triggers ascending; the UI wants newest / most triggered first.
+  const time = (a: AlertRow) => (a.last_triggered_at ? Date.parse(a.last_triggered_at) : 0);
+  const rows = list.rows
+    .filter((a) => a.status === status)
+    .sort((a, b) => (sort === 'recent' ? time(b) - time(a) : sort === 'triggers' ? b.trigger_count - a.trigger_count || time(b) - time(a) : 0));
   const live = list.rows.filter((a) => a.status !== 'resolved');
   const draftId = (n: string | null) => drafts.rows.find((d) => d.number === n)?.id;
 
@@ -139,8 +143,8 @@ export function AlertsPage() {
                           type="primary"
                           ghost
                           icon={<CheckOutlined />}
-                          loading={busy === 'acknowledge_alert'}
-                          onClick={() => run('acknowledge_alert', { alert_id: a.id }, { success: 'Alerta reconhecido', refetch: [list, events] })}
+                          loading={busy === `ack:${a.id}`}
+                          onClick={() => run('acknowledge_alert', { alert_id: a.id }, { success: 'Alerta reconhecido', refetch: [list, events], key: `ack:${a.id}` })}
                         >
                           Reconhecer
                         </Button>
@@ -156,7 +160,7 @@ export function AlertsPage() {
         <Col xs={24} xl={8}>
           <Panel title="Regras" style={{ marginBottom: 20 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                 <div>
                   <div style={{ fontWeight: 550 }}>Criar minuta automática</div>
                   <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>Adiciona o item à minuta do fornecedor preferido.</div>
@@ -173,7 +177,7 @@ export function AlertsPage() {
                 { icon: <LockOutlined />, title: 'Aprovação da minuta', on: s?.draft_approval_required ?? true, text: 'Minutas exigem aprovação antes do envio.' },
                 { icon: <MailOutlined />, title: 'E-mail para compras', on: s?.alert_email_enabled ?? true, text: 'Novos alertas e agravamentos notificam o grupo compras.' },
               ].map((r) => (
-                <div key={r.title} style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
+                <div key={r.title} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
                     <div style={{ fontWeight: 550 }}>{r.title}</div>
                     <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{r.text}</div>

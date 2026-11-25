@@ -19,7 +19,7 @@ const drafts_list = [
 ];
 
 export const SAMPLE = {
-  stock_kpis: { active_items: 7, below_min: 4, stockouts: 1, alerts_open: 3, drafts_open: 1 },
+  stock_kpis: { active_items: 7, below_min: 4, stockouts: 1, alerts_open: 4, drafts_open: 1 },
   stock_list,
   locations_list: [
     { id: 'loc1', code: 'MATRIZ', name: 'Matriz — expedição' },
@@ -63,8 +63,8 @@ export const SAMPLE = {
     { id: 'si3', item_id: 'i8', sku: 'DV-DUN-58', name: 'Difusor vidro opalino Duna Ø58', supplier_sku: null, price_minor: 7200, currency: 'BRL', moq: 5, pack_qty: 1, preferred: false, price_valid_until: null },
   ],
   supplier_contacts_list: [
-    { id: 'c1', full_name: 'Marina Kostka', email: 'marina@vhorizonte.ind.br', phone: '(47) 99812-3321', role: 'Comercial', is_primary: true, receives_drafts: true },
-    { id: 'c2', full_name: 'Rafael Duarte', email: 'expedicao@vhorizonte.ind.br', phone: null, role: 'Expedição', is_primary: false, receives_drafts: false },
+    { id: 'c1', full_name: 'Marina Kostka', email: 'marina@vhorizonte.ind.br', phone: '(47) 99812-3321', role: 'sales', is_primary: true, receives_drafts: true },
+    { id: 'c2', full_name: 'Rafael Duarte', email: 'expedicao@vhorizonte.ind.br', phone: null, role: 'logistics', is_primary: false, receives_drafts: false },
   ],
   supplier_drafts: drafts_list.filter((d) => d.supplier === 'Vidraria Horizonte'),
   supplier_receipts: [{ id: 'm9', number: 'MV-2511-00007', qty: 48, created_at: ago(60 * 24 * 12), sku: 'DV-LIS', draft_number: 'MC-26-0019' }],
