@@ -47,7 +47,7 @@ function matchesTab(status: string, tab: string) {
 export function OrdersPage() {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);
-  const [statusTab, setStatusTab] = useState('open');
+  const [statusTab, setStatusTab] = useState('all');
   const [reservation, setReservation] = useState<string | undefined>();
   const [q, setQ] = useState('');
   const list = useQuery<OrderRow>(

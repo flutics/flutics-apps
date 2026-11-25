@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { Badge, Button, Card, Col, Row, Select, Space, Tag, Typography, theme } from 'antd';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { toast, useAction, useQuery } from '@flutics/sdk';
@@ -27,14 +27,10 @@ type OppRow = {
 };
 
 const BOARD_STAGES = ['lead', 'qualified', 'proposal', 'negotiation', 'won'] as const;
-const VIEW_TABS = [
-  { key: 'board', label: 'Quadro' },
-  { key: 'list', label: 'Lista' },
-];
+const VIEW_TABS = [{ key: 'board', label: 'Quadro' }];
 
 export function PipelinePage() {
   const { token } = theme.useToken();
-  const [view, setView] = useState('board');
   const pipeline = useQuery<OppRow>('pipeline', {});
   const move = useAction('move_opportunity');
 
@@ -97,11 +93,10 @@ export function PipelinePage() {
 
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
         <Select allowClear placeholder="Origem: todas" style={{ minWidth: 160 }} options={[{ value: 'web', label: 'Web' }, { value: 'referral', label: 'Indicação' }]} />
-        <ListSegmentTabs tabs={VIEW_TABS} active={view} onChange={setView} />
+        <ListSegmentTabs tabs={VIEW_TABS} active="board" onChange={() => undefined} />
       </div>
 
-      {view === 'board' ? (
-        <Row gutter={[12, 12]} style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
+      <Row gutter={[12, 12]} style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
           {BOARD_STAGES.map((stage) => {
             const cards = byStage.get(stage) ?? [];
             const columnTotal = cards.reduce((s, c) => s + Number(c.value_minor ?? 0), 0);
@@ -169,9 +164,6 @@ export function PipelinePage() {
             );
           })}
         </Row>
-      ) : (
-        <Typography.Paragraph type="secondary">Visualização em lista em breve.</Typography.Paragraph>
-      )}
     </Space>
   );
 }

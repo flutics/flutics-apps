@@ -1,6 +1,7 @@
 import { Button, Card, Descriptions, Space, Typography } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { navigateApp, useQuery } from '@flutics/sdk';
+import { formatInstagram } from '../utils/labels';
 
 export function ContactDetailPage({ contactId }: { contactId: string }) {
   const detail = useQuery<Record<string, unknown>>('contact_detail', { contact_id: contactId });
@@ -26,9 +27,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
           <Descriptions.Item label="Telefone">{String(row.phone ?? '—')}</Descriptions.Item>
           <Descriptions.Item label="WhatsApp">{String(row.whatsapp ?? '—')}</Descriptions.Item>
           <Descriptions.Item label="Cargo">{String(row.job_title ?? '—')}</Descriptions.Item>
-          <Descriptions.Item label="Instagram">
-            {row.instagram_handle ? `@${row.instagram_handle}` : '—'}
-          </Descriptions.Item>
+          <Descriptions.Item label="Instagram">{formatInstagram(row.instagram_handle as string)}</Descriptions.Item>
         </Descriptions>
       </Card>
     </Space>

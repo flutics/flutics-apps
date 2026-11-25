@@ -92,6 +92,8 @@ export const SAMPLE = {
       product_code: 'AR-LIS',
       product_name: 'Arandela Lis',
       qty: 36,
+      uom: 'un',
+      delivered_qty: 0,
       unit_price_minor: 124000,
       line_total_minor: 4464000,
       cancelled: false,
