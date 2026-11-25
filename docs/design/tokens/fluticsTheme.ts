@@ -4,6 +4,7 @@ import { theme as antdTheme } from 'antd';
 export const FLUTICS_ACCENTS = {
   sales: '#2563EB',
   inventory: '#0e7c66',
+  billing: '#1d4ed8',
 } as const;
 
 export type FluticsAccent = keyof typeof FLUTICS_ACCENTS;
