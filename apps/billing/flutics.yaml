@@ -211,8 +211,8 @@ tables:
           on conflict do nothing;
           select id into v_client from {schema}.clients where legal_name = 'Hotel Serra Azul Ltda' and deleted_at is null limit 1;
           v_num := 'NF-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nf')::text, 4, '0');
-          insert into {schema}.invoices (number, client_id, status, currency, sales_order_number, subtotal_minor, total_minor, issued_at)
-          select v_num, v_client, 'partial', 'BRL', 'PV-26-0142', 6936000, 6936000, now() - interval '12 days'
+          insert into {schema}.invoices (number, client_id, status, currency, sales_order_id, sales_order_number, subtotal_minor, total_minor, issued_at)
+          select v_num, v_client, 'partial', 'BRL', 'a1000000-0000-4000-8000-000000000142'::uuid, 'PV-26-0142', 6936000, 6936000, now() - interval '12 days'
           where v_client is not null and not exists (select 1 from {schema}.invoices where number = v_num and deleted_at is null)
           returning id into v_inv;
           if v_inv is not null then
@@ -234,8 +234,8 @@ tables:
             from {schema}.installments where invoice_id = v_inv and seq = 1 limit 1;
           end if;
           v_num := 'NF-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nf')::text, 4, '0');
-          insert into {schema}.invoices (number, client_id, status, currency, sales_order_number, subtotal_minor, total_minor, issued_at, pix_copy_paste, boleto_linha_digitavel)
-          select v_num, v_client, 'issued', 'BRL', 'PV-26-0088', 2890000, 2890000, now() - interval '45 days',
+          insert into {schema}.invoices (number, client_id, status, currency, sales_order_id, sales_order_number, subtotal_minor, total_minor, issued_at, pix_copy_paste, boleto_linha_digitavel)
+          select v_num, v_client, 'issued', 'BRL', 'a1000000-0000-4000-8000-000000000088'::uuid, 'PV-26-0088', 2890000, 2890000, now() - interval '45 days',
             '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400015204000053039865405289.005802BR5925Lumina Bronze Iluminação6009Sao Paulo62070503***6304EF01',
             '23793.38128 60000.000003 00000.000408 1 84380000028900'
           where v_client is not null and not exists (select 1 from {schema}.invoices where sales_order_number = 'PV-26-0088' and deleted_at is null)
@@ -617,7 +617,7 @@ queries:
       with term as (select coalesce(trim(:q), '') as q)
       (select 'invoice'::text as kind, i.id, i.number as label, coalesce(c.trade_name, c.legal_name) as sublabel, '/faturas/'||i.id::text as route
        from invoices i join clients c on c.id = i.client_id, term t
-       where i.deleted_at is null and (t.q = '' or i.number ilike '%'||t.q||'%')
+       where i.deleted_at is null and (t.q = '' or i.number ilike '%'||t.q||'%' or coalesce(i.sales_order_number,'') ilike '%'||t.q||'%')
        order by i.number desc limit 8)
       union all
       (select 'client', c.id, coalesce(c.trade_name, c.legal_name), c.tax_id, '/clientes/'||c.id::text

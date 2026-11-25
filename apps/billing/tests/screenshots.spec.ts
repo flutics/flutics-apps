@@ -31,10 +31,11 @@ for (const theme of ['light', 'dark'] as const) {
     await page.goto(`http://127.0.0.1:5200/?theme=${theme}#/`);
     await page.waitForTimeout(300);
     await page.keyboard.press('Control+k');
-    await page.waitForTimeout(300);
-    await page.keyboard.type('NF-26');
-    await page.waitForSelector('text=NF-26', { timeout: 5000 }).catch(() => undefined);
     await page.waitForTimeout(400);
+    const search = page.getByPlaceholder('Faturas, clientes, números de pedido…');
+    await search.fill('NF-26-0001');
+    await page.waitForSelector('text=NF-26-0001', { timeout: 5000 });
+    await page.waitForTimeout(300);
     await page.screenshot({ path: path.join(dir, `desktop-${theme}-busca.png`), fullPage: true });
   });
 

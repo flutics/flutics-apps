@@ -18,7 +18,7 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
       <Input
         autoFocus
         prefix={<SearchOutlined />}
-        placeholder="Faturas, clientes…"
+        placeholder="Faturas, clientes, números de pedido…"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         allowClear

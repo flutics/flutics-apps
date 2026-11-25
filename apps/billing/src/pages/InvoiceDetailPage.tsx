@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Card, Descriptions, Form, Modal, Popconfirm, Select, Space, Table, Typography } from 'antd';
+import { Button, Card, Descriptions, Form, InputNumber, Modal, Popconfirm, Select, Space, Table, Typography } from 'antd';
 import { DollarOutlined } from '@ant-design/icons';
 import { toast, useAction, useQuery } from '@flutics/sdk';
 import { InstallmentStatusChip, InvoiceStatusChip } from '../components/InvoiceStatusChip';
@@ -83,9 +83,12 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
       <PageHeader
         title={
           inv ? (
-            <Space wrap align="center">
-              <span>{inv.number}</span>
-              <InvoiceStatusChip status={inv.status} />
+            <Space direction="vertical" size={0}>
+              <Space wrap align="center">
+                <span>{inv.number}</span>
+                <InvoiceStatusChip status={inv.status} />
+              </Space>
+              <Typography.Text type="secondary">{inv.client_name}</Typography.Text>
             </Space>
           ) : (
             'Fatura'
@@ -237,10 +240,13 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
               }))}
             />
           </Form.Item>
-          <Form.Item name="amount_minor" label="Valor (centavos)" rules={[{ required: true, message: 'Informe o valor' }]}>
-            <Select
-              options={openInstallments.map((i) => ({ value: i.amount_minor, label: formatMinor(i.amount_minor, inv?.currency ?? 'BRL', locale) }))}
-            />
+          <Form.Item
+            name="amount_minor"
+            label="Valor"
+            rules={[{ required: true, message: 'Informe o valor' }]}
+            extra={openInstallments[0] ? formatMinor(openInstallments[0].amount_minor, inv?.currency ?? 'BRL', locale) : undefined}
+          >
+            <InputNumber style={{ width: '100%' }} min={1} step={100} addonAfter={inv?.currency ?? 'BRL'} />
           </Form.Item>
           <Form.Item name="method" label="Método" rules={[{ required: true }]}>
             <Select

@@ -66,6 +66,7 @@ export const SAMPLE = {
       issued_at: '2026-11-13T10:00:00Z',
       client_id: CLIENT_ID,
       client_name: 'Hotel Serra Azul',
+      sales_order_id: ORDER_ID,
       sales_order_number: 'PV-26-0142',
     },
     {
@@ -77,6 +78,7 @@ export const SAMPLE = {
       issued_at: '2026-10-10T10:00:00Z',
       client_id: CLIENT_ID,
       client_name: 'Hotel Serra Azul',
+      sales_order_id: 'a1000000-0000-4000-8000-000000000088',
       sales_order_number: 'PV-26-0088',
     },
   ],
