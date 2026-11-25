@@ -13,3 +13,14 @@ Paired targets under `docs/design/mockups/` vs regenerated `apps/inventory/docs/
 | `d-16-busca.png` | `desktop-light-busca.png` | Global search is inventory-scoped (no cross-app counts); keyboard footer added. |
 
 Dark mode follows light layout with `buildFluticsTheme('dark', 'inventory')`.
+
+### Shared chrome (intentional)
+
+| Topic | Notes |
+|-------|--------|
+| Primary color | Mockups use sales blue; Inventory ships teal `#0e7c66` per `flutics.yaml` and `FLUTICS_ACCENTS.inventory`. |
+| Search placeholder | Inventory-scoped copy (“itens, fornecedores, minutas”), not cross-app mockup string. |
+| Sidebar | “Operações” sublabel under app name; no suite app-launcher icon in v1 shell. |
+| Harness only | Playwright harness wraps `ConfigProvider` + `buildFluticsTheme`; live host supplies theme. |
+| Sample data bar | Visible in screenshot harness for demos; omitted from static mockups. |
+| Novo item | UI affordance stub (toast) until create-item flow ships. |

@@ -145,7 +145,9 @@ export function StockPage() {
             <Button type="primary" onClick={() => navigateApp('/movimentar')}>
               Movimentar
             </Button>
-            <Button icon={<PlusOutlined />}>Novo item</Button>
+            <Button icon={<PlusOutlined />} onClick={() => toast('Cadastro de itens em breve')}>
+              Novo item
+            </Button>
           </>
         }
       />
@@ -195,7 +197,13 @@ export function StockPage() {
                   <Progress
                     percent={Math.min(100, (Number(row.available) / Math.max(Number(row.min_qty), 1)) * 100)}
                     showInfo={false}
-                    strokeColor={row.situation === 'ok' ? token.colorSuccess : token.colorWarning}
+                    strokeColor={
+                      row.situation === 'ok'
+                        ? token.colorSuccess
+                        : row.situation === 'below_min'
+                          ? token.colorWarning
+                          : token.colorError
+                    }
                   />
                 </div>
                 <SituationTag situation={row.situation} />

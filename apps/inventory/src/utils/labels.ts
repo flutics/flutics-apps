@@ -35,9 +35,17 @@ export const DRAFT_STATUS: Record<string, string> = {
 };
 
 export const ALERT_SEVERITY: Record<string, string> = {
-  shortage: 'Falta p/ pedido',
+  shortage: 'Falta p/ pedidos',
   stockout: 'Sem estoque',
   low_stock: 'Abaixo do mínimo',
+};
+
+export const ALERT_EVENT_KIND: Record<string, string> = {
+  created: 'Criado',
+  escalated: 'Agravado',
+  acknowledged: 'Reconhecido',
+  resolved: 'Resolvido',
+  draft_linked: 'Minuta vinculada',
 };
 
 export function formatQty(n: number | string | null | undefined, uom?: string): string {

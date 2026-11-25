@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons';
 import type { InputRef } from 'antd';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
+import { ALERT_SEVERITY } from '../utils/labels';
 
 type SearchRow = {
   kind: string;
@@ -177,7 +178,7 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
                       <strong>{row.label}</strong>
                       {row.subtitle && (
                         <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-                          {row.subtitle}
+                          {row.kind === 'alert' ? (ALERT_SEVERITY[row.subtitle] ?? row.subtitle) : row.subtitle}
                         </Typography.Text>
                       )}
                     </Link>

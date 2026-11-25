@@ -5,7 +5,7 @@ import { EmptyState } from '../components/EmptyState';
 import { InventoryTable } from '../components/InventoryTable';
 import { PageHeader } from '../components/PageHeader';
 import { SeverityPill } from '../components/SeverityPill';
-import { formatQty } from '../utils/labels';
+import { ALERT_EVENT_KIND, formatQty } from '../utils/labels';
 import { tabularNums } from '../utils/money';
 
 type AlertRow = {
@@ -26,6 +26,8 @@ export function AlertsPage() {
   const { token } = theme.useToken();
   const [status, setStatus] = useState<string | undefined>('open');
   const [sort, setSort] = useState('severity');
+  const kpis = useQuery<{ alerts_open: number }>('stock_kpis');
+  const openCount = Number(kpis.rows[0]?.alerts_open ?? 0);
   const list = useQuery<AlertRow>('alerts_list', { status, sort });
   const events = useQuery<Record<string, unknown>>('alert_events_recent', { limit: 15 });
   const settings = useQuery<Record<string, unknown>>('get_settings');
@@ -42,7 +44,7 @@ export function AlertsPage() {
             activeKey={status ?? 'open'}
             onChange={(k) => setStatus(k === 'all' ? undefined : k)}
             items={[
-              { key: 'open', label: `Abertos · ${list.rows.filter((r) => r.status === 'open').length}` },
+              { key: 'open', label: `Abertos · ${openCount}` },
               { key: 'acknowledged', label: 'Reconhecidos' },
               { key: 'resolved', label: 'Resolvidos' },
             ]}
@@ -133,7 +135,7 @@ export function AlertsPage() {
             items={events.rows.map((e) => ({
               children: (
                 <div>
-                  <Typography.Text>{String(e.kind)}</Typography.Text>
+                  <Typography.Text>{ALERT_EVENT_KIND[String(e.kind)] ?? String(e.kind)}</Typography.Text>
                   <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
                     {String(e.sku ?? '')}
                   </Typography.Text>
