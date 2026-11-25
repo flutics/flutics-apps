@@ -116,13 +116,24 @@ export function formatDatePt(iso: string | null | undefined): string {
   }
 }
 
+const TZ = 'America/Sao_Paulo';
+
 export function formatDateTimeShort(iso: string | null | undefined): string {
   if (!iso) return '—';
   try {
     const d = new Date(iso);
-    const date = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-    const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    const date = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: TZ });
+    const time = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
     return `${date} ${time}`;
+  } catch {
+    return iso;
+  }
+}
+
+export function formatDateShort(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: TZ });
   } catch {
     return iso;
   }

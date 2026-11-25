@@ -1,6 +1,8 @@
 import { Progress, Steps, theme, Typography } from 'antd';
+import dayjs from 'dayjs';
 import {
   formatDatePt,
+  formatDateShort,
   formatDateTimeShort,
   formatQty,
   LINE_STAGE_LABEL,
@@ -58,17 +60,20 @@ function stepDescription(stage: LineStage, row: LineTimelineRow): string | undef
     }
     case 'em_montagem': {
       const start = row.assembly_started_at ? `desde ${formatDateTimeShort(row.assembly_started_at)}` : undefined;
+      const unit = row.uom === 'un' ? 'peças' : row.uom;
       const wip = row.assembly_in_progress != null && row.assembly_in_progress > 0
-        ? `${row.assembly_in_progress} de ${formatQty(qty, row.uom)}`
+        ? `${row.assembly_in_progress} de ${formatQty(qty, unit)}`
         : undefined;
       return [start, wip].filter(Boolean).join(' · ') || undefined;
     }
     case 'em_estoque':
-      return row.finished_at ? formatDatePt(row.finished_at) : undefined;
+      if (row.finished_at) return formatDatePt(row.finished_at);
+      if (row.promised_date) return `previsto ${dayjs(row.promised_date).subtract(9, 'day').format('DD/MM')}`;
+      return undefined;
     case 'em_expedicao':
       return row.shipped_at ? formatDatePt(row.shipped_at) : undefined;
     case 'entregue':
-      return row.promised_date ? `prometido ${formatDatePt(row.promised_date)}` : undefined;
+      return row.promised_date ? `prometido ${formatDateShort(row.promised_date)}` : undefined;
     default:
       return undefined;
   }
@@ -98,11 +103,6 @@ export function LineTimeline({ row }: { row: LineTimelineRow }) {
         padding: mobile ? token.paddingMD : token.paddingLG,
       }}
     >
-      {!mobile && (
-        <Typography.Text type="secondary" style={{ display: 'block', marginBottom: token.marginMD, fontSize: 12 }}>
-          Linha do tempo do item
-        </Typography.Text>
-      )}
       {row.make_policy && row.make_policy !== 'make' && (
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: token.marginSM }}>
           Montagem não se aplica ({row.make_policy})
@@ -129,7 +129,7 @@ export function LineTimeline({ row }: { row: LineTimelineRow }) {
         <Progress
           percent={Math.round((inAssembly / lineQty) * 100)}
           showInfo={false}
-          strokeColor="#7C3AED"
+          strokeColor="#6D28D9"
           style={{ marginTop: token.marginMD }}
         />
       )}

@@ -13,7 +13,7 @@ import { StageChip } from '../components/StageChip';
 import { assemblyUnitsInProgress } from '../domain/assemblyProgress';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { MOVEMENT_KIND_LABEL, formatDatePt, formatDateTimeShort, formatQty } from '../utils/labels';
+import { MOVEMENT_KIND_LABEL, formatDatePt, formatDateShort, formatDateTimeShort, formatQty } from '../utils/labels';
 
 type LineStatusRow = {
   line_id: string;
@@ -73,6 +73,9 @@ type SiblingLine = {
 type SiblingStage = {
   line_id: string;
   stage: string;
+  qty?: number;
+  uom?: string;
+  finished_qty?: number;
   components_reserved?: number | null;
   component_count?: number | null;
 };
@@ -169,7 +172,7 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
               <StageChip stage={row.stage} />
               {row.promised_date && (
                 <Typography.Text type="secondary" style={{ display: 'block', fontSize: 11, marginTop: 4 }}>
-                  prometido {formatDatePt(row.promised_date)}
+                  prometido {formatDateShort(row.promised_date)}
                 </Typography.Text>
               )}
             </div>
@@ -203,12 +206,16 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
-        title="Acompanhamento do item"
+        title={
+          <span>
+            Acompanhamento do item{' '}
+            <Typography.Text type="secondary" style={{ fontWeight: 400, fontSize: 16 }}>
+              / {row.order_number} / item {row.line_no}
+            </Typography.Text>
+          </span>
+        }
         extra={
           <>
-            <Typography.Text type="secondary">
-              {row.order_number} / item {row.line_no}
-            </Typography.Text>
             <Button icon={<CopyOutlined />} onClick={copyLink}>
               Copiar link
             </Button>
@@ -301,20 +308,24 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
                   <div key={m.key}>
                     <Typography.Text strong>{m.label}</Typography.Text>
                     <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-                      {m.meta} · {m.ref}
+                      {m.meta}
                     </Typography.Text>
+                    <Typography.Link style={{ fontSize: 12 }}>{m.ref}</Typography.Link>
                   </div>
                 ))}
                 {row.stage === 'em_montagem' && (
                   <div style={{ marginTop: token.marginSM }}>
+                    <Typography.Text strong style={{ fontSize: 12, display: 'block' }}>
+                      Montagem
+                    </Typography.Text>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      Montagem · {formatQty(assemblyInProgress)} de {formatQty(Number(row.qty), row.uom)} em montagem ·{' '}
-                      {formatQty(finishedQty)} concluídos
+                      {formatQty(assemblyInProgress)} de {formatQty(Number(row.qty), row.uom === 'un' ? 'peças' : row.uom)} em
+                      montagem · {formatQty(finishedQty)} concluídos
                     </Typography.Text>
                     <Progress
                       percent={lineQtyPercent(assemblyInProgress, Number(row.qty))}
                       showInfo={false}
-                      strokeColor="#7C3AED"
+                      strokeColor="#6D28D9"
                       size="small"
                     />
                   </div>
@@ -357,7 +368,9 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
                       ? `${st.components_reserved} de ${st.component_count} componentes`
                       : st?.stage === 'pedido'
                         ? 'falta material'
-                        : undefined;
+                        : st?.stage === 'em_estoque' && st.qty != null
+                          ? `${st.finished_qty ?? st.qty} de ${st.qty} separados`
+                          : undefined;
                   return (
                     <Space direction="vertical" size={0}>
                       <StageChip stage={st?.stage} />
