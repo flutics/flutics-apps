@@ -90,6 +90,7 @@ export function PipelinePage() {
           { label: 'Pipeline aberto', value: formatMinor(metrics.openValue) },
           { label: 'Ponderado', value: formatMinor(Math.round(metrics.weighted)) },
           { label: 'Ganho em novembro', value: formatMinor(metrics.wonMonth), emphasize: 'success' },
+          { label: 'Taxa de conversão (90 dias)', value: `${metrics.conversion}%` },
           { label: 'Propostas vencendo em 7 dias', value: metrics.expiring, emphasize: metrics.expiring ? 'warning' : 'default' },
         ]}
       />
