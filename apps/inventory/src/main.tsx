@@ -1,0 +1,31 @@
+import { AppShell } from './layout/AppShell';
+import { StockPage } from './pages/StockPage';
+import { ItemPage } from './pages/ItemPage';
+import { MovePage } from './pages/MovePage';
+import { AlertsPage } from './pages/AlertsPage';
+import { DraftsPage } from './pages/DraftsPage';
+import { AssemblyPage } from './pages/AssemblyPage';
+import { SuppliersPage } from './pages/SuppliersPage';
+import { useAppRoute } from '@flutics/sdk';
+
+function Router() {
+  const { path } = useAppRoute();
+  const p = path || '/';
+
+  if (p === '/' || p === '') return <StockPage />;
+  if (p.startsWith('/item/')) return <ItemPage itemId={decodeURIComponent(p.slice('/item/'.length))} />;
+  if (p === '/movimentar') return <MovePage />;
+  if (p === '/alertas') return <AlertsPage />;
+  if (p === '/minutas' || p.startsWith('/minutas/')) return <DraftsPage />;
+  if (p === '/montagem') return <AssemblyPage />;
+  if (p === '/fornecedores' || p.startsWith('/fornecedores/')) return <SuppliersPage />;
+  return <StockPage />;
+}
+
+export default function InventoryApp() {
+  return (
+    <AppShell>
+      <Router />
+    </AppShell>
+  );
+}
