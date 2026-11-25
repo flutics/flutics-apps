@@ -1,167 +1,366 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Col, Input, Row, Space, Tabs, Typography, theme } from 'antd';
-import { EmptyState } from '../components/EmptyState';
-import { InventoryTable } from '../components/InventoryTable';
-import { PageHeader } from '../components/PageHeader';
+import { Button, Col, Form, Input, Modal, Rate, Row, Segmented, Select, Table, Tabs, theme } from 'antd';
+import { GlobalOutlined, MailOutlined, PhoneOutlined, PlusOutlined, SearchOutlined, ShopOutlined, StarFilled } from '@ant-design/icons';
 import { Link, navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
-import { formatMinor, tabularNums } from '../utils/money';
-import { DRAFT_STATUS, formatQty } from '../utils/labels';
+import { Avatar, EmptyState, Field, PageHeader, PageSkeleton, Panel, Pill, RowCard, Sku, StatGrid, StatTile, tabular } from '../components/ui';
+import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
+import { useRun } from '../hooks/useRun';
+import { DRAFT_STATUS, SUPPLIER_STATUS, formatDate, formatQty, relativeTime } from '../utils/labels';
+import { formatMinor } from '../utils/money';
+
+type Row = Record<string, unknown>;
 
 export function SuppliersPage() {
-  const { token } = theme.useToken();
   const route = useAppRoute();
   const supplierId = route.path.match(/^\/fornecedores\/([^/]+)/)?.[1];
-  const [filter, setFilter] = useState('all');
-  const [q, setQ] = useState('');
-  const list = useQuery<Record<string, unknown>>('suppliers_list', { filter, q: q || undefined });
-  const detail = useQuery<Record<string, unknown>>('supplier_detail', { supplier_id: supplierId! }, { enabled: Boolean(supplierId) });
-  const items = useQuery<Record<string, unknown>>('supplier_items_list', { supplier_id: supplierId! }, { enabled: Boolean(supplierId) });
-  const contacts = useQuery<Record<string, unknown>>('supplier_contacts_list', { supplier_id: supplierId! }, { enabled: Boolean(supplierId) });
-  const drafts = useQuery<Record<string, unknown>>('supplier_drafts', { supplier_id: supplierId! }, { enabled: Boolean(supplierId) });
-  const receipts = useQuery<Record<string, unknown>>('supplier_receipts', { supplier_id: supplierId! }, { enabled: Boolean(supplierId) });
+  return supplierId ? <SupplierDetail id={supplierId} /> : <SupplierList />;
+}
 
+function SupplierList() {
+  const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
+  const [filter, setFilter] = useState('all');
+  const [term, setTerm] = useState('');
+  const q = useDebounced(term.trim());
+  const [creating, setCreating] = useState(false);
+  const list = useQuery<Row>('suppliers_list', { filter, q: q || undefined });
+  const [form] = Form.useForm();
+  const { run, busy } = useRun();
+
+  if (list.loading && !list.data) return <PageSkeleton />;
+
+  const create = async () => {
+    const v = await form.validateFields();
+    const res = await run('save_supplier', { ...v, name: String(v.name).trim(), status: v.status ?? 'active' }, { success: 'Fornecedor cadastrado', refetch: [list] });
+    if (res) {
+      form.resetFields();
+      setCreating(false);
+    }
+  };
+
+  const status = (s: unknown) => SUPPLIER_STATUS[String(s ?? 'active')] ?? { label: String(s), tone: 'neutral' as const };
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="Compras"
+        title="Fornecedores"
+        subtitle="Quem fornece cada item, com prazo, pedido mínimo e minutas em aberto."
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+            Novo fornecedor
+          </Button>
+        }
+      />
+      <Panel padded={false}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center', padding: 14, borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
+          <div style={{ overflowX: 'auto', maxWidth: '100%' }}>
+            <Segmented
+              value={filter}
+              onChange={(v) => setFilter(String(v))}
+              options={[
+                { value: 'all', label: 'Todos' },
+                { value: 'open_draft', label: 'Com minuta aberta' },
+                { value: 'evaluating', label: 'Em avaliação' },
+              ]}
+            />
+          </div>
+          <div style={{ flex: 1 }} />
+          <Input
+            allowClear
+            prefix={<SearchOutlined style={{ color: token.colorTextTertiary }} />}
+            placeholder="Buscar fornecedor"
+            value={term}
+            maxLength={80}
+            onChange={(e) => setTerm(e.target.value)}
+            style={{ width: mobile ? '100%' : 260 }}
+          />
+        </div>
+        {list.rows.length === 0 ? (
+          <EmptyState
+            icon={<ShopOutlined />}
+            title={q || filter !== 'all' ? 'Nenhum fornecedor encontrado' : 'Nenhum fornecedor cadastrado'}
+            description={q || filter !== 'all' ? 'Ajuste a busca ou o filtro.' : 'Cadastre fornecedores e vincule itens para gerar minutas automáticas.'}
+            action={q || filter !== 'all' ? undefined : { label: 'Novo fornecedor', onClick: () => setCreating(true) }}
+          />
+        ) : mobile ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
+            {list.rows.map((s) => (
+              <RowCard key={String(s.id)} onClick={() => navigateApp(`/fornecedores/${String(s.id)}`)}>
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                  <Avatar name={String(s.name)} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600 }}>{String(s.name)}</div>
+                    <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>
+                      {[s.category, s.city].filter(Boolean).join(' · ')}
+                    </div>
+                  </div>
+                </div>
+                <div style={{ ...tabular, display: 'flex', gap: 8, justifyContent: 'space-between', marginTop: 10, fontSize: 12.5, color: token.colorTextSecondary, flexWrap: 'wrap' }}>
+                  <span>{Number(s.item_count ?? 0)} itens{s.lead_time_days != null ? ` · ${String(s.lead_time_days)} dias` : ''}</span>
+                  {s.open_draft ? <Pill tone="warning">{String(s.open_draft)}</Pill> : <Pill tone={status(s.status).tone}>{status(s.status).label}</Pill>}
+                </div>
+              </RowCard>
+            ))}
+          </div>
+        ) : (
+          <Table<Row>
+            className="inv-clickrows"
+            rowKey="id"
+            loading={list.loading}
+            dataSource={list.rows}
+            pagination={list.rows.length > 50 ? { pageSize: 50, showSizeChanger: false } : false}
+            onRow={(r) => ({ onClick: () => navigateApp(`/fornecedores/${String(r.id)}`) })}
+            scroll={mobile ? undefined : { x: 900 }}
+            columns={[
+              {
+                title: 'Fornecedor',
+                dataIndex: 'name',
+                render: (n, r) => (
+                  <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+                    <Avatar name={String(n)} />
+                    <div style={{ minWidth: 0 }}>
+                      <Link to={`/fornecedores/${String(r.id)}`} style={{ fontWeight: 600, color: token.colorText }}>{String(n)}</Link>
+                      <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{r.category ? String(r.category) : '—'}</div>
+                    </div>
+                  </div>
+                ),
+              },
+              { title: 'Cidade', dataIndex: 'city', width: 150, render: (v) => <span style={{ color: token.colorTextSecondary }}>{v ? String(v) : '—'}</span> },
+              { title: 'Prazo', dataIndex: 'lead_time_days', align: 'right', width: 90, render: (v) => <span style={tabular}>{v == null ? '—' : `${String(v)} dias`}</span> },
+              { title: 'Pedido mín.', dataIndex: 'min_order_minor', align: 'right', width: 130, render: (v, r) => <span style={tabular}>{v == null ? '—' : formatMinor(Number(v), String(r.currency ?? 'BRL'))}</span> },
+              { title: 'Itens', dataIndex: 'item_count', align: 'right', width: 70, render: (v) => <span style={tabular}>{Number(v ?? 0)}</span> },
+              { title: 'Minuta aberta', dataIndex: 'open_draft', width: 140, render: (v) => (v ? <Pill tone="warning">{String(v)}</Pill> : <span style={{ color: token.colorTextTertiary }}>—</span>) },
+              { title: 'Situação', dataIndex: 'status', width: 130, render: (v) => <Pill tone={status(v).tone}>{status(v).label}</Pill> },
+            ]}
+          />
+        )}
+      </Panel>
+
+      <Modal open={creating} title="Novo fornecedor" okText="Cadastrar" cancelText="Cancelar" onOk={create} onCancel={() => setCreating(false)} confirmLoading={busy === 'save_supplier'} forceRender>
+        <Form form={form} layout="vertical" requiredMark="optional" initialValues={{ status: 'active' }} style={{ marginTop: 16 }}>
+          <Form.Item name="name" label="Razão social" rules={[{ required: true, whitespace: true, message: 'Informe o nome' }]}>
+            <Input maxLength={160} placeholder="Ex.: Vidraria Horizonte Ltda." />
+          </Form.Item>
+          <Row gutter={12}>
+            <Col xs={24} sm={12}>
+              <Form.Item name="trade_name" label="Nome fantasia">
+                <Input maxLength={160} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="category" label="Categoria">
+                <Input maxLength={80} placeholder="Ex.: Vidros e difusores" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="city" label="Cidade">
+                <Input maxLength={80} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={12}>
+              <Form.Item name="email" label="E-mail" rules={[{ type: 'email', message: 'E-mail inválido' }]}>
+                <Input maxLength={160} />
+              </Form.Item>
+            </Col>
+          </Row>
+          <Form.Item name="status" label="Situação">
+            <Select options={Object.entries(SUPPLIER_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </>
+  );
+}
+
+function SupplierDetail({ id }: { id: string }) {
+  const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
+  const detail = useQuery<Row>('supplier_detail', { supplier_id: id });
+  const items = useQuery<Row>('supplier_items_list', { supplier_id: id });
+  const contacts = useQuery<Row>('supplier_contacts_list', { supplier_id: id });
+  const drafts = useQuery<Row>('supplier_drafts', { supplier_id: id });
+  const receipts = useQuery<Row>('supplier_receipts', { supplier_id: id });
   const d = detail.rows[0];
 
-  if (supplierId) {
+  if (!d && detail.loading) return <PageSkeleton />;
+  if (!d)
     return (
-      <Space direction="vertical" style={{ width: '100%' }}>
-        <Button type="link" onClick={() => navigateApp('/fornecedores')} style={{ padding: 0 }}>
-          ← Fornecedores
-        </Button>
-        {d && (
+      <Panel>
+        <EmptyState title="Fornecedor não encontrado" action={{ label: 'Ver fornecedores', onClick: () => navigateApp('/fornecedores') }} />
+      </Panel>
+    );
+
+  const currency = String(d.currency ?? 'BRL');
+  const st = SUPPLIER_STATUS[String(d.status ?? 'active')] ?? { label: String(d.status), tone: 'neutral' as const };
+  const preferredCount = items.rows.filter((i) => i.preferred).length;
+
+  const contactsPanel = (
+    <Panel title={`Contatos · ${contacts.rows.length}`} padded={false}>
+      {contacts.rows.length === 0 ? (
+        <div style={{ padding: 18, color: token.colorTextTertiary, fontSize: 13 }}>Nenhum contato cadastrado. Minutas só podem ser enviadas a contatos que recebem minutas.</div>
+      ) : (
+        contacts.rows.map((c, i) => (
+          <div key={String(c.id)} style={{ display: 'flex', gap: 12, padding: '14px 18px', borderTop: i ? `1px solid ${token.colorBorderSecondary}` : undefined }}>
+            <Avatar name={String(c.full_name)} size={34} tone="info" />
+            <div style={{ minWidth: 0, flex: 1 }}>
+              <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ fontWeight: 600 }}>{String(c.full_name)}</span>
+                {c.is_primary ? <Pill tone="primary" dot={false}>Principal</Pill> : null}
+              </div>
+              {c.role ? <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{String(c.role)}</div> : null}
+              {c.email ? (
+                <a href={`mailto:${String(c.email)}`} style={{ display: 'block', fontSize: 13, marginTop: 4, overflowWrap: 'anywhere' }}>
+                  <MailOutlined style={{ marginRight: 6 }} />
+                  {String(c.email)}
+                </a>
+              ) : null}
+              {c.phone ? (
+                <div style={{ fontSize: 13, color: token.colorTextSecondary, marginTop: 2 }}>
+                  <PhoneOutlined style={{ marginRight: 6 }} />
+                  {String(c.phone)}
+                </div>
+              ) : null}
+              <div style={{ fontSize: 12, marginTop: 6, color: c.receives_drafts ? token.colorSuccess : token.colorTextTertiary }}>{c.receives_drafts ? 'Recebe minutas por e-mail' : 'Não recebe minutas'}</div>
+            </div>
+          </div>
+        ))
+      )}
+    </Panel>
+  );
+
+  return (
+    <>
+      <PageHeader
+        back={{ to: '/fornecedores', label: 'Fornecedores' }}
+        title={
+          <span style={{ display: 'inline-flex', gap: 14, alignItems: 'center' }}>
+            <Avatar name={String(d.name)} size={44} />
+            <span style={{ minWidth: 0 }}>{String(d.name)}</span>
+          </span>
+        }
+        subtitle={
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 4 }}>
+            <Pill tone={st.tone}>{st.label}</Pill>
+            {[d.trade_name && d.trade_name !== d.name ? d.trade_name : null, d.category, d.city].filter(Boolean).map(String).join(' · ')}
+          </span>
+        }
+        extra={
           <>
-            <Typography.Title level={4}>{String(d.name)}</Typography.Title>
-            <Row gutter={12}>
-              {[
-                { label: 'Prazo médio', value: `${d.lead_time_days ?? '—'} dias` },
-                { label: 'Pedido mínimo', value: formatMinor(Number(d.min_order_minor), String(d.currency ?? 'BRL')) },
-                { label: 'Avaliação', value: d.rating ?? '—' },
-                { label: 'Itens', value: items.rows.length },
-                { label: 'Cidade', value: d.city ?? '—' },
-              ].map((k) => (
-                <Col key={k.label} xs={12} md={8} lg={4}>
-                  <Card size="small">
-                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {k.label}
-                    </Typography.Text>
-                    <div style={tabularNums}>{String(k.value)}</div>
-                  </Card>
-                </Col>
-              ))}
-            </Row>
+            {d.email ? <Button icon={<MailOutlined />} href={`mailto:${String(d.email)}`}>E-mail</Button> : null}
+            {d.website ? <Button icon={<GlobalOutlined />} href={String(d.website).startsWith('http') ? String(d.website) : `https://${String(d.website)}`} target="_blank" rel="noopener noreferrer">Site</Button> : null}
+          </>
+        }
+      />
+
+      <StatGrid min={mobile ? 150 : 170}>
+        <StatTile label="Prazo médio" value={d.lead_time_days != null ? `${String(d.lead_time_days)} dias` : '—'} hint="da aprovação à entrega" />
+        <StatTile label="Pedido mínimo" value={d.min_order_minor != null ? formatMinor(Number(d.min_order_minor), currency) : '—'} hint={currency} />
+        <StatTile label="Itens fornecidos" value={items.rows.length} hint={`preferido em ${preferredCount}`} />
+        <StatTile
+          label="Avaliação"
+          value={d.rating != null ? <Rate disabled value={Number(d.rating)} style={{ fontSize: 16 }} /> : '—'}
+          hint={d.payment_terms ? `pagamento ${String(d.payment_terms)}` : 'sem condição de pagamento'}
+        />
+      </StatGrid>
+
+      <Row gutter={[20, 20]}>
+        <Col xs={24} xl={16}>
+          <Panel padded={false}>
             <Tabs
+              tabBarStyle={{ padding: '0 18px', marginBottom: 0 }}
               items={[
                 {
                   key: 'items',
-                  label: 'Itens fornecidos',
+                  label: `Itens · ${items.rows.length}`,
                   children: (
-                    <InventoryTable
+                    <Table<Row>
                       rowKey="id"
                       dataSource={items.rows}
+                      pagination={false}
+                      scroll={mobile ? undefined : { x: 640 }}
+                          locale={{ emptyText: 'Nenhum item vinculado a este fornecedor.' }}
                       columns={[
-                        { title: 'SKU', dataIndex: 'sku' },
-                        { title: 'Item', dataIndex: 'name' },
-                        { title: 'Preço', dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabularNums}>{formatMinor(Number(v), String(r.currency))}</span> },
-                        { title: 'MOQ', dataIndex: 'moq', align: 'right', render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span> },
-                        { title: 'Preferido', dataIndex: 'preferred', render: (p: boolean) => (p ? '★' : '—') },
+                        {
+                          title: 'Item',
+                          dataIndex: 'name',
+                          render: (n, r) => (
+                            <div>
+                              <Link to={`/item/${String(r.item_id)}`} style={{ fontWeight: 600, color: token.colorText }}>
+                                {r.preferred ? <StarFilled style={{ color: token.colorWarning, marginRight: 6 }} aria-label="Preferido" /> : null}
+                                {String(n)}
+                              </Link>
+                              <div style={{ marginTop: 3, display: 'flex', gap: 6 }}>
+                                <Sku>{String(r.sku)}</Sku>
+                                {r.supplier_sku ? <span style={{ fontSize: 12, color: token.colorTextTertiary }}>ref. {String(r.supplier_sku)}</span> : null}
+                              </div>
+                            </div>
+                          ),
+                        },
+                        { title: 'Preço', dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabular}>{v == null ? '—' : formatMinor(Number(v), String(r.currency ?? currency))}</span> },
+                        { title: 'Lote mín.', dataIndex: 'moq', align: 'right', responsive: ['sm'], render: (v) => <span style={tabular}>{v == null ? '—' : formatQty(Number(v))}</span> },
+                        { title: 'Embalagem', dataIndex: 'pack_qty', align: 'right', responsive: ['md'], render: (v) => <span style={tabular}>{v == null ? '—' : formatQty(Number(v))}</span> },
+                        { title: 'Preço válido até', dataIndex: 'price_valid_until', responsive: ['lg'], render: (v) => <span style={{ color: token.colorTextSecondary }}>{v ? formatDate(v) : '—'}</span> },
                       ]}
                     />
                   ),
                 },
                 {
                   key: 'drafts',
-                  label: 'Minutas',
+                  label: `Minutas · ${drafts.rows.length}`,
                   children: (
-                    <InventoryTable
+                    <Table<Row>
                       rowKey="id"
+                      className="inv-clickrows"
                       dataSource={drafts.rows}
+                      pagination={false}
+                          onRow={(r) => ({ onClick: () => navigateApp(`/minutas/${String(r.id)}`) })}
+                      locale={{ emptyText: 'Nenhuma minuta para este fornecedor.' }}
                       columns={[
-                        { title: 'Nº', dataIndex: 'number', render: (n: string, r) => <Link to={`/minutas/${r.id}`}>{n}</Link> },
-                        { title: 'Status', dataIndex: 'status', render: (s: string) => DRAFT_STATUS[s] ?? s },
-                        { title: 'Total', dataIndex: 'total_minor', align: 'right', render: (v) => <span style={tabularNums}>{formatMinor(Number(v))}</span> },
+                        { title: 'Minuta', dataIndex: 'number', render: (n, r) => <Link to={`/minutas/${String(r.id)}`} style={{ fontWeight: 600 }}>{String(n)}</Link> },
+                        { title: 'Status', dataIndex: 'status', render: (s: string) => <Pill tone={DRAFT_STATUS[s]?.tone ?? 'neutral'}>{DRAFT_STATUS[s]?.label ?? s}</Pill> },
+                        { title: 'Atualizada', dataIndex: 'updated_at', responsive: ['md'], render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
+                        { title: 'Total', dataIndex: 'total_minor', align: 'right', render: (v) => <b style={tabular}>{formatMinor(Number(v ?? 0), currency)}</b> },
                       ]}
                     />
                   ),
                 },
                 {
                   key: 'receipts',
-                  label: 'Recebimentos',
+                  label: `Recebimentos · ${receipts.rows.length}`,
                   children: (
-                    <InventoryTable
+                    <Table<Row>
                       rowKey="id"
                       dataSource={receipts.rows}
+                      pagination={false}
+                          locale={{ emptyText: 'Nenhum recebimento registrado.' }}
                       columns={[
-                        { title: 'Movimento', dataIndex: 'number' },
-                        { title: 'SKU', dataIndex: 'sku' },
-                        { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span> },
-                        { title: 'Minuta', dataIndex: 'draft_number' },
-                      ]}
-                    />
-                  ),
-                },
-                {
-                  key: 'contacts',
-                  label: 'Contatos',
-                  children: (
-                    <InventoryTable
-                      rowKey="id"
-                      dataSource={contacts.rows}
-                      columns={[
-                        { title: 'Nome', dataIndex: 'full_name' },
-                        { title: 'E-mail', dataIndex: 'email' },
-                        { title: 'Recebe minutas', dataIndex: 'receives_drafts', render: (v: boolean) => (v ? 'Sim' : 'Não') },
+                        { title: 'Quando', dataIndex: 'created_at', render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
+                        { title: 'Item', dataIndex: 'sku', render: (v) => <Sku>{String(v)}</Sku> },
+                        { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v) => <b style={tabular}>+{formatQty(Number(v))}</b> },
+                        { title: 'Minuta', dataIndex: 'draft_number', render: (v) => String(v ?? '—') },
+                        { title: 'Movimento', dataIndex: 'number', responsive: ['md'], render: (v) => <Sku>{String(v)}</Sku> },
                       ]}
                     />
                   ),
                 },
               ]}
             />
-          </>
-        )}
-      </Space>
-    );
-  }
-
-  return (
-    <Space direction="vertical" style={{ width: '100%' }}>
-      <PageHeader title="Fornecedores" extra={<Button type="primary">Novo fornecedor</Button>} />
-      <Alert
-        type="warning"
-        showIcon
-        message="Itens sem fornecedor preferido"
-        description="Defina fornecedores preferidos nos detalhes do item para minutas automáticas."
-        style={{ marginBottom: token.marginSM }}
-      />
-      <Space wrap>
-        <Input.Search placeholder="Buscar fornecedor" onSearch={setQ} style={{ width: 240 }} />
-        <Tabs
-          size="small"
-          activeKey={filter}
-          onChange={setFilter}
-          items={[
-            { key: 'all', label: 'Todos' },
-            { key: 'open_draft', label: 'Com minuta aberta' },
-            { key: 'evaluating', label: 'Em avaliação' },
-          ]}
-        />
-      </Space>
-      {list.rows.length === 0 && !list.loading ? (
-        <EmptyState title="Nenhum fornecedor" description="Cadastre fornecedores para gerar minutas automáticas." />
-      ) : (
-      <InventoryTable
-        rowKey="id"
-        loading={list.loading}
-        dataSource={list.rows}
-        columns={[
-          { title: 'Fornecedor', dataIndex: 'name', render: (n: string, r) => <Link to={`/fornecedores/${r.id}`}>{n}</Link> },
-          { title: 'Categoria', dataIndex: 'category' },
-          { title: 'Cidade', dataIndex: 'city' },
-          { title: 'Itens', dataIndex: 'item_count', align: 'right', render: (v) => <span style={tabularNums}>{v}</span> },
-          { title: 'Minuta aberta', dataIndex: 'open_draft', render: (n: string | null) => n ?? '—' },
-        ]}
-        onRow={(r) => ({ onClick: () => navigateApp(`/fornecedores/${r.id}`), style: { cursor: 'pointer' } })}
-      />
-      )}
-    </Space>
+          </Panel>
+        </Col>
+        <Col xs={24} xl={8}>
+          {contactsPanel}
+          {Boolean(d.phone || d.email || d.website) && (
+            <Panel title="Dados de contato" style={{ marginTop: 20 }}>
+              <div style={{ display: 'grid', gap: 14 }}>
+                {d.email ? <Field label="E-mail">{String(d.email)}</Field> : null}
+                {d.phone ? <Field label="Telefone">{String(d.phone)}</Field> : null}
+                {d.website ? <Field label="Site">{String(d.website)}</Field> : null}
+              </div>
+            </Panel>
+          )}
+        </Col>
+      </Row>
+    </>
   );
 }

@@ -1,3 +1,5 @@
+export type Tone = 'danger' | 'warning' | 'success' | 'info' | 'neutral' | 'primary';
+
 export const ITEM_KIND: Record<string, string> = {
   raw_material: 'Matéria-prima',
   component: 'Componente',
@@ -7,50 +9,133 @@ export const ITEM_KIND: Record<string, string> = {
   consumable: 'Consumível',
 };
 
-export const SITUATION: Record<string, { label: string; color: string }> = {
-  shortage: { label: 'Falta p/ pedidos', color: 'red' },
-  stockout: { label: 'Sem estoque', color: 'red' },
-  below_min: { label: 'Abaixo do mínimo', color: 'orange' },
-  ok: { label: 'OK', color: 'green' },
+export const UOMS = ['un', 'kg', 'g', 'm', 'cm', 'l', 'ml', 'cx', 'pç'];
+
+export const SITUATION: Record<string, { label: string; tone: Tone }> = {
+  shortage: { label: 'Falta p/ pedidos', tone: 'danger' },
+  stockout: { label: 'Sem estoque', tone: 'danger' },
+  below_min: { label: 'Abaixo do mínimo', tone: 'warning' },
+  ok: { label: 'Normal', tone: 'success' },
 };
 
-export const MOVEMENT_KIND: Record<string, string> = {
-  receipt: 'Entrada',
-  issue: 'Saída',
-  transfer: 'Transferência',
-  adjustment: 'Ajuste',
-  assembly_consume: 'Consumo montagem',
-  assembly_output: 'Saída montagem',
-  ship: 'Expedição',
-  count: 'Contagem',
+export const MOVEMENT_KIND: Record<string, { label: string; tone: Tone; sign: 1 | -1 | 0 }> = {
+  receipt: { label: 'Entrada', tone: 'success', sign: 1 },
+  issue: { label: 'Saída', tone: 'warning', sign: -1 },
+  transfer: { label: 'Transferência', tone: 'info', sign: 0 },
+  adjustment: { label: 'Ajuste', tone: 'neutral', sign: 0 },
+  assembly_consume: { label: 'Consumo na montagem', tone: 'warning', sign: -1 },
+  assembly_output: { label: 'Produção na montagem', tone: 'success', sign: 1 },
+  ship: { label: 'Expedição', tone: 'primary', sign: -1 },
+  count: { label: 'Contagem', tone: 'neutral', sign: 0 },
 };
 
-export const DRAFT_STATUS: Record<string, string> = {
-  draft: 'Rascunho',
-  approved: 'Aprovada',
-  sent: 'Enviada',
-  partially_received: 'Recebimento parcial',
-  received: 'Recebida',
-  cancelled: 'Cancelada',
+export const DRAFT_STATUS: Record<string, { label: string; tone: Tone }> = {
+  draft: { label: 'Rascunho', tone: 'neutral' },
+  approved: { label: 'Aprovada', tone: 'info' },
+  sent: { label: 'Enviada', tone: 'primary' },
+  partially_received: { label: 'Recebida em parte', tone: 'warning' },
+  received: { label: 'Recebida', tone: 'success' },
+  cancelled: { label: 'Cancelada', tone: 'danger' },
 };
 
-export const ALERT_SEVERITY: Record<string, string> = {
-  shortage: 'Falta p/ pedidos',
-  stockout: 'Sem estoque',
-  low_stock: 'Abaixo do mínimo',
+export const DRAFT_ORIGIN: Record<string, string> = {
+  auto_alert: 'Automática (alerta)',
+  run: 'Reposição',
+  manual: 'Manual',
 };
 
-export const ALERT_EVENT_KIND: Record<string, string> = {
-  created: 'Criado',
-  escalated: 'Agravado',
+export const LINE_REASON: Record<string, { label: string; tone: Tone }> = {
+  shortage: { label: 'Falta p/ pedido', tone: 'danger' },
+  low_stock: { label: 'Estoque mínimo', tone: 'warning' },
+  manual: { label: 'Manual', tone: 'neutral' },
+};
+
+export const ALERT_SEVERITY: Record<string, { label: string; tone: Tone }> = {
+  shortage: { label: 'Falta p/ pedidos', tone: 'danger' },
+  stockout: { label: 'Sem estoque', tone: 'danger' },
+  low_stock: { label: 'Abaixo do mínimo', tone: 'warning' },
+};
+
+export const ALERT_STATUS: Record<string, string> = {
+  open: 'Aberto',
   acknowledged: 'Reconhecido',
   resolved: 'Resolvido',
-  draft_linked: 'Minuta vinculada',
+};
+
+export const ALERT_EVENT_KIND: Record<string, { label: string; tone: Tone }> = {
+  opened: { label: 'Alerta aberto', tone: 'warning' },
+  retriggered: { label: 'Disparado novamente', tone: 'warning' },
+  escalated: { label: 'Agravado', tone: 'danger' },
+  draft_line_added: { label: 'Adicionado à minuta', tone: 'primary' },
+  acknowledged: { label: 'Reconhecido', tone: 'info' },
+  resolved: { label: 'Resolvido', tone: 'success' },
+};
+
+export const RESERVATION_STATUS: Record<string, { label: string; tone: Tone }> = {
+  active: { label: 'Ativa', tone: 'primary' },
+  consumed: { label: 'Consumida', tone: 'success' },
+  released: { label: 'Liberada', tone: 'neutral' },
+};
+
+export const SUPPLIER_STATUS: Record<string, { label: string; tone: Tone }> = {
+  active: { label: 'Ativo', tone: 'success' },
+  evaluating: { label: 'Em avaliação', tone: 'warning' },
+  inactive: { label: 'Inativo', tone: 'neutral' },
 };
 
 export function formatQty(n: number | string | null | undefined, uom?: string): string {
   if (n == null || n === '') return '—';
   const v = typeof n === 'string' ? Number(n) : n;
+  if (!Number.isFinite(v)) return '—';
   const s = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 }).format(v);
   return uom ? `${s} ${uom}` : s;
+}
+
+const rtf = new Intl.RelativeTimeFormat('pt-BR', { numeric: 'auto' });
+
+export function relativeTime(iso: unknown, now = Date.now()): string {
+  if (!iso) return '—';
+  const t = new Date(String(iso)).getTime();
+  if (!Number.isFinite(t)) return '—';
+  const sec = Math.round((t - now) / 1000);
+  const abs = Math.abs(sec);
+  if (abs < 45) return 'agora';
+  if (abs < 3600) return rtf.format(Math.round(sec / 60), 'minute');
+  if (abs < 86400) return rtf.format(Math.round(sec / 3600), 'hour');
+  if (abs < 86400 * 30) return rtf.format(Math.round(sec / 86400), 'day');
+  return formatDate(iso);
+}
+
+export function formatDate(iso: unknown): string {
+  if (!iso) return '—';
+  const d = new Date(String(iso));
+  if (!Number.isFinite(d.getTime())) return '—';
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+}
+
+export function initials(name: string): string {
+  return name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? '')
+    .join('');
+}
+
+// Server raises a few English messages from triggers; show them in pt-BR.
+const ERROR_PT: [RegExp, string][] = [
+  [/insufficient stock/i, 'Saldo insuficiente no local de saída.'],
+  [/to_location required/i, 'Informe o local de entrada.'],
+  [/from_location required/i, 'Informe o local de saída.'],
+  [/locations required/i, 'Informe os locais de saída e de entrada.'],
+  [/location required/i, 'Informe o local.'],
+  [/rate limit|too many/i, 'Muitas solicitações. Aguarde alguns segundos.'],
+  [/forbidden|permission|not allowed/i, 'Você não tem permissão para esta ação.'],
+  [/^Request failed/i, 'Não foi possível concluir. Tente novamente.'],
+];
+
+export function friendlyError(err: unknown): string {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  for (const [re, pt] of ERROR_PT) if (re.test(msg)) return pt;
+  return msg || 'Não foi possível concluir. Tente novamente.';
 }

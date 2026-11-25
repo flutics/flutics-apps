@@ -25,7 +25,8 @@ npm run typecheck
 npm run test:inventory
 ```
 
-Screenshots Playwright (mock do SDK + dados de exemplo):
+Screenshots Playwright (mock do SDK + dados de exemplo) em `docs/screenshots/after/`
+(`SHOT_SET=before` grava em `docs/screenshots/before/`):
 
 ```bash
 npm run test:inventory:screenshots

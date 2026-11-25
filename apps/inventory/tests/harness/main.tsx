@@ -7,6 +7,7 @@ import InventoryApp from '../../src/main';
 import '../../../../docs/design/tokens/global.css';
 
 const isDark = new URLSearchParams(window.location.search).get('theme') === 'dark';
+document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
 
 function HarnessRoot() {
   useEffect(() => {

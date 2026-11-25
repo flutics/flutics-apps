@@ -1,142 +1,239 @@
-import { Button, Card, Space, Tabs, Typography, theme } from 'antd';
-import { InventoryTable } from '../components/InventoryTable';
-import { PageSkeleton } from '../components/PageSkeleton';
-import { StarFilled, StarOutlined } from '@ant-design/icons';
-import { Link, toast, useAction, useQuery } from '@flutics/sdk';
-import { MOVEMENT_KIND, ITEM_KIND, formatQty } from '../utils/labels';
-import { formatMinor, tabularNums } from '../utils/money';
+import { Button, Popconfirm, Table, Tabs, Tooltip, theme } from 'antd';
+import { RollbackOutlined, StarFilled, StarOutlined, SwapOutlined } from '@ant-design/icons';
+import { Link, navigateApp, useQuery } from '@flutics/sdk';
+import { EmptyState, Meter, PageHeader, PageSkeleton, Panel, Pill, Sku, StatGrid, StatTile, tabular } from '../components/ui';
+import { useBreakpoint } from '../hooks/useBreakpoint';
+import { useRun } from '../hooks/useRun';
+import { ITEM_KIND, MOVEMENT_KIND, RESERVATION_STATUS, formatQty, relativeTime, type Tone } from '../utils/labels';
+import { formatMinor } from '../utils/money';
+
+type Row = Record<string, unknown>;
 
 export function ItemPage({ itemId }: { itemId: string }) {
   const { token } = theme.useToken();
-  const detail = useQuery<Record<string, unknown>>('item_detail', { item_id: itemId });
-  const balances = useQuery<Record<string, unknown>>('item_balances', { item_id: itemId });
-  const movements = useQuery<Record<string, unknown>>('item_movements', { item_id: itemId });
-  const reservations = useQuery<Record<string, unknown>>('item_reservations', { item_id: itemId });
-  const suppliers = useQuery<Record<string, unknown>>('item_suppliers', { item_id: itemId });
-  const reverse = useAction('reverse_movement');
-  const flushAlertEmails = useAction('flush_stock_alert_emails');
-  const prefer = useAction('set_preferred_supplier');
+  const mobile = useBreakpoint(767);
+  const detail = useQuery<Row>('item_detail', { item_id: itemId });
+  const balances = useQuery<Row>('item_balances', { item_id: itemId });
+  const movements = useQuery<Row>('item_movements', { item_id: itemId });
+  const reservations = useQuery<Row>('item_reservations', { item_id: itemId });
+  const suppliers = useQuery<Row>('item_suppliers', { item_id: itemId });
+  const { run, busy } = useRun();
   const row = detail.rows[0];
 
-  if (!row && detail.loading) return <PageSkeleton rows={4} />;
-  if (!row) return <Typography.Text type="danger">Item não encontrado</Typography.Text>;
+  if (!row && detail.loading) return <PageSkeleton />;
+  if (!row)
+    return (
+      <Panel>
+        <EmptyState title="Item não encontrado" description="Ele pode ter sido removido ou o link está incorreto." action={{ label: 'Voltar ao estoque', onClick: () => navigateApp('/') }} />
+      </Panel>
+    );
+
+  const uom = String(row.uom ?? '');
+  const sum = (k: string) => balances.rows.reduce((acc, b) => acc + Number(b[k] ?? 0), 0);
+  const onHand = sum('on_hand');
+  const reserved = sum('reserved');
+  const available = sum('available');
+  const min = Number(row.min_qty ?? 0);
+  const tone: Tone = available <= 0 && min > 0 ? 'danger' : available < min ? 'warning' : 'success';
+  const situation = tone === 'danger' ? 'Sem disponível' : tone === 'warning' ? 'Abaixo do mínimo' : 'Normal';
+  const reversed = new Set(movements.rows.map((m) => m.reverses_id).filter(Boolean));
+  const activeRes = reservations.rows.filter((r) => r.status === 'active').length;
+  const qtyCell = (v: unknown) => <span style={tabular}>{formatQty(Number(v))}</span>;
 
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <Card>
-        <Typography.Title level={4} style={{ marginTop: 0 }}>
-          {String(row.name)}
-        </Typography.Title>
-        <Typography.Text type="secondary">
-          {String(row.sku)} · {ITEM_KIND[String(row.kind)] ?? row.kind} · mín. {formatQty(Number(row.min_qty), String(row.uom))}
-        </Typography.Text>
-      </Card>
-      <Tabs
-        items={[
-          {
-            key: 'balances',
-            label: 'Saldos',
-            children: (
-              <InventoryTable
-                rowKey="id"
-                dataSource={balances.rows}
-                pagination={false}
-                columns={[
-                  { title: 'Local', dataIndex: 'location_name' },
-                  { title: 'Lote', dataIndex: 'lot_key' },
-                  { title: 'Em estoque', dataIndex: 'on_hand', align: 'right', render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span> },
-                  { title: 'Reservado', dataIndex: 'reserved', align: 'right', render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span> },
-                  { title: 'Disponível', dataIndex: 'available', align: 'right', render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span> },
-                ]}
-              />
-            ),
-          },
-          {
-            key: 'movements',
-            label: 'Movimentações',
-            children: (
-              <InventoryTable
-                rowKey="id"
-                dataSource={movements.rows}
-                columns={[
-                  { title: 'Nº', dataIndex: 'number' },
-                  { title: 'Tipo', dataIndex: 'kind', render: (k: string) => MOVEMENT_KIND[k] ?? k },
-                  { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span> },
-                  { title: 'De', dataIndex: 'from_location' },
-                  { title: 'Para', dataIndex: 'to_location' },
-                  {
-                    title: '',
-                    render: (_, r: Record<string, unknown>) =>
-                      !r.reverses_id ? (
-                        <Button
-                          size="small"
-                          onClick={async () => {
-                            await reverse.run({ movement_id: r.id });
-                            while (true) {
-                              try {
-                                await flushAlertEmails.run({});
-                              } catch {
-                                break;
-                              }
-                            }
-                            toast('Movimento estornado');
-                          }}
-                        >
-                          Estornar
-                        </Button>
-                      ) : null,
-                  },
-                ]}
-              />
-            ),
-          },
-          {
-            key: 'reservations',
-            label: 'Reservas',
-            children: (
-              <InventoryTable
-                rowKey="id"
-                dataSource={reservations.rows}
-                columns={[
-                  { title: 'Pedido', dataIndex: 'order_number' },
-                  { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span> },
-                  { title: 'Status', dataIndex: 'status' },
-                ]}
-              />
-            ),
-          },
-          {
-            key: 'suppliers',
-            label: 'Fornecedores',
-            children: (
-              <InventoryTable
-                rowKey="id"
-                dataSource={suppliers.rows}
-                columns={[
-                  { title: 'Fornecedor', dataIndex: 'supplier', render: (n: string, r) => <Link to={`/fornecedores/${r.supplier_id}`}>{n}</Link> },
-                  { title: 'Preço', dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabularNums}>{formatMinor(Number(v), String(r.currency ?? 'BRL'))}</span> },
-                  {
-                    title: 'Preferido',
-                    dataIndex: 'preferred',
-                    render: (p: boolean, r: Record<string, unknown>) => (
-                      <Button
-                        type="text"
-                        icon={p ? <StarFilled style={{ color: token.colorWarning }} /> : <StarOutlined />}
-                        onClick={async () => {
-                          await prefer.run({ item_id: itemId, supplier_item_id: r.id });
-                          toast('Fornecedor preferido atualizado');
-                        }}
-                      >
-                        {p ? '' : 'Tornar preferido'}
-                      </Button>
-                    ),
-                  },
-                ]}
-              />
-            ),
-          },
-        ]}
+    <>
+      <PageHeader
+        back={{ to: '/', label: 'Estoque' }}
+        title={String(row.name)}
+        subtitle={
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Sku>{String(row.sku)}</Sku>
+            <span>{ITEM_KIND[String(row.kind)] ?? String(row.kind)}</span>
+            {row.category ? <span>· {String(row.category)}</span> : null}
+            <Pill tone={tone}>{situation}</Pill>
+          </span>
+        }
+        extra={
+          <Button type="primary" icon={<SwapOutlined />} onClick={() => navigateApp('/movimentar', `?item=${encodeURIComponent(itemId)}`)}>
+            Movimentar este item
+          </Button>
+        }
       />
-    </Space>
+
+      <StatGrid min={mobile ? 150 : 170}>
+        <StatTile label="Em estoque" value={formatQty(onHand, uom)} hint={`${balances.rows.length} ${balances.rows.length === 1 ? 'local' : 'locais'}`} />
+        <StatTile label="Reservado" value={formatQty(reserved, uom)} hint={`${activeRes} ${activeRes === 1 ? 'reserva ativa' : 'reservas ativas'}`} />
+        <StatTile
+          label="Disponível"
+          value={formatQty(available, uom)}
+          tone={tone === 'success' ? undefined : tone}
+          hint={<Meter value={available} min={min} tone={tone} />}
+        />
+        <StatTile label="Mínimo · recompra" value={formatQty(min, uom)} hint={`lote de recompra ${formatQty(Number(row.reorder_qty ?? 0), uom)}`} />
+        {!mobile && (
+          <StatTile
+            label="Fornecedor preferido"
+            value={<span style={{ fontSize: 16, lineHeight: '32px', fontWeight: 600 }}>{row.preferred_supplier ? String(row.preferred_supplier) : '—'}</span>}
+            hint={row.std_cost_minor ? `custo padrão ${formatMinor(Number(row.std_cost_minor))}` : 'sem custo padrão'}
+          />
+        )}
+      </StatGrid>
+
+      <Panel padded={false}>
+        <Tabs
+          tabBarStyle={{ padding: '0 18px', marginBottom: 0 }}
+          items={[
+            {
+              key: 'balances',
+              label: `Saldos · ${balances.rows.length}`,
+              children: (
+                <Table<Row>
+                  rowKey="id"
+                  dataSource={balances.rows}
+                  pagination={false}
+                  scroll={mobile ? undefined : { x: 560 }}
+                  locale={{ emptyText: 'Sem saldo em nenhum local.' }}
+                  columns={[
+                    { title: 'Local', dataIndex: 'location_name', render: (v, r) => <span style={{ fontWeight: 550 }}>{String(v)}{r.lot_key ? <span style={{ color: token.colorTextTertiary }}> · lote {String(r.lot_key)}</span> : null}</span> },
+                    { title: 'Em estoque', dataIndex: 'on_hand', align: 'right', render: qtyCell },
+                    { title: 'Reservado', dataIndex: 'reserved', align: 'right', responsive: ['sm'], render: qtyCell },
+                    { title: 'Disponível', dataIndex: 'available', align: 'right', render: (v) => <b style={tabular}>{formatQty(Number(v), uom)}</b> },
+                    { title: 'Última mov.', dataIndex: 'last_movement_at', responsive: ['md'], render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'movements',
+              label: `Movimentações · ${movements.rows.length}`,
+              children: (
+                <Table<Row>
+                  rowKey="id"
+                  dataSource={movements.rows}
+                  pagination={movements.rows.length > 20 ? { pageSize: 20, showSizeChanger: false } : false}
+                  scroll={mobile ? undefined : { x: 720 }}
+                  locale={{ emptyText: 'Nenhuma movimentação registrada.' }}
+                  columns={[
+                    { title: 'Quando', dataIndex: 'created_at', width: 130, render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
+                    {
+                      title: 'Tipo',
+                      dataIndex: 'kind',
+                      render: (k: string, r) => (
+                        <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                          <Pill tone={MOVEMENT_KIND[k]?.tone ?? 'neutral'}>{MOVEMENT_KIND[k]?.label ?? k}</Pill>
+                          {r.reverses_id ? <Pill tone="neutral" dot={false}>estorno</Pill> : null}
+                        </span>
+                      ),
+                    },
+                    {
+                      title: 'Qtd',
+                      dataIndex: 'qty',
+                      align: 'right',
+                      render: (v, r) => {
+                        const sign = MOVEMENT_KIND[String(r.kind)]?.sign ?? 0;
+                        const s = r.reverses_id ? -sign : sign;
+                        return <b style={tabular}>{s > 0 ? '+' : s < 0 ? '−' : ''}{formatQty(Math.abs(Number(v)), uom)}</b>;
+                      },
+                    },
+                    { title: 'Origem → destino', key: 'route', responsive: ['md'], render: (_, r) => <span style={{ color: token.colorTextSecondary }}>{[r.from_location, r.to_location].filter(Boolean).join(' → ') || '—'}</span> },
+                    { title: 'Nº', dataIndex: 'number', responsive: ['lg'], render: (v) => <Sku>{String(v)}</Sku> },
+                    {
+                      title: '',
+                      key: 'act',
+                      align: 'right',
+                      width: 110,
+                      render: (_, r) =>
+                        !r.reverses_id && !reversed.has(r.id) ? (
+                          <Popconfirm
+                            title="Estornar movimentação?"
+                            description="Um lançamento reverso é criado no histórico."
+                            okText="Estornar"
+                            cancelText="Cancelar"
+                            onConfirm={() => run('reverse_movement', { movement_id: r.id }, { success: 'Movimentação estornada', flushAlerts: true, refetch: [movements, balances] })}
+                          >
+                            <Button size="small" type="text" icon={<RollbackOutlined />} loading={busy === 'reverse_movement'}>
+                              Estornar
+                            </Button>
+                          </Popconfirm>
+                        ) : reversed.has(r.id) ? (
+                          <span style={{ fontSize: 12, color: token.colorTextTertiary }}>estornada</span>
+                        ) : null,
+                    },
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'reservations',
+              label: `Reservas · ${reservations.rows.length}`,
+              children: (
+                <Table<Row>
+                  rowKey="id"
+                  dataSource={reservations.rows}
+                  pagination={false}
+                  locale={{ emptyText: 'Nenhuma reserva para este item.' }}
+                  columns={[
+                    { title: 'Pedido', dataIndex: 'order_number', render: (v) => <span style={{ fontWeight: 550 }}>{String(v ?? '—')}</span> },
+                    { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v) => <b style={tabular}>{formatQty(Number(v), uom)}</b> },
+                    { title: 'Status', dataIndex: 'status', render: (s: string) => <Pill tone={RESERVATION_STATUS[s]?.tone ?? 'neutral'}>{RESERVATION_STATUS[s]?.label ?? s}</Pill> },
+                    { title: 'Criada', dataIndex: 'created_at', responsive: ['md'], render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
+                  ]}
+                />
+              ),
+            },
+            {
+              key: 'suppliers',
+              label: `Fornecedores · ${suppliers.rows.length}`,
+              children: (
+                <Table<Row>
+                  rowKey="id"
+                  dataSource={suppliers.rows}
+                  pagination={false}
+                  scroll={mobile ? undefined : { x: 620 }}
+                  locale={{ emptyText: 'Nenhum fornecedor vinculado. Vincule um fornecedor para gerar minutas automáticas.' }}
+                  columns={[
+                    {
+                      title: 'Fornecedor',
+                      dataIndex: 'supplier',
+                      render: (n, r) => (
+                        <span>
+                          <Link to={`/fornecedores/${String(r.supplier_id)}`} style={{ fontWeight: 600 }}>{String(n)}</Link>
+                          {r.supplier_sku ? <span style={{ marginLeft: 8 }}><Sku>{String(r.supplier_sku)}</Sku></span> : null}
+                        </span>
+                      ),
+                    },
+                    { title: 'Preço', dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabular}>{v == null ? '—' : formatMinor(Number(v), String(r.currency ?? 'BRL'))}</span> },
+                    { title: 'Lote mín.', dataIndex: 'moq', align: 'right', responsive: ['sm'], render: (v) => <span style={tabular}>{v == null ? '—' : formatQty(Number(v), uom)}</span> },
+                    { title: 'Prazo', dataIndex: 'lead_time_days', align: 'right', responsive: ['md'], render: (v) => <span style={tabular}>{v == null ? '—' : `${v} dias`}</span> },
+                    {
+                      title: 'Preferido',
+                      dataIndex: 'preferred',
+                      align: 'center',
+                      width: 110,
+                      render: (p: boolean, r) =>
+                        p ? (
+                          <Tooltip title="Fornecedor preferido">
+                            <StarFilled style={{ color: token.colorWarning, fontSize: 16 }} aria-label="Preferido" />
+                          </Tooltip>
+                        ) : (
+                          <Button
+                            size="small"
+                            type="text"
+                            icon={<StarOutlined />}
+                            loading={busy === 'set_preferred_supplier'}
+                            onClick={() => run('set_preferred_supplier', { item_id: itemId, supplier_item_id: r.id }, { success: 'Fornecedor preferido atualizado', refetch: [suppliers, detail] })}
+                          >
+                            Preferir
+                          </Button>
+                        ),
+                    },
+                  ]}
+                />
+              ),
+            },
+          ]}
+        />
+      </Panel>
+    </>
   );
 }

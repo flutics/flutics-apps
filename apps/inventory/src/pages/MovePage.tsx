@@ -1,87 +1,274 @@
-import { useState } from 'react';
-import { Button, Card, Form, Input, InputNumber, Select, Space } from 'antd';
-import { InventoryTable } from '../components/InventoryTable';
-import { PageHeader } from '../components/PageHeader';
-import { toast, useAction, useQuery } from '@flutics/sdk';
-import { MOVEMENT_KIND, formatQty } from '../utils/labels';
-import { tabularNums } from '../utils/money';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Col, Form, Input, InputNumber, Row, Select, theme } from 'antd';
+import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, ControlOutlined, NumberOutlined, SwapOutlined } from '@ant-design/icons';
+import { Link, useAppRoute, useQuery } from '@flutics/sdk';
+import { EmptyState, PageHeader, Panel, Pill, Sku, tabular, toneColors } from '../components/ui';
+import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
+import { useRun } from '../hooks/useRun';
+import { MOVEMENT_KIND, SITUATION, formatQty, relativeTime } from '../utils/labels';
 
-const KINDS = Object.entries(MOVEMENT_KIND).map(([value, label]) => ({ value, label }));
+type StockRow = { id: string; sku: string; name: string; uom: string; available: number; on_hand: number; situation: string };
+type Loc = { id: string; name: string; code: string };
+
+const KINDS = [
+  { value: 'receipt', icon: <ArrowDownOutlined />, hint: 'Chegada de material', from: false, to: true },
+  { value: 'issue', icon: <ArrowUpOutlined />, hint: 'Baixa para uso ou perda', from: true, to: false },
+  { value: 'transfer', icon: <SwapOutlined />, hint: 'Entre dois locais', from: true, to: true },
+  { value: 'adjustment', icon: <ControlOutlined />, hint: 'Soma ou subtrai do saldo', from: false, to: true },
+  { value: 'count', icon: <NumberOutlined />, hint: 'Define o saldo contado', from: false, to: true },
+] as const;
 
 export function MovePage() {
-  const [sku, setSku] = useState('');
-  const locations = useQuery<{ id: string; name: string }>('locations_list');
-  const recent = useQuery<Record<string, unknown>>('movements_recent', { limit: 20 });
-  const post = useAction('post_movement');
-  const flushAlertEmails = useAction('flush_stock_alert_emails');
-  const items = useQuery<{ id: string; sku: string; name: string }>('stock_list', { q: sku || undefined, limit: 5 });
-  const itemId = items.rows.find((i) => i.sku.toLowerCase() === sku.toLowerCase())?.id ?? items.rows[0]?.id;
+  const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
+  const route = useAppRoute();
+  const preset = new URLSearchParams(route.search).get('item') ?? undefined;
+  const [form] = Form.useForm();
+  const kind: string = Form.useWatch('kind', form) ?? 'receipt';
+  const itemId: string | undefined = Form.useWatch('item_id', form);
+  const [term, setTerm] = useState('');
+  const q = useDebounced(term.trim());
+  const [picked, setPicked] = useState<StockRow | null>(null);
+  const [last, setLast] = useState<string | null>(null);
+  const items = useQuery<StockRow>('stock_list', { q: q || undefined, limit: 20 });
+  const locations = useQuery<Loc>('locations_list');
+  const recent = useQuery<Record<string, unknown>>('movements_recent', { limit: 12 });
+  const { run, busy } = useRun();
 
-  const onFinish = async (values: Record<string, unknown>) => {
-    if (!itemId) {
-      toast('Informe um SKU válido', 'error');
-      return;
+  const meta = KINDS.find((k) => k.value === kind) ?? KINDS[0];
+  const locOptions = locations.rows.map((l) => ({ value: l.id, label: l.name }));
+  const options = useMemo(() => {
+    const rows = [...items.rows];
+    if (picked && !rows.some((r) => r.id === picked.id)) rows.unshift(picked);
+    return rows;
+  }, [items.rows, picked]);
+  const item = options.find((r) => r.id === itemId) ?? (picked?.id === itemId ? picked : null);
+
+  useEffect(() => {
+    if (!preset || itemId) return;
+    const hit = items.rows.find((r) => r.id === preset);
+    if (hit) {
+      setPicked(hit);
+      form.setFieldValue('item_id', hit.id);
     }
-    await post.run({
-      kind: values.kind,
-      item_id: itemId,
-      from_location_id: values.from_location_id,
-      to_location_id: values.to_location_id,
-      qty: values.qty,
-      reason: values.reason,
-    });
-    while (true) {
-      try {
-        await flushAlertEmails.run({});
-      } catch {
-        break;
-      }
+  }, [preset, items.rows, itemId, form]);
+
+  const pick = (id: string) => {
+    const hit = options.find((r) => r.id === id) ?? null;
+    setPicked(hit);
+    form.setFieldValue('item_id', id);
+  };
+
+  const onFinish = async (v: Record<string, unknown>) => {
+    const res = await run(
+      'post_movement',
+      {
+        kind: v.kind,
+        item_id: v.item_id,
+        from_location_id: meta.from ? v.from_location_id : undefined,
+        to_location_id: meta.to ? v.to_location_id : undefined,
+        qty: v.qty,
+        reason: v.reason ? String(v.reason).trim() : undefined,
+        client_ref: crypto.randomUUID(),
+      },
+      { success: 'Movimentação registrada', flushAlerts: true, refetch: [recent, items] },
+    );
+    if (res) {
+      setLast(`${MOVEMENT_KIND[String(v.kind)]?.label ?? ''} de ${formatQty(Number(v.qty), item?.uom)} · ${item?.sku ?? ''}`);
+      form.setFieldsValue({ qty: undefined, reason: undefined });
     }
-    toast('Movimentação registrada');
   };
 
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%', maxWidth: 520 }}>
-      <PageHeader title="Movimentar" />
-      <Card>
-        <Form layout="vertical" onFinish={onFinish}>
-          <Form.Item label="SKU / leitor">
-            <Input size="large" value={sku} onChange={(e) => setSku(e.target.value)} placeholder="Escanear ou digitar SKU" autoFocus />
-          </Form.Item>
-          <Form.Item name="kind" label="Tipo" rules={[{ required: true }]} initialValue="receipt">
-            <Select options={KINDS} />
-          </Form.Item>
-          <Form.Item name="from_location_id" label="Local de saída">
-            <Select allowClear options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />
-          </Form.Item>
-          <Form.Item name="to_location_id" label="Local de entrada">
-            <Select allowClear options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />
-          </Form.Item>
-          <Form.Item name="qty" label="Quantidade" rules={[{ required: true }]}>
-            <InputNumber style={{ width: '100%' }} min={0.0001} />
-          </Form.Item>
-          <Form.Item name="reason" label="Motivo">
-            <Input.TextArea rows={2} />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" loading={post.loading} block size="large">
-            Registrar
-          </Button>
-        </Form>
-      </Card>
-      <Card title="Movimentações recentes" size="small">
-        <InventoryTable
-          size="small"
-          rowKey="id"
-          pagination={false}
-          dataSource={recent.rows}
-          columns={[
-            { title: 'Nº', dataIndex: 'number' },
-            { title: 'SKU', dataIndex: 'sku' },
-            { title: 'Tipo', dataIndex: 'kind', render: (k: string) => MOVEMENT_KIND[k] ?? k },
-            { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span> },
-          ]}
-        />
-      </Card>
-    </Space>
+    <>
+      <PageHeader title="Movimentar" subtitle="Entradas, saídas, transferências e contagens entram no histórico do item." />
+      <Row gutter={[20, 20]}>
+        <Col xs={24} lg={14}>
+          <Panel>
+            <Form form={form} layout="vertical" requiredMark={false} initialValues={{ kind: 'receipt' }} onFinish={onFinish}>
+              <Form.Item name="kind" hidden>
+                <Input />
+              </Form.Item>
+              <Form.Item label="Tipo de movimentação">
+                <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${mobile ? 96 : 108}px, 1fr))`, gap: 8 }}>
+                  {KINDS.map((k) => {
+                    const on = kind === k.value;
+                    const c = toneColors(token, MOVEMENT_KIND[k.value].tone);
+                    return (
+                      <button
+                        key={k.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => form.setFieldValue('kind', k.value)}
+                        style={{
+                          textAlign: 'left',
+                          padding: '10px 12px',
+                          borderRadius: 12,
+                          cursor: 'pointer',
+                          font: 'inherit',
+                          color: token.colorText,
+                          border: `1px solid ${on ? token.colorPrimary : token.colorBorderSecondary}`,
+                          background: on ? `${token.colorPrimary}12` : token.colorBgContainer,
+                          boxShadow: on ? `0 0 0 3px ${token.colorPrimary}1f` : undefined,
+                        }}
+                      >
+                        <span style={{ width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center', background: c.bg, color: c.fg, marginBottom: mobile ? 6 : 8 }}>{k.icon}</span>
+                        <div style={{ fontWeight: 600, fontSize: 13.5 }}>{MOVEMENT_KIND[k.value].label}</div>
+                        {!mobile && <div style={{ fontSize: 11.5, color: token.colorTextTertiary, lineHeight: 1.35 }}>{k.hint}</div>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </Form.Item>
+
+              <Form.Item name="item_id" label="Item" rules={[{ required: true, message: 'Escolha o item' }]}>
+                <Select
+                  showSearch
+                  size="large"
+                  autoFocus
+                  placeholder="Escaneie ou digite SKU / nome"
+                  filterOption={false}
+                  onSearch={setTerm}
+                  onChange={pick}
+                  onInputKeyDown={(e) => {
+                    if (e.key !== 'Enter') return;
+                    const exact = items.rows.find((r) => r.sku.toLowerCase() === term.trim().toLowerCase());
+                    if (exact) pick(exact.id);
+                  }}
+                  loading={items.loading}
+                  notFoundContent={items.loading ? 'Buscando…' : 'Nenhum item com esse SKU ou nome'}
+                  optionLabelProp="label"
+                  options={options.map((r) => ({
+                    value: r.id,
+                    label: `${r.sku} · ${r.name}`,
+                    title: r.name,
+                  }))}
+                  optionRender={(o) => {
+                    const r = options.find((x) => x.id === o.value);
+                    if (!r) return o.label;
+                    return (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
+                        <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <Sku>{r.sku}</Sku> <span style={{ marginLeft: 6 }}>{r.name}</span>
+                        </span>
+                        <span style={{ ...tabular, fontSize: 12, color: token.colorTextSecondary, flexShrink: 0 }}>disp. {formatQty(r.available, r.uom)}</span>
+                      </div>
+                    );
+                  }}
+                />
+              </Form.Item>
+
+              {item && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', padding: '10px 12px', margin: '-8px 0 20px', borderRadius: 10, background: token.colorFillQuaternary, fontSize: 13 }}>
+                  <Link to={`/item/${item.id}`} style={{ fontWeight: 600 }}>{item.name}</Link>
+                  <span style={{ ...tabular, color: token.colorTextSecondary, display: 'inline-flex', gap: 10, alignItems: 'center' }}>
+                    em estoque {formatQty(item.on_hand, item.uom)} · disp. {formatQty(item.available, item.uom)}
+                    {SITUATION[item.situation] && <Pill tone={SITUATION[item.situation].tone}>{SITUATION[item.situation].label}</Pill>}
+                  </span>
+                </div>
+              )}
+
+              <Row gutter={12}>
+                {meta.from && (
+                  <Col xs={24} sm={meta.to ? 12 : 24}>
+                    <Form.Item name="from_location_id" label="Local de saída" rules={[{ required: true, message: 'Escolha o local de saída' }]}>
+                      <Select placeholder="Selecione" options={locOptions} />
+                    </Form.Item>
+                  </Col>
+                )}
+                {meta.to && (
+                  <Col xs={24} sm={meta.from ? 12 : 24}>
+                    <Form.Item
+                      name="to_location_id"
+                      label={kind === 'adjustment' || kind === 'count' ? 'Local' : 'Local de entrada'}
+                      dependencies={['from_location_id']}
+                      rules={[
+                        { required: true, message: 'Escolha o local' },
+                        ({ getFieldValue }) => ({
+                          validator: (_, val) =>
+                            kind === 'transfer' && val && val === getFieldValue('from_location_id') ? Promise.reject(new Error('Escolha um local diferente do de saída')) : Promise.resolve(),
+                        }),
+                      ]}
+                    >
+                      <Select placeholder="Selecione" options={locOptions} />
+                    </Form.Item>
+                  </Col>
+                )}
+              </Row>
+
+              <Row gutter={12}>
+                <Col xs={24} sm={10}>
+                  <Form.Item
+                    name="qty"
+                    label={kind === 'adjustment' ? 'Ajuste (+/−)' : kind === 'count' ? 'Quantidade contada' : 'Quantidade'}
+                    extra={kind === 'adjustment' ? 'Use valor negativo para reduzir o saldo.' : undefined}
+                    rules={[
+                      { required: true, message: 'Informe a quantidade' },
+                      {
+                        validator: (_, v) => {
+                          if (v == null) return Promise.resolve();
+                          if (kind === 'adjustment' ? v === 0 : kind === 'count' ? v < 0 : v <= 0)
+                            return Promise.reject(new Error(kind === 'adjustment' ? 'O ajuste não pode ser zero' : kind === 'count' ? 'A contagem não pode ser negativa' : 'A quantidade deve ser maior que zero'));
+                          return Promise.resolve();
+                        },
+                      },
+                    ]}
+                  >
+                    <InputNumber size="large" style={{ width: '100%' }} addonAfter={item?.uom || undefined} decimalSeparator="," />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={14}>
+                  <Form.Item name="reason" label="Motivo (opcional)">
+                    <Input size="large" maxLength={400} placeholder="Ex.: NF 4471, quebra no transporte…" />
+                  </Form.Item>
+                </Col>
+              </Row>
+
+              <Button type="primary" htmlType="submit" loading={busy === 'post_movement'} block size="large">
+                Registrar {MOVEMENT_KIND[kind]?.label.toLowerCase()}
+              </Button>
+              {last && (
+                <div style={{ marginTop: 12, fontSize: 13, color: toneColors(token, 'success').fg, display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <CheckCircleFilled /> {last} registrada.
+                </div>
+              )}
+            </Form>
+          </Panel>
+        </Col>
+
+        <Col xs={24} lg={10}>
+          <Panel title="Movimentações recentes" padded={false}>
+            {recent.rows.length === 0 ? (
+              <EmptyState title="Nada por aqui ainda" description="As últimas movimentações do workspace aparecem aqui." />
+            ) : (
+              <div>
+                {recent.rows.map((m, i) => {
+                  const k = MOVEMENT_KIND[String(m.kind)];
+                  return (
+                    <div key={String(m.id)} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '12px 18px', borderTop: i ? `1px solid ${token.colorBorderSecondary}` : undefined }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <Sku>{String(m.sku)}</Sku>
+                          <Pill tone={k?.tone ?? 'neutral'}>{k?.label ?? String(m.kind)}</Pill>
+                        </div>
+                        <div style={{ fontSize: 12, color: token.colorTextTertiary, marginTop: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {relativeTime(m.created_at)} · {String(m.number)}
+                          {m.reason ? ` · ${String(m.reason)}` : ''}
+                        </div>
+                      </div>
+                      <b style={{ ...tabular, whiteSpace: 'nowrap' }}>
+                        {k?.sign === 1 ? '+' : k?.sign === -1 ? '−' : ''}
+                        {formatQty(Math.abs(Number(m.qty)))}
+                      </b>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </Panel>
+        </Col>
+      </Row>
+    </>
   );
 }

@@ -1,197 +1,242 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Input, Modal, Skeleton, Tag, Typography, theme } from 'antd';
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Input, Modal, Spin, theme } from 'antd';
+import type { InputRef } from 'antd';
 import {
   AlertOutlined,
+  AppstoreOutlined,
+  BuildOutlined,
+  EnterOutlined,
   FileTextOutlined,
   InboxOutlined,
+  SearchOutlined,
   ShopOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
-import type { InputRef } from 'antd';
-import { Link, navigateApp, useQuery } from '@flutics/sdk';
-import { ALERT_SEVERITY } from '../utils/labels';
+import { navigateApp, useQuery } from '@flutics/sdk';
+import { ALERT_SEVERITY, type Tone } from '../utils/labels';
+import { Pill, Sku, toneColors } from './ui';
 
-type SearchRow = {
-  kind: string;
-  id: string;
-  label: string;
-  subtitle: string | null;
-  ref: string;
+type SearchRow = { kind: string; id: string; label: string; subtitle: string | null; ref: string };
+type Entry = { key: string; icon: ReactNode; title: ReactNode; subtitle?: ReactNode; trailing?: ReactNode; path: string; tone: Tone };
+
+const KIND_META: Record<string, { title: string; icon: ReactNode; tone: Tone; path: (id: string) => string }> = {
+  item: { title: 'Itens', icon: <InboxOutlined />, tone: 'primary', path: (id) => `/item/${id}` },
+  supplier: { title: 'Fornecedores', icon: <ShopOutlined />, tone: 'info', path: (id) => `/fornecedores/${id}` },
+  draft: { title: 'Minutas', icon: <FileTextOutlined />, tone: 'warning', path: (id) => `/minutas/${id}` },
+  alert: { title: 'Alertas', icon: <AlertOutlined />, tone: 'danger', path: () => '/alertas' },
 };
 
-const KIND_META: Record<string, { title: string; icon: ReactNode; path: (id: string) => string }> = {
-  item: { title: 'Itens de estoque', icon: <InboxOutlined />, path: (id) => `/item/${id}` },
-  supplier: { title: 'Fornecedores', icon: <ShopOutlined />, path: (id) => `/fornecedores/${id}` },
-  draft: { title: 'Minutas', icon: <FileTextOutlined />, path: (id) => `/minutas/${id}` },
-  alert: { title: 'Alertas', icon: <AlertOutlined />, path: () => '/alertas' },
-};
+const ORDER = ['item', 'alert', 'draft', 'supplier'];
 
-const FILTER_CHIPS = [
+const FILTERS = [
   { key: 'all', label: 'Tudo' },
   { key: 'item', label: 'Itens' },
-  { key: 'supplier', label: 'Fornecedores' },
-  { key: 'draft', label: 'Minutas' },
   { key: 'alert', label: 'Alertas' },
+  { key: 'draft', label: 'Minutas' },
+  { key: 'supplier', label: 'Fornecedores' },
 ];
 
-export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+const SHORTCUTS: Entry[] = [
+  { key: 'go-estoque', icon: <AppstoreOutlined />, title: 'Ir para Estoque', path: '/', tone: 'neutral' },
+  { key: 'go-mov', icon: <SwapOutlined />, title: 'Registrar movimentação', path: '/movimentar', tone: 'neutral' },
+  { key: 'go-alertas', icon: <AlertOutlined />, title: 'Ver alertas abertos', path: '/alertas', tone: 'neutral' },
+  { key: 'go-minutas', icon: <FileTextOutlined />, title: 'Ver minutas de compra', path: '/minutas', tone: 'neutral' },
+  { key: 'go-forn', icon: <ShopOutlined />, title: 'Ver fornecedores', path: '/fornecedores', tone: 'neutral' },
+  { key: 'go-mont', icon: <BuildOutlined />, title: 'Abrir fila de montagem', path: '/montagem', tone: 'neutral' },
+];
+
+export function GlobalSearchModal({ open, mobile, onClose }: { open: boolean; mobile: boolean; onClose: () => void }) {
   const { token } = theme.useToken();
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState('all');
   const [active, setActive] = useState(0);
   const inputRef = useRef<InputRef>(null);
-  const debounced = term.trim().length >= 1 ? term.trim() : ' ';
-  const search = useQuery<SearchRow>('search', { q: debounced }, { enabled: open && term.trim().length >= 1 });
+  const listRef = useRef<HTMLDivElement>(null);
+  const q = useDeferredValue(term.trim().slice(0, 120));
+  const search = useQuery<SearchRow>('search', { q: q || ' ' }, { enabled: open && q.length > 0 });
 
-  const rows = useMemo(() => {
-    const all = search.rows ?? [];
-    if (filter === 'all') return all;
-    return all.filter((r) => r.kind === filter);
-  }, [search.rows, filter]);
+  const groups = useMemo(() => {
+    if (!q) return [{ title: 'Atalhos', entries: SHORTCUTS }];
+    const rows = (search.rows ?? []).filter((r) => filter === 'all' || r.kind === filter);
+    return ORDER.filter((k) => KIND_META[k])
+      .map((kind) => {
+        const meta = KIND_META[kind];
+        const entries: Entry[] = rows
+          .filter((r) => r.kind === kind)
+          .map((r) => {
+            const sev = kind === 'alert' ? ALERT_SEVERITY[r.subtitle ?? ''] : undefined;
+            return {
+              key: `${kind}-${r.id}`,
+              icon: meta.icon,
+              tone: meta.tone,
+              path: meta.path(r.id),
+              title: kind === 'item' || kind === 'alert' ? <Sku>{r.label}</Sku> : r.label,
+              subtitle: kind === 'alert' ? undefined : r.subtitle,
+              trailing: sev ? <Pill tone={sev.tone}>{sev.label}</Pill> : undefined,
+            };
+          });
+        return { title: meta.title, entries };
+      })
+      .filter((g) => g.entries.length > 0);
+  }, [q, search.rows, filter]);
 
-  const grouped = useMemo(() => {
-    const map = new Map<string, SearchRow[]>();
-    for (const row of rows) {
-      const list = map.get(row.kind) ?? [];
-      list.push(row);
-      map.set(row.kind, list);
-    }
-    return map;
-  }, [rows]);
-
-  const flat = useMemo(() => rows, [rows]);
-
-  useEffect(() => {
-    if (open) {
-      setTerm('');
-      setFilter('all');
-      setActive(0);
-      window.setTimeout(() => inputRef.current?.focus(), 50);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    setActive(0);
-  }, [term, filter]);
-
-  const goTo = useCallback(
-    (row: SearchRow) => {
-      const meta = KIND_META[row.kind];
-      if (meta) navigateApp(meta.path(row.id));
-      onClose();
-    },
-    [onClose],
-  );
+  const flat = useMemo(() => groups.flatMap((g) => g.entries), [groups]);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        setActive((i) => Math.min(i + 1, Math.max(0, flat.length - 1)));
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        setActive((i) => Math.max(0, i - 1));
-      }
-      if (e.key === 'Enter' && flat[active]) {
-        e.preventDefault();
-        goTo(flat[active]);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, flat, active, goTo, onClose]);
+    setTerm('');
+    setFilter('all');
+    setActive(0);
+    const t = window.setTimeout(() => inputRef.current?.focus(), 0);
+    return () => window.clearTimeout(t);
+  }, [open]);
+
+  useEffect(() => setActive(0), [q, filter]);
+
+  useEffect(() => {
+    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
+  const go = (e: Entry | undefined) => {
+    if (!e) return;
+    navigateApp(e.path);
+    onClose();
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActive((i) => Math.min(i + 1, flat.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActive((i) => Math.max(0, i - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      go(flat[active]);
+    }
+  };
 
   let idx = -1;
+  const loading = q.length > 0 && (search.loading || q !== term.trim().slice(0, 120));
 
   return (
     <Modal
       open={open}
       onCancel={onClose}
+      afterOpenChange={(o) => o && inputRef.current?.focus()}
       footer={null}
       closable={false}
-      width={560}
-      styles={{ body: { padding: token.paddingMD } }}
-      title={
-        <Input
-          ref={inputRef as never}
-          size="large"
-          placeholder="Buscar itens, fornecedores, minutas…"
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          allowClear
-          onKeyDown={(e) => e.stopPropagation()}
-        />
-      }
+      width={mobile ? '100%' : 620}
+      style={mobile ? { top: 0, maxWidth: '100%', margin: 0, paddingBottom: 0 } : { top: 96 }}
+      styles={{
+        content: { padding: 0, overflow: 'hidden', borderRadius: mobile ? '0 0 16px 16px' : 16 },
+        body: { padding: 0 },
+      }}
     >
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: token.marginSM }}>
-        {FILTER_CHIPS.map((c) => (
-          <Tag
-            key={c.key}
-            color={filter === c.key ? token.colorPrimary : undefined}
-            style={{ cursor: 'pointer', margin: 0 }}
-            onClick={() => setFilter(c.key)}
-          >
-            {c.label}
-          </Tag>
-        ))}
-      </div>
-      <div style={{ maxHeight: 360, overflow: 'auto' }}>
-        {term.trim().length < 1 && (
-          <Typography.Text type="secondary">Digite para buscar. Use ↑ ↓ Enter e Esc.</Typography.Text>
-        )}
-        {term.trim().length >= 1 && search.loading && <Skeleton active paragraph={{ rows: 4 }} title={false} />}
-        {term.trim().length >= 1 && !search.loading && flat.length === 0 && (
-          <Typography.Text type="secondary">Nenhum resultado para &quot;{term.trim()}&quot;.</Typography.Text>
-        )}
-        {[...grouped.entries()].map(([kind, list]) => {
-          const meta = KIND_META[kind];
-          if (!meta) return null;
-          return (
-            <div key={kind} style={{ marginBottom: token.marginMD }}>
-              <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 500 }}>
-                {meta.icon} {meta.title}
-              </Typography.Text>
-              {list.map((row) => {
+      <div onKeyDown={onKeyDown}>
+        <div style={{ padding: '14px 16px 10px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
+          <Input
+            ref={inputRef}
+            variant="borderless"
+            size="large"
+            prefix={<SearchOutlined style={{ color: token.colorTextTertiary, marginRight: 6 }} />}
+            suffix={loading ? <Spin size="small" /> : <kbd className="inv-kbd">Esc</kbd>}
+            placeholder="Buscar SKU, item, fornecedor ou minuta…"
+            value={term}
+            maxLength={120}
+            onChange={(e) => setTerm(e.target.value)}
+            style={{ padding: '4px 0', fontSize: 16 }}
+            aria-label="Buscar"
+          />
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+            {FILTERS.map((f) => {
+              const on = filter === f.key;
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setFilter(f.key)}
+                  aria-pressed={on}
+                  style={{
+                    border: `1px solid ${on ? token.colorPrimary : token.colorBorderSecondary}`,
+                    background: on ? `${token.colorPrimary}17` : 'transparent',
+                    color: on ? token.colorPrimary : token.colorTextSecondary,
+                    borderRadius: 99,
+                    padding: '2px 11px',
+                    fontSize: 12.5,
+                    fontWeight: 500,
+                    cursor: 'pointer',
+                    font: 'inherit',
+                  }}
+                >
+                  {f.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div ref={listRef} style={{ maxHeight: mobile ? 'calc(100vh - 170px)' : 420, overflowY: 'auto', padding: '6px 8px 10px' }}>
+          {q && !loading && flat.length === 0 && (
+            <div style={{ padding: '36px 16px', textAlign: 'center', color: token.colorTextSecondary }}>
+              Nada encontrado para “{q}”.
+              <div style={{ fontSize: 12.5, color: token.colorTextTertiary, marginTop: 4 }}>Tente o SKU completo ou parte do nome.</div>
+            </div>
+          )}
+          {groups.map((g) => (
+            <div key={g.title} style={{ marginTop: 6 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: token.colorTextTertiary, padding: '8px 10px 4px' }}>
+                {g.title}
+              </div>
+              {g.entries.map((e) => {
                 idx += 1;
-                const selected = idx === active;
+                const i = idx;
+                const on = i === active;
+                const c = toneColors(token, e.tone);
                 return (
                   <div
-                    key={`${row.kind}-${row.id}`}
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => goTo(row)}
+                    key={e.key}
+                    role="option"
+                    aria-selected={on}
+                    data-active={on}
+                    onMouseMove={() => active !== i && setActive(i)}
+                    onClick={() => go(e)}
                     style={{
-                      display: 'block',
-                      padding: `${token.paddingXS}px ${token.paddingSM}px`,
-                      borderRadius: token.borderRadius,
-                      background: selected ? token.colorPrimaryBg : undefined,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 12,
+                      padding: '9px 10px',
+                      borderRadius: 10,
                       cursor: 'pointer',
-                      marginTop: 4,
+                      background: on ? token.colorFillSecondary : undefined,
                     }}
                   >
-                    <Link to={meta.path(row.id)} style={{ color: 'inherit' }} onClick={(e) => e.preventDefault()}>
-                      <strong>{row.label}</strong>
-                      {row.subtitle && (
-                        <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-                          {row.kind === 'alert' ? (ALERT_SEVERITY[row.subtitle] ?? row.subtitle) : row.subtitle}
-                        </Typography.Text>
+                    <span style={{ width: 30, height: 30, borderRadius: 9, display: 'grid', placeItems: 'center', flexShrink: 0, background: c.bg, color: c.fg }}>
+                      {e.icon}
+                    </span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: 'block', fontWeight: 550, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.title}</span>
+                      {e.subtitle && (
+                        <span style={{ display: 'block', fontSize: 12.5, color: token.colorTextSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          {e.subtitle}
+                        </span>
                       )}
-                    </Link>
+                    </span>
+                    {e.trailing}
+                    {on && <EnterOutlined style={{ color: token.colorTextTertiary, fontSize: 12 }} />}
                   </div>
                 );
               })}
             </div>
-          );
-        })}
+          ))}
+        </div>
+        {!mobile && (
+          <div style={{ display: 'flex', gap: 16, padding: '9px 16px', borderTop: `1px solid ${token.colorBorderSecondary}`, background: token.colorFillQuaternary, fontSize: 12, color: token.colorTextTertiary }}>
+            <span><kbd className="inv-kbd">↑</kbd> <kbd className="inv-kbd">↓</kbd> navegar</span>
+            <span><kbd className="inv-kbd">↵</kbd> abrir</span>
+            <span><kbd className="inv-kbd">Esc</kbd> fechar</span>
+          </div>
+        )}
       </div>
-      <Typography.Text type="secondary" style={{ display: 'block', marginTop: token.marginMD, fontSize: 11 }}>
-        ↑↓ navegar · ↵ abrir · Esc fechar
-      </Typography.Text>
     </Modal>
   );
 }
