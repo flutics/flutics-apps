@@ -32,8 +32,9 @@ for (const theme of ['light', 'dark'] as const) {
     await page.waitForTimeout(300);
     await page.keyboard.press('Control+k');
     await page.waitForTimeout(300);
-    await page.keyboard.type('NF');
-    await page.waitForTimeout(500);
+    await page.keyboard.type('NF-26');
+    await page.waitForSelector('text=NF-26', { timeout: 5000 }).catch(() => undefined);
+    await page.waitForTimeout(400);
     await page.screenshot({ path: path.join(dir, `desktop-${theme}-busca.png`), fullPage: true });
   });
 

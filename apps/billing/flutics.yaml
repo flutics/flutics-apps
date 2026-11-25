@@ -216,6 +216,10 @@ tables:
           where v_client is not null and not exists (select 1 from {schema}.invoices where number = v_num and deleted_at is null)
           returning id into v_inv;
           if v_inv is not null then
+            update {schema}.invoices set
+              pix_copy_paste = '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865405289.005802BR5925Lumina Bronze Iluminação6009Sao Paulo62070503***6304ABCD',
+              boleto_linha_digitavel = '34191.79001 01043.510047 91020.150008 8 84400000028900'
+            where id = v_inv;
             insert into {schema}.invoice_lines (invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor)
             values (v_inv, 1, 'PD-AUR-40-BE', 'Pendente Aurora Ø40 — parcial', 12, 'un', 289000, 3468000);
             insert into {schema}.invoice_lines (invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor)
@@ -230,9 +234,18 @@ tables:
             from {schema}.installments where invoice_id = v_inv and seq = 1 limit 1;
           end if;
           v_num := 'NF-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nf')::text, 4, '0');
-          insert into {schema}.invoices (number, client_id, status, currency, sales_order_number, subtotal_minor, total_minor, issued_at)
-          select v_num, v_client, 'issued', 'BRL', 'PV-26-0088', 2890000, 2890000, now() - interval '45 days'
-          where v_client is not null and not exists (select 1 from {schema}.invoices where sales_order_number = 'PV-26-0088' and deleted_at is null);
+          insert into {schema}.invoices (number, client_id, status, currency, sales_order_number, subtotal_minor, total_minor, issued_at, pix_copy_paste, boleto_linha_digitavel)
+          select v_num, v_client, 'issued', 'BRL', 'PV-26-0088', 2890000, 2890000, now() - interval '45 days',
+            '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400015204000053039865405289.005802BR5925Lumina Bronze Iluminação6009Sao Paulo62070503***6304EF01',
+            '23793.38128 60000.000003 00000.000408 1 84380000028900'
+          where v_client is not null and not exists (select 1 from {schema}.invoices where sales_order_number = 'PV-26-0088' and deleted_at is null)
+          returning id into v_inv;
+          if v_inv is not null then
+            insert into {schema}.invoice_lines (invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor)
+            values (v_inv, 1, 'PD-AUR-40-BE', 'Pendente Aurora Ø40', 10, 'un', 289000, 2890000);
+            insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
+            values (v_inv, 1, current_date + 14, 2890000, 'open');
+          end if;
           return true;
         end;
         $seed$;
@@ -444,7 +457,7 @@ queries:
   - id: invoices_list
     description: Lista de faturas com filtros.
     sql: |
-      select i.id, i.number, i.status, i.currency, i.total_minor, i.issued_at, i.sales_order_number,
+      select i.id, i.number, i.status, i.currency, i.total_minor, i.issued_at, i.sales_order_id, i.sales_order_number,
              c.id as client_id, coalesce(c.trade_name, c.legal_name) as client_name
       from invoices i
       join clients c on c.id = i.client_id and c.deleted_at is null
@@ -599,7 +612,7 @@ queries:
     rate_limit: 60/min
 
   - id: search
-    description: Busca global de faturas, clientes e pedidos.
+    description: Busca global de faturas e clientes (número de pedido no cabeçalho da fatura).
     sql: |
       with term as (select coalesce(trim(:q), '') as q)
       (select 'invoice'::text as kind, i.id, i.number as label, coalesce(c.trade_name, c.legal_name) as sublabel, '/faturas/'||i.id::text as route

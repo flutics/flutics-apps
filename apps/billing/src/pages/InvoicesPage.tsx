@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Button, Input, Select, Space, Table } from 'antd';
+import { Button, Input, Select, Space, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
+import { salesOrderHref } from '../utils/salesLinks';
 import { EmptyState } from '../components/EmptyState';
 import { InvoiceStatusChip } from '../components/InvoiceStatusChip';
 import { PageHeader } from '../components/PageHeader';
@@ -17,6 +18,7 @@ type InvoiceRow = {
   total_minor: number;
   issued_at: string | null;
   client_name: string;
+  sales_order_id: string | null;
   sales_order_number: string | null;
 };
 
@@ -70,7 +72,15 @@ export function InvoicesPage() {
             render: (n: string, r) => <Link to={`/faturas/${r.id}`}>{n}</Link>,
           },
           { title: 'Cliente', dataIndex: 'client_name' },
-          { title: 'Pedido', dataIndex: 'sales_order_number', render: (v: string | null) => v ?? '—' },
+          {
+            title: 'Pedido',
+            render: (_, r) =>
+              r.sales_order_number && r.sales_order_id ? (
+                <Typography.Link href={salesOrderHref(r.sales_order_id)}>{r.sales_order_number}</Typography.Link>
+              ) : (
+                (r.sales_order_number ?? '—')
+              ),
+          },
           { title: 'Status', dataIndex: 'status', render: (s: string) => <InvoiceStatusChip status={s} /> },
           {
             title: 'Emitida',

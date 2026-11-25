@@ -1,10 +1,14 @@
-import { Button, Descriptions, Space, Table, Typography, theme } from 'antd';
-import { Link, useAction, useQuery } from '@flutics/sdk';
+import { useMemo, useState } from 'react';
+import { Button, Card, Descriptions, Form, Modal, Popconfirm, Select, Space, Table, Typography } from 'antd';
+import { DollarOutlined } from '@ant-design/icons';
+import { toast, useAction, useQuery } from '@flutics/sdk';
 import { InstallmentStatusChip, InvoiceStatusChip } from '../components/InvoiceStatusChip';
 import { PageHeader } from '../components/PageHeader';
 import { PageSkeleton } from '../components/PageSkeleton';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { formatDatePt } from '../utils/labels';
+import { salesOrderHref, salesOrderLineHref } from '../utils/salesLinks';
 
 type Inv = {
   id: string;
@@ -36,134 +40,220 @@ type Line = {
 type Inst = { id: string; seq: number; due_date: string; amount_minor: number; status: string };
 
 export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
-  const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
+  const [payOpen, setPayOpen] = useState(false);
+  const [form] = Form.useForm<{ installment_id?: string; amount_minor: number; method: string }>();
   const settings = useQuery<{ locale: string; country: string }>('get_settings');
   const detail = useQuery<Inv>('invoice_detail', { invoice_id: invoiceId });
   const lines = useQuery<Line>('invoice_lines_list', { invoice_id: invoiceId });
   const installments = useQuery<Inst>('installments_list', { invoice_id: invoiceId });
   const voidInvoice = useAction('void_invoice');
+  const recordPayment = useAction('record_payment');
 
   const inv = detail.rows[0];
   const locale = settings.rows[0]?.locale ?? 'pt-BR';
   const country = inv?.client_country ?? settings.rows[0]?.country ?? 'BR';
   const showBrPayment = country === 'BR';
 
+  const openInstallments = useMemo(
+    () => installments.rows.filter((i) => i.status !== 'paid'),
+    [installments.rows],
+  );
+
+  const tableScroll = mobile ? { x: 720 } : undefined;
+
   if (detail.loading && !inv) return <PageSkeleton rows={6} />;
+
+  const submitPayment = async () => {
+    const v = await form.validateFields();
+    await recordPayment.run({
+      invoice_id: invoiceId,
+      installment_id: v.installment_id,
+      amount_minor: v.amount_minor,
+      method: v.method,
+    });
+    toast('Pagamento registrado', 'success');
+    setPayOpen(false);
+    form.resetFields();
+    await Promise.all([detail.refetch(), installments.refetch()]);
+  };
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
-        title={inv?.number ?? 'Fatura'}
+        title={
+          inv ? (
+            <Space wrap align="center">
+              <span>{inv.number}</span>
+              <InvoiceStatusChip status={inv.status} />
+            </Space>
+          ) : (
+            'Fatura'
+          )
+        }
         extra={
           inv && inv.status !== 'void' ? (
-            <Button danger loading={voidInvoice.loading} onClick={() => voidInvoice.run({ invoice_id: inv.id }).then(() => detail.refetch())}>
-              Anular fatura
-            </Button>
+            <Space wrap>
+              <Button type="primary" icon={<DollarOutlined />} onClick={() => setPayOpen(true)}>
+                Registrar pagamento
+              </Button>
+              <Popconfirm
+                title="Anular esta fatura?"
+                description="Libera quantidades faturadas no pedido vinculado."
+                onConfirm={() => voidInvoice.run({ invoice_id: inv.id }).then(() => detail.refetch())}
+              >
+                <Button danger loading={voidInvoice.loading}>
+                  Anular fatura
+                </Button>
+              </Popconfirm>
+            </Space>
           ) : null
         }
       />
+
       {inv && (
         <>
-          <Descriptions bordered size="small" column={2}>
-            <Descriptions.Item label="Cliente">{inv.client_name}</Descriptions.Item>
-            <Descriptions.Item label="Status">
-              <InvoiceStatusChip status={inv.status} />
-            </Descriptions.Item>
-            <Descriptions.Item label="Emitida">{formatDatePt(inv.issued_at, locale)}</Descriptions.Item>
-            <Descriptions.Item label="Total" style={tabularNums}>
-              {formatMinor(inv.total_minor, inv.currency, locale)}
-            </Descriptions.Item>
-            {inv.sales_order_number && (
-              <Descriptions.Item label="Pedido" span={2}>
-                {inv.sales_order_id ? (
-                  <Typography.Link href={`/sales#/pedidos/${inv.sales_order_id}`}>{inv.sales_order_number}</Typography.Link>
-                ) : (
-                  inv.sales_order_number
-                )}
+          <Card size="small" title={inv.client_name}>
+            <Descriptions bordered size="small" column={mobile ? 1 : 2}>
+              <Descriptions.Item label="Emitida">{formatDatePt(inv.issued_at, locale)}</Descriptions.Item>
+              <Descriptions.Item label="Total" style={tabularNums}>
+                {formatMinor(inv.total_minor, inv.currency, locale)}
               </Descriptions.Item>
-            )}
-            {showBrPayment && inv.pix_copy_paste && (
-              <Descriptions.Item label="Pix copia e cola" span={2}>
-                <Typography.Text copyable code style={{ fontSize: 12 }}>
-                  {inv.pix_copy_paste}
-                </Typography.Text>
-              </Descriptions.Item>
-            )}
-            {showBrPayment && inv.boleto_linha_digitavel && (
-              <Descriptions.Item label="Boleto" span={2}>
-                <Typography.Text copyable style={{ fontSize: 12 }}>
-                  {inv.boleto_linha_digitavel}
-                </Typography.Text>
-              </Descriptions.Item>
-            )}
-          </Descriptions>
-
-          <Typography.Title level={5} style={{ marginTop: token.marginMD }}>
-            Itens
-          </Typography.Title>
-          <Table<Line>
-            sticky
-            pagination={false}
-            dataSource={lines.rows}
-            rowKey="id"
-            columns={[
-              { title: '#', dataIndex: 'line_no', width: 48 },
-              {
-                title: 'Produto',
-                render: (_, r) =>
-                  r.sales_order_id && r.sales_order_line_id ? (
-                    <Link to={`/pedidos/${r.sales_order_id}/itens/${r.sales_order_line_id}`}>
-                      {r.product_code ?? 'Linha'}
-                    </Link>
+              {inv.sales_order_number && (
+                <Descriptions.Item label="Pedido" span={mobile ? 1 : 2}>
+                  {inv.sales_order_id ? (
+                    <Typography.Link href={salesOrderHref(inv.sales_order_id)}>{inv.sales_order_number}</Typography.Link>
                   ) : (
-                    r.product_code ?? '—'
-                  ),
-              },
-              { title: 'Descrição', dataIndex: 'description' },
-              {
-                title: 'Qtd',
-                dataIndex: 'qty',
-                align: 'right',
-                onCell: () => ({ style: tabularNums }),
-              },
-              {
-                title: 'Unit.',
-                dataIndex: 'unit_price_minor',
-                align: 'right',
-                onCell: () => ({ style: tabularNums }),
-                render: (v: number) => formatMinor(v, inv.currency, locale),
-              },
-              {
-                title: 'Total',
-                dataIndex: 'line_total_minor',
-                align: 'right',
-                onCell: () => ({ style: tabularNums }),
-                render: (v: number) => formatMinor(v, inv.currency, locale),
-              },
-            ]}
-          />
+                    inv.sales_order_number
+                  )}
+                </Descriptions.Item>
+              )}
+              {showBrPayment && inv.pix_copy_paste && (
+                <Descriptions.Item label="Pix copia e cola" span={mobile ? 1 : 2}>
+                  <Typography.Text copyable code style={{ fontSize: 12, wordBreak: 'break-all' }}>
+                    {inv.pix_copy_paste}
+                  </Typography.Text>
+                </Descriptions.Item>
+              )}
+              {showBrPayment && inv.boleto_linha_digitavel && (
+                <Descriptions.Item label="Boleto" span={mobile ? 1 : 2}>
+                  <Typography.Text copyable style={{ fontSize: 12 }}>
+                    {inv.boleto_linha_digitavel}
+                  </Typography.Text>
+                </Descriptions.Item>
+              )}
+            </Descriptions>
+          </Card>
 
-          <Typography.Title level={5}>Parcelas</Typography.Title>
-          <Table<Inst>
-            sticky
-            pagination={false}
-            dataSource={installments.rows}
-            rowKey="id"
-            columns={[
-              { title: 'Parcela', dataIndex: 'seq' },
-              { title: 'Vencimento', dataIndex: 'due_date', render: (d: string) => formatDatePt(d, locale) },
-              { title: 'Status', dataIndex: 'status', render: (s: string) => <InstallmentStatusChip status={s} /> },
-              {
-                title: 'Valor',
-                dataIndex: 'amount_minor',
-                align: 'right',
-                onCell: () => ({ style: tabularNums }),
-                render: (v: number) => formatMinor(v, inv.currency, locale),
-              },
-            ]}
-          />
+          <Card size="small" title="Itens">
+            <Table<Line>
+              sticky
+              scroll={tableScroll}
+              pagination={false}
+              dataSource={lines.rows}
+              rowKey="id"
+              columns={[
+                { title: '#', dataIndex: 'line_no', width: 48 },
+                {
+                  title: 'Produto',
+                  render: (_, r) =>
+                    r.sales_order_id && r.sales_order_line_id ? (
+                      <Typography.Link href={salesOrderLineHref(r.sales_order_id, r.sales_order_line_id)}>
+                        {r.product_code ?? 'Linha'}
+                      </Typography.Link>
+                    ) : (
+                      r.product_code ?? '—'
+                    ),
+                },
+                { title: 'Descrição', dataIndex: 'description', ellipsis: true },
+                {
+                  title: 'Qtd',
+                  dataIndex: 'qty',
+                  align: 'right',
+                  onCell: () => ({ style: tabularNums }),
+                },
+                {
+                  title: 'Unit.',
+                  dataIndex: 'unit_price_minor',
+                  align: 'right',
+                  onCell: () => ({ style: tabularNums }),
+                  render: (v: number) => formatMinor(v, inv.currency, locale),
+                },
+                {
+                  title: 'Total',
+                  dataIndex: 'line_total_minor',
+                  align: 'right',
+                  onCell: () => ({ style: tabularNums }),
+                  render: (v: number) => formatMinor(v, inv.currency, locale),
+                },
+              ]}
+            />
+          </Card>
+
+          <Card size="small" title="Parcelas">
+            <Table<Inst>
+              sticky
+              scroll={tableScroll}
+              pagination={false}
+              dataSource={installments.rows}
+              rowKey="id"
+              columns={[
+                { title: 'Parcela', dataIndex: 'seq' },
+                { title: 'Vencimento', dataIndex: 'due_date', render: (d: string) => formatDatePt(d, locale) },
+                { title: 'Status', dataIndex: 'status', render: (s: string) => <InstallmentStatusChip status={s} /> },
+                {
+                  title: 'Valor',
+                  dataIndex: 'amount_minor',
+                  align: 'right',
+                  onCell: () => ({ style: tabularNums }),
+                  render: (v: number) => formatMinor(v, inv.currency, locale),
+                },
+              ]}
+            />
+          </Card>
         </>
       )}
+
+      <Modal
+        title="Registrar pagamento"
+        open={payOpen}
+        onCancel={() => setPayOpen(false)}
+        onOk={submitPayment}
+        confirmLoading={recordPayment.loading}
+        destroyOnClose
+      >
+        <Form
+          form={form}
+          layout="vertical"
+          initialValues={{ method: 'pix', amount_minor: openInstallments[0]?.amount_minor }}
+        >
+          <Form.Item name="installment_id" label="Parcela">
+            <Select
+              allowClear
+              placeholder="Todas ou uma parcela"
+              options={openInstallments.map((i) => ({
+                value: i.id,
+                label: `${i.seq} · ${formatMinor(i.amount_minor, inv?.currency ?? 'BRL', locale)}`,
+              }))}
+            />
+          </Form.Item>
+          <Form.Item name="amount_minor" label="Valor (centavos)" rules={[{ required: true, message: 'Informe o valor' }]}>
+            <Select
+              options={openInstallments.map((i) => ({ value: i.amount_minor, label: formatMinor(i.amount_minor, inv?.currency ?? 'BRL', locale) }))}
+            />
+          </Form.Item>
+          <Form.Item name="method" label="Método" rules={[{ required: true }]}>
+            <Select
+              options={[
+                { value: 'pix', label: 'Pix' },
+                { value: 'boleto', label: 'Boleto' },
+                { value: 'transfer', label: 'Transferência' },
+                { value: 'card', label: 'Cartão' },
+              ]}
+            />
+          </Form.Item>
+        </Form>
+      </Modal>
     </Space>
   );
 }

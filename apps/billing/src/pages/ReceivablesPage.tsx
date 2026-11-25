@@ -34,6 +34,7 @@ export function ReceivablesPage() {
   const locale = settings.rows[0]?.locale ?? 'pt-BR';
   const agingSorted = useMemo(() => sortAgingBuckets(aging.rows), [aging.rows]);
   const totalOpen = useMemo(() => sumAgingMinor(aging.rows), [aging.rows]);
+  const parcelasOpen = useMemo(() => aging.rows.reduce((s, r) => s + (r.parcelas ?? 0), 0), [aging.rows]);
 
   if (aging.loading && !aging.rows.length) return <PageSkeleton rows={6} />;
 
@@ -44,7 +45,7 @@ export function ReceivablesPage() {
       <MetricStrip
         items={[
           { label: 'Total em aberto', value: formatMinor(totalOpen, currency, locale) },
-          { label: 'Parcelas', value: String(open.rows.length) },
+          { label: 'Parcelas em aberto', value: String(parcelasOpen) },
           { label: 'Vencidas', value: String(open.rows.filter((r) => r.days_past > 0).length) },
         ]}
       />
