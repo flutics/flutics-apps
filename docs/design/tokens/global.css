@@ -20,3 +20,7 @@ html[data-theme='dark'] {
   font-variant-numeric: tabular-nums;
   font-feature-settings: 'tnum';
 }
+
+.flutics-menu .ant-menu-item-selected {
+  border-inline-start: 3px solid var(--ant-color-primary);
+}

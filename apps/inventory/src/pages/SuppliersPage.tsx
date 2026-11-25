@@ -1,5 +1,8 @@
 import { useState } from 'react';
-import { Alert, Button, Card, Col, Input, Row, Space, Table, Tabs, Typography, theme } from 'antd';
+import { Alert, Button, Card, Col, Input, Row, Space, Tabs, Typography, theme } from 'antd';
+import { EmptyState } from '../components/EmptyState';
+import { InventoryTable } from '../components/InventoryTable';
+import { PageHeader } from '../components/PageHeader';
 import { Link, navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { formatMinor, tabularNums } from '../utils/money';
 import { DRAFT_STATUS, formatQty } from '../utils/labels';
@@ -52,7 +55,7 @@ export function SuppliersPage() {
                   key: 'items',
                   label: 'Itens fornecidos',
                   children: (
-                    <Table
+                    <InventoryTable
                       rowKey="id"
                       dataSource={items.rows}
                       columns={[
@@ -69,7 +72,7 @@ export function SuppliersPage() {
                   key: 'drafts',
                   label: 'Minutas',
                   children: (
-                    <Table
+                    <InventoryTable
                       rowKey="id"
                       dataSource={drafts.rows}
                       columns={[
@@ -84,7 +87,7 @@ export function SuppliersPage() {
                   key: 'receipts',
                   label: 'Recebimentos',
                   children: (
-                    <Table
+                    <InventoryTable
                       rowKey="id"
                       dataSource={receipts.rows}
                       columns={[
@@ -100,7 +103,7 @@ export function SuppliersPage() {
                   key: 'contacts',
                   label: 'Contatos',
                   children: (
-                    <Table
+                    <InventoryTable
                       rowKey="id"
                       dataSource={contacts.rows}
                       columns={[
@@ -121,7 +124,7 @@ export function SuppliersPage() {
 
   return (
     <Space direction="vertical" style={{ width: '100%' }}>
-      <Typography.Title level={4}>Fornecedores</Typography.Title>
+      <PageHeader title="Fornecedores" extra={<Button type="primary">Novo fornecedor</Button>} />
       <Alert
         type="warning"
         showIcon
@@ -142,7 +145,10 @@ export function SuppliersPage() {
           ]}
         />
       </Space>
-      <Table
+      {list.rows.length === 0 && !list.loading ? (
+        <EmptyState title="Nenhum fornecedor" description="Cadastre fornecedores para gerar minutas automáticas." />
+      ) : (
+      <InventoryTable
         rowKey="id"
         loading={list.loading}
         dataSource={list.rows}
@@ -155,6 +161,7 @@ export function SuppliersPage() {
         ]}
         onRow={(r) => ({ onClick: () => navigateApp(`/fornecedores/${r.id}`), style: { cursor: 'pointer' } })}
       />
+      )}
     </Space>
   );
 }

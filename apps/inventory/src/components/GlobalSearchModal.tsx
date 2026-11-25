@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Input, Modal, Tag, Typography, theme } from 'antd';
+import { Input, Modal, Skeleton, Tag, Typography, theme } from 'antd';
 import {
   AlertOutlined,
   FileTextOutlined,
@@ -8,6 +8,7 @@ import {
 } from '@ant-design/icons';
 import type { InputRef } from 'antd';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
+import { ALERT_SEVERITY } from '../utils/labels';
 
 type SearchRow = {
   kind: string;
@@ -18,10 +19,10 @@ type SearchRow = {
 };
 
 const KIND_META: Record<string, { title: string; icon: ReactNode; path: (id: string) => string }> = {
-  item: { title: 'ITENS DE ESTOQUE', icon: <InboxOutlined />, path: (id) => `/item/${id}` },
-  supplier: { title: 'FORNECEDORES', icon: <ShopOutlined />, path: (id) => `/fornecedores/${id}` },
-  draft: { title: 'MINUTAS', icon: <FileTextOutlined />, path: (id) => `/minutas/${id}` },
-  alert: { title: 'ALERTAS', icon: <AlertOutlined />, path: () => '/alertas' },
+  item: { title: 'Itens de estoque', icon: <InboxOutlined />, path: (id) => `/item/${id}` },
+  supplier: { title: 'Fornecedores', icon: <ShopOutlined />, path: (id) => `/fornecedores/${id}` },
+  draft: { title: 'Minutas', icon: <FileTextOutlined />, path: (id) => `/minutas/${id}` },
+  alert: { title: 'Alertas', icon: <AlertOutlined />, path: () => '/alertas' },
 };
 
 const FILTER_CHIPS = [
@@ -143,18 +144,16 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
         {term.trim().length < 1 && (
           <Typography.Text type="secondary">Digite para buscar. Use ↑ ↓ Enter e Esc.</Typography.Text>
         )}
-        {term.trim().length >= 1 && search.loading && (
-          <Typography.Text type="secondary">Buscando…</Typography.Text>
-        )}
+        {term.trim().length >= 1 && search.loading && <Skeleton active paragraph={{ rows: 4 }} title={false} />}
         {term.trim().length >= 1 && !search.loading && flat.length === 0 && (
-          <Typography.Text type="secondary">Nenhum resultado.</Typography.Text>
+          <Typography.Text type="secondary">Nenhum resultado para &quot;{term.trim()}&quot;.</Typography.Text>
         )}
         {[...grouped.entries()].map(([kind, list]) => {
           const meta = KIND_META[kind];
           if (!meta) return null;
           return (
             <div key={kind} style={{ marginBottom: token.marginMD }}>
-              <Typography.Text type="secondary" style={{ fontSize: 11, letterSpacing: 0.5 }}>
+              <Typography.Text type="secondary" style={{ fontSize: 12, fontWeight: 500 }}>
                 {meta.icon} {meta.title}
               </Typography.Text>
               {list.map((row) => {
@@ -179,7 +178,7 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
                       <strong>{row.label}</strong>
                       {row.subtitle && (
                         <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-                          {row.subtitle}
+                          {row.kind === 'alert' ? (ALERT_SEVERITY[row.subtitle] ?? row.subtitle) : row.subtitle}
                         </Typography.Text>
                       )}
                     </Link>
@@ -190,6 +189,9 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
           );
         })}
       </div>
+      <Typography.Text type="secondary" style={{ display: 'block', marginTop: token.marginMD, fontSize: 11 }}>
+        ↑↓ navegar · ↵ abrir · Esc fechar
+      </Typography.Text>
     </Modal>
   );
 }
