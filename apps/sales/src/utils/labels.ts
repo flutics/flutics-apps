@@ -1,0 +1,109 @@
+export type LineStage =
+  | 'rascunho'
+  | 'pedido'
+  | 'pecas_reservadas'
+  | 'em_montagem'
+  | 'em_estoque'
+  | 'em_expedicao'
+  | 'entregue';
+
+export const LINE_STAGE_LABEL: Record<string, string> = {
+  rascunho: 'Rascunho',
+  pedido: 'Pedido',
+  pecas_reservadas: 'Peças reservadas',
+  em_montagem: 'Em montagem',
+  em_estoque: 'Em estoque',
+  em_expedicao: 'Em expedição',
+  entregue: 'Entregue',
+};
+
+export const LINE_STAGE_COLOR: Record<string, string> = {
+  rascunho: 'default',
+  pedido: 'blue',
+  pecas_reservadas: 'cyan',
+  em_montagem: 'gold',
+  em_estoque: 'green',
+  em_expedicao: 'purple',
+  entregue: 'success',
+};
+
+export const LINE_STAGE_ORDER: LineStage[] = [
+  'pedido',
+  'pecas_reservadas',
+  'em_montagem',
+  'em_estoque',
+  'em_expedicao',
+  'entregue',
+];
+
+export const ORDER_STATUS_LABEL: Record<string, string> = {
+  draft: 'Rascunho',
+  confirmed: 'Confirmado',
+  in_fulfillment: 'Em atendimento',
+  shipped: 'Expedido',
+  delivered: 'Entregue',
+  closed: 'Encerrado',
+  cancelled: 'Cancelado',
+};
+
+export const RESERVATION_LABEL: Record<string, string> = {
+  none: 'Sem reserva',
+  pending: 'Pendente',
+  partial: 'Parcial',
+  full: 'Completa',
+};
+
+export const QUOTE_STATUS_LABEL: Record<string, string> = {
+  draft: 'Rascunho',
+  sent: 'Enviado',
+  accepted: 'Aceito',
+  rejected: 'Recusado',
+  expired: 'Expirado',
+};
+
+export const PIPELINE_STAGE_LABEL: Record<string, string> = {
+  lead: 'Lead',
+  qualified: 'Qualificado',
+  proposal: 'Proposta',
+  negotiation: 'Negociação',
+  won: 'Ganho',
+  lost: 'Perdido',
+};
+
+export const PIPELINE_STAGES = ['lead', 'qualified', 'proposal', 'negotiation', 'won', 'lost'] as const;
+
+export const SEGMENT_LABEL: Record<string, string> = {
+  architect: 'Arquitetura',
+  distributor: 'Distribuidor',
+  contractor: 'Construtora',
+  retail: 'Varejo',
+  end_customer: 'Cliente final',
+  other: 'Outro',
+};
+
+export const ACCOUNT_STATUS_LABEL: Record<string, string> = {
+  prospect: 'Prospecto',
+  active: 'Ativo',
+  inactive: 'Inativo',
+};
+
+export const PRODUCT_STATUS_LABEL: Record<string, string> = {
+  active: 'Ativo',
+  discontinued: 'Descontinuado',
+  draft: 'Rascunho',
+};
+
+export function formatQty(qty: number | null | undefined, uom?: string): string {
+  if (qty == null) return '—';
+  const s = Number(qty).toLocaleString('pt-BR', { maximumFractionDigits: 4 });
+  return uom ? `${s} ${uom}` : s;
+}
+
+export function formatDatePt(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleDateString('pt-BR');
+  } catch {
+    return iso;
+  }
+}

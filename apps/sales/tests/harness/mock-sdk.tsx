@@ -1,0 +1,154 @@
+import { useEffect, useState, type ReactNode, type CSSProperties, type MouseEvent } from 'react';
+import { ORDER_ID, SAMPLE } from '../fixtures/sampleData';
+
+type Result<T> = { columns: { name: string; type: string }[]; rows: T[]; row_count: number; ms: number };
+
+const listeners = new Set<() => void>();
+function initialRoute() {
+  const hash = window.location.hash.replace(/^#/, '');
+  const q = new URLSearchParams(window.location.search).get('route');
+  const p = hash || q || '/';
+  return { path: p.startsWith('/') ? p : `/${p}`, search: '' };
+}
+
+let route = initialRoute();
+
+export function navigateApp(appPath = '/', search = '', replace = false) {
+  route = { path: appPath, search };
+  if (!replace) window.history.pushState({}, '', `#${appPath}`);
+  listeners.forEach((l) => l());
+}
+
+export function useAppRoute() {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const l = () => bump((x) => x + 1);
+    listeners.add(l);
+    return () => listeners.delete(l);
+  }, []);
+  return route;
+}
+
+function table<T>(rows: T[]): Result<T> {
+  return { columns: [], rows, row_count: rows.length, ms: 1 };
+}
+
+const QUERY_MAP: Record<string, unknown> = {
+  orders_list: SAMPLE.orders_list,
+  orders_without_reservation: SAMPLE.orders_without_reservation,
+  order_detail: SAMPLE.order_detail,
+  order_lines: SAMPLE.order_lines,
+  order_events_list: SAMPLE.order_events_list,
+  order_availability: SAMPLE.order_availability,
+  line_status: SAMPLE.line_status,
+  pipeline: SAMPLE.pipeline,
+  products_list: SAMPLE.products_list,
+  product_detail: SAMPLE.product_detail,
+  product_bom_list: SAMPLE.product_bom_list,
+  accounts_list: SAMPLE.accounts_list,
+  account_detail: SAMPLE.account_detail,
+  contacts_list: SAMPLE.contacts_list,
+  contact_detail: SAMPLE.contact_detail,
+  quotes_list: SAMPLE.quotes_list,
+  quote_detail: SAMPLE.quote_detail,
+  quote_lines_list: SAMPLE.quote_lines_list,
+  get_settings: SAMPLE.get_settings,
+  search: SAMPLE.search,
+};
+
+function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
+  const all = (QUERY_MAP[id] as unknown[]) ?? [];
+  if (id === 'order_detail' && args?.order_id) return all.filter((r) => (r as { id: string }).id === args.order_id);
+  if (id === 'order_lines' && args?.order_id) return all;
+  if (id === 'line_status') {
+    return all.filter((r) => {
+      const row = r as { order_id?: string; line_id?: string };
+      if (args?.order_id && row.order_id !== args.order_id) return false;
+      if (args?.line_id && row.line_id !== args.line_id) return false;
+      return true;
+    });
+  }
+  if (id === 'quote_detail' && args?.quote_id) return all.filter((r) => (r as { id: string }).id === args.quote_id);
+  if (id === 'account_detail' && args?.account_id) return all;
+  if (id === 'contact_detail' && args?.contact_id) return all;
+  if (id === 'product_detail' && args?.product_id) return all;
+  if (id === 'search' && args?.q) {
+    const q = String(args.q).toLowerCase();
+    return (SAMPLE.search as { label: string; sublabel: string }[]).filter(
+      (x) => x.label.toLowerCase().includes(q) || x.sublabel.toLowerCase().includes(q),
+    );
+  }
+  return all;
+}
+
+export async function query<T = unknown>(id: string, args?: Record<string, unknown>) {
+  return table(queryRows(id, args) as T[]);
+}
+
+export async function action() {
+  return table([]);
+}
+
+export function useQuery<T = unknown>(
+  id: string,
+  args?: Record<string, unknown>,
+  opts?: { enabled?: boolean },
+) {
+  const enabled = opts?.enabled !== false;
+  const rows = (enabled ? queryRows(id, args) : []) as T[];
+  return { data: table(rows), rows, loading: false, error: null, refetch: async () => table(rows) };
+}
+
+export function useAction() {
+  return { run: async () => table([]), loading: false, error: null };
+}
+
+export function toast() {}
+export function getUser() {
+  return { id: 'u1', name: 'Marina Tavares', email: 'marina@lumina-bronze.example.com' };
+}
+export function useUser() {
+  return getUser();
+}
+export function useTheme(): 'light' | 'dark' {
+  return (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') ?? 'light';
+}
+export const config = { app: 'sales', app_id: '1', name: 'Vendas', version: '0.1.0', toolchain: '2026.10' };
+
+export function Link({
+  to,
+  children,
+  style,
+  onClick,
+  className,
+}: {
+  to?: string;
+  children: ReactNode;
+  style?: CSSProperties;
+  onClick?: (e: MouseEvent) => void;
+  className?: string;
+}) {
+  return (
+    <a
+      href={`#${to ?? '/'}`}
+      className={className}
+      style={style}
+      onClick={(e) => {
+        onClick?.(e);
+        if (!e.defaultPrevented) {
+          e.preventDefault();
+          navigateApp(to ?? '/');
+        }
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+export const files = { save: async () => {}, open: async () => {} };
+export const saveFile = files.save;
+export const openFile = files.open;
+export function ready() {
+  return Promise.resolve();
+}

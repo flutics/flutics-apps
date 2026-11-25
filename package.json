@@ -7,7 +7,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:inventory": "vitest run apps/inventory/tests",
-    "test:inventory:screenshots": "playwright test -c apps/inventory/playwright.config.ts"
+    "test:inventory:screenshots": "playwright test -c apps/inventory/playwright.config.ts",
+    "test:sales": "npm test --prefix apps/sales",
+    "test:sales:screenshots": "npm run test:screenshots --prefix apps/sales"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",
