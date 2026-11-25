@@ -7,9 +7,21 @@ export function AssemblyPage() {
   const queue = useQuery<Record<string, unknown>>('assembly_queue');
   const locations = useQuery<{ id: string; name: string }>('locations_list');
   const post = useAction('post_movement');
+  const flushAlertEmails = useAction('flush_stock_alert_emails');
+
+  const postMovement = async (args: Record<string, unknown>) => {
+    await post.run(args);
+    while (true) {
+      try {
+        await flushAlertEmails.run({});
+      } catch {
+        break;
+      }
+    }
+  };
 
   const onConsume = async (values: Record<string, unknown>) => {
-    await post.run({
+    await postMovement({
       kind: 'assembly_consume',
       item_id: values.item_id,
       from_location_id: values.location_id,
@@ -21,7 +33,7 @@ export function AssemblyPage() {
   };
 
   const onOutput = async (values: Record<string, unknown>) => {
-    await post.run({
+    await postMovement({
       kind: 'assembly_output',
       item_id: values.output_item_id,
       to_location_id: values.location_id,

@@ -11,6 +11,7 @@ export function MovePage() {
   const locations = useQuery<{ id: string; name: string }>('locations_list');
   const recent = useQuery<Record<string, unknown>>('movements_recent', { limit: 20 });
   const post = useAction('post_movement');
+  const flushAlertEmails = useAction('flush_stock_alert_emails');
   const items = useQuery<{ id: string; sku: string; name: string }>('stock_list', { q: sku || undefined, limit: 5 });
   const itemId = items.rows.find((i) => i.sku.toLowerCase() === sku.toLowerCase())?.id ?? items.rows[0]?.id;
 
@@ -27,6 +28,13 @@ export function MovePage() {
       qty: values.qty,
       reason: values.reason,
     });
+    while (true) {
+      try {
+        await flushAlertEmails.run({});
+      } catch {
+        break;
+      }
+    }
     toast('Movimentação registrada');
   };
 
