@@ -26,3 +26,9 @@ Detail and search mockups (`d-10-empresa`, `d-12-contato`, `d-16-busca`, `m-06-c
 | Fornecedores | `d-13-fornecedores.png` |
 | Fornecedor detail | `d-14-fornecedor.png` |
 | Busca (⌘K) | `d-16-busca.png` |
+
+## Billing / Faturamento
+
+| Screen | File |
+|--------|------|
+| Fatura (detail) | `d-07-fatura.png` (referência — arquivo ainda não incluído neste bundle) |

@@ -1,0 +1,52 @@
+import path from 'node:path';
+import { test } from '@playwright/test';
+import { fileURLToPath } from 'node:url';
+import { CLIENT_ID, INVOICE_ID } from './fixtures/sampleData';
+
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs/screenshots');
+
+const desktopViews = [
+  { name: 'recebiveis', hash: '#/' },
+  { name: 'faturas', hash: '#/faturas' },
+  { name: 'fatura', hash: `#/faturas/${INVOICE_ID}` },
+  { name: 'clientes', hash: '#/clientes' },
+  { name: 'cliente', hash: `#/clientes/${CLIENT_ID}` },
+  { name: 'pagamentos', hash: '#/pagamentos' },
+  { name: 'importar', hash: '#/importar' },
+  { name: 'ajustes', hash: '#/ajustes' },
+];
+
+for (const theme of ['light', 'dark'] as const) {
+  for (const { name, hash } of desktopViews) {
+    test(`desktop ${theme} ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.goto(`http://127.0.0.1:5200/?theme=${theme}${hash}`);
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: path.join(dir, `desktop-${theme}-${name}.png`), fullPage: true });
+    });
+  }
+
+  test(`desktop ${theme} busca`, async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`http://127.0.0.1:5200/?theme=${theme}#/`);
+    await page.waitForTimeout(300);
+    await page.keyboard.press('Control+k');
+    await page.waitForTimeout(300);
+    await page.keyboard.type('NF');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(dir, `desktop-${theme}-busca.png`), fullPage: true });
+  });
+
+  for (const { name, hash } of [
+    { name: 'recebiveis', hash: '#/' },
+    { name: 'faturas', hash: '#/faturas' },
+    { name: 'fatura', hash: `#/faturas/${INVOICE_ID}` },
+  ]) {
+    test(`mobile ${theme} ${name}`, async ({ page }) => {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`http://127.0.0.1:5200/?theme=${theme}${hash}`);
+      await page.waitForTimeout(700);
+      await page.screenshot({ path: path.join(dir, `mobile-${theme}-${name}.png`), fullPage: true });
+    });
+  }
+}
