@@ -5,4 +5,4 @@ export {
   fluticsSpace,
   fluticsType,
   type FluticsAccent,
-} from './fluticsTheme';
+} from '../../../packages/ui/src/tokens/index';

@@ -20,6 +20,8 @@ apps/<slug>/
 
 Shared TypeScript types for `@flutics/sdk` live under [`toolchain/sdk.d.ts`](toolchain/sdk.d.ts). At publish time the platform serves the runtime SDK from its toolchain import map; locally you typecheck against those declarations.
 
+Shared UI primitives live in [`packages/ui`](packages/ui/README.md) (`@flutics/ui`). Design tokens are under [`docs/design/tokens`](docs/design/tokens/). Agent guidance: [`skills/flutics-frontend-design/SKILL.md`](skills/flutics-frontend-design/SKILL.md).
+
 ## Local checks
 
 From the repo root:

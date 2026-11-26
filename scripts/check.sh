@@ -23,6 +23,10 @@ fi
 
 npm run typecheck
 
+if [[ -x "$ROOT/scripts/sync-ui.sh" ]] && [[ -d "$ROOT/apps/inventory/src/flutics-ui" ]]; then
+  "$ROOT/scripts/sync-ui.sh" --check inventory
+fi
+
 flutics_validate() {
   local app_dir="$1"
   if command -v flutics >/dev/null 2>&1; then
@@ -42,6 +46,11 @@ if ((${#STAGED[@]})); then
     for app in "${APPS[@]}"; do
       if [[ -f "$app/flutics.yaml" ]]; then
         flutics_validate "$ROOT/$app"
+        if command -v flutics >/dev/null 2>&1; then
+          flutics build "$ROOT/$app" >/dev/null
+        elif [[ -f "$ROOT/../flutics/go.mod" ]]; then
+          (cd "$ROOT/../flutics" && go run ./cmd/flutics build "$ROOT/$app") >/dev/null
+        fi
       fi
     done
   fi

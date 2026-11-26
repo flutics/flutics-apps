@@ -1,4 +1,5 @@
-export type Tone = 'danger' | 'warning' | 'success' | 'info' | 'neutral' | 'primary';
+import type { Tone } from '../flutics-ui';
+export type { Tone };
 
 export const ITEM_KIND: Record<string, string> = {
   raw_material: 'Matéria-prima',
@@ -121,14 +122,7 @@ export function formatDate(iso: unknown): string {
   return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
 }
 
-export function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((p) => p[0]?.toUpperCase() ?? '')
-    .join('');
-}
+export { initials } from '../flutics-ui';
 
 // Server raises a few English messages from triggers; show them in pt-BR.
 const ERROR_PT: [RegExp, string][] = [
