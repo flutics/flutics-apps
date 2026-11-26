@@ -1,5 +1,6 @@
 {
   "name": "@flutics-apps/inbox",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
