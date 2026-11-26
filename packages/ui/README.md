@@ -13,9 +13,11 @@ The Flutics bundler only allows **relative imports** under `src/` plus toolchain
 
    ```bash
    ./scripts/sync-ui.sh inventory
+   ./scripts/sync-ui.sh sales
+   ./scripts/sync-ui.sh billing
    ```
 
-   This copies to `apps/inventory/src/flutics-ui/` and fixes the design-token import path for the extra directory level.
+   This copies to `apps/<slug>/src/flutics-ui/`.
 
 3. App code imports with **relative** paths only, e.g. `from '../flutics-ui'`.
 

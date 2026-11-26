@@ -2,11 +2,9 @@ import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, theme } from 'antd';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { MetricStrip } from '../components/MetricStrip';
-import { PageHeader } from '../components/PageHeader';
-import { PageSkeleton } from '../components/PageSkeleton';
 import { ReconciliationBanner } from '../components/ReconciliationBanner';
 import { ReservationChip } from '../components/ReservationChip';
 import { StageChipGroup } from '../components/StageChipGroup';
@@ -103,7 +101,7 @@ export function OrdersPage() {
   };
 
   if (list.loading && !list.rows.length) {
-    return <PageSkeleton rows={8} />;
+    return <PageSkeleton />;
   }
 
   return (

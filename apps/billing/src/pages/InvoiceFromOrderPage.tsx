@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Form, InputNumber, Select, Space, Table, Typography } from 'antd';
 import { Link, useAction, useQuery, toast, navigateApp } from '@flutics/sdk';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader } from '../components/ui';
 import { splitInstallments } from '../domain/aging';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 

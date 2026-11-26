@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { Button, Input, Space, Table, Typography } from 'antd';
 import { Link, useAction, useQuery, toast } from '@flutics/sdk';
-import { EmptyState } from '../components/EmptyState';
-import { PageHeader } from '../components/PageHeader';
+import { EmptyState, PageHeader } from '../components/ui';
 import { tabularNums } from '../utils/formatMoney';
 
 type SalesAcct = { id: string; legal_name: string; trade_name: string | null; status: string };
