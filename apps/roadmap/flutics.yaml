@@ -1,0 +1,10 @@
+manifest: 1
+name: Roadmap
+slug: roadmap
+version: 0.1.0
+description: Rastreador de issues no estilo Linear — quadro, lista e sprints, ligado aos planos de produto.
+category: Productivity
+color: "#5E6AD2"
+toolchain: "2026.10"
+owners: [group:ops-admin]
+agent: all
