@@ -1,5 +1,8 @@
 name: Inbox schema migrate (Postgres 16)
 
+permissions:
+  contents: read
+
 on:
   pull_request:
     paths:
@@ -26,10 +29,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install PostgreSQL client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
       - uses: actions/checkout@v4
         with:
           repository: flutics/flutics
           path: flutics-core
+          ref: main
+          token: ${{ secrets.GH_PAT }}
 
       - uses: actions/setup-go@v5
         with:
