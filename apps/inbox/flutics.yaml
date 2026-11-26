@@ -442,9 +442,15 @@ actions:
       body: { type: text, required: true, max_length: 8000, description: Texto. }
       client_ref: { type: uuid, required: true, description: Idempotência. }
     assertions:
+      - id: conv
+        sql: "select exists (select 1 from conversations where id = :conversation_id and deleted_at is null)"
+        error: { code: NOT_FOUND, message: Conversa não encontrada. }
+      - id: fresh
+        sql: "select not exists (select 1 from messages where client_ref = :client_ref and deleted_at is null)"
+        error: { code: DUPLICATE, message: Resposta já enviada para client_ref. }
       - id: ok
         sql: "select inbox_send_reply(:conversation_id, :body, :client_ref)"
-        error: { code: DUPLICATE, message: Resposta já enviada para client_ref. }
+        error: { code: FAILED, message: Não foi possível enfileirar a resposta. }
     mutations: []
     rate_limit: 120/min
 
@@ -458,9 +464,15 @@ actions:
       body: { type: text, required: true, max_length: 8000 }
       client_ref: { type: uuid, required: true }
     assertions:
+      - id: conv
+        sql: "select exists (select 1 from conversations where id = :conversation_id and deleted_at is null)"
+        error: { code: NOT_FOUND, message: Conversa não encontrada. }
+      - id: fresh
+        sql: "select not exists (select 1 from messages where client_ref = :client_ref and deleted_at is null)"
+        error: { code: DUPLICATE, message: Nota já registrada. }
       - id: ok
         sql: "select inbox_add_note(:conversation_id, :body, :client_ref)"
-        error: { code: DUPLICATE, message: Nota já registrada. }
+        error: { code: FAILED, message: Não foi possível registrar a nota. }
     mutations: []
     rate_limit: 120/min
 
