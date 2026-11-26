@@ -1,0 +1,7 @@
+# Workspace config for the owner's default tenant. Extend with roles, groups,
+# and settings when ready; keep members out of git until placeholders are agreed.
+apiVersion: flutics/v1
+workspace: default
+
+settings:
+  sharing_enabled: false
