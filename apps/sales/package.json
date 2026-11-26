@@ -1,5 +1,6 @@
 {
   "name": "@flutics-apps/sales",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
