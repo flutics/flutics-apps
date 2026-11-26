@@ -1,0 +1,10 @@
+manifest: 1
+name: Cadastro Eleitoral
+slug: cadastro
+version: 0.1.0
+description: Cadastro de cargos, partidos e candidaturas para a urna de simulação, com apuração de resultados.
+category: Productivity
+color: "#15803D"
+toolchain: "2026.10"
+owners: [group:ops-admin]
+agent: all
