@@ -5,6 +5,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@flutics/sdk': path.join(__dirname, 'apps/inventory/tests/sdk-stub.ts'),
+      '@flutics/ui': path.join(__dirname, 'packages/ui/src/index.ts'),
+      '@flutics/design/tokens': path.join(__dirname, 'docs/design/tokens/index.ts'),
     },
   },
   test: {
