@@ -5,12 +5,17 @@ import { mono } from '../flutics-ui';
 export function NumberBoxes({ digits, total }: { digits: string; total: number }) {
   const { token } = theme.useToken();
   return (
-    <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }} aria-label="Número digitado">
+    <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+      {/* Screen readers hear the typed number; the boxes themselves are decorative. */}
+      <span aria-live="polite" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+        {digits ? `Número digitado: ${digits.split('').join(' ')}` : 'Nenhum número digitado'}
+      </span>
       {Array.from({ length: total }).map((_, i) => {
         const ch = digits[i];
         return (
           <span
             key={i}
+            aria-hidden
             style={{
               width: 40,
               height: 52,
@@ -102,7 +107,7 @@ export function ActionBar({ onCorrige, onBranco, onConfirma, corrigeEnabled, bra
       <button type="button" onClick={onCorrige} disabled={!corrigeEnabled} style={{ ...base, color: '#fff', background: token.colorWarning, opacity: corrigeEnabled ? 1 : 0.45, cursor: corrigeEnabled ? 'pointer' : 'not-allowed' }}>
         CORRIGE
       </button>
-      <button type="button" onClick={onBranco} disabled={!brancoEnabled} style={{ ...base, color: token.colorText, background: token.colorBgContainer, border: `1px solid ${token.colorBorder}`, opacity: brancoEnabled ? 1 : 0.45, cursor: brancoEnabled ? 'pointer' : 'not-allowed' }}>
+      <button type="button" onClick={onBranco} disabled={!brancoEnabled} style={{ ...base, color: brancoEnabled ? token.colorText : token.colorTextTertiary, background: brancoEnabled ? token.colorBgContainer : token.colorFillTertiary, border: `1px solid ${token.colorBorder}`, cursor: brancoEnabled ? 'pointer' : 'not-allowed' }}>
         BRANCO
       </button>
       <button type="button" onClick={onConfirma} disabled={!confirmaEnabled} style={{ ...base, color: '#fff', background: token.colorSuccess, opacity: confirmaEnabled ? 1 : 0.45, cursor: confirmaEnabled ? 'pointer' : 'not-allowed' }}>

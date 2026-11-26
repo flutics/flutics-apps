@@ -82,7 +82,7 @@ function Ballot({ cargos, candidatos, partidos, total, onDone }: { cargos: UrnaC
       <div style={{ padding: 18, display: 'grid', gap: 16 }}>
         <NumberBoxes digits={digits} total={cargo.digitos} />
 
-        <div style={{ minHeight: 120, display: 'grid', alignContent: 'center' }}>
+        <div style={{ minHeight: 120, display: 'grid', alignContent: 'center' }} aria-live="polite">
           {branco ? (
             <Banner title="VOTO EM BRANCO" tone="neutral" />
           ) : res.kind === 'candidato' ? (
@@ -122,6 +122,7 @@ export function UrnaPage() {
   const partidosQ = useQuery<UrnaPartidoRow>('urna_partidos', {});
   const [started, setStarted] = useState(false);
   const [done, setDone] = useState(false);
+  const { token } = theme.useToken();
 
   if (linkQ.error || cargosQ.error) return <ErrorState description="Não foi possível abrir a urna. Tente novamente." onRetry={() => { void linkQ.refetch(); void cargosQ.refetch(); }} />;
   if (linkQ.loading || cargosQ.loading) return <PageSkeleton />;
@@ -135,7 +136,7 @@ export function UrnaPage() {
   if (done) {
     return (
       <Result
-        icon={<CheckCircleFilled style={{ color: '#15803D' }} />}
+        icon={<CheckCircleFilled style={{ color: token.colorSuccess }} />}
         title="FIM"
         subTitle="Seu voto foi registrado. Obrigado por participar da simulação."
       />
@@ -145,6 +146,7 @@ export function UrnaPage() {
   if (!started) {
     return (
       <div style={{ textAlign: 'center', padding: '24px 8px', display: 'grid', gap: 16, justifyItems: 'center' }}>
+        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>Pronto para votar</h1>
         <div style={{ fontSize: 15, color: 'inherit' }}>Você vai votar para <strong>{cargos.length}</strong> {cargos.length === 1 ? 'cargo' : 'cargos'}.</div>
         <div style={{ fontSize: 13, opacity: 0.7 }}>{link.label}</div>
         <Button type="primary" size="large" onClick={() => setStarted(true)} style={{ height: 52, paddingInline: 40, fontSize: 16, fontWeight: 600 }}>
