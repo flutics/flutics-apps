@@ -1,18 +1,24 @@
 import type { ReactNode } from 'react';
-import { CheckSquareOutlined, MessageOutlined } from '@ant-design/icons';
+import { ApiOutlined, MessageOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 
-export type NavItem = { key: string; label: string; icon: ReactNode };
+export type NavItem = { key: string; label: string; short?: string; icon: ReactNode };
 
 export const NAV: { title: string; items: NavItem[] }[] = [
   {
     title: 'Atendimento',
+    items: [{ key: '/', label: 'Conversas', icon: <MessageOutlined /> }],
+  },
+  {
+    title: 'Configuração',
     items: [
-      { key: '/', label: 'Conversas', icon: <MessageOutlined /> },
-      { key: '/tarefas', label: 'Tarefas', icon: <CheckSquareOutlined /> },
+      { key: '/respostas', label: 'Respostas prontas', short: 'Respostas', icon: <ThunderboltOutlined /> },
+      { key: '/canais', label: 'Canais', icon: <ApiOutlined /> },
+      { key: '/ajustes', label: 'Ajustes', icon: <SettingOutlined /> },
     ],
   },
 ];
 
 export function activeKey(path: string): string {
-  return path.startsWith('/tarefas') ? '/tarefas' : '/';
+  const key = NAV.flatMap((g) => g.items).find((it) => it.key !== '/' && path.startsWith(it.key));
+  return key?.key ?? '/';
 }

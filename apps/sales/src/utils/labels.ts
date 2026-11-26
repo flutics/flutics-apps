@@ -72,6 +72,22 @@ export const PIPELINE_STAGE_LABEL: Record<string, string> = {
 
 export const PIPELINE_STAGES = ['lead', 'qualified', 'proposal', 'negotiation', 'won', 'lost'] as const;
 
+export const ACTIVITY_KIND_LABEL: Record<string, string> = {
+  call: 'Ligação',
+  visit: 'Visita',
+  email: 'E-mail',
+  note: 'Nota',
+  task: 'Tarefa',
+};
+
+export const CONTACT_ROLE_LABEL: Record<string, string> = {
+  buyer: 'Comprador',
+  architect: 'Arquiteto',
+  finance: 'Financeiro',
+  site: 'Obra',
+  other: 'Outro',
+};
+
 export const SEGMENT_LABEL: Record<string, string> = {
   architect: 'Arquitetura',
   distributor: 'Distribuidor',

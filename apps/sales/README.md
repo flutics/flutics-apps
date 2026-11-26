@@ -1,6 +1,8 @@
 # Vendas (Sales / CRM)
 
-Flutics app for pipeline, quotes, orders, accounts, and contacts. Tenant = workspace (no `company_id`).
+Flutics CRM: pipeline, quotes, orders, companies (accounts), contacts, and activities. Tenant = workspace (no `company_id`).
+
+Routes: `/` orders, `/pedidos/:id`, `/pipeline` (board), `/pipeline/lista` (list by stage), `/orcamentos`, `/atividades`, `/empresas`, `/empresas/:id`, `/contatos`, `/contatos/:id`, `/produtos`, `/ajustes`. Global search opens with `/`, or ⌘K / Ctrl K when Sales runs standalone; inside the Flutics shell, ⌘K belongs to the shell.
 
 ## Cross-app integration
 
@@ -31,7 +33,7 @@ npm test
 npm run test:screenshots
 ```
 
-Screenshots land in `apps/sales/docs/screenshots/` (Vite harness + mocked `@flutics/sdk` data).
+Screenshots land in `apps/sales/docs/screenshots/` (Vite harness + mocked `@flutics/sdk` data). CRM skeleton approval shots are in `docs/screenshots/skeleton/` (`tests/skeleton.spec.ts`).
 
 ## Sequences
 

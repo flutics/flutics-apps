@@ -1,7 +1,9 @@
 import { useAppRoute } from '@flutics/sdk';
 import { AppShell } from './layout/AppShell';
 import { ConversationsPage } from './pages/ConversationsPage';
-import { TasksPage } from './pages/TasksPage';
+import { CannedRepliesPage } from './pages/CannedRepliesPage';
+import { ChannelsPage } from './pages/ChannelsPage';
+import { SettingsPage } from './pages/SettingsPage';
 
 function decodeSeg(seg: string): string {
   try {
@@ -13,7 +15,9 @@ function decodeSeg(seg: string): string {
 
 function Router() {
   const { path } = useAppRoute();
-  if (path.startsWith('/tarefas')) return <TasksPage />;
+  if (path.startsWith('/respostas')) return <CannedRepliesPage />;
+  if (path.startsWith('/canais')) return <ChannelsPage />;
+  if (path.startsWith('/ajustes')) return <SettingsPage />;
   const conv = path.match(/^\/conversas\/([^/]+)\/?$/);
   return <ConversationsPage conversationId={conv ? decodeSeg(conv[1]) : undefined} />;
 }

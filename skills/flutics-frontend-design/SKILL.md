@@ -14,7 +14,7 @@ User-visible copy, docs, commits, and PR text use **Flutics** only.
 ## Stack
 
 - React 18 + **antd 5** + [`@flutics/sdk`](../../toolchain/sdk.d.ts)
-- Theme: `buildFluticsTheme(mode, accent)` with per-app accent (`inventory` | `sales` | `billing` | `pipeline` | `inbox`)
+- Theme: `buildFluticsTheme(mode, accent)` with per-app accent (`inventory` | `sales` | `billing` | `inbox`)
 - Components: edit `packages/ui`, run `./scripts/sync-ui.sh <app>`, import `from '../flutics-ui'` (see package README)
 
 ## Design guidelines

@@ -5,7 +5,6 @@ export const FLUTICS_ACCENTS = {
   sales: '#2563EB',
   inventory: '#0e7c66',
   billing: '#1d4ed8',
-  pipeline: '#4f46e5',
   inbox: '#0e7490',
 } as const;
 

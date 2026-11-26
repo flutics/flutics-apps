@@ -5,6 +5,7 @@ import {
   FileTextOutlined,
   FundProjectionScreenOutlined,
   SettingOutlined,
+  ScheduleOutlined,
   ShoppingOutlined,
   TagOutlined,
 } from '@ant-design/icons';
@@ -20,6 +21,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
           { key: '/pipeline', label: 'Pipeline', icon: <FundProjectionScreenOutlined /> },
           { key: '/', label: 'Pedidos', icon: <ShoppingOutlined /> },
           { key: '/orcamentos', label: 'Orçamentos', icon: <FileTextOutlined /> },
+          { key: '/atividades', label: 'Atividades', icon: <ScheduleOutlined /> },
         ],
       },
       {
@@ -46,6 +48,7 @@ export function activeKey(path: string): string {
   if (p.startsWith('/empresas')) return '/empresas';
   if (p.startsWith('/contatos')) return '/contatos';
   if (p.startsWith('/pipeline')) return '/pipeline';
+  if (p.startsWith('/atividades')) return '/atividades';
   if (p.startsWith('/ajustes')) return '/ajustes';
   return `/${p.split('/')[1] ?? ''}`;
 }

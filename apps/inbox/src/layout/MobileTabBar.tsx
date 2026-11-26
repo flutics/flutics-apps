@@ -41,7 +41,7 @@ export function MobileTabBar() {
             }}
           >
             <span style={{ fontSize: 19, lineHeight: 1 }}>{t.icon}</span>
-            {t.label}
+            {t.short ?? t.label}
           </Link>
         );
       })}

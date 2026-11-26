@@ -1,13 +1,26 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test } from '@playwright/test';
+import { test, type Page } from '@playwright/test';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs/screenshots/skeleton');
+
+// Grow the viewport to the page height so fixed/sticky shell parts (tab bar, sidebar) render where they sit, not mid-stitch.
+async function fullShot(page: Page, file: string) {
+  const { width, height } = page.viewportSize()!;
+  const full = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (full > height) {
+    await page.setViewportSize({ width, height: full });
+    await page.waitForTimeout(200);
+  }
+  await page.screenshot({ path: file });
+}
 
 const views = [
   { name: 'conversas', hash: '#/' },
   { name: 'conversa', hash: '#/conversas/frame' },
-  { name: 'tarefas', hash: '#/tarefas' },
+  { name: 'respostas', hash: '#/respostas' },
+  { name: 'canais', hash: '#/canais' },
+  { name: 'ajustes', hash: '#/ajustes' },
 ];
 
 const viewports = {
@@ -22,8 +35,17 @@ for (const theme of ['light', 'dark'] as const) {
         await page.setViewportSize(size);
         await page.goto(`http://127.0.0.1:5310/?theme=${theme}${hash}`);
         await page.waitForTimeout(500);
-        await page.screenshot({ path: path.join(dir, `${device}-${theme}-${name}.png`), fullPage: true });
+        await fullShot(page, path.join(dir, `${device}-${theme}-${name}.png`));
       });
     }
   }
+
+  test(`mobile ${theme} contato`, async ({ page }) => {
+    await page.setViewportSize(viewports.mobile);
+    await page.goto(`http://127.0.0.1:5310/?theme=${theme}#/conversas/frame`);
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Contato' }).click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(dir, `mobile-${theme}-contato.png`) });
+  });
 }
