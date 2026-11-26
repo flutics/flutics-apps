@@ -1,10 +1,8 @@
 import { useMemo } from 'react';
 import { Table, theme } from 'antd';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
 import { MetricStrip } from '../components/MetricStrip';
-import { PageHeader } from '../components/PageHeader';
-import { PageSkeleton } from '../components/PageSkeleton';
 import { SampleDataBar } from '../components/SampleDataBar';
 import { sortAgingBuckets, sumAgingMinor } from '../domain/aging';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
@@ -36,7 +34,7 @@ export function ReceivablesPage() {
   const totalOpen = useMemo(() => sumAgingMinor(aging.rows), [aging.rows]);
   const parcelasOpen = useMemo(() => aging.rows.reduce((s, r) => s + (r.parcelas ?? 0), 0), [aging.rows]);
 
-  if (aging.loading && !aging.rows.length) return <PageSkeleton rows={6} />;
+  if (aging.loading && !aging.rows.length) return <PageSkeleton />;
 
   return (
     <>

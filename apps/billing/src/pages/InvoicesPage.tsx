@@ -3,10 +3,8 @@ import { Button, Input, Select, Space, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
 import { salesOrderHref } from '../utils/salesLinks';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
 import { InvoiceStatusChip } from '../components/InvoiceStatusChip';
-import { PageHeader } from '../components/PageHeader';
-import { PageSkeleton } from '../components/PageSkeleton';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { formatDatePt } from '../utils/labels';
 
@@ -31,7 +29,7 @@ export function InvoicesPage() {
 
   const filtered = useMemo(() => list.rows, [list.rows]);
 
-  if (list.loading && !list.rows.length) return <PageSkeleton rows={8} />;
+  if (list.loading && !list.rows.length) return <PageSkeleton />;
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>

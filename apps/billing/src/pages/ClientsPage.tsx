@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { Input, Table } from 'antd';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState } from '../components/EmptyState';
-import { PageHeader } from '../components/PageHeader';
-import { PageSkeleton } from '../components/PageSkeleton';
+import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
 
 type ClientRow = {
   id: string;
@@ -18,7 +16,7 @@ export function ClientsPage() {
   const [q, setQ] = useState('');
   const list = useQuery<ClientRow>('clients_list', { q: q || undefined });
 
-  if (list.loading && !list.rows.length) return <PageSkeleton rows={6} />;
+  if (list.loading && !list.rows.length) return <PageSkeleton />;
 
   return (
     <>

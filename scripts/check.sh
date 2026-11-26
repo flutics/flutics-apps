@@ -23,8 +23,12 @@ fi
 
 npm run typecheck
 
-if [[ -x "$ROOT/scripts/sync-ui.sh" ]] && [[ -d "$ROOT/apps/inventory/src/flutics-ui" ]]; then
-  "$ROOT/scripts/sync-ui.sh" --check inventory
+if [[ -x "$ROOT/scripts/sync-ui.sh" ]]; then
+  for app in inventory sales billing; do
+  if [[ -d "$ROOT/apps/$app/src/flutics-ui" ]]; then
+    "$ROOT/scripts/sync-ui.sh" --check "$app"
+  fi
+  done
 fi
 
 flutics_validate() {

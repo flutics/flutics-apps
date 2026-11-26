@@ -1,0 +1,45 @@
+import type { ReactNode } from 'react';
+import {
+  AccountBookOutlined,
+  DollarOutlined,
+  ImportOutlined,
+  SettingOutlined,
+  TeamOutlined,
+  UnorderedListOutlined,
+} from '@ant-design/icons';
+
+export type NavItem = { key: string; label: string; icon: ReactNode; count?: number; tone?: 'danger' | 'warning' };
+
+export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
+  return {
+    groups: [
+      {
+        title: 'Financeiro',
+        items: [
+          { key: '/', label: 'Recebíveis', icon: <DollarOutlined /> },
+          { key: '/faturas', label: 'Faturas', icon: <UnorderedListOutlined /> },
+          { key: '/clientes', label: 'Clientes', icon: <TeamOutlined /> },
+          { key: '/pagamentos', label: 'Pagamentos', icon: <AccountBookOutlined /> },
+        ],
+      },
+      {
+        title: 'Integração',
+        items: [
+          { key: '/importar', label: 'Importar', icon: <ImportOutlined /> },
+          { key: '/ajustes', label: 'Ajustes', icon: <SettingOutlined /> },
+        ],
+      },
+    ],
+  };
+}
+
+export function activeKey(path: string): string {
+  const p = path || '/';
+  if (p === '/' || p === '') return '/';
+  if (p.startsWith('/faturas')) return '/faturas';
+  if (p.startsWith('/clientes')) return '/clientes';
+  if (p.startsWith('/pagamentos')) return '/pagamentos';
+  if (p.startsWith('/importar') || p.startsWith('/pedidos/')) return '/importar';
+  if (p.startsWith('/ajustes')) return '/ajustes';
+  return `/${p.split('/')[1] ?? ''}`;
+}
