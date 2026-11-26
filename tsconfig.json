@@ -12,6 +12,7 @@
     "noUnusedParameters": true,
     "baseUrl": ".",
     "paths": {
+      "@flutics/ui": ["packages/ui/src/index.ts"],
       "@flutics/design/tokens": ["docs/design/tokens/index.ts"],
       "@flutics/sdk": ["toolchain/sdk.d.ts"],
       "react": ["node_modules/@types/react"],
@@ -19,5 +20,12 @@
       "react-dom": ["node_modules/@types/react-dom"]
     }
   },
-  "include": ["apps/*/src/**/*.ts", "apps/*/src/**/*.tsx", "docs/design/**/*.ts", "toolchain/**/*.d.ts"]
+  "include": [
+    "apps/*/src/**/*.ts",
+    "apps/*/src/**/*.tsx",
+    "docs/design/**/*.ts",
+    "packages/ui/src/**/*.ts",
+    "packages/ui/src/**/*.tsx",
+    "toolchain/**/*.d.ts"
+  ]
 }
