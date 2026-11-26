@@ -2,9 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Input, Modal, Tag, Typography, theme } from 'antd';
 import {
   ApartmentOutlined,
+  AppstoreOutlined,
+  AuditOutlined,
   FileTextOutlined,
   InboxOutlined,
+  MessageOutlined,
   RocketOutlined,
+  ShopOutlined,
   ShoppingOutlined,
   UserOutlined,
 } from '@ant-design/icons';
@@ -19,24 +23,23 @@ type SearchRow = {
   ref: string;
 };
 
-const KIND_META: Record<string, { title: string; icon: ReactNode; path: (id: string) => string }> = {
+// `path` navigates inside Sales; `href` opens another Flutics app (shell URL convention, see billing salesLinks).
+type KindMeta = { title: string; icon: ReactNode; path: (id: string) => string; href?: boolean };
+
+const KIND_META: Record<string, KindMeta> = {
   order: { title: 'Pedidos', icon: <ShoppingOutlined />, path: (id) => `/pedidos/${id}` },
   quote: { title: 'Orçamentos', icon: <FileTextOutlined />, path: (id) => `/orcamentos/${id}` },
+  opportunity: { title: 'Oportunidades', icon: <RocketOutlined />, path: () => '/pipeline' },
   product: { title: 'Produtos', icon: <InboxOutlined />, path: (id) => `/produtos/${id}` },
   account: { title: 'Empresas', icon: <ApartmentOutlined />, path: (id) => `/empresas/${id}` },
   contact: { title: 'Contatos', icon: <UserOutlined />, path: (id) => `/contatos/${id}` },
-  opportunity: { title: 'Pipeline', icon: <RocketOutlined />, path: () => '/pipeline' },
+  invoice: { title: 'Faturas', icon: <AuditOutlined />, path: (id) => `/billing#/faturas/${id}`, href: true },
+  supplier: { title: 'Fornecedores', icon: <ShopOutlined />, path: (id) => `/inventory#/fornecedores/${id}`, href: true },
+  stock_item: { title: 'Itens de estoque', icon: <AppstoreOutlined />, path: (id) => `/inventory#/item/${id}`, href: true },
+  conversation: { title: 'Conversas', icon: <MessageOutlined />, path: (id) => `/inbox#/conversas/${id}`, href: true },
 };
 
-const FILTER_CHIPS = [
-  { key: 'all', label: 'Tudo' },
-  { key: 'order', label: 'Pedidos' },
-  { key: 'quote', label: 'Orçamentos' },
-  { key: 'product', label: 'Produtos' },
-  { key: 'account', label: 'Empresas' },
-  { key: 'contact', label: 'Contatos' },
-  { key: 'opportunity', label: 'Pipeline' },
-];
+const FILTER_CHIPS = [{ key: 'all', label: 'Tudo' }, ...Object.entries(KIND_META).map(([key, m]) => ({ key, label: m.title }))];
 
 export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: () => void; mobile?: boolean }) {
   const { token } = theme.useToken();
@@ -81,7 +84,8 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
   const goTo = useCallback(
     (row: SearchRow) => {
       const meta = KIND_META[row.kind];
-      if (meta) navigateApp(meta.path(row.id));
+      if (meta?.href) window.location.assign(meta.path(row.id));
+      else if (meta) navigateApp(meta.path(row.id));
       onClose();
     },
     [onClose],
@@ -125,7 +129,7 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
         <Input
           ref={inputRef as never}
           size="large"
-          placeholder="Buscar pedidos, orçamentos, produtos…"
+          placeholder="Buscar pedidos, produtos, empresas, faturas…"
           value={term}
           onChange={(e) => setTerm(e.target.value)}
           allowClear
@@ -150,7 +154,12 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
           <Typography.Text type="secondary">Digite para buscar. Use ↑ ↓ Enter e Esc.</Typography.Text>
         )}
         {term.trim().length >= 1 && search.loading && <Typography.Text type="secondary">Buscando…</Typography.Text>}
-        {term.trim().length >= 1 && !search.loading && flat.length === 0 && (
+        {term.trim().length >= 1 && search.error && (
+          <Typography.Text type="danger" role="alert">
+            Não foi possível buscar agora. Verifique sua conexão e tente de novo.
+          </Typography.Text>
+        )}
+        {term.trim().length >= 1 && !search.loading && !search.error && flat.length === 0 && (
           <Typography.Text type="secondary">Nenhum resultado.</Typography.Text>
         )}
         {[...grouped.entries()].map(([kind, list]) => {

@@ -11,3 +11,4 @@ export * from './shell/styles';
 export * from './placeholders/inventory';
 export * from './placeholders/sales';
 export * from './placeholders/billing';
+export * from './placeholders/inbox';

@@ -69,3 +69,24 @@ describe('reservation source_key', () => {
     );
   });
 });
+import { inActivityTab, isOverdue } from '../src/domain/activities';
+
+describe('activity tabs', () => {
+  const now = new Date('2026-11-26T15:00:00-03:00');
+  const dueEarlierToday = { due_at: '2026-11-26T10:00:00-03:00', done_at: null };
+  const dueLateTonight = { due_at: '2026-11-26T23:30:00-03:00', done_at: null }; // next day in UTC
+  const done = { due_at: '2026-11-21T15:00:00-03:00', done_at: '2026-11-21T15:20:00-03:00' };
+  const noDue = { due_at: null, done_at: null };
+
+  it('buckets by São Paulo day and completion', () => {
+    expect(inActivityTab(dueEarlierToday, 'today', now)).toBe(true);
+    expect(inActivityTab(dueEarlierToday, 'overdue', now)).toBe(true);
+    expect(inActivityTab(dueLateTonight, 'today', now)).toBe(true);
+    expect(inActivityTab(dueLateTonight, 'overdue', now)).toBe(false);
+    expect(inActivityTab(done, 'done', now)).toBe(true);
+    expect(inActivityTab(done, 'open', now)).toBe(false);
+    expect(inActivityTab(noDue, 'open', now)).toBe(true);
+    expect(inActivityTab(noDue, 'today', now)).toBe(false);
+    expect(isOverdue(done, now)).toBe(false);
+  });
+});
