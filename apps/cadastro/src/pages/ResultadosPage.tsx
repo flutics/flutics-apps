@@ -1,7 +1,7 @@
 import { Button, Table, theme } from 'antd';
 import { BarChartOutlined, DeleteOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
-import type { ResultadoCargo, VotoRow } from '../data/model';
+import type { LinkRow, ResultadoCargo, VotoRow } from '../data/model';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback, tabular } from '../flutics-ui';
 import { Numero } from '../components/bits';
 import { VOTO_TIPO } from '../utils/labels';
@@ -47,15 +47,19 @@ function CargoResultado({ r }: { r: ResultadoCargo }) {
 
 function Auditoria() {
   const votos = useQuery<VotoRow>('lista_votos', {});
+  const links = useQuery<LinkRow>('links', {});
   if (!votos.rows.length) return null;
+  // Show the urna's label, never the raw link hash.
+  const labelByHash = new Map(links.rows.map((l) => [l.token_hash, l.label]));
   return (
     <Panel title="Cédulas registradas" padded={false}>
       <Table<VotoRow>
         rowKey="id"
         dataSource={votos.rows}
         pagination={false}
+        scroll={{ x: 'max-content' }}
         columns={[
-          { title: 'Urna', dataIndex: 'link_hash', render: (h: string) => <span style={{ ...tabular, fontSize: 12.5 }}>{h}</span> },
+          { title: 'Urna', dataIndex: 'link_hash', render: (h: string) => <span style={{ whiteSpace: 'nowrap' }}>{labelByHash.get(h) ?? (links.rows.length ? 'Link sem rótulo' : '—')}</span> },
           { title: 'Cargo', dataIndex: 'cargo' },
           { title: 'Voto', key: 'tipo', render: (_: unknown, r: VotoRow) => <Pill tone={VOTO_TIPO[r.tipo].tone} dot={false}>{VOTO_TIPO[r.tipo].label}</Pill> },
           { title: 'Número', dataIndex: 'numero', render: (n: string | null) => (n ? <Numero value={n} /> : '—') },

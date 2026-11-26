@@ -38,7 +38,8 @@ function CandidatoItem({ c, vice }: { c: CandidatoRow; vice: boolean }) {
 export function CandidatosPage() {
   const cargos = useQuery<CargoRow>('cargos', {});
   const candidatos = useQuery<CandidatoRow>('candidatos', {});
-  const fallback = queryFallback(candidatos, 'Candidatos');
+  // Cards are grouped by cargo, so wait for both queries before rendering.
+  const fallback = queryFallback(cargos, 'Candidatos') ?? queryFallback(candidatos, 'Candidatos');
   if (fallback) return <>{fallback}</>;
   const sortedCargos = [...cargos.rows].sort((a, b) => a.ordem - b.ordem);
 
