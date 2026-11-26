@@ -1,0 +1,81 @@
+manifest: 1
+name: Vendas (CI stub)
+slug: sales
+version: 0.0.1
+description: Minimal sales app for Inbox PG16 smoke only (not for production publish).
+toolchain: "2026.10"
+agent: none
+
+tables:
+  contacts:
+    columns:
+      full_name: { type: text, required: true, max_length: 200 }
+      email: { type: text, max_length: 320 }
+      phone: { type: text, max_length: 40 }
+      source_key: { type: text, max_length: 200 }
+    rls:
+      select: "true"
+      insert: "true"
+      update: "true"
+      delete: "true"
+
+  accounts:
+    columns:
+      legal_name: { type: text, required: true, max_length: 240 }
+      trade_name: { type: text, max_length: 240 }
+    rls:
+      select: "true"
+      insert: "true"
+      update: "true"
+      delete: "true"
+
+  opportunities:
+    columns:
+      title: { type: text, required: true, max_length: 240 }
+      source_key: { type: text, max_length: 200 }
+    rls:
+      select: "true"
+      insert: "true"
+      update: "true"
+      delete: "true"
+
+exports:
+  - name: contacts_v1
+    visibility: protected
+    sql: select id, full_name, email, phone from contacts where deleted_at is null
+    columns: { id: uuid, full_name: text, email: text, phone: text }
+
+  - name: opportunities_v1
+    visibility: protected
+    sql: select id, title from opportunities where deleted_at is null
+    columns: { id: uuid, title: text }
+
+  - name: accounts_v1
+    visibility: protected
+    sql: select id, legal_name, trade_name from accounts where deleted_at is null
+    columns: { id: uuid, legal_name: text, trade_name: text }
+
+  - name: create_contact_v1
+    kind: action
+    visibility: protected
+
+  - name: create_opportunity_v1
+    kind: action
+    visibility: protected
+
+actions:
+  - id: create_contact_v1
+    kind: insert_data
+    table: contacts
+    args:
+      full_name: {}
+      email: { optional: true }
+      phone: { optional: true }
+      source_key: {}
+
+  - id: create_opportunity_v1
+    kind: insert_data
+    table: opportunities
+    args:
+      title: {}
+      source_key: { optional: true }
