@@ -131,7 +131,13 @@ jobs:
         env:
           FLUTICS_URL: ${{ vars.FLUTICS_URL }}
           FLUTICS_TOKEN: ${{ secrets.FLUTICS_DEPLOY_TOKEN }}
-        run: flutics publish "${{ matrix.app }}" --workspace default --dry-run
+        run: |
+          man="${{ matrix.app }}/flutics.yaml"
+          if [ -f "$man" ] && grep -q '^imports:' "$man"; then
+            echo "::notice::Skipping publish dry-run for ${{ matrix.app }} (cross-app imports; peers must be on the workspace)."
+            exit 0
+          fi
+          flutics publish "${{ matrix.app }}" --workspace default --dry-run
 
       - name: Publish
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
