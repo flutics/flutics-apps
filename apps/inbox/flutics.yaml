@@ -284,7 +284,7 @@ queries:
              c.last_inbound_at, c.last_outbound_at, c.first_unanswered_at,
              c.sla_due_at, c.sla_state, c.reply_window_ends_at,
              c.sales_contact_id, c.sales_account_id, c.sales_opportunity_id,
-             coalesce(c.tags, '[]'::json) as tags, c.post_ref, c.preview,
+             case when c.tags is null then '[]'::json else c.tags end as tags, c.post_ref, c.preview,
              ct.full_name as sales_contact_name,
              coalesce(ac.trade_name, ac.legal_name) as sales_account_name,
              op.title as sales_opportunity_title
@@ -310,7 +310,7 @@ queries:
              c.last_inbound_at, c.last_outbound_at, c.first_unanswered_at,
              c.sla_due_at, c.sla_state, c.reply_window_ends_at,
              c.sales_contact_id, c.sales_account_id, c.sales_opportunity_id,
-             coalesce(c.tags, '[]'::json) as tags, c.post_ref, c.preview,
+             case when c.tags is null then '[]'::json else c.tags end as tags, c.post_ref, c.preview,
              ct.full_name as sales_contact_name,
              coalesce(ac.trade_name, ac.legal_name) as sales_account_name,
              op.title as sales_opportunity_title
@@ -637,7 +637,7 @@ exports:
              c.last_inbound_at, c.last_outbound_at, c.first_unanswered_at,
              c.sla_due_at, c.sla_state, c.reply_window_ends_at,
              c.sales_contact_id, c.sales_account_id, c.sales_opportunity_id,
-             coalesce(c.tags, '[]'::json) as tags, c.post_ref, c.preview,
+             case when c.tags is null then '[]'::json else c.tags end as tags, c.post_ref, c.preview,
              null::text as sales_contact_name,
              null::text as sales_account_name,
              null::text as sales_opportunity_title
