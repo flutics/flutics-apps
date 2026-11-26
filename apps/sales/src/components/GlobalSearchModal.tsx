@@ -38,7 +38,7 @@ const FILTER_CHIPS = [
   { key: 'opportunity', label: 'Pipeline' },
 ];
 
-export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: () => void; mobile?: boolean }) {
   const { token } = theme.useToken();
   const [term, setTerm] = useState('');
   const [filter, setFilter] = useState('all');

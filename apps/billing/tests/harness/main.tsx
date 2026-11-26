@@ -1,17 +1,29 @@
-import { StrictMode } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ConfigProvider } from 'antd';
+import { App, ConfigProvider } from 'antd';
 import ptBR from 'antd/locale/pt_BR';
+import { buildFluticsTheme } from '../../src/flutics-ui';
 import BillingApp from '../../src/main';
-import { buildFluticsTheme } from '../../../../docs/design/tokens/fluticsTheme';
+import '../../../../docs/design/tokens/global.css';
 
-const params = new URLSearchParams(window.location.search);
-const isDark = params.get('theme') === 'dark';
+const isDark = new URLSearchParams(window.location.search).get('theme') === 'dark';
+document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+
+function HarnessRoot() {
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+  }, []);
+  return (
+    <ConfigProvider locale={ptBR} theme={buildFluticsTheme(isDark ? 'dark' : 'light', 'billing')}>
+      <App>
+        <BillingApp />
+      </App>
+    </ConfigProvider>
+  );
+}
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ConfigProvider locale={ptBR} theme={buildFluticsTheme(isDark ? 'dark' : 'light', 'billing')}>
-      <BillingApp />
-    </ConfigProvider>
+    <HarnessRoot />
   </StrictMode>,
 );

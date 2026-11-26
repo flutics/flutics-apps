@@ -1,21 +1,36 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Layout, theme } from 'antd';
+import { ConfigProvider, theme } from 'antd';
 import { Sidebar } from './Sidebar';
 import { HeaderBar } from './Header';
 import { MobileTabBar } from './MobileTabBar';
 import { GlobalSearchModal } from '../components/GlobalSearchModal';
+import {
+  fluticsFormValidateMessages,
+  fluticsPageMainStyle,
+  fluticsPtBrLocale,
+  fluticsShellCss,
+  isDarkToken,
+} from '../flutics-ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 
-const { Content } = Layout;
+const standalone = typeof window !== 'undefined' && window.parent === window;
+
+function isTyping(el: EventTarget | null) {
+  const t = el as HTMLElement | null;
+  return !!t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+}
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { token } = theme.useToken();
+  const dark = isDarkToken(token);
   const mobile = useBreakpoint(767);
   const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const slash = e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target);
+      const cmdK = standalone && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k';
+      if (slash || cmdK) {
         e.preventDefault();
         setSearchOpen(true);
       }
@@ -25,35 +40,27 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Layout style={{ minHeight: '100vh', background: token.colorBgLayout }}>
-      {!mobile && <Sidebar />}
-      <Layout style={{ background: token.colorBgLayout }}>
-        <HeaderBar onSearchOpen={() => setSearchOpen(true)} mobile={mobile} />
-        <Content
-          style={{
-            padding: mobile ? token.paddingMD : token.paddingLG,
-            paddingBottom: mobile ? 80 : token.paddingLG,
-            maxWidth: 1600,
-            margin: '0 auto',
-            width: '100%',
-            boxSizing: 'border-box',
-          }}
-        >
-          <div
-            style={{
-              background: token.colorBgContainer,
-              border: `1px solid ${token.colorBorderSecondary}`,
-              borderRadius: token.borderRadiusLG,
-              padding: mobile ? token.paddingMD : token.paddingLG,
-              minHeight: mobile ? 'auto' : 640,
-            }}
-          >
-            {children}
-          </div>
-        </Content>
-      </Layout>
-      {mobile && <MobileTabBar />}
-      <GlobalSearchModal open={searchOpen} onClose={() => setSearchOpen(false)} />
-    </Layout>
+    <ConfigProvider
+      locale={fluticsPtBrLocale}
+      form={{ validateMessages: fluticsFormValidateMessages }}
+      theme={{
+        components: {
+          Table: { cellPaddingBlock: 13, cellPaddingInline: 16, headerBorderRadius: 0, rowHoverBg: dark ? '#1b2130' : '#F7FAF9' },
+          Segmented: { itemSelectedBg: token.colorBgContainer, trackPadding: 3, borderRadius: 9, borderRadiusSM: 7 },
+          Tabs: { horizontalItemPadding: '10px 0', titleFontSize: 14 },
+        },
+      }}
+    >
+      <style>{fluticsShellCss(token, 'billing-root')}</style>
+      <div className="billing-root" style={{ display: 'flex', minHeight: '100vh', background: token.colorBgLayout }}>
+        {!mobile && <Sidebar />}
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          <HeaderBar mobile={mobile} onSearchOpen={() => setSearchOpen(true)} />
+          <main style={fluticsPageMainStyle(mobile)}>{children}</main>
+        </div>
+        {mobile && <MobileTabBar />}
+        <GlobalSearchModal open={searchOpen} mobile={mobile} onClose={() => setSearchOpen(false)} />
+      </div>
+    </ConfigProvider>
   );
 }

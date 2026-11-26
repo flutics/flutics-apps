@@ -1,7 +1,6 @@
 import { Descriptions } from 'antd';
 import { useQuery } from '@flutics/sdk';
-import { PageHeader } from '../components/PageHeader';
-import { PageSkeleton } from '../components/PageSkeleton';
+import { PageHeader, PageSkeleton } from '../components/ui';
 
 export function ClientDetailPage({ clientId }: { clientId: string }) {
   const detail = useQuery<{
@@ -14,7 +13,7 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
     notes: string | null;
   }>('client_detail', { client_id: clientId });
   const c = detail.rows[0];
-  if (detail.loading && !c) return <PageSkeleton rows={4} />;
+  if (detail.loading && !c) return <PageSkeleton />;
   return (
     <>
       <PageHeader title={c?.trade_name ?? c?.legal_name ?? 'Cliente'} />

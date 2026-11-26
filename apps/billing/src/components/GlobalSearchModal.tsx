@@ -5,7 +5,7 @@ import { Link, useQuery } from '@flutics/sdk';
 
 type Hit = { kind: string; id: string; label: string; sublabel: string; route: string };
 
-export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: () => void; mobile?: boolean }) {
   const [q, setQ] = useState('');
   const search = useQuery<Hit>('search', { q: q || ' ' }, { enabled: open });
 

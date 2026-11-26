@@ -1,53 +1,68 @@
-import { Badge, Button, Input, Layout, theme, Typography } from 'antd';
-import { AppstoreOutlined, BellOutlined, QuestionCircleOutlined, SearchOutlined } from '@ant-design/icons';
+import { Button, theme } from 'antd';
+import { FileAddOutlined, SearchOutlined } from '@ant-design/icons';
+import { Brand } from './Sidebar';
 
-const { Header } = Layout;
-
-export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; mobile?: boolean }) {
+export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; mobile: boolean }) {
   const { token } = theme.useToken();
   return (
-    <Header
+    <header
       style={{
-        background: token.colorBgContainer,
-        borderBottom: `1px solid ${token.colorBorderSecondary}`,
-        padding: mobile ? '0 16px' : '0 24px',
-        height: 56,
+        position: 'sticky',
+        top: 0,
+        zIndex: 20,
         display: 'flex',
         alignItems: 'center',
-        justifyContent: 'space-between',
         gap: 12,
+        height: mobile ? 56 : 60,
+        padding: mobile ? '0 14px' : '0 28px',
+        borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        background: `${token.colorBgContainer}e6`,
+        backdropFilter: 'saturate(180%) blur(10px)',
       }}
     >
-      <div style={{ flex: 1, maxWidth: mobile ? '100%' : 520, margin: mobile ? undefined : '0 auto' }}>
-        <Input
-          readOnly
-          size="large"
-          onClick={onSearchOpen}
-          prefix={<SearchOutlined style={{ color: token.colorTextTertiary }} />}
-          placeholder="Buscar faturas, clientes, pedidos…"
-          suffix={
-            !mobile ? (
-              <Typography.Text
-                type="secondary"
-                style={{ fontSize: 11, border: `1px solid ${token.colorBorder}`, borderRadius: 4, padding: '0 6px' }}
-              >
-                ⌘K
-              </Typography.Text>
-            ) : undefined
-          }
-          style={{ cursor: 'pointer', background: token.colorBgLayout }}
-        />
-      </div>
-      {!mobile && (
-        <Typography.Text type="secondary" style={{ fontSize: 13, display: 'flex', alignItems: 'center', gap: 12 }}>
-          Lumina Bronze
-          <Badge count={2} size="small">
-            <Button type="text" icon={<BellOutlined />} aria-label="Notificações" />
-          </Badge>
-          <Button type="text" icon={<QuestionCircleOutlined />} aria-label="Ajuda" />
-          <Button type="text" icon={<AppstoreOutlined />} aria-label="Aplicativos" />
-        </Typography.Text>
+      {mobile ? (
+        <>
+          <div style={{ flex: 1 }}>
+            <Brand />
+          </div>
+          <Button shape="circle" icon={<SearchOutlined />} aria-label="Buscar" onClick={onSearchOpen} />
+        </>
+      ) : (
+        <>
+          <button
+            type="button"
+            onClick={onSearchOpen}
+            className="inv-searchbtn"
+            aria-label="Buscar (atalho /)"
+            style={{
+              all: 'unset',
+              boxSizing: 'border-box',
+              cursor: 'text',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              width: 'min(440px, 100%)',
+              height: 38,
+              padding: '0 10px 0 12px',
+              borderRadius: 10,
+              border: `1px solid ${token.colorBorder}`,
+              background: token.colorBgContainer,
+              color: token.colorTextTertiary,
+              fontSize: 14,
+            }}
+          >
+            <SearchOutlined />
+            <span style={{ flex: 1 }}>Buscar faturas, clientes, pedidos…</span>
+            <kbd className="inv-kbd" title="Atalho: /">
+              /
+            </kbd>
+          </button>
+          <div style={{ flex: 1 }} />
+          <Button type="primary" icon={<FileAddOutlined />}>
+            Nova fatura
+          </Button>
+        </>
       )}
-    </Header>
+    </header>
   );
 }
