@@ -53,10 +53,9 @@ tables:
           if s is null or not coalesce(s.meta_webhook_enabled, false) or s.meta_webhook_channel_id is distinct from p_channel_id then
             return true;
           end if;
+          -- ponytail: HMAC-SHA256 not implemented in SQL; fail closed if a secret is configured.
           if s.meta_app_secret is not null and s.meta_app_secret <> '' then
-            if p_signature is null or p_signature = '' or position('sha256=' in p_signature) <> 1 then
-              return false;
-            end if;
+            return false;
           end if;
           if p_payload is null then
             return true;
@@ -108,11 +107,17 @@ tables:
           if exists (select 1 from {schema}.messages where client_ref = p_client_ref and deleted_at is null) then
             return false;
           end if;
+          if not exists (select 1 from {schema}.conversations where id = p_conversation_id and deleted_at is null) then
+            return false;
+          end if;
           insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, author, delivery_status, client_ref)
           values (p_conversation_id, 'outbound', sk, p_body, now(), flutics_rt.current_user_id(), 'queued', p_client_ref);
           update {schema}.conversations set preview = left(p_body, 500), last_outbound_at = now(), first_unanswered_at = null,
             reply_window_ends_at = now() + interval '24 hours', updated_at = now()
           where id = p_conversation_id and deleted_at is null;
+          if not found then
+            return false;
+          end if;
           return true;
         end;
         $fn$;
@@ -124,6 +129,9 @@ tables:
             return false;
           end if;
           if exists (select 1 from {schema}.messages where client_ref = p_client_ref and deleted_at is null) then
+            return false;
+          end if;
+          if not exists (select 1 from {schema}.conversations where id = p_conversation_id and deleted_at is null) then
             return false;
           end if;
           insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, author, delivery_status, client_ref)
@@ -428,6 +436,7 @@ actions:
   - id: send_reply
     description: Enfileira resposta de saída (sem chamada Graph).
     kind: transaction
+    require: sales
     args:
       conversation_id: { type: uuid, required: true, description: Conversa. }
       body: { type: text, required: true, max_length: 8000, description: Texto. }
@@ -443,6 +452,7 @@ actions:
   - id: add_internal_note
     description: Nota interna na conversa.
     kind: transaction
+    require: sales
     args:
       conversation_id: { type: uuid, required: true }
       body: { type: text, required: true, max_length: 8000 }
