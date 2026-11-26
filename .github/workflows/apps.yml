@@ -1,0 +1,141 @@
+name: apps
+
+permissions:
+  contents: read
+
+on:
+  pull_request:
+    paths:
+      - "apps/**"
+      - ".github/workflows/apps.yml"
+      - ".github/scripts/**"
+  push:
+    branches: [main]
+    paths:
+      - "apps/**"
+      - ".github/workflows/apps.yml"
+      - ".github/scripts/**"
+  workflow_dispatch:
+
+concurrency:
+  group: apps-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  config:
+    name: Check settings
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+      missing: ${{ steps.check.outputs.missing }}
+    steps:
+      - id: check
+        env:
+          URL: ${{ vars.FLUTICS_URL }}
+          TOKEN: ${{ secrets.FLUTICS_DEPLOY_TOKEN }}
+          CORE_APP_ID: ${{ secrets.CORE_APP_ID }}
+          CORE_APP_KEY: ${{ secrets.CORE_APP_KEY }}
+        run: |
+          missing=""
+          [ -z "$URL" ]          && missing="$missing FLUTICS_URL(variable)"
+          [ -z "$TOKEN" ]        && missing="$missing FLUTICS_DEPLOY_TOKEN(secret)"
+          [ -z "$CORE_APP_ID" ]  && missing="$missing CORE_APP_ID(secret)"
+          [ -z "$CORE_APP_KEY" ] && missing="$missing CORE_APP_KEY(secret)"
+          if [ -n "$missing" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "missing=$missing" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Settings missing::Configure these before apps CI can publish:$missing"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "missing=" >> "$GITHUB_OUTPUT"
+          fi
+
+  changed:
+    name: Changed apps
+    needs: config
+    runs-on: ubuntu-latest
+    outputs:
+      apps: ${{ steps.list.outputs.apps }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - id: list
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -eu
+          if [ -z "${BASE:-}" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            BASE="$(git rev-list --max-parents=0 HEAD | tail -1)"
+          fi
+          dirs=$(git diff --name-only "$BASE" HEAD -- apps \
+            | cut -d/ -f1-2 | sort -u \
+            | while read -r d; do [ -f "$d/flutics.yaml" ] && echo "$d"; done \
+            | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
+          echo "apps=$dirs" >> "$GITHUB_OUTPUT"
+          echo "changed: $dirs"
+
+  deploy:
+    name: Deploy ${{ matrix.app }}
+    needs: [config, changed]
+    if: needs.config.outputs.ready == 'true' && needs.changed.outputs.apps != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(needs.changed.outputs.apps) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: trusted
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: true
+
+      - name: Create GitHub App token for flutics/flutics
+        id: core-app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.CORE_APP_ID }}
+          private-key: ${{ secrets.CORE_APP_KEY }}
+          owner: flutics
+          repositories: flutics
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.x"
+
+      - name: Resolve trusted CI scripts
+        id: ciscripts
+        run: |
+          if [ -x trusted/.github/scripts/install-cli.sh ]; then
+            echo "dir=trusted/.github/scripts" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=.github/scripts" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install the Flutics CLI
+        env:
+          FLUTICS_CLI_REF: ${{ vars.FLUTICS_CLI_REF }}
+          GITHUB_TOKEN: ${{ steps.core-app-token.outputs.token }}
+        run: bash "${{ steps.ciscripts.outputs.dir }}/install-cli.sh"
+
+      - name: Validate the manifest
+        run: flutics validate "${{ matrix.app }}"
+
+      - name: Publish (dry-run on PR)
+        if: github.event_name != 'push'
+        env:
+          FLUTICS_URL: ${{ vars.FLUTICS_URL }}
+          FLUTICS_TOKEN: ${{ secrets.FLUTICS_DEPLOY_TOKEN }}
+        run: flutics publish "${{ matrix.app }}" --workspace default --dry-run
+
+      - name: Publish
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          FLUTICS_URL: ${{ vars.FLUTICS_URL }}
+          FLUTICS_TOKEN: ${{ secrets.FLUTICS_DEPLOY_TOKEN }}
+        run: flutics publish "${{ matrix.app }}" --workspace default
