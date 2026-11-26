@@ -12,6 +12,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@flutics/design/tokens': path.join(repoRoot, 'docs/design/tokens/index.ts'),
+      '@flutics/ui': path.join(repoRoot, 'packages/ui/src/index.ts'),
       '@flutics/sdk': path.join(here, 'harness/mock-sdk.tsx'),
       react: path.join(repoRoot, 'node_modules/react'),
       'react-dom': path.join(repoRoot, 'node_modules/react-dom'),
