@@ -1,8 +1,147 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.1.0
+version: 0.2.0
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
 toolchain: "2026.10"
+owners: [group:sales-manager, group:ops-admin]
+agent: all
+
+tables:
+  settings:
+    columns:
+      singleton: { type: text, required: true, unique: true, default: main, max_length: 16 }
+      first_response_sla_min: { type: int, default: 120, min: 1, max: 10080 }
+      warning_at_pct: { type: int, default: 75, min: 1, max: 99 }
+      business_hours: { type: text, max_length: 240 }
+      notify_group: { type: text, max_length: 64 }
+      auto_assign: { type: enum, values: [none, round_robin], default: none }
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales-manager') or has_group('ops-admin')"
+      delete: "false"
+
+  channels:
+    columns:
+      kind: { type: enum, values: [instagram, facebook, whatsapp], required: true }
+      name: { type: text, required: true, max_length: 120 }
+      external_account_id: { type: text, required: true, max_length: 128 }
+      secret_name: { type: text, required: true, max_length: 200 }
+      status: { type: enum, values: [active, paused, error], default: active }
+      last_event_at: { type: timestamp }
+    indexes: [[kind, status]]
+    hooks:
+      - "create unique index if not exists channels_external_uq on {schema}.channels (kind, external_account_id) where deleted_at is null"
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
+
+  participants:
+    columns:
+      channel_id: { type: ref, table: channels, on_delete: cascade, required: true }
+      external_id: { type: text, required: true, max_length: 128 }
+      handle: { type: text, max_length: 64 }
+      display_name: { type: text, required: true, max_length: 200 }
+      avatar_url: { type: text, max_length: 400 }
+      sales_contact_id: { type: uuid }
+      sales_account_id: { type: uuid }
+      source_key: { type: text, max_length: 200 }
+    indexes: [[channel_id]]
+    hooks:
+      - "create unique index if not exists participants_channel_external_uq on {schema}.participants (channel_id, external_id) where deleted_at is null"
+      - "create unique index if not exists participants_source_key_uq on {schema}.participants (source_key) where source_key is not null and deleted_at is null"
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
+
+  conversations:
+    columns:
+      channel_id: { type: ref, table: channels, on_delete: cascade, required: true }
+      participant_id: { type: ref, table: participants, on_delete: cascade, required: true }
+      kind: { type: enum, values: [dm, comment_thread], required: true }
+      status: { type: enum, values: [open, pending, snoozed, closed], default: open }
+      assignee: { type: user }
+      priority: { type: enum, values: [normal, high], default: normal }
+      last_inbound_at: { type: timestamp }
+      last_outbound_at: { type: timestamp }
+      first_unanswered_at: { type: timestamp }
+      sla_due_at: { type: timestamp }
+      sla_state: { type: enum, values: [ok, warning, breached], default: ok }
+      reply_window_ends_at: { type: timestamp }
+      sales_contact_id: { type: uuid }
+      sales_account_id: { type: uuid }
+      sales_opportunity_id: { type: uuid }
+      tags: { type: json }
+      post_ref: { type: text, max_length: 400 }
+      preview: { type: text, max_length: 500 }
+      snoozed_until: { type: timestamp }
+      source_key: { type: text, max_length: 200 }
+      client_ref: { type: uuid }
+    indexes: [[status, priority], [channel_id, status]]
+    hooks:
+      - "create unique index if not exists conversations_source_key_uq on {schema}.conversations (source_key) where source_key is not null and deleted_at is null"
+      - "create unique index if not exists conversations_client_ref_uq on {schema}.conversations (client_ref) where client_ref is not null and deleted_at is null"
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
+
+  messages:
+    columns:
+      conversation_id: { type: ref, table: conversations, on_delete: cascade, required: true }
+      direction: { type: enum, values: [inbound, outbound, note], required: true }
+      source_key: { type: text, required: true, max_length: 200 }
+      body: { type: text, required: true, max_length: 8000 }
+      attachments: { type: json }
+      sent_at: { type: timestamp, required: true }
+      author: { type: user }
+      delivery_status: { type: enum, values: [received, draft, queued, sent, failed], default: received }
+      drafted_by_agent: { type: boolean, default: false }
+      approved_by: { type: user }
+      client_ref: { type: uuid }
+    indexes: [[conversation_id, sent_at]]
+    hooks:
+      - "create unique index if not exists messages_source_key_uq on {schema}.messages (source_key) where deleted_at is null"
+      - "create unique index if not exists messages_client_ref_uq on {schema}.messages (client_ref) where client_ref is not null and deleted_at is null"
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
+
+  canned_replies:
+    columns:
+      title: { type: text, required: true, max_length: 120 }
+      body: { type: text, required: true, max_length: 4000 }
+      channel_kinds: { type: json, required: true }
+      active: { type: boolean, default: true }
+    indexes: [[active]]
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
+
+  sla_events:
+    columns:
+      conversation_id: { type: ref, table: conversations, on_delete: cascade, required: true }
+      kind: { type: enum, values: [first_response_due, warning, breached, cleared, snooze_started, snooze_ended], required: true }
+      at: { type: timestamp, required: true, default: $now }
+      detail: { type: text, max_length: 400 }
+      client_ref: { type: uuid }
+    indexes: [[conversation_id, at]]
+    hooks:
+      - "create unique index if not exists sla_events_client_ref_uq on {schema}.sla_events (client_ref) where client_ref is not null and deleted_at is null"
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      update: "false"
+      delete: "false"
