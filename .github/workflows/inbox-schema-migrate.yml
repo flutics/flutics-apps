@@ -1,0 +1,60 @@
+name: Inbox schema migrate (Postgres 16)
+
+on:
+  pull_request:
+    paths:
+      - 'apps/inbox/**'
+      - 'scripts/inbox_schema_migrate_test.sh'
+      - '.github/workflows/inbox-schema-migrate.yml'
+  workflow_dispatch:
+
+jobs:
+  postgres16:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci_test_admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: flutics/flutics
+          path: flutics-core
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: flutics-core/go.mod
+          cache-dependency-path: flutics-core/go.sum
+
+      - name: Bootstrap Flutics test roles
+        env:
+          PGPASSWORD: ci_test_admin
+        run: |
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 <<'EOSQL'
+          DO $$
+          BEGIN
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flutics_test_admin') THEN
+              CREATE ROLE flutics_test_admin LOGIN PASSWORD 'ci_test_admin' CREATEDB CREATEROLE NOSUPERUSER;
+            END IF;
+            IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'flutics_test_app') THEN
+              CREATE ROLE flutics_test_app LOGIN PASSWORD 'ci_test_app' NOBYPASSRLS NOSUPERUSER;
+            END IF;
+          END $$;
+          EOSQL
+
+      - name: Postgres 16 inbox schema migration smoke
+        env:
+          FLUTICS_CORE: ${{ github.workspace }}/flutics-core
+          FLUTICS_TEST_PG_URL: postgres://flutics_test_admin:ci_test_admin@localhost:5432/postgres?sslmode=disable
+          FLUTICS_TEST_PG_APP_URL: postgres://flutics_test_app:ci_test_app@localhost:5432/postgres?sslmode=disable
+        run: bash scripts/inbox_schema_migrate_test.sh
