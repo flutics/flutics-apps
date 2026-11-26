@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, Tag, Typography, theme } from 'antd';
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
+import { EmptyState, PageHeader, queryFallback } from '../components/ui';
 import { EntityAvatar } from '../components/EntityAvatar';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -50,7 +50,8 @@ export function AccountsPage() {
     return data;
   }, [list.rows, segment]);
 
-  if (list.loading && !list.rows.length) return <PageSkeleton />;
+  const fallback = queryFallback(list, 'Empresas');
+  if (fallback) return fallback;
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>

@@ -5,9 +5,9 @@ Official Flutics v1 apps maintained in this repository:
 | App | Path | Purpose |
 | --- | --- | --- |
 | Inventory | `apps/inventory` | Stock, purchasing, suppliers |
-| Sales | `apps/sales` | CRM, pipeline, accounts |
+| Sales | `apps/sales` | CRM: pipeline, companies, contacts, activities, quotes, orders |
 | Billing | `apps/billing` | Invoices, subscriptions, payments |
-| Inbox | `apps/inbox` | Shared messaging and tasks |
+| Inbox | `apps/inbox` | Instagram, Facebook and WhatsApp DMs and comments, linked to Sales |
 
 Each app is a Flutics package:
 

@@ -1,6 +1,8 @@
 # Vendas (Sales / CRM)
 
-Flutics app for pipeline, quotes, orders, accounts, and contacts. Tenant = workspace (no `company_id`).
+Flutics CRM: pipeline, quotes, orders, companies (accounts), contacts, and activities. Tenant = workspace (no `company_id`).
+
+Routes: `/` orders, `/pedidos/:id`, `/pipeline` (board), `/pipeline/lista` (list by stage), `/orcamentos`, `/atividades`, `/empresas`, `/empresas/:id`, `/contatos`, `/contatos/:id`, `/produtos`, `/ajustes`. Global search opens with `/`, or ⌘K / Ctrl K when Sales runs standalone; inside the Flutics shell, ⌘K belongs to the shell.
 
 ## Cross-app integration
 
@@ -31,7 +33,13 @@ npm test
 npm run test:screenshots
 ```
 
-Screenshots land in `apps/sales/docs/screenshots/` (Vite harness + mocked `@flutics/sdk` data).
+Screenshots come from a Vite harness with a mocked `@flutics/sdk` (`tests/harness/mock-sdk.tsx`, fixtures in `tests/fixtures/sampleData.ts`):
+
+- `docs/screenshots/placeholder/{populated,empty,loading,error}/{desktop|mobile}-{light|dark}-<screen>.png`: step-2 CRM approval set (`tests/placeholder.spec.ts`). Add `?state=empty|loading|error` to the harness URL to see a state; the clock is frozen at 26/11/2026 15:00 (São Paulo).
+- `docs/screenshots/*.png`: order and item-status baselines (`tests/screenshots.spec.ts`).
+- `docs/screenshots/skeleton/`: the approved step-1 skeleton, kept as a record (no longer regenerated).
+
+Query ids the CRM screens read that `flutics.yaml` does not define yet (placeholder only; row shapes in `packages/ui/src/placeholders/sales.ts` and `inbox.ts`): `account_contacts`, `addresses_list`, `activities_list`, `inbox_conversations` (import of `inbox.conversations_v1`), plus `account_id` / `contact_id` filters on `pipeline` and `orders_list`, and `owner_name` / `awaiting_reply` / `inbox_channel_kind` on `pipeline`.
 
 ## Sequences
 

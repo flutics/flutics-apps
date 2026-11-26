@@ -3,7 +3,7 @@ import { Button, Input, Space, Table, Tag, Typography, theme } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
 import { EntityAvatar } from '../components/EntityAvatar';
-import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
+import { EmptyState, PageHeader, queryFallback } from '../components/ui';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 
@@ -34,7 +34,8 @@ export function ContactsPage() {
   const list = useQuery<ContactRow>('contacts_list', { q: q || undefined, limit: 100 });
   const rows = tab === 'unanswered' ? list.rows.filter((r) => r.awaiting_reply) : list.rows;
 
-  if (list.loading && !list.rows.length) return <PageSkeleton />;
+  const fallback = queryFallback(list, 'Contatos');
+  if (fallback) return fallback;
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>

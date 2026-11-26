@@ -5,6 +5,7 @@ export const FLUTICS_ACCENTS = {
   sales: '#2563EB',
   inventory: '#0e7c66',
   billing: '#1d4ed8',
+  inbox: '#0e7490',
 } as const;
 
 export type FluticsAccent = keyof typeof FLUTICS_ACCENTS;

@@ -6,7 +6,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
   testDir: './tests',
-  testMatch: 'screenshots.spec.ts',
+  testMatch: ['screenshots.spec.ts', 'placeholder.spec.ts'],
   fullyParallel: false,
   workers: 1,
   use: { viewport: { width: 1440, height: 900 } },

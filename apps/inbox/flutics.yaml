@@ -1,0 +1,8 @@
+manifest: 1
+name: Inbox
+slug: inbox
+version: 0.1.0
+description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
+category: Communication
+color: "#0e7490"
+toolchain: "2026.10"
