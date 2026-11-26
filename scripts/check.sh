@@ -24,10 +24,10 @@ fi
 npm run typecheck
 
 if [[ -x "$ROOT/scripts/sync-ui.sh" ]]; then
-  for app in inventory sales billing; do
-  if [[ -d "$ROOT/apps/$app/src/flutics-ui" ]]; then
-    "$ROOT/scripts/sync-ui.sh" --check "$app"
-  fi
+  for dir in "$ROOT"/apps/*/src/flutics-ui; do
+    [[ -d "$dir" ]] || continue
+    app="${dir#"$ROOT"/apps/}"
+    "$ROOT/scripts/sync-ui.sh" --check "${app%%/*}"
   done
 fi
 

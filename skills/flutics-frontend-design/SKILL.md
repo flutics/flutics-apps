@@ -14,7 +14,7 @@ User-visible copy, docs, commits, and PR text use **Flutics** only.
 ## Stack
 
 - React 18 + **antd 5** + [`@flutics/sdk`](../../toolchain/sdk.d.ts)
-- Theme: `buildFluticsTheme(mode, accent)` with per-app accent (`inventory` | `sales` | `billing`)
+- Theme: `buildFluticsTheme(mode, accent)` with per-app accent (`inventory` | `sales` | `billing` | `pipeline` | `inbox`)
 - Components: edit `packages/ui`, run `./scripts/sync-ui.sh <app>`, import `from '../flutics-ui'` (see package README)
 
 ## Design guidelines
@@ -43,7 +43,7 @@ User-visible copy, docs, commits, and PR text use **Flutics** only.
 
 ## Screenshot approval pipeline (two steps)
 
-**Step 1 — Skeleton** — Approve layout and navigation only: shell, route map, page headers, panel grid, empty tables/skeletons. No dense demo data. Capture desktop light + mobile light.
+**Step 1 — Skeleton** — Approve layout and navigation only: shell, route map, page headers, panel grid, empty tables/skeletons. No dense demo data. Capture desktop + mobile, light + dark, under `apps/<slug>/docs/screenshots/skeleton/`.
 
 **Step 2 — Full UI** — Load placeholder data via harness mock SDK. Screens must show empty, loading (skeleton), error (where applicable), populated, **mobile**, and **dark** (`?theme=dark`). Compare against `docs/design/mockups/` when a screen exists.
 

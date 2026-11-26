@@ -1,0 +1,8 @@
+manifest: 1
+name: Inbox
+slug: inbox
+version: 0.1.0
+description: Conversas dos canais de atendimento e tarefas da equipe.
+category: Communication
+color: "#0e7490"
+toolchain: "2026.10"

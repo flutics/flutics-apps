@@ -1,0 +1,8 @@
+manifest: 1
+name: Pipeline
+slug: pipeline
+version: 0.1.0
+description: Pipeline de oportunidades e busca unificada entre os apps Flutics.
+category: Sales
+color: "#4f46e5"
+toolchain: "2026.10"

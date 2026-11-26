@@ -11,7 +11,9 @@
     "test:sales": "npm test --prefix apps/sales",
     "test:sales:screenshots": "npm run test:screenshots --prefix apps/sales",
     "test:billing": "npm test --prefix apps/billing",
-    "test:billing:screenshots": "npm run test:screenshots --prefix apps/billing"
+    "test:billing:screenshots": "npm run test:screenshots --prefix apps/billing",
+    "test:pipeline:screenshots": "npm run test:screenshots --prefix apps/pipeline",
+    "test:inbox:screenshots": "npm run test:screenshots --prefix apps/inbox"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",

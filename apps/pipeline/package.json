@@ -1,0 +1,8 @@
+{
+  "name": "@flutics-apps/pipeline",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:screenshots": "playwright test -c playwright.config.ts"
+  }
+}
