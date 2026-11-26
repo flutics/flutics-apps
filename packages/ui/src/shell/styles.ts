@@ -15,9 +15,9 @@ export function fluticsShellCss(t: Token, rootClass = 'inv-root'): string {
 .${rootClass} .inv-searchbtn:hover { border-color: ${t.colorPrimary} !important; }
 .${rootClass} .inv-tile-click { transition: border-color .15s, transform .15s; }
 .${rootClass} .inv-tile-click:hover { border-color: ${t.colorPrimary}99 !important; }
-.${rootClass} .inv-rowcard { transition: background .12s, border-color .12s; }
-.${rootClass} .inv-rowcard:hover { background: ${t.colorFillQuaternary}; }
-.${rootClass} .inv-kbd { font: 500 11px/18px ui-monospace, Menlo, monospace; padding: 0 6px; border-radius: 5px; border: 1px solid ${t.colorBorder}; background: ${t.colorFillQuaternary}; color: ${t.colorTextSecondary}; }
+.inv-rowcard { transition: background .12s, border-color .12s; }
+.inv-rowcard:hover { background: ${t.colorFillQuaternary}; }
+.inv-kbd { font: 500 11px/18px ui-monospace, Menlo, monospace; padding: 0 6px; border-radius: 5px; border: 1px solid ${t.colorBorder}; background: ${t.colorFillQuaternary}; color: ${t.colorTextSecondary}; }
 .${rootClass} .ant-table-wrapper .ant-table { background: transparent; }
 .${rootClass} .ant-table-wrapper .ant-table-thead > tr > th { font-size: 12px; font-weight: 500; color: ${t.colorTextTertiary}; background: ${dark ? '#171c26' : '#FAFAFB'}; }
 .${rootClass} .ant-table-wrapper .ant-table-thead > tr > th::before { display: none; }
