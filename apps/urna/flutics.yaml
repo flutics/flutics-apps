@@ -1,0 +1,10 @@
+manifest: 1
+name: Urna
+slug: urna
+version: 0.1.0
+description: Urna de simulação — votação anônima no estilo urna eletrônica, a partir dos dados do Cadastro.
+category: Productivity
+color: "#1E3A8A"
+toolchain: "2026.10"
+owners: [group:ops-admin]
+agent: all

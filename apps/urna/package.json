@@ -1,0 +1,10 @@
+{
+  "name": "@flutics-apps/urna",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run",
+    "test:screenshots": "playwright test -c playwright.config.ts"
+  }
+}
