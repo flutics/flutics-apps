@@ -1,122 +1,123 @@
-import { Avatar, Layout, Menu, theme, Typography } from 'antd';
-import {
-  ApartmentOutlined,
-  ContactsOutlined,
-  FileTextOutlined,
-  FundProjectionScreenOutlined,
-  SettingOutlined,
-  ShoppingOutlined,
-  TagOutlined,
-} from '@ant-design/icons';
+import { theme } from 'antd';
+import { ShoppingOutlined } from '@ant-design/icons';
 import { Link, config, useAppRoute, useUser } from '@flutics/sdk';
+import { Avatar, tabular, toneColors } from '../components/ui';
+import { activeKey, useNav } from './nav';
 
-const { Sider } = Layout;
-
-const NAV = [
-  { key: '/pipeline', icon: <FundProjectionScreenOutlined />, label: 'Pipeline', to: '/pipeline' },
-  { key: '/', icon: <ShoppingOutlined />, label: 'Pedidos', to: '/' },
-  { key: '/empresas', icon: <ApartmentOutlined />, label: 'Empresas', to: '/empresas' },
-  { key: '/contatos', icon: <ContactsOutlined />, label: 'Contatos', to: '/contatos' },
-  { key: '/produtos', icon: <TagOutlined />, label: 'Produtos', to: '/produtos' },
-  { key: '/orcamentos', icon: <FileTextOutlined />, label: 'Orçamentos', to: '/orcamentos' },
-  { key: '/ajustes', icon: <SettingOutlined />, label: 'Ajustes', to: '/ajustes' },
-];
-
-function selectedKey(path: string): string {
-  if (path === '/' || path === '') return '/';
-  if (path.startsWith('/pedidos')) return '/';
-  if (path.startsWith('/orcamentos')) return '/orcamentos';
-  if (path.startsWith('/produtos')) return '/produtos';
-  if (path.startsWith('/empresas')) return '/empresas';
-  if (path.startsWith('/contatos')) return '/contatos';
-  if (path.startsWith('/pipeline')) return '/pipeline';
-  if (path.startsWith('/ajustes')) return '/ajustes';
-  return '/';
+export function Brand() {
+  const { token } = theme.useToken();
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <span
+        style={{
+          width: 32,
+          height: 32,
+          borderRadius: 10,
+          display: 'grid',
+          placeItems: 'center',
+          color: '#fff',
+          fontSize: 16,
+          background: `linear-gradient(135deg, ${token.colorPrimary}, ${token.colorPrimary}cc)`,
+          boxShadow: `0 4px 10px ${token.colorPrimary}40`,
+        }}
+      >
+        <ShoppingOutlined />
+      </span>
+      <div style={{ lineHeight: 1.2 }}>
+        <div style={{ fontWeight: 650, fontSize: 15, color: token.colorText }}>{config.name || 'Vendas'}</div>
+        <div style={{ fontSize: 11.5, color: token.colorTextTertiary }}>Flutics</div>
+      </div>
+    </div>
+  );
 }
 
-export function Sidebar({ collapsed }: { collapsed?: boolean }) {
+export function Sidebar() {
   const { token } = theme.useToken();
   const route = useAppRoute();
   const user = useUser();
-  const path = route.path || '/';
-
-  const items = NAV.map((n) => ({
-    key: n.key,
-    icon: n.icon,
-    label: <Link to={n.to}>{n.label}</Link>,
-  }));
+  const { groups } = useNav();
+  const current = activeKey(route.path);
 
   return (
-    <Sider
-      width={228}
-      collapsed={collapsed}
-      style={{
-        background: token.colorBgContainer,
-        borderRight: `1px solid ${token.colorBorderSecondary}`,
-        position: 'sticky',
-        top: 0,
-        height: '100vh',
-        overflow: 'auto',
-      }}
-    >
-      <div style={{ padding: token.paddingMD, display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: 10,
-            background: '#2563EB',
-            color: '#fff',
-            display: 'grid',
-            placeItems: 'center',
-            fontWeight: 700,
-            fontSize: 15,
-          }}
-        >
-          V
+    <aside style={{ width: 240, flexShrink: 0, background: token.colorBgContainer, borderRight: `1px solid ${token.colorBorderSecondary}` }}>
+      <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ padding: '18px 18px 14px' }}>
+          <Brand />
         </div>
-        {!collapsed && (
-          <div>
-            <Typography.Text strong style={{ fontSize: 15 }}>
-              Vendas
-            </Typography.Text>
-            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12, marginTop: -2 }}>
-              {config.name}
-            </Typography.Text>
+        <nav aria-label="Navegação principal" style={{ flex: 1, overflowY: 'auto', padding: '4px 10px' }}>
+          {groups.map((g) => (
+            <div key={g.title} style={{ marginBottom: 18 }}>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 600,
+                  letterSpacing: '0.06em',
+                  textTransform: 'uppercase',
+                  color: token.colorTextTertiary,
+                  padding: '6px 10px',
+                }}
+              >
+                {g.title}
+              </div>
+              {g.items.map((it) => {
+                const active = current === it.key;
+                const c = toneColors(token, it.tone ?? 'neutral');
+                return (
+                  <Link
+                    key={it.key}
+                    to={it.key}
+                    className={active ? 'inv-nav inv-nav-active' : 'inv-nav'}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      height: 38,
+                      padding: '0 10px',
+                      margin: '1px 0',
+                      borderRadius: 9,
+                      fontSize: 14,
+                      fontWeight: active ? 600 : 500,
+                      color: active ? token.colorPrimary : token.colorTextSecondary,
+                      background: active ? `${token.colorPrimary}17` : undefined,
+                    }}
+                  >
+                    <span style={{ fontSize: 15, display: 'inline-flex' }}>{it.icon}</span>
+                    <span style={{ flex: 1, color: active ? undefined : token.colorText }}>{it.label}</span>
+                    {it.count ? (
+                      <span
+                        style={{
+                          ...tabular,
+                          minWidth: 20,
+                          padding: '0 6px',
+                          height: 20,
+                          lineHeight: '20px',
+                          textAlign: 'center',
+                          borderRadius: 99,
+                          fontSize: 11.5,
+                          fontWeight: 600,
+                          background: c.bg,
+                          color: c.fg,
+                        }}
+                      >
+                        {it.count}
+                      </span>
+                    ) : null}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+        {user && (
+          <div style={{ margin: 12, padding: 10, borderRadius: 12, background: token.colorFillQuaternary, display: 'flex', gap: 10, alignItems: 'center' }}>
+            <Avatar name={user.name} size={32} />
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</div>
+              <div style={{ fontSize: 12, color: token.colorTextTertiary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</div>
+            </div>
           </div>
         )}
       </div>
-      <Menu mode="inline" selectedKeys={[selectedKey(path)]} items={items} style={{ flex: 1, border: 'none', background: 'transparent' }} />
-      {user && !collapsed && (
-        <div
-          style={{
-            padding: token.paddingMD,
-            margin: token.marginMD,
-            borderRadius: token.borderRadiusLG,
-            border: `1px solid ${token.colorBorderSecondary}`,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
-          }}
-        >
-          <Avatar size={36} style={{ background: '#059669', flexShrink: 0 }}>
-            {user.name
-              ?.split(/\s+/)
-              .map((w) => w[0])
-              .join('')
-              .slice(0, 2)
-              .toUpperCase() || 'MT'}
-          </Avatar>
-          <div style={{ minWidth: 0 }}>
-            <Typography.Text strong style={{ display: 'block', fontSize: 13 }} ellipsis>
-              {user.name ?? 'Marina Tavares'}
-            </Typography.Text>
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              vendas
-            </Typography.Text>
-          </div>
-        </div>
-      )}
-    </Sider>
+    </aside>
   );
 }

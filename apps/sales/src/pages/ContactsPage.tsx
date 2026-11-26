@@ -3,10 +3,8 @@ import { Button, Input, Space, Table, Tag, Typography, theme } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
 import { EntityAvatar } from '../components/EntityAvatar';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
-import { PageHeader } from '../components/PageHeader';
-import { PageSkeleton } from '../components/PageSkeleton';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 
 type ContactRow = {

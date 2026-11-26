@@ -8,7 +8,7 @@ import dayjs from 'dayjs';
 import { Link, navigateApp, toast, useAction, useQuery } from '@flutics/sdk';
 import { EntityAvatar } from '../components/EntityAvatar';
 import { LineTimeline } from '../components/LineTimeline';
-import { PageHeader } from '../components/PageHeader';
+import { PageHeader } from '../components/ui';
 import { StageChip } from '../components/StageChip';
 import { assemblyUnitsInProgress } from '../domain/assemblyProgress';
 import { useBreakpoint } from '../hooks/useBreakpoint';

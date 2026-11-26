@@ -1,0 +1,51 @@
+import type { ReactNode } from 'react';
+import {
+  ApartmentOutlined,
+  ContactsOutlined,
+  FileTextOutlined,
+  FundProjectionScreenOutlined,
+  SettingOutlined,
+  ShoppingOutlined,
+  TagOutlined,
+} from '@ant-design/icons';
+
+export type NavItem = { key: string; label: string; icon: ReactNode; count?: number; tone?: 'danger' | 'warning' };
+
+export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
+  return {
+    groups: [
+      {
+        title: 'Vendas',
+        items: [
+          { key: '/pipeline', label: 'Pipeline', icon: <FundProjectionScreenOutlined /> },
+          { key: '/', label: 'Pedidos', icon: <ShoppingOutlined /> },
+          { key: '/orcamentos', label: 'Orçamentos', icon: <FileTextOutlined /> },
+        ],
+      },
+      {
+        title: 'Cadastros',
+        items: [
+          { key: '/empresas', label: 'Empresas', icon: <ApartmentOutlined /> },
+          { key: '/contatos', label: 'Contatos', icon: <ContactsOutlined /> },
+          { key: '/produtos', label: 'Produtos', icon: <TagOutlined /> },
+        ],
+      },
+      {
+        title: 'Sistema',
+        items: [{ key: '/ajustes', label: 'Ajustes', icon: <SettingOutlined /> }],
+      },
+    ],
+  };
+}
+
+export function activeKey(path: string): string {
+  const p = path || '/';
+  if (p === '/' || p.startsWith('/pedidos')) return '/';
+  if (p.startsWith('/orcamentos')) return '/orcamentos';
+  if (p.startsWith('/produtos')) return '/produtos';
+  if (p.startsWith('/empresas')) return '/empresas';
+  if (p.startsWith('/contatos')) return '/contatos';
+  if (p.startsWith('/pipeline')) return '/pipeline';
+  if (p.startsWith('/ajustes')) return '/ajustes';
+  return `/${p.split('/')[1] ?? ''}`;
+}

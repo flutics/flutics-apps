@@ -13,11 +13,14 @@ Flutics app for pipeline, quotes, orders, accounts, and contacts. Tenant = works
 
 ## Local checks
 
+Shared UI is vendored from `packages/ui` into `src/flutics-ui` (see `scripts/sync-ui.sh`). Import with relative paths, e.g. `from '../components/ui'`.
+
 From the repo root:
 
 ```bash
 /tmp/flutics validate apps/sales
 npm run typecheck
+./scripts/sync-ui.sh --check sales
 ```
 
 From `apps/sales`:

@@ -1,7 +1,6 @@
 import { Button, Form, Input, Select, Space } from 'antd';
 import { useAction, useQuery, toast } from '@flutics/sdk';
-import { PageHeader } from '../components/PageHeader';
-import { PageSkeleton } from '../components/PageSkeleton';
+import { PageHeader, PageSkeleton } from '../components/ui';
 
 type SettingsRow = {
   currency: string;
@@ -18,7 +17,7 @@ export function SettingsPage() {
   const save = useAction('save_settings');
   const row = settings.rows[0];
 
-  if (settings.loading && !row) return <PageSkeleton rows={4} />;
+  if (settings.loading && !row) return <PageSkeleton />;
 
   return (
     <>

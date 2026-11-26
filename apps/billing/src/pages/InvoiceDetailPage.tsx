@@ -3,8 +3,7 @@ import { Button, Card, Descriptions, Form, InputNumber, Modal, Popconfirm, Selec
 import { DollarOutlined } from '@ant-design/icons';
 import { toast, useAction, useQuery } from '@flutics/sdk';
 import { InstallmentStatusChip, InvoiceStatusChip } from '../components/InvoiceStatusChip';
-import { PageHeader } from '../components/PageHeader';
-import { PageSkeleton } from '../components/PageSkeleton';
+import { PageHeader, PageSkeleton } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { formatDatePt } from '../utils/labels';
@@ -62,7 +61,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
 
   const tableScroll = mobile ? { x: 720 } : undefined;
 
-  if (detail.loading && !inv) return <PageSkeleton rows={6} />;
+  if (detail.loading && !inv) return <PageSkeleton />;
 
   const submitPayment = async () => {
     const v = await form.validateFields();

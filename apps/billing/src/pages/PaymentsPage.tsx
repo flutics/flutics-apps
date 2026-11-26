@@ -1,8 +1,6 @@
 import { Table } from 'antd';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState } from '../components/EmptyState';
-import { PageHeader } from '../components/PageHeader';
-import { PageSkeleton } from '../components/PageSkeleton';
+import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { formatDatePt, paymentMethodLabel } from '../utils/labels';
 
@@ -22,7 +20,7 @@ export function PaymentsPage() {
   const list = useQuery<PayRow>('payments_list', { limit: 100 });
   const locale = settings.rows[0]?.locale ?? 'pt-BR';
 
-  if (list.loading && !list.rows.length) return <PageSkeleton rows={6} />;
+  if (list.loading && !list.rows.length) return <PageSkeleton />;
 
   return (
     <>

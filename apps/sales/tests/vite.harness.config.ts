@@ -11,10 +11,11 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
+      '@flutics/design/tokens': path.join(repoRoot, 'docs/design/tokens/index.ts'),
       '@flutics/sdk': path.join(here, 'harness/mock-sdk.tsx'),
       react: path.join(repoRoot, 'node_modules/react'),
       'react-dom': path.join(repoRoot, 'node_modules/react-dom'),
     },
   },
-  server: { port: 5199, strictPort: true },
+  server: { port: 5199, strictPort: true, fs: { allow: [repoRoot] } },
 });
