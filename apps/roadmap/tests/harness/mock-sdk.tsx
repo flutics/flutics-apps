@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { message } from 'antd';
 import { SAMPLE } from '../fixtures/sampleData';
 
 const listeners = new Set<() => void>();
@@ -36,7 +37,8 @@ function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
     case 'active_sprint':
       return SAMPLE.sprints.filter((s) => s.state === 'active');
     case 'sprint_burndown':
-      return SAMPLE.burndown;
+      // Only the active sprint has burndown history in the fixtures.
+      return args?.sprint_id === 'sp-1' ? SAMPLE.burndown : [];
     case 'issue_detail':
       return SAMPLE.issues.filter((i) => i.issue_key === args?.issue_key);
     case 'issue_children':
@@ -72,7 +74,9 @@ export function useAction() {
   return { run: async () => table([]), loading: false, error: null };
 }
 
-export function toast() {}
+export function toast(text: string) {
+  void message.info(text);
+}
 
 export const config = { app: 'roadmap', app_id: 'roadmap', name: 'Roadmap', version: '0.1.0', toolchain: '2026.10' };
 

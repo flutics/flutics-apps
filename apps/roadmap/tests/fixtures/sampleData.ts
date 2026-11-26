@@ -92,27 +92,28 @@ const issues: IssueRow[] = seeds.map((s, i) => ({
 }));
 
 const sprints: SprintRow[] = [
-  { id: 'sp-1', board_id: 'b-1', name: 'Ciclo 24', goal: 'Fechar os itens de prontidão para produção e segurança.', start_date: '2026-11-17', end_date: '2026-11-28', state: 'active', capacity: 24, issue_count: 9, done_count: 2, points_total: 26, points_done: 6 },
+  { id: 'sp-1', board_id: 'b-1', name: 'Ciclo 24', goal: 'Fechar os itens de prontidão para produção e segurança.', start_date: '2026-11-17', end_date: '2026-11-28', state: 'active', capacity: 24, issue_count: 9, done_count: 2, points_total: 28, points_done: 6 },
   { id: 'sp-2', board_id: 'b-1', name: 'Ciclo 25', goal: 'Escalabilidade de publish e acesso de agentes.', start_date: '2026-12-01', end_date: '2026-12-12', state: 'planned', capacity: 24, issue_count: 0, done_count: 0, points_total: 0, points_done: 0 },
   { id: 'sp-0', board_id: 'b-1', name: 'Ciclo 23', goal: 'Schema do inbox e CI dos apps.', start_date: '2026-11-03', end_date: '2026-11-14', state: 'completed', capacity: 22, issue_count: 8, done_count: 8, points_total: 22, points_done: 22 },
 ];
 
 // Active-sprint burndown: remaining points per day vs. the ideal line.
 const burndown: BurndownPoint[] = [
-  { date: '2026-11-17', remaining: 26, ideal: 26 },
-  { date: '2026-11-18', remaining: 26, ideal: 23.4 },
-  { date: '2026-11-19', remaining: 23, ideal: 20.8 },
-  { date: '2026-11-20', remaining: 21, ideal: 18.2 },
-  { date: '2026-11-21', remaining: 21, ideal: 15.6 },
-  { date: '2026-11-24', remaining: 18, ideal: 13 },
-  { date: '2026-11-25', remaining: 14, ideal: 10.4 },
-  { date: '2026-11-26', remaining: 12, ideal: 7.8 },
+  { date: '2026-11-17', remaining: 28, ideal: 28 },
+  { date: '2026-11-18', remaining: 28, ideal: 25.2 },
+  { date: '2026-11-19', remaining: 25, ideal: 22.4 },
+  { date: '2026-11-20', remaining: 25, ideal: 19.6 },
+  { date: '2026-11-21', remaining: 25, ideal: 16.8 },
+  { date: '2026-11-24', remaining: 22, ideal: 14 },
+  { date: '2026-11-25', remaining: 22, ideal: 11.2 },
+  { date: '2026-11-26', remaining: 22, ideal: 8.4 },
 ];
 
 const comments: CommentRow[] = [
   { id: 'c-1', issue_id: 'i-130', body: 'Consegui ler o segredo do cofre pelo nome. Falta cobrir a rotação sem derrubar o webhook ativo.', author_name: 'Sofia Marques', created_at: '2026-11-25T11:20:00-03:00' },
   { id: 'c-2', issue_id: 'i-130', body: 'Podemos manter os dois segredos válidos por 24 h durante a troca. Alinho com ops o janela.', author_name: 'Rafael Antunes', created_at: '2026-11-25T16:05:00-03:00' },
   { id: 'c-3', issue_id: 'i-130', body: 'Fechado. Deixo o publish lendo só o nome do segredo e documento no runbook.', author_name: 'Sofia Marques', created_at: '2026-11-26T09:40:00-03:00' },
+  { id: 'c-4', issue_id: 'i-128', body: 'Limite inicial de 30 publicações por minuto por workspace; acima disso o CLI recebe 429 com Retry-After.', author_name: 'Tiago Barros', created_at: '2026-11-26T10:15:00-03:00' },
 ];
 
 const activity: ActivityRow[] = [
