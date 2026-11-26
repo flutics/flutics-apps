@@ -32,12 +32,15 @@ jobs:
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
 
+      # Private flutics/flutics: set repo/org secret FLUTICS_CORE_CHECKOUT_TOKEN
+      # (fine-grained or classic PAT with read on flutics/flutics), or enable same-org
+      # GITHUB_TOKEN access to private repos, then checkout uses github.token.
       - uses: actions/checkout@v4
         with:
           repository: flutics/flutics
           path: flutics-core
           ref: main
-          token: ${{ secrets.GH_PAT }}
+          token: ${{ secrets.FLUTICS_CORE_CHECKOUT_TOKEN || github.token }}
 
       - uses: actions/setup-go@v5
         with:
