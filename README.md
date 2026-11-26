@@ -69,7 +69,7 @@ GitHub Actions applies workspace config and publishes apps to the owner's `defau
 Workflows:
 
 - **`.github/workflows/infra.yml`** — on PR: `flutics infra plan` over `infra/` (workspace documents only; no `platform.yaml`) and one PR comment with the plan. On push to `main`: `flutics infra apply infra --auto-approve` in the `production` environment.
-- **`.github/workflows/apps.yml`** — matrix publish for each `apps/*` directory touched in the diff. PRs: `flutics validate` + `flutics publish --dry-run --workspace default`. Merges to `main`: real publish to `default`.
+- **`.github/workflows/apps.yml`** — computes the publish set as changed apps plus any unpublished `imports:` dependencies (transitive), in topological order (`.github/scripts/publish_order.py`). PRs: validate and `publish --dry-run` in that order; pushes to `main` publish to `default` (dependencies first; unchanged deps are skipped when already on the workspace). Manual runs: `workflow_dispatch` with optional `publish_all` to publish every app in dependency order.
 
 Workspace config lives under `infra/workspaces/<slug>.yaml`. Start with `infra/workspaces/default.yaml`; extend it with roles and groups when membership is ready.
 
