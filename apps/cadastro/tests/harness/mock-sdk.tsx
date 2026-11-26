@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { SAMPLE } from '../fixtures/sampleData';
 
 const listeners = new Set<() => void>();
 const initialPath = window.location.hash.replace(/^#/, '') || '/';
@@ -23,9 +24,40 @@ export function useAppRoute() {
 type Result<T> = { columns: { name: string; type: string }[]; rows: T[]; row_count: number; ms: number };
 const table = <T,>(rows: T[]): Result<T> => ({ columns: [], rows, row_count: rows.length, ms: 1 });
 
-// Stage 1 skeleton: pages are layout-only and do not query yet. Stage 2 wires this to fixtures.
-export function useQuery<T = unknown>() {
-  return { data: table([] as T[]), rows: [] as T[], loading: false, error: null, refetch: async () => table([] as T[]) };
+// Query ids the UI reads; Composer adds matching flutics.yaml queries later.
+function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
+  switch (id) {
+    case 'cargos':
+      return SAMPLE.cargos;
+    case 'partidos':
+      return SAMPLE.partidos;
+    case 'fotos':
+      return SAMPLE.fotos;
+    case 'candidatos':
+      return args?.cargo_id ? SAMPLE.candidatos.filter((c) => c.cargo_id === args.cargo_id) : SAMPLE.candidatos;
+    case 'links':
+      return SAMPLE.links;
+    case 'resultados':
+      return SAMPLE.resultados;
+    case 'lista_votos':
+      return SAMPLE.votos;
+    default:
+      return [];
+  }
+}
+
+// Screenshot states: ?state=empty|loading|error. Empty keeps cargos so grouped views still render.
+const STATE = new URLSearchParams(window.location.search).get('state');
+const KEEP_WHEN_EMPTY = new Set(['cargos']);
+const MOCK_ERROR = Object.assign(new Error('Falha de rede ao consultar o servidor.'), { name: 'FluticsError', code: 'network' });
+
+export function useQuery<T = unknown>(id: string, args?: Record<string, unknown>, opts?: { enabled?: boolean }) {
+  const enabled = opts?.enabled !== false;
+  if (enabled && STATE === 'loading') return { data: null, rows: [] as T[], loading: true, error: null, refetch: async () => null };
+  if (enabled && STATE === 'error') return { data: null, rows: [] as T[], loading: false, error: MOCK_ERROR, refetch: async () => null };
+  const empty = STATE === 'empty' && !KEEP_WHEN_EMPTY.has(id);
+  const rows = (enabled && !empty ? queryRows(id, args) : []) as T[];
+  return { data: table(rows), rows, loading: false, error: null, refetch: async () => table(rows) };
 }
 
 export function useAction() {
