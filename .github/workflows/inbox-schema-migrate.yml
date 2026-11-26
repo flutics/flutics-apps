@@ -32,15 +32,31 @@ jobs:
       - name: Install PostgreSQL client
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
 
-      # Private flutics/flutics: set repo/org secret FLUTICS_CORE_CHECKOUT_TOKEN
-      # (fine-grained or classic PAT with read on flutics/flutics), or enable same-org
-      # GITHUB_TOKEN access to private repos, then checkout uses github.token.
+      - name: Require core app credentials
+        env:
+          CORE_APP_ID: ${{ secrets.CORE_APP_ID }}
+          CORE_APP_KEY: ${{ secrets.CORE_APP_KEY }}
+        run: |
+          if [ -z "$CORE_APP_ID" ] || [ -z "$CORE_APP_KEY" ]; then
+            echo "::error::Missing CORE_APP_ID and/or CORE_APP_KEY. Add both repository secrets for the GitHub App (installed on flutics/flutics, Contents read-only)."
+            exit 1
+          fi
+
+      - name: Create GitHub App token for flutics/flutics
+        id: core-app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.CORE_APP_ID }}
+          private-key: ${{ secrets.CORE_APP_KEY }}
+          owner: flutics
+          repositories: flutics
+
       - uses: actions/checkout@v4
         with:
           repository: flutics/flutics
           path: flutics-core
           ref: main
-          token: ${{ secrets.FLUTICS_CORE_CHECKOUT_TOKEN || github.token }}
+          token: ${{ steps.core-app-token.outputs.token }}
 
       - uses: actions/setup-go@v5
         with:
