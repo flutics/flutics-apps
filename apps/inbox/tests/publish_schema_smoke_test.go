@@ -20,18 +20,22 @@ func TestPublishFluticsAppsInboxSchema(t *testing.T) {
 	}
 	f := setup(t)
 	if strings.Contains(string(inboxYAML), "\nimports:") {
-		salesPath := os.Getenv("FLUTICS_APPS_SALES_MANIFEST")
-		if salesPath == "" {
-			t.Fatal("FLUTICS_APPS_SALES_MANIFEST required when inbox manifest has imports")
+		publishDep := func(envKey, label string) {
+			path := os.Getenv(envKey)
+			if path == "" {
+				t.Fatalf("%s required when inbox manifest has imports", envKey)
+			}
+			yaml, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.publish(t, f.wsA, f.owner, string(yaml)); err != nil {
+				t.Fatalf("publish %s: %v", label, err)
+			}
+			t.Logf("%s migrate: ok", label)
 		}
-		salesYAML, err := os.ReadFile(salesPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := f.publish(t, f.wsA, f.owner, string(salesYAML)); err != nil {
-			t.Fatal("publish sales:", err)
-		}
-		t.Log("sales schema migrate: ok")
+		publishDep("FLUTICS_APPS_INVENTORY_MANIFEST", "inventory")
+		publishDep("FLUTICS_APPS_SALES_MANIFEST", "sales")
 	}
 	if _, err := f.publish(t, f.wsA, f.owner, string(inboxYAML)); err != nil {
 		t.Fatal("publish inbox:", err)

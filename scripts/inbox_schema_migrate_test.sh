@@ -36,6 +36,7 @@ if [[ -z "${FLUTICS_TEST_PG_URL:-}" ]]; then
 fi
 
 export FLUTICS_APPS_INBOX_MANIFEST="$MANIFEST"
+export FLUTICS_APPS_INVENTORY_MANIFEST="$ROOT/apps/inventory/flutics.yaml"
 export FLUTICS_APPS_SALES_MANIFEST="$ROOT/apps/sales/flutics.yaml"
 
 DEST="$FLUTICS_CORE/internal/core/flutics_apps_inbox_test.go"
