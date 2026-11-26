@@ -34,8 +34,7 @@ func TestPublishFluticsAppsInboxSchema(t *testing.T) {
 			}
 			t.Logf("%s migrate: ok", label)
 		}
-		publishDep("FLUTICS_APPS_INVENTORY_MANIFEST", "inventory")
-		publishDep("FLUTICS_APPS_SALES_MANIFEST", "sales")
+		publishDep("FLUTICS_APPS_SALES_MANIFEST", "sales-stub")
 	}
 	if _, err := f.publish(t, f.wsA, f.owner, string(inboxYAML)); err != nil {
 		t.Fatal("publish inbox:", err)
