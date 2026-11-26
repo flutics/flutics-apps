@@ -54,6 +54,25 @@ Config-as-code for workspace settings (groups, SSO, storage, etc.) uses `flutics
 
 Bump `version` in each app's `flutics.yaml` on every publish. Use `flutics publish --dry-run` before the real push.
 
+## Infra and deploy
+
+GitHub Actions applies workspace config and publishes apps to the owner's `default` workspace. The CLI is **built in CI** from [`flutics/flutics`](https://github.com/flutics/flutics) (pinned with `FLUTICS_CLI_REF` when set; otherwise `main`). Nothing in this repo runs builds on the Flutics cell.
+
+| Kind | Name | Purpose |
+| --- | --- | --- |
+| Variable | `FLUTICS_URL` | HTTPS origin of the Flutics cell (scheme + host only; not stored in git) |
+| Variable | `FLUTICS_CLI_REF` | Optional git ref for the core repo when building the CLI |
+| Secret | `FLUTICS_DEPLOY_TOKEN` | Workspace service token (`apps`, `groups`, `workspaces` scopes) for `default` |
+| Secret | `CORE_APP_ID` | GitHub App id with read access to `flutics/flutics` |
+| Secret | `CORE_APP_KEY` | GitHub App private key for `CORE_APP_ID` |
+
+Workflows:
+
+- **`.github/workflows/infra.yml`** — on PR: `flutics infra plan` over `infra/` (workspace documents only; no `platform.yaml`) and one PR comment with the plan. On push to `main`: `flutics infra apply infra --auto-approve` in the `production` environment.
+- **`.github/workflows/apps.yml`** — matrix publish for each `apps/*` directory touched in the diff. PRs: `flutics validate` + `flutics publish --dry-run --workspace default`. Merges to `main`: real publish to `default`.
+
+Workspace config lives under `infra/workspaces/<slug>.yaml`. Start with `infra/workspaces/default.yaml`; extend it with roles and groups when membership is ready.
+
 ## Contributing
 
 Install hooks once per clone:
