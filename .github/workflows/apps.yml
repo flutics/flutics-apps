@@ -88,6 +88,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: trusted
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: true
+
       - name: Create GitHub App token for flutics/flutics
         id: core-app-token
         uses: actions/create-github-app-token@v1
@@ -101,11 +108,20 @@ jobs:
         with:
           go-version: "1.27.x"
 
+      - name: Resolve trusted CI scripts
+        id: ciscripts
+        run: |
+          if [ -x trusted/.github/scripts/install-cli.sh ]; then
+            echo "dir=trusted/.github/scripts" >> "$GITHUB_OUTPUT"
+          else
+            echo "dir=.github/scripts" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install the Flutics CLI
         env:
           FLUTICS_CLI_REF: ${{ vars.FLUTICS_CLI_REF }}
           GITHUB_TOKEN: ${{ steps.core-app-token.outputs.token }}
-        run: bash .github/scripts/install-cli.sh
+        run: bash "${{ steps.ciscripts.outputs.dir }}/install-cli.sh"
 
       - name: Validate the manifest
         run: flutics validate "${{ matrix.app }}"
