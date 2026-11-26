@@ -63,3 +63,7 @@ git config core.hooksPath .githooks
 ```
 
 Open issues and pull requests against this repository. Keep manifests valid (`toolchain: "2026.10"`, semver `version`, quoted where YAML would coerce numbers).
+
+## License
+
+Apps in this repository are released under the [MIT License](LICENSE).
