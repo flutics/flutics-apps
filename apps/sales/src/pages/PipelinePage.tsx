@@ -1,38 +1,18 @@
 import { useMemo } from 'react';
-import type { ReactNode } from 'react';
 import { Badge, Button, Card, Col, Row, Select, Space, Table, Tag, Typography, theme } from 'antd';
-import { DownloadOutlined, FacebookFilled, InstagramFilled, PlusOutlined, WhatsAppOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PlusOutlined, ProjectOutlined } from '@ant-design/icons';
 import { navigateApp, toast, useAction, useQuery } from '@flutics/sdk';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { MetricStrip } from '../components/MetricStrip';
-import { PageHeader, PageSkeleton, Panel } from '../components/ui';
+import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
 import { EntityAvatar } from '../components/EntityAvatar';
+import { ChannelIcon } from '../components/ChannelIcon';
+import type { SalesPipelineOppRow } from '../flutics-ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { PIPELINE_STAGE_LABEL, PIPELINE_STAGES, formatDatePt } from '../utils/labels';
 
-type OppRow = {
-  id: string;
-  title: string;
-  stage: string;
-  value_minor: number;
-  currency: string;
-  account_name: string | null;
-  contact_name: string | null;
-  quote_number: string | null;
-  quote_expired: boolean;
-  expected_close: string | null;
-  probability: number;
-  source?: string | null;
-  inbox_channel_kind?: 'instagram' | 'facebook' | 'whatsapp' | null;
-  owner_name?: string | null;
-  awaiting_reply?: boolean;
-};
-
-const CHANNEL_ICON: Record<string, ReactNode> = {
-  instagram: <InstagramFilled aria-label="Instagram" style={{ color: '#E1306C' }} />,
-  facebook: <FacebookFilled aria-label="Facebook" style={{ color: '#1877F2' }} />,
-  whatsapp: <WhatsAppOutlined aria-label="WhatsApp" style={{ color: '#25D366' }} />,
-};
+// Columns of the `pipeline` query plus Inbox-derived display fields (see SalesPipelineOppRow).
+type OppRow = SalesPipelineOppRow;
 
 const BOARD_STAGES = ['lead', 'qualified', 'proposal', 'negotiation', 'won'] as const;
 const VIEW_TABS = [
@@ -76,7 +56,8 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
     pipeline.refetch();
   };
 
-  if (pipeline.loading && !pipeline.rows.length) return <PageSkeleton />;
+  const fallback = queryFallback(pipeline, 'Pipeline');
+  if (fallback) return fallback;
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
@@ -107,7 +88,11 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
         <ListSegmentTabs tabs={VIEW_TABS} active={view} onChange={(k) => navigateApp(k === 'list' ? '/pipeline/lista' : '/pipeline')} />
       </div>
 
-      {view === 'list' ? (
+      {!pipeline.rows.length ? (
+        <Panel>
+          <EmptyState icon={<ProjectOutlined />} title="Nenhuma oportunidade" description="Crie uma oportunidade ou converta uma conversa do Inbox para começar o pipeline." />
+        </Panel>
+      ) : view === 'list' ? (
         <StageList byStage={byStage} />
       ) : (
       <Row gutter={[12, 12]} style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
@@ -135,7 +120,7 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
                         <Typography.Text strong style={{ lineHeight: 1.3 }}>
                           {o.title}
                         </Typography.Text>
-                        {o.source === 'inbox' && o.inbox_channel_kind && CHANNEL_ICON[o.inbox_channel_kind]}
+                        {o.source === 'inbox' && <ChannelIcon kind={o.inbox_channel_kind} />}
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
                         {o.account_name ?? '—'}
@@ -164,7 +149,7 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
                         </Tag>
                       )}
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
-                        {o.contact_name ? <EntityAvatar label={o.contact_name} id={o.contact_name} size={26} /> : <span />}
+                        {o.owner_name ? <span title={`Responsável: ${o.owner_name}`}><EntityAvatar label={o.owner_name} id={o.owner_name} size={26} /></span> : <span />}
                         <Select
                           size="small"
                           style={{ width: 130 }}

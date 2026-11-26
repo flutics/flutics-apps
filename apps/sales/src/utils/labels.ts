@@ -1,3 +1,4 @@
+import type { Tone } from '../flutics-ui';
 export type LineStage =
   | 'rascunho'
   | 'pedido'
@@ -71,6 +72,30 @@ export const PIPELINE_STAGE_LABEL: Record<string, string> = {
 };
 
 export const PIPELINE_STAGES = ['lead', 'qualified', 'proposal', 'negotiation', 'won', 'lost'] as const;
+
+export const PIPELINE_STAGE_TONE: Record<string, Tone> = {
+  lead: 'neutral',
+  qualified: 'info',
+  proposal: 'primary',
+  negotiation: 'warning',
+  won: 'success',
+  lost: 'danger',
+};
+
+export const ADDRESS_KIND_LABEL: Record<string, string> = { billing: 'Cobrança', shipping: 'Entrega' };
+
+export const CONVERSATION_STATUS_LABEL: Record<string, string> = {
+  open: 'Aberta',
+  pending: 'Aguardando cliente',
+  snoozed: 'Adiada',
+  closed: 'Encerrada',
+};
+
+export const SLA_LABEL: Record<string, { label: string; tone: Tone }> = {
+  ok: { label: 'No prazo', tone: 'success' },
+  warning: { label: 'Prazo perto do fim', tone: 'warning' },
+  breached: { label: 'Prazo estourado', tone: 'danger' },
+};
 
 export const ACTIVITY_KIND_LABEL: Record<string, string> = {
   call: 'Ligação',

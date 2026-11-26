@@ -89,13 +89,28 @@ export type SalesPipelineOppRow = {
   contact_id: string | null;
   contact_name: string | null;
   owner_name: string | null;
-  /** Latest quote; "Vencido" when quote_valid_until < today. */
+  /** Latest quote (columns of the `pipeline` query); quote_expired = valid_until < current_date → "Vencido". */
   quote_number: string | null;
-  quote_valid_until: string | null;
+  valid_until: string | null;
+  quote_expired: boolean;
+  stage_changed_at: string;
+  lost_reason: string | null;
   /** Cross-app link; channel and "Aguardando resposta" come from inbox.conversations_v1. */
   inbox_conversation_id: string | null;
   inbox_channel_kind: 'instagram' | 'facebook' | 'whatsapp' | null;
   awaiting_reply: boolean;
+};
+
+export type SalesAddressRow = {
+  id: string;
+  account_id: string;
+  kind: 'billing' | 'shipping';
+  line1: string;
+  city: string;
+  region: string;
+  postal_code: string;
+  country: string;
+  is_default: boolean;
 };
 
 export type SalesActivityRow = {

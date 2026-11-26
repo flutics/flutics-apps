@@ -154,7 +154,12 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
           <Typography.Text type="secondary">Digite para buscar. Use ↑ ↓ Enter e Esc.</Typography.Text>
         )}
         {term.trim().length >= 1 && search.loading && <Typography.Text type="secondary">Buscando…</Typography.Text>}
-        {term.trim().length >= 1 && !search.loading && flat.length === 0 && (
+        {term.trim().length >= 1 && search.error && (
+          <Typography.Text type="danger" role="alert">
+            Não foi possível buscar agora. Verifique sua conexão e tente de novo.
+          </Typography.Text>
+        )}
+        {term.trim().length >= 1 && !search.loading && !search.error && flat.length === 0 && (
           <Typography.Text type="secondary">Nenhum resultado.</Typography.Text>
         )}
         {[...grouped.entries()].map(([kind, list]) => {

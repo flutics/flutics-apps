@@ -1,8 +1,10 @@
-import { Button, Typography } from 'antd';
+import { Button } from 'antd';
 import { PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
-import { FramePanel } from '../components/FramePanel';
-import { Field, PageHeader, PageSkeleton, Panel } from '../components/ui';
+import type { InboxConversationRow, SalesAccountContactRow, SalesActivityRow, SalesContactRow, SalesPipelineOppRow } from '../flutics-ui';
+import { RelatedPanel } from '../components/RelatedPanel';
+import { accountContactKey, conversationColumns, opportunityColumns, roleColumns, useActivityColumns } from '../components/relatedColumns';
+import { EmptyState, Field, PageHeader, Panel, queryFallback } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatInstagram } from '../utils/labels';
 
@@ -10,18 +12,24 @@ const text = (v: unknown) => (v == null || v === '' ? '—' : String(v));
 
 export function ContactDetailPage({ contactId }: { contactId: string }) {
   const mobile = useBreakpoint(767);
-  const detail = useQuery<Record<string, unknown>>('contact_detail', { contact_id: contactId });
+  const detail = useQuery<SalesContactRow>('contact_detail', { contact_id: contactId });
+  const companies = useQuery<SalesAccountContactRow>('account_contacts', { contact_id: contactId });
+  const opps = useQuery<SalesPipelineOppRow>('pipeline', { contact_id: contactId });
+  const activities = useQuery<SalesActivityRow>('activities_list', { contact_id: contactId });
+  const conversations = useQuery<InboxConversationRow>('inbox_conversations', { contact_id: contactId });
+  const activityColumns = useActivityColumns(true);
   const row = detail.rows[0];
 
-  if (!row && detail.loading) return <PageSkeleton />;
-  if (!row) return <Typography.Text type="danger">Contato não encontrado</Typography.Text>;
+  const fallback = queryFallback(detail, 'Contato');
+  if (fallback) return fallback;
+  if (!row) return <EmptyState title="Contato não encontrado" description="Ele pode ter sido removido. Volte para a lista de contatos." />;
 
   return (
     <>
       <PageHeader
         back={{ to: '/contatos', label: 'Contatos' }}
-        title={text(row.full_name)}
-        subtitle={row.job_title ? String(row.job_title) : undefined}
+        title={row.full_name}
+        subtitle={row.job_title ?? undefined}
         extra={
           <>
             <Button icon={<ScheduleOutlined />}>Nova atividade</Button>
@@ -31,56 +39,22 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
           </>
         }
       />
-      <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'minmax(0, 2fr) minmax(280px, 1fr)', gap: 16, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 16, alignItems: 'start' }}>
         <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
           {/* account_contacts: the same person can hold different roles at several companies. */}
-          <FramePanel
-            title="Empresas"
-            columns={[
-              { title: 'Empresa', dataIndex: 'account_name' },
-              { title: 'Papel', dataIndex: 'role' },
-              { title: 'Principal', dataIndex: 'is_primary' },
-            ]}
-            empty="Nenhuma empresa vinculada."
-          />
-          <FramePanel
-            title="Oportunidades"
-            columns={[
-              { title: 'Oportunidade', dataIndex: 'title' },
-              { title: 'Empresa', dataIndex: 'account_name' },
-              { title: 'Etapa', dataIndex: 'stage' },
-              { title: 'Valor', dataIndex: 'value_minor', align: 'right' },
-            ]}
-            empty="Nenhuma oportunidade com este contato."
-          />
-          <FramePanel
-            title="Atividades"
-            columns={[
-              { title: 'Tipo', dataIndex: 'kind' },
-              { title: 'Assunto', dataIndex: 'subject' },
-              { title: 'Prazo', dataIndex: 'due_at' },
-              { title: 'Responsável', dataIndex: 'owner_name' },
-            ]}
-            empty="Nenhuma atividade registrada."
-          />
-          <FramePanel
-            title="Conversas no Inbox"
-            columns={[
-              { title: 'Canal', dataIndex: 'channel_kind' },
-              { title: 'Status', dataIndex: 'status' },
-              { title: 'Última mensagem', dataIndex: 'last_inbound_at' },
-            ]}
-            empty="Nenhuma conversa vinculada."
-          />
+          <RelatedPanel title="Empresas" query={companies} rowKey={accountContactKey} columns={roleColumns('account')} empty="Nenhuma empresa vinculada." />
+          <RelatedPanel title="Oportunidades" query={opps} columns={opportunityColumns(true)} empty="Nenhuma oportunidade com este contato." />
+          <RelatedPanel title="Atividades" query={activities} columns={activityColumns} empty="Nenhuma atividade registrada." />
+          <RelatedPanel title="Conversas no Inbox" query={conversations} columns={conversationColumns} empty="Nenhuma conversa vinculada." />
         </div>
         <Panel title="Dados" style={{ order: mobile ? -1 : 0 }}>
           <div style={{ display: 'grid', gap: 14 }}>
             <Field label="E-mail">{text(row.email)}</Field>
             <Field label="Telefone">{text(row.phone)}</Field>
             <Field label="WhatsApp">{text(row.whatsapp)}</Field>
-            <Field label="Instagram">{formatInstagram(row.instagram_handle as string | null)}</Field>
+            <Field label="Instagram">{formatInstagram(row.instagram_handle)}</Field>
             <Field label="Facebook">{text(row.facebook_id)}</Field>
-            <Field label="Aceita marketing">{row.marketing_opt_in == null ? '—' : row.marketing_opt_in ? 'Sim' : 'Não'}</Field>
+            <Field label="Aceita marketing">{row.marketing_opt_in ? 'Sim' : 'Não'}</Field>
             <Field label="Responsável">{text(row.owner_name)}</Field>
           </div>
         </Panel>

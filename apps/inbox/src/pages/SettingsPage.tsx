@@ -1,15 +1,20 @@
 import { Button, Form, Input, InputNumber, Radio } from 'antd';
-import { PageHeader, Panel } from '../flutics-ui';
+import { useQuery } from '@flutics/sdk';
+import { PageHeader, Panel, queryFallback } from '../flutics-ui';
 import type { InboxSettingsRow } from '../flutics-ui';
 
-// Defaults from inbox.settings.
+// Column defaults of inbox.settings, used until the singleton row exists.
 const DEFAULTS: InboxSettingsRow = { first_response_sla_min: 120, warning_at_pct: 75, business_hours: null, notify_group: null, auto_assign: 'none' };
 
 export function SettingsPage() {
+  const settings = useQuery<InboxSettingsRow>('get_settings', {});
+  const fallback = queryFallback(settings, 'Ajustes');
+  if (fallback) return fallback;
+
   return (
     <>
       <PageHeader title="Ajustes" />
-      <Form layout="vertical" initialValues={DEFAULTS} style={{ maxWidth: 640 }}>
+      <Form layout="vertical" initialValues={settings.rows[0] ?? DEFAULTS} style={{ maxWidth: 640 }}>
         <Panel title="Prazo de resposta" style={{ marginBottom: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', columnGap: 16 }}>
             <Form.Item label="Primeira resposta em até" name="first_response_sla_min">

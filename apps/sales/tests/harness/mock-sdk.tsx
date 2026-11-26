@@ -56,7 +56,29 @@ const QUERY_MAP: Record<string, unknown> = {
   quote_lines_list: SAMPLE.quote_lines_list,
   get_settings: SAMPLE.get_settings,
   search: SAMPLE.search,
+  account_contacts: SAMPLE.account_contacts,
+  addresses_list: SAMPLE.addresses_list,
+  activities_list: SAMPLE.activities_list,
+  inbox_conversations: SAMPLE.inbox_conversations,
 };
+
+// Screenshot states: ?state=empty|loading|error. Empty keeps the record itself so detail pages show empty related lists.
+const STATE = new URLSearchParams(window.location.search).get('state');
+const KEEP_WHEN_EMPTY = new Set(['order_detail', 'account_detail', 'contact_detail', 'quote_detail', 'product_detail', 'get_settings']);
+const MOCK_ERROR = Object.assign(new Error('Falha de rede ao consultar o servidor.'), { name: 'FluticsError', code: 'network' });
+
+// account_id / contact_id args filter rows that carry that column (or its sales_* cross-app twin).
+function byRelation(rows: unknown[], args?: Record<string, unknown>): unknown[] {
+  const keys = (['account_id', 'contact_id'] as const).filter((k) => args?.[k]);
+  if (!keys.length) return rows;
+  return rows.filter((r) => {
+    const row = r as Record<string, unknown>;
+    return keys.every((k) => {
+      const v = k in row ? row[k] : row[`sales_${k}`];
+      return v === undefined || v === args![k];
+    });
+  });
+}
 
 function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
   const all = (QUERY_MAP[id] as unknown[]) ?? [];
@@ -78,7 +100,7 @@ function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
   }
   if (id === 'quote_detail' && args?.quote_id) return all.filter((r) => (r as { id: string }).id === args.quote_id);
   if (id === 'account_detail' && args?.account_id) return all;
-  if (id === 'contact_detail' && args?.contact_id) return all;
+  if (id === 'contact_detail' && args?.contact_id) return all.filter((r) => (r as { id: string }).id === args.contact_id);
   if (id === 'product_detail' && args?.product_id) return all;
   if (id === 'search' && args?.q) {
     const q = String(args.q).toLowerCase();
@@ -86,7 +108,7 @@ function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
       (x) => x.label.toLowerCase().includes(q) || x.sublabel.toLowerCase().includes(q),
     );
   }
-  return all;
+  return byRelation(all, args);
 }
 
 export async function query<T = unknown>(id: string, args?: Record<string, unknown>) {
@@ -103,7 +125,10 @@ export function useQuery<T = unknown>(
   opts?: { enabled?: boolean },
 ) {
   const enabled = opts?.enabled !== false;
-  const rows = (enabled ? queryRows(id, args) : []) as T[];
+  if (enabled && STATE === 'loading') return { data: null, rows: [] as T[], loading: true, error: null, refetch: async () => null };
+  if (enabled && STATE === 'error') return { data: null, rows: [] as T[], loading: false, error: MOCK_ERROR, refetch: async () => null };
+  const empty = STATE === 'empty' && !KEEP_WHEN_EMPTY.has(id);
+  const rows = (enabled && !empty ? queryRows(id, args) : []) as T[];
   return { data: table(rows), rows, loading: false, error: null, refetch: async () => table(rows) };
 }
 

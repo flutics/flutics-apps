@@ -13,6 +13,18 @@ export type InboxChannelRow = {
   last_event_at: string | null;
 };
 
+export type InboxParticipantRow = {
+  id: string;
+  channel_id: string;
+  /** IGSID / PSID. */
+  external_id: string;
+  handle: string | null;
+  display_name: string;
+  avatar_url: string | null;
+  sales_contact_id: string | null;
+  sales_account_id: string | null;
+};
+
 /** Queue row; also exported to Sales as `conversations_v1`. */
 export type InboxConversationRow = {
   id: string;
@@ -36,7 +48,13 @@ export type InboxConversationRow = {
   sales_account_id: string | null;
   sales_opportunity_id: string | null;
   tags: string[];
+  /** Comment threads: the post the comments belong to. */
+  post_ref: string | null;
   preview: string | null;
+  /** Joined from Sales contacts_v1 / opportunities_v1 for display. */
+  sales_contact_name: string | null;
+  sales_account_name: string | null;
+  sales_opportunity_title: string | null;
 };
 
 export type InboxMessageRow = {
@@ -56,4 +74,12 @@ export type InboxSettingsRow = {
   business_hours: string | null;
   notify_group: string | null;
   auto_assign: 'none' | 'round_robin';
+};
+
+export type InboxCannedReplyRow = {
+  id: string;
+  title: string;
+  body: string;
+  channel_kinds: InboxChannelKind[];
+  active: boolean;
 };

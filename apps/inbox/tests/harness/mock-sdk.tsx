@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { SAMPLE } from '../fixtures/sampleData';
 
-// Skeleton harness: routing and user only; no queries yet.
 const listeners = new Set<() => void>();
 const initialPath = window.location.hash.replace(/^#/, '') || '/';
 let route = { path: initialPath.startsWith('/') ? initialPath : `/${initialPath}`, search: '' };
@@ -21,10 +21,55 @@ export function useAppRoute() {
   return route;
 }
 
+type Result<T> = { columns: { name: string; type: string }[]; rows: T[]; row_count: number; ms: number };
+const table = <T,>(rows: T[]): Result<T> => ({ columns: [], rows, row_count: rows.length, ms: 1 });
+
+// Query ids the UI reads; Composer adds matching flutics.yaml queries later.
+function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
+  switch (id) {
+    case 'conversations_queue':
+      return SAMPLE.conversations.filter((c) => c.status !== 'closed');
+    case 'conversation_detail':
+      return SAMPLE.conversations.filter((c) => c.id === args?.conversation_id);
+    case 'participant_detail':
+      return SAMPLE.participants.filter((p) => p.id === args?.participant_id);
+    case 'messages_list':
+      return SAMPLE.messages.filter((m) => m.conversation_id === args?.conversation_id);
+    case 'channels_list':
+      return SAMPLE.channels;
+    case 'canned_replies_list':
+      return SAMPLE.canned_replies;
+    case 'get_settings':
+      return SAMPLE.settings;
+    default:
+      return [];
+  }
+}
+
+// Screenshot states: ?state=empty|loading|error. Empty keeps the opened record and settings.
+const STATE = new URLSearchParams(window.location.search).get('state');
+const KEEP_WHEN_EMPTY = new Set(['conversation_detail', 'participant_detail', 'get_settings']);
+const MOCK_ERROR = Object.assign(new Error('Falha de rede ao consultar o servidor.'), { name: 'FluticsError', code: 'network' });
+
+export function useQuery<T = unknown>(id: string, args?: Record<string, unknown>, opts?: { enabled?: boolean }) {
+  const enabled = opts?.enabled !== false;
+  if (enabled && STATE === 'loading') return { data: null, rows: [] as T[], loading: true, error: null, refetch: async () => null };
+  if (enabled && STATE === 'error') return { data: null, rows: [] as T[], loading: false, error: MOCK_ERROR, refetch: async () => null };
+  const empty = STATE === 'empty' && !KEEP_WHEN_EMPTY.has(id);
+  const rows = (enabled && !empty ? queryRows(id, args) : []) as T[];
+  return { data: table(rows), rows, loading: false, error: null, refetch: async () => table(rows) };
+}
+
+export function useAction() {
+  return { run: async () => table([]), loading: false, error: null };
+}
+
+export function toast() {}
+
 export const config = { app: 'inbox', app_id: 'inbox', name: 'Inbox', version: '0.1.0', toolchain: '2026.10' };
 
 export function useUser() {
-  return { id: '1', name: 'Marina Tavares', email: 'marina@example.com' };
+  return { id: '1', name: 'Marina Tavares', email: 'marina@lumina-bronze.example.com' };
 }
 
 export function Link({ to = '/', children, style, className, onClick }: { to?: string; children: ReactNode; style?: CSSProperties; className?: string; onClick?: (e: MouseEvent) => void }) {

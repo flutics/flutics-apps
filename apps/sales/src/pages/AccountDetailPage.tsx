@@ -1,24 +1,38 @@
 import { Button, Typography } from 'antd';
 import { PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
-import { useQuery } from '@flutics/sdk';
-import { FramePanel } from '../components/FramePanel';
-import { Field, PageHeader, PageSkeleton, Panel, Pill, type Tone } from '../components/ui';
+import { Link, useQuery } from '@flutics/sdk';
+import type { InboxConversationRow, SalesAccountContactRow, SalesAccountRow, SalesActivityRow, SalesAddressRow, SalesPipelineOppRow } from '../flutics-ui';
+import { RelatedPanel } from '../components/RelatedPanel';
+import { accountContactKey, conversationColumns, opportunityColumns, roleColumns, useActivityColumns } from '../components/relatedColumns';
+import { EmptyState, Field, PageHeader, Panel, Pill, queryFallback, tabular, type Tone } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
-import { ACCOUNT_STATUS_LABEL, SEGMENT_LABEL } from '../utils/labels';
+import { formatMinor } from '../utils/formatMoney';
+import { ACCOUNT_STATUS_LABEL, ADDRESS_KIND_LABEL, ORDER_STATUS_LABEL, SEGMENT_LABEL, formatDatePt } from '../utils/labels';
 
 const STATUS_TONE: Record<string, Tone> = { active: 'success', prospect: 'info', inactive: 'neutral' };
+
+type AccountDetail = SalesAccountRow & { notes?: string | null };
+type OrderRow = { id: string; number: string; status: string; promised_date: string | null; total_minor: number; currency: string };
 
 const text = (v: unknown) => (v == null || v === '' ? '—' : String(v));
 
 export function AccountDetailPage({ accountId }: { accountId: string }) {
   const mobile = useBreakpoint(767);
-  const detail = useQuery<Record<string, unknown>>('account_detail', { account_id: accountId });
+  const detail = useQuery<AccountDetail>('account_detail', { account_id: accountId });
+  const contacts = useQuery<SalesAccountContactRow>('account_contacts', { account_id: accountId });
+  const addresses = useQuery<SalesAddressRow>('addresses_list', { account_id: accountId });
+  const opps = useQuery<SalesPipelineOppRow>('pipeline', { account_id: accountId });
+  const orders = useQuery<OrderRow>('orders_list', { account_id: accountId });
+  const activities = useQuery<SalesActivityRow>('activities_list', { account_id: accountId });
+  const conversations = useQuery<InboxConversationRow>('inbox_conversations', { account_id: accountId });
+  const activityColumns = useActivityColumns(false);
   const row = detail.rows[0];
 
-  if (!row && detail.loading) return <PageSkeleton />;
-  if (!row) return <Typography.Text type="danger">Empresa não encontrada</Typography.Text>;
+  const fallback = queryFallback(detail, 'Empresa');
+  if (fallback) return fallback;
+  if (!row) return <EmptyState title="Empresa não encontrada" description="Ela pode ter sido removida. Volte para a lista de empresas." />;
 
-  const status = String(row.status ?? '');
+  const status = row.status;
   return (
     <>
       <PageHeader
@@ -27,7 +41,7 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
         subtitle={
           <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <Pill tone={STATUS_TONE[status] ?? 'neutral'}>{ACCOUNT_STATUS_LABEL[status] ?? text(status)}</Pill>
-            {text(row.legal_name)}
+            {row.legal_name}
           </span>
         }
         extra={
@@ -39,74 +53,56 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
           </>
         }
       />
-      <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'minmax(0, 2fr) minmax(280px, 1fr)', gap: 16, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 16, alignItems: 'start' }}>
         <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
-          <FramePanel
-            title="Oportunidades"
-            columns={[
-              { title: 'Oportunidade', dataIndex: 'title' },
-              { title: 'Etapa', dataIndex: 'stage' },
-              { title: 'Valor', dataIndex: 'value_minor', align: 'right' },
-              { title: 'Fechamento previsto', dataIndex: 'expected_close' },
-            ]}
-            empty="Nenhuma oportunidade com esta empresa."
-          />
-          <FramePanel
+          <RelatedPanel title="Oportunidades" query={opps} columns={opportunityColumns(false)} empty="Nenhuma oportunidade com esta empresa." />
+          <RelatedPanel
             title="Pedidos"
-            columns={[
-              { title: 'Pedido', dataIndex: 'number' },
-              { title: 'Status', dataIndex: 'status' },
-              { title: 'Entrega prometida', dataIndex: 'promised_date' },
-              { title: 'Total', dataIndex: 'total_minor', align: 'right' },
-            ]}
+            query={orders}
             empty="Nenhum pedido desta empresa."
-          />
-          <FramePanel
-            title="Atividades"
             columns={[
-              { title: 'Tipo', dataIndex: 'kind' },
-              { title: 'Assunto', dataIndex: 'subject' },
-              { title: 'Prazo', dataIndex: 'due_at' },
-              { title: 'Responsável', dataIndex: 'owner_name' },
+              { title: 'Pedido', dataIndex: 'number', render: (v: string, r) => <Link to={`/pedidos/${r.id}`}>{v}</Link> },
+              { title: 'Status', dataIndex: 'status', render: (v: string) => ORDER_STATUS_LABEL[v] ?? v },
+              { title: 'Entrega prometida', dataIndex: 'promised_date', render: (v: string | null) => formatDatePt(v) },
+              { title: 'Total', dataIndex: 'total_minor', align: 'right', render: (v: number, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
             ]}
-            empty="Nenhuma atividade registrada."
           />
-          <FramePanel
-            title="Conversas no Inbox"
-            columns={[
-              { title: 'Contato', dataIndex: 'participant_name' },
-              { title: 'Canal', dataIndex: 'channel_kind' },
-              { title: 'Status', dataIndex: 'status' },
-              { title: 'Última mensagem', dataIndex: 'last_inbound_at' },
-            ]}
-            empty="Nenhuma conversa vinculada."
-          />
+          <RelatedPanel title="Atividades" query={activities} columns={activityColumns} empty="Nenhuma atividade registrada." />
+          <RelatedPanel title="Conversas no Inbox" query={conversations} columns={conversationColumns} empty="Nenhuma conversa vinculada." />
         </div>
         <div style={{ display: 'grid', gap: 16, minWidth: 0, order: mobile ? -1 : 0 }}>
           <Panel title="Dados">
             <div style={{ display: 'grid', gap: 14 }}>
-              <Field label="Razão social">{text(row.legal_name)}</Field>
-              <Field label="Documento">{row.tax_id ? `${String(row.tax_id_type ?? '').toUpperCase()} ${String(row.tax_id)}` : '—'}</Field>
-              <Field label="Segmento">{SEGMENT_LABEL[String(row.segment)] ?? text(row.segment)}</Field>
+              <Field label="Razão social">{row.legal_name}</Field>
+              <Field label="Documento">{row.tax_id ? `${row.tax_id_type.toUpperCase()} ${row.tax_id}` : '—'}</Field>
+              <Field label="Segmento">{SEGMENT_LABEL[row.segment] ?? text(row.segment)}</Field>
               <Field label="Condições de pagamento">{text(row.payment_terms)}</Field>
               <Field label="Responsável">{text(row.owner_name)}</Field>
+              {row.notes && (
+                <Typography.Paragraph type="secondary" style={{ margin: 0, fontSize: 13 }}>
+                  {row.notes}
+                </Typography.Paragraph>
+              )}
             </div>
           </Panel>
-          <FramePanel
-            title="Contatos"
-            columns={[
-              { title: 'Nome', dataIndex: 'contact_name' },
-              { title: 'Papel', dataIndex: 'role' },
-            ]}
-            empty="Nenhum contato vinculado."
-          />
-          <FramePanel
+          <RelatedPanel narrow title="Contatos" query={contacts} rowKey={accountContactKey} columns={roleColumns('contact')} empty="Nenhum contato vinculado." />
+          <RelatedPanel
+            narrow
             title="Endereços"
-            columns={[
-              { title: 'Tipo', dataIndex: 'kind' },
-              { title: 'Cidade', dataIndex: 'city' },
-            ]}
+            query={addresses}
             empty="Nenhum endereço cadastrado."
+            columns={[
+              {
+                title: 'Endereço',
+                dataIndex: 'line1',
+                render: (v: string, r) => (
+                  <>
+                    <div style={{ fontSize: 12, color: 'inherit', opacity: 0.65 }}>{ADDRESS_KIND_LABEL[r.kind] ?? r.kind}{r.is_default ? ' · padrão' : ''}</div>
+                    {v}, {r.city}/{r.region} · {r.postal_code}
+                  </>
+                ),
+              },
+            ]}
           />
         </div>
       </div>

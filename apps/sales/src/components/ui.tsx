@@ -1,6 +1,8 @@
 export {
   Avatar,
   EmptyState,
+  ErrorState,
+  queryFallback,
   Field,
   Meter,
   PageHeader,

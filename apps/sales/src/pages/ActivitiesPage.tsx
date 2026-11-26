@@ -1,31 +1,48 @@
 import { useState } from 'react';
 import { Button, Select, Space, Table, theme } from 'antd';
 import { PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
+import { Link, useQuery } from '@flutics/sdk';
+import type { SalesActivityRow } from '../flutics-ui';
+import { ActivityKind } from '../components/ActivityKind';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
-import { EmptyState, PageHeader, Panel } from '../components/ui';
-import { ACTIVITY_KIND_LABEL } from '../utils/labels';
+import { useActivityColumns } from '../components/relatedColumns';
+import { EmptyState, PageHeader, Panel, RowCard, queryFallback } from '../components/ui';
+import { inActivityTab, isOverdue, type ActivityTab } from '../domain/activities';
+import { useBreakpoint } from '../hooks/useBreakpoint';
+import { ACTIVITY_KIND_LABEL, formatDateTimeShort } from '../utils/labels';
 
-const TABS = [
+const TABS: { key: ActivityTab; label: string }[] = [
   { key: 'open', label: 'Abertas' },
   { key: 'today', label: 'Hoje' },
   { key: 'overdue', label: 'Atrasadas' },
   { key: 'done', label: 'Concluídas' },
 ];
 
-// Columns follow SalesActivityRow (sales.activities).
-const COLUMNS = [
-  { title: 'Tipo', dataIndex: 'kind' },
-  { title: 'Assunto', dataIndex: 'subject' },
-  { title: 'Empresa', dataIndex: 'account_name' },
-  { title: 'Contato', dataIndex: 'contact_name' },
-  { title: 'Prazo', dataIndex: 'due_at' },
-  { title: 'Concluída em', dataIndex: 'done_at' },
-  { title: 'Responsável', dataIndex: 'owner_name' },
-];
-
 export function ActivitiesPage() {
   const { token } = theme.useToken();
-  const [tab, setTab] = useState('open');
+  const mobile = useBreakpoint(767);
+  const [tab, setTab] = useState<ActivityTab>('open');
+  const [kind, setKind] = useState<string>();
+  const [owner, setOwner] = useState<string>();
+  const list = useQuery<SalesActivityRow>('activities_list', {});
+  const columns = useActivityColumns(true);
+
+  const now = new Date();
+  const counts = Object.fromEntries(TABS.map((t) => [t.key, list.rows.filter((r) => inActivityTab(r, t.key, now)).length]));
+  const rows = list.rows.filter((r) => inActivityTab(r, tab, now) && (!kind || r.kind === kind) && (!owner || r.owner_name === owner));
+  const owners = [...new Set(list.rows.map((r) => r.owner_name).filter(Boolean))] as string[];
+
+  const fallback = queryFallback(list, 'Atividades');
+  if (fallback) return fallback;
+
+  const empty = (
+    <EmptyState
+      icon={<ScheduleOutlined />}
+      title={list.rows.length ? 'Nada nesta lista' : 'Nenhuma atividade'}
+      description={list.rows.length ? 'Ajuste os filtros ou escolha outra aba.' : 'Ligações, visitas, e-mails e tarefas registrados em empresas e contatos aparecem aqui.'}
+    />
+  );
+
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
@@ -36,33 +53,42 @@ export function ActivitiesPage() {
           </Button>
         }
       />
-      <ListSegmentTabs tabs={TABS} active={tab} onChange={setTab} />
+      <ListSegmentTabs tabs={TABS.map((t) => ({ key: t.key, label: counts[t.key] ? `${t.label} · ${counts[t.key]}` : t.label }))} active={tab} onChange={(k) => setTab(k as ActivityTab)} />
       <Space wrap>
-        <Select
-          allowClear
-          placeholder="Tipo: todos"
-          style={{ minWidth: 160 }}
-          options={Object.entries(ACTIVITY_KIND_LABEL).map(([value, label]) => ({ value, label }))}
-        />
-        <Select allowClear placeholder="Responsável: todos" style={{ minWidth: 180 }} options={[]} />
+        <Select allowClear placeholder="Tipo: todos" style={{ minWidth: 160 }} value={kind} onChange={setKind} options={Object.entries(ACTIVITY_KIND_LABEL).map(([value, label]) => ({ value, label }))} />
+        <Select allowClear placeholder="Responsável: todos" style={{ minWidth: 180 }} value={owner} onChange={setOwner} options={owners.map((o) => ({ value: o, label: o }))} />
       </Space>
-      <Panel padded={false}>
-        <Table
-          rowKey="id"
-          columns={COLUMNS}
-          dataSource={[]}
-          pagination={false}
-          scroll={{ x: 820 }}
-          locale={{
-            // antd paints the empty cell in disabled text; restore normal text for the EmptyState.
-            emptyText: (
-              <div style={{ color: token.colorText }}>
-                <EmptyState icon={<ScheduleOutlined />} title="Nenhuma atividade" description="Ligações, visitas, e-mails e tarefas registrados em empresas e contatos aparecem aqui." />
-              </div>
-            ),
-          }}
-        />
-      </Panel>
+      {mobile ? (
+        rows.length ? (
+          <div style={{ display: 'grid', gap: 8 }}>
+            {rows.map((r) => (
+              <RowCard key={r.id}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, color: token.colorTextSecondary }}>
+                  <ActivityKind kind={r.kind} />
+                  <span style={{ color: isOverdue(r, now) ? token.colorError : undefined }}>{r.done_at ? `Concluída ${formatDateTimeShort(r.done_at)}` : formatDateTimeShort(r.due_at)}</span>
+                </div>
+                <div style={{ fontWeight: 600, margin: '4px 0 2px' }}>{r.subject}</div>
+                <div style={{ fontSize: 13, color: token.colorTextSecondary }}>
+                  {r.account_id ? <Link to={`/empresas/${r.account_id}`}>{r.account_name}</Link> : '—'}
+                  {r.contact_name ? ` · ${r.contact_name}` : ''} · {r.owner_name ?? '—'}
+                </div>
+              </RowCard>
+            ))}
+          </div>
+        ) : (
+          <Panel>{empty}</Panel>
+        )
+      ) : (
+        <Panel padded={false} style={{ overflow: 'hidden' }}>
+          <Table
+            rowKey="id"
+            columns={[...columns.slice(0, 3), { title: 'Contato', dataIndex: 'contact_name', render: (v: string | null) => v ?? '—' }, ...columns.slice(3)]}
+            dataSource={rows}
+            pagination={false}
+            locale={{ emptyText: <div style={{ color: token.colorText }}>{empty}</div> }}
+          />
+        </Panel>
+      )}
     </Space>
   );
 }
