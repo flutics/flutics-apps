@@ -1,19 +1,153 @@
-import { EmptyState, PageHeader, Panel } from '../flutics-ui';
+import type { ReactNode } from 'react';
+import { Button, Dropdown, Input, theme } from 'antd';
+import { DeleteOutlined, DownOutlined, EditOutlined, MoreOutlined } from '@ant-design/icons';
+import { navigateApp, useQuery } from '@flutics/sdk';
+import type { ActivityRow, CommentRow, IssueRow } from '../data/model';
+import { STATUS_TRANSITIONS } from '../data/model';
+import { Avatar, EmptyState, Field, PageHeader, Panel, Pill, queryFallback, useBreakpoint } from '../flutics-ui';
+import { PriorityIcon, StatusDot } from '../components/IssueBits';
+import { AREA, PLAN, PRIORITY, STATUS } from '../utils/labels';
+import { clockTime, dateLabel, relTime } from '../utils/time';
+import { demo } from '../utils/demo';
 
-/** Skeleton (stage 1): one issue — description, comments, activity and sub-issues. */
+function activityText(a: ActivityRow): string {
+  if (a.kind === 'status_change') return `moveu de ${a.from_status ? STATUS[a.from_status].label : '—'} para ${a.to_status ? STATUS[a.to_status].label : '—'}`;
+  if (a.kind === 'field_change') return `alterou ${a.field_name} de "${a.old_value ?? '—'}" para "${a.new_value ?? '—'}"`;
+  return 'comentou';
+}
+
+function Properties({ issue }: { issue: IssueRow }) {
+  const { token } = theme.useToken();
+  const children = useQuery<IssueRow>('issue_children', { parent_id: issue.id }, { enabled: issue.child_count > 0 });
+  const row = (label: string, value: ReactNode) => <Field label={label}>{value}</Field>;
+  return (
+    <div style={{ display: 'grid', gap: 14 }}>
+      {row('Status', (
+        <Dropdown trigger={['click']} menu={{ items: STATUS_TRANSITIONS[issue.status].map((s) => ({ key: s, label: STATUS[s].label, onClick: demo(`Mover para ${STATUS[s].label}`) })) }}>
+          <button type="button" style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            <StatusDot status={issue.status} /> {STATUS[issue.status].label} <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
+          </button>
+        </Dropdown>
+      ))}
+      {row('Prioridade', <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><PriorityIcon priority={issue.priority} /> {PRIORITY[issue.priority].label}</span>)}
+      {row('Responsável', issue.owner_name ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Avatar name={issue.owner_name} size={22} tone="neutral" /> {issue.owner_name}</span> : 'Sem responsável')}
+      {row('Área', <Pill tone="neutral" dot={false}>{AREA[issue.area]}</Pill>)}
+      {row('Plano', issue.plan ? PLAN[issue.plan] : '—')}
+      {row('Sprint', issue.sprint_name ?? 'Sem sprint')}
+      {row('Estimativa', issue.estimate != null ? `${issue.estimate} pontos` : '—')}
+      {row('Etiquetas', issue.labels.length ? <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{issue.labels.map((l) => <Pill key={l} tone="neutral" dot={false}>{l}</Pill>)}</span> : '—')}
+      {issue.child_count > 0 && row('Sub-issues', (
+        <div style={{ display: 'grid', gap: 6 }}>
+          {children.rows.map((c) => (
+            <button key={c.id} type="button" onClick={() => navigateApp(`/issue/${c.issue_key}`)} style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <StatusDot status={c.status} /> <span style={{ color: token.colorTextTertiary, fontVariantNumeric: 'tabular-nums' }}>{c.issue_key}</span> {c.title}
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Comments({ issueKey }: { issueKey: string }) {
+  const { token } = theme.useToken();
+  const comments = useQuery<CommentRow>('issue_comments', { issue_key: issueKey });
+  return (
+    <Panel title={`Comentários · ${comments.rows.length}`}>
+      <div style={{ display: 'grid', gap: 14 }}>
+        {comments.rows.map((c) => (
+          <div key={c.id} style={{ display: 'flex', gap: 10 }}>
+            <Avatar name={c.author_name} size={30} tone="neutral" />
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <span style={{ fontWeight: 600, fontSize: 13.5 }}>{c.author_name}</span>
+                <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{relTime(c.created_at)}</span>
+              </div>
+              <div style={{ fontSize: 14, lineHeight: 1.5, marginTop: 2 }}>{c.body}</div>
+            </div>
+          </div>
+        ))}
+        {!comments.rows.length && <div style={{ fontSize: 13, color: token.colorTextTertiary }}>Nenhum comentário ainda.</div>}
+        <div style={{ display: 'grid', gap: 8, borderTop: `1px solid ${token.colorBorderSecondary}`, paddingTop: 14 }}>
+          <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} placeholder="Escreva um comentário" aria-label="Novo comentário" />
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <Button type="primary" onClick={demo('Comentar')}>Comentar</Button>
+          </div>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function Activity({ issueKey }: { issueKey: string }) {
+  const { token } = theme.useToken();
+  const activity = useQuery<ActivityRow>('issue_activity', { issue_key: issueKey });
+  if (!activity.rows.length) return null;
+  return (
+    <Panel title="Atividade">
+      <div style={{ display: 'grid', gap: 12 }}>
+        {activity.rows.map((a) => (
+          <div key={a.id} style={{ display: 'flex', gap: 10, alignItems: 'baseline', fontSize: 13 }}>
+            <span style={{ width: 7, height: 7, borderRadius: 99, background: token.colorTextTertiary, flexShrink: 0, transform: 'translateY(-1px)' }} />
+            <span><strong style={{ fontWeight: 600 }}>{a.actor_name}</strong> {activityText(a)}</span>
+            <span style={{ marginLeft: 'auto', color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>{dateLabel(a.created_at)} {clockTime(a.created_at)}</span>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  );
+}
+
 export function IssuePage({ issueKey }: { issueKey: string }) {
-  void issueKey;
+  const mobile = useBreakpoint(900);
+  const detail = useQuery<IssueRow>('issue_detail', { issue_key: issueKey });
+  const fallback = queryFallback(detail, 'Issue');
+  if (fallback) return <>{fallback}</>;
+  const issue = detail.rows[0];
+  if (!issue) return <><PageHeader title="Issue" back={{ to: '/lista', label: 'Lista' }} /><Panel><EmptyState title="Issue não encontrada" description="Ela pode ter sido removida." /></Panel></>;
+
+  const main = (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <Panel>
+        <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
+          {issue.description ?? <span style={{ opacity: 0.6 }}>Sem descrição.</span>}
+        </div>
+      </Panel>
+      <Comments issueKey={issueKey} />
+      <Activity issueKey={issueKey} />
+    </div>
+  );
+
   return (
     <>
-      <PageHeader title="Issue" subtitle="Descrição, comentários e atividade." back={{ to: '/lista', label: 'Lista' }} />
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 280px', gap: 16, alignItems: 'start' }}>
-        <Panel title="Descrição">
-          <EmptyState title="Issue" description="O conteúdo da issue aparece aqui." />
-        </Panel>
-        <Panel title="Detalhes">
-          <EmptyState title="Propriedades" description="Status, prioridade, responsável e sprint." />
-        </Panel>
-      </div>
+      <PageHeader
+        eyebrow={issue.issue_key}
+        title={issue.title}
+        subtitle={<span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Pill tone={STATUS[issue.status].tone}>{STATUS[issue.status].label}</Pill>{issue.plan && <span>{PLAN[issue.plan]}</span>}</span>}
+        back={{ to: '/lista', label: 'Lista' }}
+        extra={
+          <>
+            <Dropdown trigger={['click']} menu={{ items: STATUS_TRANSITIONS[issue.status].map((s) => ({ key: s, label: `Mover para ${STATUS[s].label}`, onClick: demo(`Mover para ${STATUS[s].label}`) })) }}>
+              <Button>Mover <DownOutlined /></Button>
+            </Dropdown>
+            <Button icon={<EditOutlined />} onClick={demo('Editar issue')}>Editar</Button>
+            <Dropdown trigger={['click']} menu={{ items: [{ key: 'del', icon: <DeleteOutlined />, danger: true, label: 'Excluir issue', onClick: demo('Excluir issue') }] }}>
+              <Button icon={<MoreOutlined />} aria-label="Mais ações" />
+            </Dropdown>
+          </>
+        }
+      />
+      {mobile ? (
+        <div style={{ display: 'grid', gap: 16 }}>
+          <Panel title="Detalhes"><Properties issue={issue} /></Panel>
+          {main}
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 16, alignItems: 'start' }}>
+          {main}
+          <Panel title="Detalhes"><Properties issue={issue} /></Panel>
+        </div>
+      )}
     </>
   );
 }
