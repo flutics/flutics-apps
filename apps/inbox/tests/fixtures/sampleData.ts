@@ -18,6 +18,8 @@ const SALES = {
   lucas: 'f1000000-0000-4000-8000-000000000002',
   figueira: 'c1000000-0000-4000-8000-000000000006',
   balizadores: 'a2000000-0000-4000-8000-000000000011',
+  vereda: 'c1000000-0000-4000-8000-000000000002',
+  arandelas: 'a2000000-0000-4000-8000-000000000010',
   renata: 'f1000000-0000-4000-8000-000000000001',
   hotel: 'c1000000-0000-4000-8000-000000000001',
   lobby: 'a2000000-0000-4000-8000-000000000001',
@@ -38,6 +40,7 @@ const participants: InboxParticipantRow[] = [
   { id: 'pa-3', channel_id: 'ch-ig', external_id: '17841455500000003', handle: '@ju.freitas', display_name: 'Juliana Freitas', avatar_url: null, sales_contact_id: null, sales_account_id: null },
   { id: 'pa-4', channel_id: 'ch-fb', external_id: '6011223344556677', handle: null, display_name: 'Lucas Prates', avatar_url: null, sales_contact_id: SALES.lucas, sales_account_id: SALES.figueira },
   { id: 'pa-5', channel_id: 'ch-fb', external_id: '6011223344556688', handle: null, display_name: 'Marcos Teixeira', avatar_url: null, sales_contact_id: null, sales_account_id: null },
+  { id: 'pa-7', channel_id: 'ch-ig', external_id: '17841455500000007', handle: '@lucasprates.arq', display_name: 'Lucas Prates', avatar_url: null, sales_contact_id: SALES.lucas, sales_account_id: SALES.vereda },
   { id: 'pa-6', channel_id: 'ch-ig', external_id: '17841455500000006', handle: '@renata.compras', display_name: 'Renata Siqueira', avatar_url: null, sales_contact_id: SALES.renata, sales_account_id: SALES.hotel },
 ];
 
@@ -49,10 +52,25 @@ const conversations: InboxConversationRow[] = [
   { ...base, id: CV(3), channel_id: 'ch-ig', channel_kind: 'instagram', participant_id: 'pa-3', participant_name: 'Juliana Freitas', participant_handle: '@ju.freitas', kind: 'comment_thread', status: 'open', assignee_name: null, priority: 'normal', last_inbound_at: '2026-11-26T14:40:00-03:00', last_outbound_at: null, first_unanswered_at: '2026-11-26T14:40:00-03:00', sla_due_at: '2026-11-26T16:40:00-03:00', sla_state: 'ok', reply_window_ends_at: null, post_ref: 'Publicação · Pendente Aurora Ø40 em bronze escovado', preview: 'Qual o valor desse pendente? Entregam em Curitiba?' },
   { ...base, id: CV(5), channel_id: 'ch-fb', channel_kind: 'facebook', participant_id: 'pa-5', participant_name: 'Marcos Teixeira', participant_handle: null, kind: 'comment_thread', status: 'open', assignee_name: 'Letícia Prado', priority: 'normal', last_inbound_at: '2026-11-26T10:30:00-03:00', last_outbound_at: null, first_unanswered_at: '2026-11-26T10:30:00-03:00', sla_due_at: '2026-11-26T12:30:00-03:00', sla_state: 'breached', reply_window_ends_at: null, post_ref: 'Publicação · Linha Duna para varejo', preview: 'Vocês vendem para revenda no interior de SC?' },
   { ...base, id: CV(4), channel_id: 'ch-fb', channel_kind: 'facebook', participant_id: 'pa-4', participant_name: 'Lucas Prates', participant_handle: null, kind: 'dm', status: 'pending', assignee_name: 'Diego Alves', priority: 'normal', last_inbound_at: '2026-11-24T16:00:00-03:00', last_outbound_at: '2026-11-26T11:05:00-03:00', first_unanswered_at: null, sla_due_at: null, sla_state: 'ok', reply_window_ends_at: '2026-11-25T16:00:00-03:00', preview: 'Vou alinhar com o restaurante e te retorno.', sales_contact_id: SALES.lucas, sales_account_id: SALES.figueira, sales_opportunity_id: SALES.balizadores, sales_contact_name: 'Lucas Prates', sales_account_name: 'Restaurante Figueira Velha', sales_opportunity_title: 'Reposição de balizadores' },
+  { ...base, id: CV(7), channel_id: 'ch-ig', channel_kind: 'instagram', participant_id: 'pa-7', participant_name: 'Lucas Prates', participant_handle: '@lucasprates.arq', kind: 'dm', status: 'open', assignee_name: 'Letícia Prado', priority: 'normal', last_inbound_at: '2026-11-25T11:20:00-03:00', last_outbound_at: null, first_unanswered_at: '2026-11-25T11:20:00-03:00', sla_due_at: '2026-11-25T13:20:00-03:00', sla_state: 'breached', reply_window_ends_at: '2026-11-26T11:20:00-03:00', preview: 'Vocês têm arandela para área externa coberta?', sales_contact_id: SALES.lucas, sales_account_id: SALES.vereda, sales_opportunity_id: SALES.arandelas, sales_contact_name: 'Lucas Prates', sales_account_name: 'Studio Vereda', sales_opportunity_title: 'Arandelas para varanda' },
   { ...base, id: CV(6), channel_id: 'ch-ig', channel_kind: 'instagram', participant_id: 'pa-6', participant_name: 'Renata Siqueira', participant_handle: '@renata.compras', kind: 'dm', status: 'closed', assignee_name: 'Marina Tavares', priority: 'normal', last_inbound_at: '2026-11-25T09:12:00-03:00', last_outbound_at: '2026-11-25T09:20:00-03:00', first_unanswered_at: null, sla_due_at: null, sla_state: 'ok', reply_window_ends_at: '2026-11-26T09:12:00-03:00', preview: 'Perfeito, obrigada! Aguardo a nota.', sales_contact_id: SALES.renata, sales_account_id: SALES.hotel, sales_opportunity_id: SALES.lobby, sales_contact_name: 'Renata Siqueira', sales_account_name: 'Hotel Serra Azul', sales_opportunity_title: 'Lobby e restaurante' },
 ];
 
-const msg = (id: string, conversation_id: string, direction: InboxMessageRow['direction'], body: string, sent_at: string, author_name: string | null, delivery_status: InboxMessageRow['delivery_status'], drafted_by_agent = false): InboxMessageRow => ({ id, conversation_id, direction, body, sent_at, author_name, delivery_status, drafted_by_agent });
+const USERS: Record<string, string> = { 'Marina Tavares': 'u-marina' };
+const msg = (id: string, conversation_id: string, direction: InboxMessageRow['direction'], body: string, sent_at: string, author_name: string | null, delivery_status: InboxMessageRow['delivery_status'], drafted_by_agent = false): InboxMessageRow => ({
+  id,
+  conversation_id,
+  direction,
+  source_key: direction === 'inbound' ? `meta:${id}` : `flutics:${id}`,
+  body,
+  attachments: [],
+  sent_at,
+  author: direction === 'inbound' ? null : (author_name && USERS[author_name]) ?? null,
+  author_name,
+  delivery_status,
+  drafted_by_agent,
+  approved_by: null,
+});
 
 const messages: InboxMessageRow[] = [
   msg('m1', CV(1), 'inbound', 'Oi! Vi o projeto do mezanino com os pendentes Aurora. Vocês conseguem fazer 8 peças em bronze escovado?', '2026-11-25T10:02:00-03:00', 'Beatriz Lemos', 'received'),
@@ -61,6 +79,7 @@ const messages: InboxMessageRow[] = [
   msg('m4', CV(1), 'note', 'Cliente quer trocar 2 peças por Ø30. Revisar o orçamento antes de responder.', '2026-11-26T09:10:00-03:00', 'Marina Tavares', 'received'),
   msg('m5', CV(1), 'inbound', 'Consegue me mandar o orçamento revisado do mezanino hoje? Preciso apresentar amanhã cedo.', '2026-11-26T13:15:00-03:00', 'Beatriz Lemos', 'received'),
   msg('m6', CV(1), 'outbound', 'Oi, Beatriz! Estou revisando com 6 peças Ø40 e 2 Ø30. Te envio até as 17h.', '2026-11-26T14:58:00-03:00', null, 'draft', true),
+  msg('m8', CV(7), 'inbound', 'Vocês têm arandela para área externa coberta?', '2026-11-25T11:20:00-03:00', 'Lucas Prates', 'received'),
   msg('m7', CV(3), 'inbound', 'Qual o valor desse pendente? Entregam em Curitiba?', '2026-11-26T14:40:00-03:00', 'Juliana Freitas', 'received'),
 ];
 

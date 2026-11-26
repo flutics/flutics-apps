@@ -14,6 +14,9 @@ import { PIPELINE_STAGE_LABEL, PIPELINE_STAGES, formatDatePt } from '../utils/la
 // Columns of the `pipeline` query plus Inbox-derived display fields (see SalesPipelineOppRow).
 type OppRow = SalesPipelineOppRow;
 
+const TZ = 'America/Sao_Paulo';
+const monthKey = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);
+
 const BOARD_STAGES = ['lead', 'qualified', 'proposal', 'negotiation', 'won'] as const;
 const VIEW_TABS = [
   { key: 'board', label: 'Quadro' },
@@ -41,7 +44,7 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
     const openValue = active.reduce((s, r) => s + Number(r.value_minor ?? 0), 0);
     const weighted = active.reduce((s, r) => s + (Number(r.value_minor ?? 0) * Number(r.probability ?? 0)) / 100, 0);
     const wonMonth = pipeline.rows
-      .filter((r) => r.stage === 'won')
+      .filter((r) => r.stage === 'won' && monthKey(new Date(r.stage_changed_at)) === monthKey(new Date()))
       .reduce((s, r) => s + Number(r.value_minor ?? 0), 0);
     const expiring = pipeline.rows.filter((r) => r.quote_expired && r.stage === 'proposal').length;
     const won = pipeline.rows.filter((r) => r.stage === 'won').length;
@@ -77,7 +80,7 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
         items={[
           { label: 'Pipeline aberto', value: formatMinor(metrics.openValue) },
           { label: 'Ponderado', value: formatMinor(Math.round(metrics.weighted)) },
-          { label: 'Ganho em novembro', value: formatMinor(metrics.wonMonth), emphasize: 'success' },
+          { label: `Ganho em ${new Date().toLocaleDateString('pt-BR', { month: 'long', timeZone: TZ })}`, value: formatMinor(metrics.wonMonth), emphasize: 'success' },
           { label: 'Taxa de conversão (90 dias)', value: `${metrics.conversion}%` },
           { label: 'Propostas vencendo em 7 dias', value: metrics.expiring, emphasize: metrics.expiring ? 'warning' : 'default' },
         ]}

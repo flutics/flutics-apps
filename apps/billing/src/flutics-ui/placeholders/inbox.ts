@@ -61,11 +61,18 @@ export type InboxMessageRow = {
   id: string;
   conversation_id: string;
   direction: 'inbound' | 'outbound' | 'note';
+  /** Idempotency key (Meta message id for inbound). */
+  source_key: string;
   body: string;
+  attachments: { kind: string; url: string; name: string | null }[];
   sent_at: string;
+  /** Flutics user id for outbound and notes; null for inbound. */
+  author: string | null;
+  /** Joined display: user name, or the participant for inbound. */
   author_name: string | null;
   delivery_status: 'received' | 'draft' | 'queued' | 'sent' | 'failed';
   drafted_by_agent: boolean;
+  approved_by: string | null;
 };
 
 export type InboxSettingsRow = {
