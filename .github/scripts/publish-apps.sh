@@ -22,16 +22,20 @@ is_changed() {
   python3 -c 'import json,sys; print("yes" if sys.argv[1] in json.loads(sys.argv[2]) else "no")' "$1" "$CHANGED_JSON"
 }
 
+failures=()
 while IFS= read -r app || [ -n "${app:-}" ]; do
   [ -z "$app" ] && continue
   slug=$(grep -E '^slug:' "$app/flutics.yaml" | head -1 | sed 's/^slug:[[:space:]]*//' | tr -d "'\"")
   echo "== $app ($slug)"
   if ! flutics validate "$app"; then
     echo "::error::Validation failed for $app ($slug)"
-    exit 1
+    failures+=("$slug: validation failed")
+    continue
   fi
   if [ "$mode" = "dry-run" ]; then
-    flutics publish "$app" --workspace "$workspace" --dry-run
+    if ! flutics publish "$app" --workspace "$workspace" --dry-run; then
+      failures+=("$slug: dry-run failed")
+    fi
     continue
   fi
   if [ "$mode" != "publish" ]; then
@@ -41,5 +45,20 @@ while IFS= read -r app || [ -n "${app:-}" ]; do
     echo "skip: $slug already published"
     continue
   fi
-  flutics publish "$app" --workspace "$workspace"
+  publish_log=$(mktemp)
+  if ! flutics publish "$app" --workspace "$workspace" >"$publish_log" 2>&1; then
+    last=$(grep -E '^(error:|unprocessable)' "$publish_log" | tail -1 || tail -1 "$publish_log")
+    echo "$last"
+    failures+=("$slug: $last")
+  else
+    cat "$publish_log"
+  fi
+  rm -f "$publish_log"
 done < "$APPS_ORDER"
+if [ "${#failures[@]}" -gt 0 ]; then
+  echo "::error::Publish failures:"
+  for f in "${failures[@]}"; do
+    echo "  - $f"
+  done
+  exit 1
+fi
