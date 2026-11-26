@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas (CI stub)
 slug: sales
-version: 0.0.1-ci
+version: 0.0.1
 description: Minimal sales app for Inbox PG16 smoke only (not for production publish).
 toolchain: "2026.10"
 agent: none
