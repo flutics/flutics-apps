@@ -79,11 +79,14 @@ jobs:
           PUBLISH_ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_all || 'false' }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
-          set -eu
+          set -euo pipefail
           if [ "$PUBLISH_ALL" = "true" ]; then
             python3 .github/scripts/publish_order.py --all | tee order.txt
             changed=$(python3 -c 'import json; print(json.dumps([l.strip() for l in open("order.txt") if l.strip()]))')
           else
+            if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ] && { [ -z "${BASE:-}" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; }; then
+              BASE="$(git rev-parse HEAD~1)"
+            fi
             if [ -z "${BASE:-}" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
               BASE="$(git rev-list --max-parents=0 HEAD | tail -1)"
             fi

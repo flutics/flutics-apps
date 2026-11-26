@@ -22,10 +22,6 @@ is_changed() {
   python3 -c 'import json,sys; print("yes" if sys.argv[1] in json.loads(sys.argv[2]) else "no")' "$1" "$CHANGED_JSON"
 }
 
-read_slug() {
-  grep -E '^slug:' "$1/flutics.yaml" | head -1 | sed 's/^version://;s/^slug:[[:space:]]*//' | sed 's/^slug:[[:space:]]*//' | tr -d "'\""
-}
-
 while IFS= read -r app || [ -n "${app:-}" ]; do
   [ -z "$app" ] && continue
   slug=$(grep -E '^slug:' "$app/flutics.yaml" | head -1 | sed 's/^slug:[[:space:]]*//' | tr -d "'\"")
