@@ -80,6 +80,8 @@ function AnswerBlock({ q, a }: { q: QuestionRow; a: AnswerRow | undefined }) {
 
 function GradingDetail({ submissionId, questions }: { submissionId: string; questions: QuestionRow[] }) {
   const { token } = theme.useToken();
+  // Local-only grading state (no backend): typed scores persist while this submission is open.
+  const [scores, setScores] = useState<Record<string, number | null>>({});
   const sub = useQuery<SubmissionRow>('t_submission', { submission_id: submissionId });
   const ans = useQuery<AnswerRow>('t_answers', { submission_id: submissionId });
   if (sub.error) return <ErrorInline />;
@@ -111,7 +113,7 @@ function GradingDetail({ submissionId, questions }: { submissionId: string; ques
             <AnswerBlock q={q} a={a} />
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <span style={{ fontSize: 12.5, color: token.colorTextTertiary }}>Nota</span>
-              <InputNumber size="small" min={0} max={q.points} defaultValue={a?.score ?? undefined} aria-label={`Nota da questão ${q.position}`} onChange={() => undefined} />
+              <InputNumber size="small" min={0} max={q.points} value={q.id in scores ? scores[q.id] : a?.score ?? null} aria-label={`Nota da questão ${q.position}`} onChange={(v) => setScores((prev) => ({ ...prev, [q.id]: (v as number | null) }))} />
               <span style={{ fontSize: 12.5, color: token.colorTextTertiary }}>/ {q.points}</span>
               <Input size="small" placeholder="Comentário (opcional)" style={{ flex: 1 }} aria-label={`Comentário da questão ${q.position}`} />
             </div>
@@ -250,7 +252,7 @@ export function AssignmentPage({ assignmentId }: { assignmentId: string }) {
           </Panel>
 
           <Panel title="Correção">
-            {current ? <GradingDetail submissionId={current} questions={sortedQ} /> : <EmptyState title="Selecione uma entrega" description="Escolha um aluno na lista ao lado para corrigir." />}
+            {current ? <GradingDetail key={current} submissionId={current} questions={sortedQ} /> : <EmptyState title="Selecione uma entrega" description="Escolha um aluno na lista ao lado para corrigir." />}
           </Panel>
         </div>
       </div>

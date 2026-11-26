@@ -27,6 +27,7 @@ export function StudentShell({ title, children }: { title?: ReactNode; children:
           }}
         >
           <span
+            aria-hidden
             style={{
               width: 28,
               height: 28,

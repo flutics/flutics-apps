@@ -21,6 +21,7 @@ export function GradesPage() {
             rowKey="id"
             dataSource={grades.rows}
             pagination={false}
+            scroll={{ x: 'max-content' }}
             className="inv-clickrows"
             onRow={(a) => ({ onClick: () => navigateApp(`/avaliacoes/${a.id}`) })}
             columns={[

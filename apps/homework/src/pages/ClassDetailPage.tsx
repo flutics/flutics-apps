@@ -51,6 +51,7 @@ function StudentsTab({ classId }: { classId: string }) {
       dataSource={q.rows}
       loading={q.loading}
       pagination={false}
+      scroll={{ x: 'max-content' }}
       columns={[
         { title: 'Aluno', dataIndex: 'student_name', render: (name: string) => (
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
@@ -74,6 +75,7 @@ function LinksTab({ classId }: { classId: string }) {
       dataSource={q.rows}
       loading={q.loading}
       pagination={false}
+      scroll={{ x: 'max-content' }}
       columns={[
         { title: 'Aluno', dataIndex: 'student_name' },
         { title: 'Último acesso', dataIndex: 'last_opened_at', render: (d: string | null) => (d ? dateLabel(d) : 'Nunca aberto') },

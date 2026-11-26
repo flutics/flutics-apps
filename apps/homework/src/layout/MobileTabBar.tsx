@@ -1,5 +1,5 @@
 import { theme } from 'antd';
-import { Link, useAppRoute } from '@flutics/sdk';
+import { navigateApp, useAppRoute } from '@flutics/sdk';
 import { NAV, activeKey } from './nav';
 
 export function MobileTabBar() {
@@ -25,9 +25,14 @@ export function MobileTabBar() {
       {NAV.flatMap((g) => g.items).map((t) => {
         const on = current === t.key;
         return (
-          <Link
+          <a
             key={t.key}
-            to={t.key}
+            href={`#${t.key}`}
+            aria-current={on ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              navigateApp(t.key);
+            }}
             style={{
               flex: 1,
               display: 'flex',
@@ -40,9 +45,9 @@ export function MobileTabBar() {
               color: on ? token.colorPrimary : token.colorTextSecondary,
             }}
           >
-            <span style={{ fontSize: 19, lineHeight: 1 }}>{t.icon}</span>
+            <span style={{ fontSize: 19, lineHeight: 1 }} aria-hidden>{t.icon}</span>
             {t.short ?? t.label}
-          </Link>
+          </a>
         );
       })}
     </nav>
