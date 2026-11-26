@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.1.0
+version: 0.1.1
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -771,10 +771,10 @@ exports:
     sql: |
       select
         il.sales_order_line_id,
-        max(i.sales_order_id) as order_id,
+        max(i.sales_order_id::text)::uuid as order_id,
         max(i.sales_order_number) as order_number,
         max(il.line_no) as line_no,
-        max(il.product_id) as product_id,
+        max(il.product_id::text)::uuid as product_id,
         coalesce(sum(il.qty) filter (where i.status <> 'void'), 0) as billed_qty,
         coalesce(sum(il.qty) filter (where i.status = 'paid'), 0) as paid_qty,
         coalesce(sum(il.line_total_minor) filter (where i.status <> 'void'), 0) as billed_minor,
