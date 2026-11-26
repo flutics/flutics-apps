@@ -12,6 +12,7 @@ import { EntityAvatar } from '../components/EntityAvatar';
 import { ReservationChip } from '../components/ReservationChip';
 import { StageChip } from '../components/StageChip';
 import { useBreakpoint } from '../hooks/useBreakpoint';
+import { EmptyState, queryFallback } from '../components/ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { ORDER_STATUS_LABEL, RESERVATION_LABEL, formatDatePt, formatQty } from '../utils/labels';
 
@@ -54,8 +55,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const stageMap = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
   const row = header.rows[0];
 
-  if (!row && header.loading) return <Typography.Text>Carregando…</Typography.Text>;
-  if (!row) return <Typography.Text type="danger">Pedido não encontrado</Typography.Text>;
+  const fallback = queryFallback(header, 'Pedido');
+  if (fallback) return fallback;
+  if (!row) return <EmptyState title="Pedido não encontrado" description="Ele pode ter sido removido. Volte para a lista de pedidos." />;
 
   const currency = String(row.currency ?? 'BRL');
   const status = String(row.status ?? '');

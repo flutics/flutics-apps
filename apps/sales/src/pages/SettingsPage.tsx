@@ -1,7 +1,8 @@
-import { Button, Card, Form, InputNumber, Space, Switch, Typography, theme } from 'antd';
+import { Button, Form, InputNumber, Space, Switch, Typography } from 'antd';
 import { toast, useAction, useQuery } from '@flutics/sdk';
 import { SampleDataBar } from '../components/SampleDataBar';
 import { tabularNums } from '../utils/formatMoney';
+import { PageHeader, Panel, queryFallback } from '../components/ui';
 
 type SettingsRow = {
   currency: string;
@@ -12,7 +13,6 @@ type SettingsRow = {
 };
 
 export function SettingsPage() {
-  const { token } = theme.useToken();
   const settings = useQuery<SettingsRow>('get_settings');
   const save = useAction('save_settings');
   const row = settings.rows[0];
@@ -23,17 +23,18 @@ export function SettingsPage() {
     settings.refetch();
   };
 
+  const fallback = queryFallback(settings, 'Ajustes');
+  if (fallback) return fallback;
+
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%', maxWidth: 560 }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        Ajustes
-      </Typography.Title>
+    <Space direction="vertical" size="large" style={{ width: '100%', maxWidth: 640 }}>
+      <PageHeader title="Ajustes" />
 
-      <Card title="Dados de demonstração" size="small">
+      <Panel title="Dados de demonstração">
         <SampleDataBar onDone={() => settings.refetch()} />
-      </Card>
+      </Panel>
 
-      <Card title="Preferências" loading={settings.loading}>
+      <Panel title="Preferências">
         {row && (
           <Form
             layout="vertical"
@@ -63,11 +64,10 @@ export function SettingsPage() {
         )}
         {!row && !settings.loading && (
           <Typography.Text type="secondary">
-            Nenhuma configuração encontrada. Use dados de exemplo em{' '}
-            <span style={{ color: token.colorPrimary }}>Carregar dados de exemplo</span>.
+            Nenhuma configuração encontrada. Carregue os dados de exemplo acima.
           </Typography.Text>
         )}
-      </Card>
+      </Panel>
     </Space>
   );
 }

@@ -13,6 +13,7 @@ import { AccountDetailPage } from './pages/AccountDetailPage';
 import { ContactsPage } from './pages/ContactsPage';
 import { ContactDetailPage } from './pages/ContactDetailPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ActivitiesPage } from './pages/ActivitiesPage';
 
 function decodeSeg(seg: string): string {
   try {
@@ -34,7 +35,9 @@ function Router() {
   const orderMatch = p.match(/^\/pedidos\/([^/]+)\/?$/);
   if (orderMatch) return <OrderDetailPage orderId={decodeSeg(orderMatch[1])} />;
 
-  if (p === '/pipeline' || p.startsWith('/pipeline/')) return <PipelinePage />;
+  if (p === '/pipeline/lista') return <PipelinePage view="list" />;
+  if (p === '/pipeline' || p.startsWith('/pipeline/')) return <PipelinePage view="board" />;
+  if (p === '/atividades' || p.startsWith('/atividades/')) return <ActivitiesPage />;
 
   const quoteMatch = p.match(/^\/orcamentos\/([^/]+)\/?$/);
   if (quoteMatch) return <QuoteDetailPage quoteId={decodeSeg(quoteMatch[1])} />;

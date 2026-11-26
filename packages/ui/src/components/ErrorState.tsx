@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Button, Typography, theme } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
+import { PageHeader, PageSkeleton, Panel } from '../components';
 
 export function ErrorState({
   title = 'Não foi possível carregar',
@@ -46,4 +47,21 @@ export function ErrorState({
       ) : null}
     </div>
   );
+}
+type QueryLike = { loading: boolean; error: unknown; rows: unknown[]; refetch: () => unknown };
+
+/** Page-level fallback for a useQuery result: header + ErrorState on failure, PageSkeleton on first load, else null. */
+export function queryFallback(q: QueryLike, title: ReactNode): ReactNode {
+  if (q.error) {
+    return (
+      <>
+        <PageHeader title={title} />
+        <Panel>
+          <ErrorState description="Verifique sua conexão e tente novamente." onRetry={() => void q.refetch()} />
+        </Panel>
+      </>
+    );
+  }
+  if (q.loading && !q.rows.length) return <PageSkeleton />;
+  return null;
 }

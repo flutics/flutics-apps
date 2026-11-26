@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, theme } from 'antd';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
+import { EmptyState, PageHeader, queryFallback } from '../components/ui';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { MetricStrip } from '../components/MetricStrip';
 import { ReconciliationBanner } from '../components/ReconciliationBanner';
@@ -100,8 +100,9 @@ export function OrdersPage() {
     lineStages.refetch();
   };
 
-  if (list.loading && !list.rows.length) {
-    return <PageSkeleton />;
+  const fallback = queryFallback(list, 'Pedidos');
+  if (fallback) {
+    return fallback;
   }
 
   return (
