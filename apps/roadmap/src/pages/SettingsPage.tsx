@@ -19,7 +19,7 @@ export function SettingsPage() {
   const boards = useQuery<BoardRow>('list_boards', {});
   const people = useQuery<PersonRow>('list_people', {});
   const settings = useQuery<SettingRow>('get_settings', {});
-  const fallback = queryFallback(boards, 'Ajustes');
+  const fallback = queryFallback(boards, 'Ajustes') ?? queryFallback(people, 'Ajustes') ?? queryFallback(settings, 'Ajustes');
   if (fallback) return <>{fallback}</>;
   const setting = (name: string) => settings.rows.find((s) => s.name === name)?.value;
 
@@ -34,7 +34,7 @@ export function SettingsPage() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <span style={{ fontWeight: 600 }}>{b.name}</span>
                   <Pill tone="neutral" dot={false}>{b.key_prefix}</Pill>
-                  <span style={{ fontSize: 12.5, color: token.colorTextTertiary }}>{b.issue_count} issues</span>
+                  <span style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{b.issue_count} issues</span>
                 </div>
                 <div style={{ fontSize: 12.5, color: token.colorTextSecondary, marginTop: 2 }}>{b.description ?? 'Sem descrição'}</div>
               </div>

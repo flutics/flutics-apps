@@ -1,5 +1,3 @@
-import type { Tone } from '../flutics-ui';
-
 const TZ = 'America/Sao_Paulo';
 
 function span(ms: number): string {
@@ -29,19 +27,4 @@ export function dateLabel(iso: string, now = new Date()): string {
 
 export function clockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString('pt-BR', { timeZone: TZ, hour: '2-digit', minute: '2-digit' });
-}
-
-/** Due-date badge: overdue in red, within a day in amber, otherwise neutral. Null when no due date. */
-export function dueBadge(due_at: string | null, now = new Date()): { label: string; tone: Tone } | null {
-  if (!due_at) return null;
-  const left = new Date(due_at).getTime() - now.getTime();
-  if (left < 0) return { label: `Atrasada ${relTime(due_at, now)}`, tone: 'danger' };
-  return { label: `Entrega ${relTime(due_at, now)}`, tone: left < 24 * 3600000 ? 'warning' : 'neutral' };
-}
-
-/** Seconds as m:ss for audio length. */
-export function duration(seconds: number): string {
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
 }

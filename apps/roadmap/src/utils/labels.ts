@@ -6,9 +6,9 @@ export const STATUS: Record<IssueStatus, { label: string; tone: Tone }> = {
   todo: { label: 'A fazer', tone: 'info' },
   in_progress: { label: 'Em andamento', tone: 'primary' },
   in_review: { label: 'Em revisão', tone: 'warning' },
-  done: { label: 'Concluído', tone: 'success' },
-  canceled: { label: 'Cancelado', tone: 'neutral' },
-  duplicate: { label: 'Duplicado', tone: 'neutral' },
+  done: { label: 'Concluída', tone: 'success' },
+  canceled: { label: 'Cancelada', tone: 'neutral' },
+  duplicate: { label: 'Duplicada', tone: 'neutral' },
 };
 
 /** Kanban columns, in flow order. canceled/duplicate are terminal and live outside the board. */

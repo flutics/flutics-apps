@@ -16,11 +16,11 @@ function Column({ status, issues }: { status: (typeof BOARD_COLUMNS)[number]; is
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px' }}>
         <StatusDot status={status} />
         <span style={{ fontWeight: 600, fontSize: 13.5 }}>{STATUS[status].label}</span>
-        <span style={{ fontSize: 12.5, color: token.colorTextTertiary }}>{rows.length}</span>
-        <Button type="text" size="small" icon={<PlusOutlined />} aria-label={`Novo issue em ${STATUS[status].label}`} onClick={demo('Novo issue')} style={{ marginLeft: 'auto' }} />
+        <span style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{rows.length}</span>
+        <Button type="text" size="small" icon={<PlusOutlined />} aria-label={`Nova issue em ${STATUS[status].label}`} onClick={demo('Nova issue')} style={{ marginLeft: 'auto' }} />
       </div>
       <div style={{ display: 'grid', gap: 8, padding: '0 8px 10px', alignContent: 'start', minHeight: 120 }}>
-        {rows.length ? rows.map((i) => <IssueCard key={i.id} issue={i} />) : <div style={{ padding: 12, borderRadius: 10, border: `1px dashed ${token.colorBorder}`, textAlign: 'center', fontSize: 12.5, color: token.colorTextTertiary }}>Nenhuma issue</div>}
+        {rows.length ? rows.map((i) => <IssueCard key={i.id} issue={i} />) : <div style={{ padding: 12, borderRadius: 10, border: `1px dashed ${token.colorBorder}`, textAlign: 'center', fontSize: 12.5, color: token.colorTextSecondary }}>Nenhuma issue</div>}
       </div>
     </section>
   );
@@ -37,7 +37,7 @@ export function BoardPage() {
     <>
       <PageHeader
         title="Quadro"
-        subtitle={board ? `${board.name} · ${active.length} issues abertas` : 'Issues por status.'}
+        subtitle={board ? `${board.name} · ${active.filter((i) => i.status !== 'done').length} issues abertas` : 'Issues por status.'}
       />
       {issues.error ? (
         <ErrorState description="Verifique sua conexão e tente novamente." onRetry={() => void issues.refetch()} />
@@ -50,7 +50,7 @@ export function BoardPage() {
           ))}
         </div>
       ) : (
-        <EmptyState title="Nenhuma issue" description="Crie a primeira issue para começar o quadro." action={{ label: 'Novo issue', onClick: demo('Novo issue') }} />
+        <EmptyState title="Nenhuma issue" description="Crie a primeira issue para começar o quadro." action={{ label: 'Nova issue', onClick: demo('Nova issue') }} />
       )}
     </>
   );

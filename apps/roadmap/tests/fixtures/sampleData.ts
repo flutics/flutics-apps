@@ -28,7 +28,7 @@ const people: PersonRow[] = [
 ];
 const personName = (id: string | null) => people.find((p) => p.id === id)?.name ?? null;
 
-const boards: BoardRow[] = [{ id: 'b-1', name: 'Plataforma', key_prefix: 'FLU', description: 'Trabalho de plataforma e infraestrutura dos apps Flutics.', next_key: 141, issue_count: 16 }];
+const boards: BoardRow[] = [{ id: 'b-1', name: 'Plataforma', key_prefix: 'FLU', description: 'Trabalho de plataforma e infraestrutura dos apps Flutics.', next_key: 141, issue_count: 18 }];
 
 type Seed = {
   n: number;
@@ -56,6 +56,8 @@ const seeds: Seed[] = [
   { n: 134, title: 'Publish falha ao importar sales.contacts_v1 sem app publicado', status: 'todo', priority: 'high', area: 'integrations', plan: 'business-logic', sprint: 'sp-1', owner: 'u-caio', estimate: 2, labels: ['ci', 'imports'] },
   { n: 126, title: 'Migração Postgres 16 — índices do inbox', status: 'done', priority: 'high', area: 'data', plan: 'production-readiness', sprint: 'sp-1', owner: 'u-nina', estimate: 3 },
   { n: 127, title: 'Alertas de SLA no inbox', status: 'done', priority: 'medium', area: 'product', plan: 'roadmap', sprint: 'sp-1', owner: 'u-tiago', estimate: 3 },
+  { n: 121, title: 'Schema inicial do inbox', status: 'done', priority: 'high', area: 'data', plan: 'production-readiness', sprint: 'sp-0', owner: 'u-nina', estimate: 5 },
+  { n: 122, title: 'CI de validação dos apps', status: 'done', priority: 'medium', area: 'ops', plan: 'production-readiness', sprint: 'sp-0', owner: 'u-caio', estimate: 3 },
   { n: 139, title: 'Escopos de leitura por app para agentes', status: 'backlog', priority: 'medium', area: 'agents', plan: 'agent-access', owner: 'u-sofia', estimate: 2, parent: 'i-132' },
   { n: 140, title: 'Auditoria de ações de agente', status: 'backlog', priority: 'low', area: 'agents', plan: 'agent-access', estimate: 2, parent: 'i-132' },
   { n: 136, title: 'Transações idempotentes no billing', status: 'backlog', priority: 'high', area: 'data', plan: 'transactions', estimate: 5, labels: ['billing'] },
@@ -86,27 +88,28 @@ const issues: IssueRow[] = seeds.map((s, i) => ({
   duplicate_of: s.duplicate_of ?? null,
   owner_id: s.owner ?? null,
   owner_name: personName(s.owner ?? null),
-  sprint_name: s.sprint === 'sp-1' ? 'Ciclo 24' : s.sprint === 'sp-2' ? 'Ciclo 25' : null,
+  sprint_name: s.sprint === 'sp-1' ? 'Ciclo 24' : s.sprint === 'sp-0' ? 'Ciclo 23' : null,
   comment_count: s.n === 130 ? 3 : s.n === 128 ? 1 : 0,
   child_count: s.n === 132 ? 2 : 0,
 }));
 
 const sprints: SprintRow[] = [
-  { id: 'sp-1', board_id: 'b-1', name: 'Ciclo 24', goal: 'Fechar os itens de prontidão para produção e segurança.', start_date: '2026-11-17', end_date: '2026-11-28', state: 'active', capacity: 24, issue_count: 9, done_count: 2, points_total: 28, points_done: 6 },
-  { id: 'sp-2', board_id: 'b-1', name: 'Ciclo 25', goal: 'Escalabilidade de publish e acesso de agentes.', start_date: '2026-12-01', end_date: '2026-12-12', state: 'planned', capacity: 24, issue_count: 0, done_count: 0, points_total: 0, points_done: 0 },
-  { id: 'sp-0', board_id: 'b-1', name: 'Ciclo 23', goal: 'Schema do inbox e CI dos apps.', start_date: '2026-11-03', end_date: '2026-11-14', state: 'completed', capacity: 22, issue_count: 8, done_count: 8, points_total: 22, points_done: 22 },
+  { id: 'sp-1', board_id: 'b-1', name: 'Ciclo 24', goal: 'Fechar os itens de prontidão para produção e segurança.', start_date: '2026-11-16', end_date: '2026-11-27', state: 'active', capacity: 24, issue_count: 9, done_count: 2, points_total: 28, points_done: 6 },
+  { id: 'sp-2', board_id: 'b-1', name: 'Ciclo 25', goal: 'Escalabilidade de publish e acesso de agentes.', start_date: '2026-11-30', end_date: '2026-12-11', state: 'planned', capacity: 24, issue_count: 0, done_count: 0, points_total: 0, points_done: 0 },
+  { id: 'sp-0', board_id: 'b-1', name: 'Ciclo 23', goal: 'Schema do inbox e CI dos apps.', start_date: '2026-11-02', end_date: '2026-11-13', state: 'completed', capacity: 22, issue_count: 2, done_count: 2, points_total: 8, points_done: 8 },
 ];
 
 // Active-sprint burndown: remaining points per day vs. the ideal line.
 const burndown: BurndownPoint[] = [
-  { date: '2026-11-17', remaining: 28, ideal: 28 },
-  { date: '2026-11-18', remaining: 28, ideal: 25.2 },
-  { date: '2026-11-19', remaining: 25, ideal: 22.4 },
-  { date: '2026-11-20', remaining: 25, ideal: 19.6 },
-  { date: '2026-11-21', remaining: 25, ideal: 16.8 },
-  { date: '2026-11-24', remaining: 22, ideal: 14 },
-  { date: '2026-11-25', remaining: 22, ideal: 11.2 },
-  { date: '2026-11-26', remaining: 22, ideal: 8.4 },
+  { date: '2026-11-16', remaining: 28, ideal: 28 },
+  { date: '2026-11-17', remaining: 28, ideal: 24.9 },
+  { date: '2026-11-18', remaining: 25, ideal: 21.8 },
+  { date: '2026-11-19', remaining: 25, ideal: 18.7 },
+  { date: '2026-11-20', remaining: 25, ideal: 15.6 },
+  { date: '2026-11-23', remaining: 22, ideal: 12.4 },
+  { date: '2026-11-24', remaining: 22, ideal: 9.3 },
+  { date: '2026-11-25', remaining: 22, ideal: 6.2 },
+  { date: '2026-11-26', remaining: 22, ideal: 3.1 },
 ];
 
 const comments: CommentRow[] = [

@@ -13,7 +13,7 @@ export function PriorityIcon({ priority }: { priority: IssuePriority }) {
   if (priority === 'urgent') return <WarningFilled aria-label={label} title={label} style={{ color: token.colorError, fontSize: 14 }} />;
   const filled = priority === 'high' ? 3 : priority === 'medium' ? 2 : priority === 'low' ? 1 : 0;
   return (
-    <span aria-label={label} title={label} style={{ display: 'inline-flex', alignItems: 'flex-end', gap: 2, height: 14 }}>
+    <span role="img" aria-label={label} title={label} style={{ display: 'inline-flex', alignItems: 'flex-end', gap: 2, height: 14 }}>
       {[6, 9, 12].map((h, i) => (
         <span key={i} style={{ width: 3, height: h, borderRadius: 1, background: i < filled ? c.solid : token.colorFillSecondary }} />
       ))}
@@ -27,6 +27,7 @@ export function StatusDot({ status }: { status: IssueStatus }) {
   const done = status === 'done';
   return (
     <span
+      role="img"
       aria-label={STATUS[status].label}
       title={STATUS[status].label}
       style={{ width: 12, height: 12, borderRadius: 99, flexShrink: 0, border: `2px solid ${c.solid}`, background: done ? c.solid : 'transparent', display: 'inline-block' }}
@@ -41,13 +42,13 @@ export function IssueCard({ issue }: { issue: IssueRow }) {
       type="button"
       onClick={() => navigateApp(`/issue/${issue.issue_key}`)}
       className="inv-rowcard"
-      style={{ all: 'unset', boxSizing: 'border-box', cursor: 'pointer', display: 'block', width: '100%', padding: '10px 12px', borderRadius: 10, border: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}
+      style={{ font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', display: 'block', width: '100%', padding: '10px 12px', borderRadius: 10, border: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
         <PriorityIcon priority={issue.priority} />
-        <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12, color: token.colorTextTertiary, fontWeight: 600 }}>{issue.issue_key}</span>
+        <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12, color: token.colorTextSecondary, fontWeight: 600 }}>{issue.issue_key}</span>
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          {issue.estimate != null && <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{issue.estimate} pt</span>}
+          {issue.estimate != null && <span style={{ fontSize: 12, color: token.colorTextSecondary }}>{issue.estimate} pt</span>}
           {issue.owner_name && <Avatar name={issue.owner_name} size={22} tone="neutral" />}
         </span>
       </div>

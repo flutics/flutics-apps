@@ -1,15 +1,15 @@
-import { Button, Progress, theme } from 'antd';
+import { Button, Progress, Skeleton, theme } from 'antd';
 import { PlusOutlined, RocketOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import type { BurndownPoint, SprintRow } from '../data/model';
-import { EmptyState, PageHeader, Panel, Pill, queryFallback, useBreakpoint } from '../flutics-ui';
+import { EmptyState, ErrorState, PageHeader, Panel, Pill, queryFallback, useBreakpoint } from '../flutics-ui';
 import { SPRINT_STATE } from '../utils/labels';
 import { dateLabel } from '../utils/time';
 import { demo } from '../utils/demo';
 
 function Burndown({ points }: { points: BurndownPoint[] }) {
   const { token } = theme.useToken();
-  if (points.length < 2) return <div style={{ fontSize: 13, color: token.colorTextTertiary }}>O burndown aparece a partir do segundo dia do sprint.</div>;
+  if (points.length < 2) return <div style={{ fontSize: 13, color: token.colorTextSecondary }}>O burndown aparece a partir do segundo dia do sprint.</div>;
   const W = 100;
   const H = 100;
   const max = Math.max(...points.map((p) => Math.max(p.remaining, p.ideal))) || 1;
@@ -18,7 +18,7 @@ function Burndown({ points }: { points: BurndownPoint[] }) {
   const line = (sel: (p: BurndownPoint) => number) => points.map((p, i) => `${x(i)},${y(sel(p))}`).join(' ');
   const first = points[0];
   const last = points[points.length - 1];
-  const axis = { fontSize: 11.5, color: token.colorTextTertiary, fontVariantNumeric: 'tabular-nums' } as const;
+  const axis = { fontSize: 11.5, color: token.colorTextSecondary, fontVariantNumeric: 'tabular-nums' } as const;
   const key = (color: string, dashed: boolean, text: string) => (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
       <span aria-hidden style={{ width: 16, borderTop: `2px ${dashed ? 'dashed' : 'solid'} ${color}` }} />
@@ -64,6 +64,8 @@ function ActiveSprint() {
   const active = useQuery<SprintRow>('active_sprint', {});
   const s = active.rows[0];
   const burndown = useQuery<BurndownPoint>('sprint_burndown', { sprint_id: s?.id }, { enabled: !!s });
+  if (active.error) return <Panel title="Sprint ativo"><ErrorState onRetry={() => void active.refetch()} /></Panel>;
+  if (active.loading) return <Panel title="Sprint ativo"><Skeleton active /></Panel>;
   if (!s) return null;
   return (
     <Panel
@@ -78,7 +80,7 @@ function ActiveSprint() {
               <Pill tone={SPRINT_STATE[s.state].tone}>{SPRINT_STATE[s.state].label}</Pill>
             </div>
             <div style={{ fontSize: 13, color: token.colorTextSecondary, marginTop: 2 }}>{s.goal}</div>
-            {s.start_date && s.end_date && <div style={{ fontSize: 12.5, color: token.colorTextTertiary, marginTop: 4 }}>{dateLabel(s.start_date)} – {dateLabel(s.end_date)}</div>}
+            {s.start_date && s.end_date && <div style={{ fontSize: 12.5, color: token.colorTextSecondary, marginTop: 4 }}>{dateLabel(s.start_date)} – {dateLabel(s.end_date)}</div>}
           </div>
           <div style={{ display: 'grid', gap: 6 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>

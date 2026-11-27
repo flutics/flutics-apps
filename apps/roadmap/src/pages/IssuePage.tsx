@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
-import { Button, Dropdown, Input, theme } from 'antd';
+import { Button, Dropdown, Input, Skeleton, theme } from 'antd';
 import { DeleteOutlined, DownOutlined, EditOutlined, MoreOutlined } from '@ant-design/icons';
 import { navigateApp, useQuery } from '@flutics/sdk';
 import type { ActivityRow, CommentRow, IssuePriority, IssueRow } from '../data/model';
 import { STATUS_TRANSITIONS } from '../data/model';
-import { Avatar, EmptyState, Field, PageHeader, Panel, Pill, queryFallback, useBreakpoint } from '../flutics-ui';
+import { Avatar, EmptyState, ErrorState, Field, PageHeader, Panel, Pill, queryFallback, useBreakpoint } from '../flutics-ui';
 import { PriorityIcon, StatusDot } from '../components/IssueBits';
 import { AREA, PLAN, PRIORITY, STATUS } from '../utils/labels';
 import { clockTime, dateLabel, relTime } from '../utils/time';
@@ -32,7 +32,7 @@ function Properties({ issue, columns = 1 }: { issue: IssueRow; columns?: 1 | 2 }
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 14 }}>
       {row('Status', (
         <Dropdown trigger={['click']} menu={{ items: STATUS_TRANSITIONS[issue.status].map((s) => ({ key: s, label: STATUS[s].label, onClick: demo(`Mover para ${STATUS[s].label}`) })) }}>
-          <button type="button" style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <button type="button" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
             <StatusDot status={issue.status} /> {STATUS[issue.status].label} <DownOutlined style={{ fontSize: 10, color: token.colorTextTertiary }} />
           </button>
         </Dropdown>
@@ -47,8 +47,8 @@ function Properties({ issue, columns = 1 }: { issue: IssueRow; columns?: 1 | 2 }
       {issue.child_count > 0 && <div style={{ gridColumn: '1 / -1' }}>{row('Sub-issues', (
         <div style={{ display: 'grid', gap: 6 }}>
           {children.rows.map((c) => (
-            <button key={c.id} type="button" onClick={() => navigateApp(`/issue/${c.issue_key}`)} style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-              <StatusDot status={c.status} /> <span style={{ color: token.colorTextTertiary, fontVariantNumeric: 'tabular-nums' }}>{c.issue_key}</span> {c.title}
+            <button key={c.id} type="button" onClick={() => navigateApp(`/issue/${c.issue_key}`)} style={{ border: 0, background: 'none', padding: 0, font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+              <StatusDot status={c.status} /> <span style={{ color: token.colorTextSecondary, fontVariantNumeric: 'tabular-nums' }}>{c.issue_key}</span> {c.title}
             </button>
           ))}
         </div>
@@ -61,21 +61,22 @@ function Comments({ issueKey }: { issueKey: string }) {
   const { token } = theme.useToken();
   const comments = useQuery<CommentRow>('issue_comments', { issue_key: issueKey });
   return (
-    <Panel title={`Comentários (${comments.rows.length})`}>
+    <Panel title={comments.loading || comments.error ? 'Comentários' : `Comentários (${comments.rows.length})`}>
       <div style={{ display: 'grid', gap: 14 }}>
+        {comments.error ? <ErrorState onRetry={() => void comments.refetch()} /> : comments.loading && <Skeleton active />}
         {comments.rows.map((c) => (
           <div key={c.id} style={{ display: 'flex', gap: 10 }}>
             <Avatar name={c.author_name} size={30} tone="neutral" />
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
                 <span style={{ fontWeight: 600, fontSize: 13.5 }}>{c.author_name}</span>
-                <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{relTime(c.created_at)}</span>
+                <span style={{ fontSize: 12, color: token.colorTextSecondary }}>{relTime(c.created_at)}</span>
               </div>
               <div style={{ fontSize: 14, lineHeight: 1.5, marginTop: 2 }}>{c.body}</div>
             </div>
           </div>
         ))}
-        {!comments.rows.length && <div style={{ fontSize: 13, color: token.colorTextTertiary }}>Nenhum comentário ainda.</div>}
+        {!comments.rows.length && !comments.loading && !comments.error && <div style={{ fontSize: 13, color: token.colorTextSecondary }}>Nenhum comentário ainda.</div>}
         <div style={{ display: 'grid', gap: 8, borderTop: `1px solid ${token.colorBorderSecondary}`, paddingTop: 14 }}>
           <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} placeholder="Escreva um comentário" aria-label="Novo comentário" />
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
@@ -90,6 +91,8 @@ function Comments({ issueKey }: { issueKey: string }) {
 function Activity({ issueKey }: { issueKey: string }) {
   const { token } = theme.useToken();
   const activity = useQuery<ActivityRow>('issue_activity', { issue_key: issueKey });
+  if (activity.error) return <Panel title="Atividade"><ErrorState onRetry={() => void activity.refetch()} /></Panel>;
+  if (activity.loading) return <Panel title="Atividade"><Skeleton active /></Panel>;
   if (!activity.rows.length) return null;
   return (
     <Panel title="Atividade">
@@ -99,7 +102,7 @@ function Activity({ issueKey }: { issueKey: string }) {
             <span style={{ width: 7, height: 7, borderRadius: 99, background: token.colorTextTertiary, flexShrink: 0, transform: 'translateY(-1px)' }} />
             <div style={{ flex: 1, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '2px 12px' }}>
               <span><strong style={{ fontWeight: 600 }}>{a.actor_name}</strong> {activityText(a)}</span>
-              <span style={{ color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>{dateLabel(a.created_at)} {clockTime(a.created_at)}</span>
+              <span style={{ color: token.colorTextSecondary, whiteSpace: 'nowrap' }}>{dateLabel(a.created_at)} {clockTime(a.created_at)}</span>
             </div>
           </div>
         ))}

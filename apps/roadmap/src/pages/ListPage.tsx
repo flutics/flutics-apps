@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Select, Table, theme } from 'antd';
-import { navigateApp, useQuery } from '@flutics/sdk';
+import { Link, navigateApp, useQuery } from '@flutics/sdk';
 import type { IssueArea, IssuePriority, IssueRow, IssueStatus } from '../data/model';
 import { Avatar, EmptyState, PageHeader, Panel, Pill, RowCard, queryFallback, useBreakpoint } from '../flutics-ui';
 import { PriorityIcon, StatusDot } from '../components/IssueBits';
@@ -47,13 +47,13 @@ export function ListPage() {
               action={{ label: 'Limpar filtros', onClick: () => { setStatus(undefined); setPriority(undefined); setArea(undefined); } }}
             />
           ) : (
-            <EmptyState title="Nenhuma issue" description="Crie a primeira issue para começar a lista." action={{ label: 'Novo issue', onClick: demo('Novo issue') }} />
+            <EmptyState title="Nenhuma issue" description="Crie a primeira issue para começar a lista." action={{ label: 'Nova issue', onClick: demo('Nova issue') }} />
           )
         ) : mobile ? (
           <div style={{ display: 'grid', gap: 8, padding: 10 }}>
             {rows.map((i) => (
               <RowCard key={i.id} onClick={() => navigateApp(`/issue/${i.issue_key}`)}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: token.colorTextTertiary }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: token.colorTextSecondary }}>
                   <PriorityIcon priority={i.priority} />
                   <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{i.issue_key}</span>
                   <span>{AREA[i.area]}</span>
@@ -76,19 +76,19 @@ export function ListPage() {
             onRow={(i) => ({ onClick: () => navigateApp(`/issue/${i.issue_key}`) })}
             columns={[
               { title: '', dataIndex: 'priority', width: 36, align: 'center', render: (p: IssuePriority) => <PriorityIcon priority={p} /> },
-              { title: 'Chave', dataIndex: 'issue_key', width: 92, render: (k: string) => <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12.5, color: token.colorTextTertiary, fontWeight: 600 }}>{k}</span> },
+              { title: 'Chave', dataIndex: 'issue_key', width: 92, render: (k: string) => <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12.5, color: token.colorTextSecondary, fontWeight: 600 }}>{k}</span> },
               { title: 'Issue', dataIndex: 'title', render: (t: string, i: IssueRow) => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <StatusDot status={i.status} />
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 0 }}>
-                    <span style={{ fontWeight: 550 }}>{t}</span>
+                    <Link to={`/issue/${i.issue_key}`} style={{ fontWeight: 550, color: 'inherit' }}>{t}</Link>
                     {i.labels.map((l) => <Pill key={l} tone="neutral" dot={false}>{l}</Pill>)}
                   </div>
                 </div>
               ) },
               { title: 'Área', dataIndex: 'area', width: 120, render: (a: IssueArea) => <Pill tone="neutral" dot={false}>{AREA[a]}</Pill> },
               { title: 'Plano', dataIndex: 'plan', width: 200, render: (p: IssueRow['plan']) => (p ? <span style={{ fontSize: 13, color: token.colorTextSecondary }}>{PLAN[p]}</span> : '—') },
-              { title: 'Responsável', dataIndex: 'owner_name', width: 170, render: (n: string | null) => (n ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}><Avatar name={n} size={22} tone="neutral" />{n}</span> : <span style={{ color: token.colorTextTertiary }}>—</span>) },
+              { title: 'Responsável', dataIndex: 'owner_name', width: 170, render: (n: string | null) => (n ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap' }}><Avatar name={n} size={22} tone="neutral" />{n}</span> : <span style={{ color: token.colorTextSecondary }}>—</span>) },
               { title: 'Est.', dataIndex: 'estimate', width: 56, align: 'center', render: (e: number | null) => (e != null ? `${e}` : '—') },
             ]}
           />

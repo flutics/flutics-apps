@@ -50,9 +50,9 @@ export function AppShell({ children }: { children: ReactNode }) {
               backdropFilter: 'saturate(180%) blur(10px)',
             }}
           >
-            {mobile ? brand : <span style={{ fontSize: 13, color: token.colorTextTertiary }}>Plataforma · engenharia</span>}
-            <Button type="primary" icon={<PlusOutlined />} aria-label="Novo issue" onClick={demo('Novo issue')}>
-              {mobile ? '' : 'Novo issue'}
+            {mobile ? brand : <span style={{ fontSize: 13, color: token.colorTextSecondary }}>Plataforma · engenharia</span>}
+            <Button type="primary" icon={<PlusOutlined />} aria-label="Nova issue" onClick={demo('Nova issue')}>
+              {mobile ? '' : 'Nova issue'}
             </Button>
           </header>
           <main style={fluticsPageMainStyle(mobile)}>{children}</main>
