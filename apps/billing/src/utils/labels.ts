@@ -1,8 +1,3 @@
-import dayjs from 'dayjs';
-import 'dayjs/locale/pt-br';
-
-dayjs.locale('pt-br');
-
 export function formatDatePt(iso: string | null | undefined, locale = 'pt-BR'): string {
   if (!iso) return '—';
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
