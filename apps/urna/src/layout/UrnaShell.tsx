@@ -12,13 +12,14 @@ export function UrnaShell({ children }: { children: ReactNode }) {
   const { token } = theme.useToken();
   return (
     <ConfigProvider locale={fluticsPtBrLocale} theme={accentTheme}>
-      <style>{fluticsShellCss(token, 'urna-root')}</style>
+      <style>{`${fluticsShellCss(token, 'urna-root')}
+.urna-root .urna-key:active:not(:disabled) { transform: translateY(1px); filter: brightness(0.92); }`}</style>
       <div
         className="urna-root"
         style={{ minHeight: '100vh', background: token.colorBgLayout, display: 'flex', flexDirection: 'column', alignItems: 'center', padding: '20px 16px 32px' }}
       >
         <main style={{ width: '100%', maxWidth: 460, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', color: token.colorTextTertiary, fontSize: 12.5, letterSpacing: '0.04em' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifyContent: 'center', color: token.colorTextSecondary, fontSize: 12.5, letterSpacing: '0.04em' }}>
             Urna de simulação · Vila Aurora
           </div>
           {children}

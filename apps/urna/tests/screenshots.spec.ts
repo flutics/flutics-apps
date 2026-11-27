@@ -87,6 +87,11 @@ test('stage2 mobile link-invalido', async ({ page }) => {
   await shot(page, 'stage2-link-invalido.png');
 });
 
+test('stage2 mobile link-usado', async ({ page }) => {
+  await open(page, mobile, 'light', 'used');
+  await shot(page, 'stage2-link-usado.png');
+});
+
 test('stage2 desktop inicio', async ({ page }) => {
   await open(page, desktop, 'light');
   await shot(page, 'stage2-inicio-desktop.png');

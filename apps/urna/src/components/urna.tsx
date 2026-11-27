@@ -26,7 +26,7 @@ export function NumberBoxes({ digits, total }: { digits: string; total: number }
               fontWeight: 700,
               color: token.colorText,
               background: token.colorBgContainer,
-              border: `2px solid ${ch ? token.colorPrimary : token.colorBorder}`,
+              border: `2px solid ${ch ? token.colorText : token.colorBorder}`,
               borderRadius: 8,
             }}
           >
@@ -52,8 +52,7 @@ export function Keypad({ onKey, disabled }: { onKey: (d: string) => void; disabl
             onClick={() => onKey(k)}
             aria-label={`Dígito ${k}`}
             style={{
-              all: 'unset',
-              boxSizing: 'border-box',
+              padding: 0,
               cursor: disabled ? 'not-allowed' : 'pointer',
               textAlign: 'center',
               height: 56,
@@ -91,26 +90,28 @@ type ActionProps = {
 export function ActionBar({ onCorrige, onBranco, onConfirma, corrigeEnabled, brancoEnabled, confirmaEnabled }: ActionProps) {
   const { token } = theme.useToken();
   const base = {
-    all: 'unset' as const,
-    boxSizing: 'border-box' as const,
-    textAlign: 'center' as const,
     height: 54,
-    lineHeight: '54px',
+    padding: 0,
+    border: '1px solid transparent',
+    fontFamily: 'inherit',
     fontWeight: 700,
     fontSize: 14,
     letterSpacing: '0.04em',
     borderRadius: 10,
     cursor: 'pointer',
   };
+  // Enabled keys carry the urna's own colours in both themes; disabled keys go flat.
+  const key = (enabled: boolean, background: string) =>
+    enabled ? { background, color: '#111827' } : { background: token.colorFillTertiary, color: token.colorTextTertiary, cursor: 'not-allowed' };
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
-      <button type="button" onClick={onCorrige} disabled={!corrigeEnabled} style={{ ...base, color: '#fff', background: token.colorWarning, opacity: corrigeEnabled ? 1 : 0.45, cursor: corrigeEnabled ? 'pointer' : 'not-allowed' }}>
-        CORRIGE
-      </button>
-      <button type="button" onClick={onBranco} disabled={!brancoEnabled} style={{ ...base, color: brancoEnabled ? token.colorText : token.colorTextTertiary, background: brancoEnabled ? token.colorBgContainer : token.colorFillTertiary, border: `1px solid ${token.colorBorder}`, cursor: brancoEnabled ? 'pointer' : 'not-allowed' }}>
+      <button type="button" onClick={onBranco} disabled={!brancoEnabled} style={{ ...base, ...key(brancoEnabled, '#FFFFFF'), borderColor: token.colorBorder }}>
         BRANCO
       </button>
-      <button type="button" onClick={onConfirma} disabled={!confirmaEnabled} style={{ ...base, color: '#fff', background: token.colorSuccess, opacity: confirmaEnabled ? 1 : 0.45, cursor: confirmaEnabled ? 'pointer' : 'not-allowed' }}>
+      <button type="button" onClick={onCorrige} disabled={!corrigeEnabled} style={{ ...base, ...key(corrigeEnabled, '#F59E0B') }}>
+        CORRIGE
+      </button>
+      <button type="button" onClick={onConfirma} disabled={!confirmaEnabled} style={{ ...base, ...key(confirmaEnabled, '#22C55E') }}>
         CONFIRMA
       </button>
     </div>

@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Button, Result, theme } from 'antd';
-import { CheckCircleFilled } from '@ant-design/icons';
+import { useState, type ReactNode } from 'react';
+import { Button, theme } from 'antd';
+import { CheckCircleFilled, CheckOutlined, DisconnectOutlined, ProfileOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import type { UrnaCandidatoRow, UrnaCargoRow, UrnaLinkRow, UrnaPartidoRow } from '../data/model';
 import { resolve } from '../data/resolve';
@@ -8,34 +8,55 @@ import { EmptyState, ErrorState, PageSkeleton, mono } from '../flutics-ui';
 import { ActionBar, Keypad, NumberBoxes } from '../components/urna';
 import { demo } from '../utils/demo';
 
+function Foto({ src, size }: { src: string | null; size: number }) {
+  const { token } = theme.useToken();
+  const style = { width: size, height: size, borderRadius: 10, objectFit: 'cover' as const, border: `1px solid ${token.colorBorderSecondary}` };
+  // The name is always written next to the photo, so the image itself is decorative.
+  return src ? <img src={src} alt="" style={style} /> : <div style={{ ...style, background: token.colorFillSecondary }} />;
+}
+
 function CandidatoCard({ c, cargo }: { c: UrnaCandidatoRow; cargo: UrnaCargoRow }) {
   const { token } = theme.useToken();
+  const vice = cargo.possui_vice && c.vice_nome;
   const line = (label: string, value: string) => (
-    <div style={{ display: 'flex', gap: 8 }}>
-      <span style={{ fontSize: 12.5, color: token.colorTextTertiary, width: 64, flexShrink: 0 }}>{label}</span>
-      <span style={{ fontSize: 14, fontWeight: 600 }}>{value}</span>
+    <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+      <span style={{ fontSize: 12.5, color: token.colorTextSecondary, width: 56, flexShrink: 0 }}>{label}</span>
+      <span style={{ fontSize: 15, fontWeight: 600 }}>{value}</span>
     </div>
   );
   return (
-    <div style={{ display: 'flex', gap: 14 }}>
-      <div style={{ flex: 1, minWidth: 0, display: 'grid', gap: 6, alignContent: 'center' }}>
+    <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'grid', gap: 8 }}>
         {line('Nome', c.nome)}
         {line('Partido', c.partido)}
-        {cargo.possui_vice && c.vice_nome && line('Vice', c.vice_nome)}
+        {vice && line('Vice', `${c.vice_nome}${c.vice_partido ? ` (${c.vice_partido})` : ''}`)}
       </div>
-      {c.foto_data_url ? (
-        <img src={c.foto_data_url} alt={c.nome} width={96} height={96} style={{ borderRadius: 12, objectFit: 'cover', flexShrink: 0, border: `1px solid ${token.colorBorderSecondary}` }} />
-      ) : (
-        <div style={{ width: 96, height: 96, borderRadius: 12, background: token.colorFillSecondary }} />
-      )}
+      <div style={{ display: 'grid', gap: 8, justifyItems: 'end', flexShrink: 0 }}>
+        <Foto src={c.foto_data_url} size={96} />
+        {vice && <Foto src={c.vice_foto_data_url} size={48} />}
+      </div>
     </div>
   );
 }
 
-function Banner({ title, tone }: { title: string; tone: 'neutral' | 'danger' }) {
+function Banner({ title, detail, tone = 'neutral' }: { title: string; detail?: string; tone?: 'neutral' | 'danger' }) {
   const { token } = theme.useToken();
-  const color = tone === 'danger' ? token.colorError : token.colorTextSecondary;
-  return <div style={{ textAlign: 'center', padding: '22px 0', fontSize: 22, fontWeight: 700, letterSpacing: '0.06em', color }}>{title}</div>;
+  return (
+    <div style={{ textAlign: 'center' }}>
+      {detail && <div style={{ fontSize: 14, color: token.colorTextSecondary, marginBottom: 6 }}>{detail}</div>}
+      <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: '0.04em', color: tone === 'danger' ? token.colorError : token.colorText }}>{title}</div>
+    </div>
+  );
+}
+
+/** The ballot-box panel that every kiosk screen sits in. */
+function Panel({ children }: { children: ReactNode }) {
+  const { token } = theme.useToken();
+  return (
+    <div style={{ background: token.colorBgContainer, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 16, overflow: 'hidden', boxShadow: '0 8px 24px rgba(16,24,40,0.06)' }}>
+      {children}
+    </div>
+  );
 }
 
 function Ballot({ cargos, candidatos, partidos, total, onDone }: { cargos: UrnaCargoRow[]; candidatos: UrnaCandidatoRow[]; partidos: UrnaPartidoRow[]; total: number; onDone: () => void }) {
@@ -70,32 +91,29 @@ function Ballot({ cargos, candidatos, partidos, total, onDone }: { cargos: UrnaC
   };
 
   return (
-    <div style={{ background: token.colorBgContainer, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 16, overflow: 'hidden', boxShadow: '0 8px 24px rgba(16,24,40,0.06)' }}>
+    <Panel>
       <div style={{ background: token.colorPrimary, color: '#fff', padding: '12px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontSize: 11.5, opacity: 0.85, letterSpacing: '0.08em' }}>SEU VOTO PARA</div>
-          <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '0.04em' }}>{cargo.nome.toUpperCase()}</div>
+          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: '0.04em' }}>{cargo.nome.toUpperCase()}</h1>
         </div>
-        <div style={{ fontSize: 12, opacity: 0.85, fontFamily: mono }}>{index + 1}/{total}</div>
+        <div style={{ fontSize: 13 }}>Cargo {index + 1} de {total}</div>
       </div>
 
       <div style={{ padding: 18, display: 'grid', gap: 16 }}>
         <NumberBoxes digits={digits} total={cargo.digitos} />
 
-        <div style={{ minHeight: 120, display: 'grid', alignContent: 'center' }} aria-live="polite">
+        <div style={{ minHeight: 168, display: 'grid', alignContent: 'center' }} aria-live="polite">
           {branco ? (
-            <Banner title="VOTO EM BRANCO" tone="neutral" />
+            <Banner title="VOTO EM BRANCO" />
           ) : res.kind === 'candidato' ? (
             <CandidatoCard c={res.candidato} cargo={cargo} />
           ) : res.kind === 'legenda' ? (
-            <div style={{ textAlign: 'center', padding: '14px 0' }}>
-              <div style={{ fontSize: 13, color: token.colorTextTertiary, letterSpacing: '0.06em' }}>VOTO DE LEGENDA</div>
-              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{res.partido.sigla}</div>
-            </div>
+            <Banner title={res.partido.sigla} detail="VOTO DE LEGENDA" />
           ) : res.kind === 'nulo' ? (
-            <Banner title="VOTO NULO" tone="danger" />
+            <Banner title="VOTO NULO" detail="NÚMERO ERRADO" tone="danger" />
           ) : (
-            <div style={{ textAlign: 'center', color: token.colorTextTertiary, fontSize: 14 }}>
+            <div style={{ textAlign: 'center', color: token.colorTextSecondary, fontSize: 14 }}>
               {cargo.voto_em_legenda ? 'Digite o número do candidato ou do partido' : 'Digite o número do seu candidato'}
             </div>
           )}
@@ -111,7 +129,7 @@ function Ballot({ cargos, candidatos, partidos, total, onDone }: { cargos: UrnaC
           confirmaEnabled={confirmaEnabled}
         />
       </div>
-    </div>
+    </Panel>
   );
 }
 
@@ -124,37 +142,75 @@ export function UrnaPage() {
   const [done, setDone] = useState(false);
   const { token } = theme.useToken();
 
-  if (linkQ.error || cargosQ.error) return <ErrorState description="Não foi possível abrir a urna. Tente novamente." onRetry={() => { void linkQ.refetch(); void cargosQ.refetch(); }} />;
-  if (linkQ.loading || cargosQ.loading) return <PageSkeleton />;
+  // The ballot waits for all four: without candidates, a valid number would read as VOTO NULO.
+  const queries = [linkQ, cargosQ, candidatosQ, partidosQ];
+  if (queries.some((q) => q.error)) {
+    return (
+      <Panel>
+        <ErrorState description="Não foi possível abrir a urna. Tente novamente." onRetry={() => queries.forEach((q) => void q.refetch())} />
+      </Panel>
+    );
+  }
+  if (queries.some((q) => q.loading)) return <PageSkeleton />;
 
   const link = linkQ.rows[0];
   const cargos = [...cargosQ.rows].sort((a, b) => a.ordem - b.ordem);
+  const blocked = !link?.has_link
+    ? { icon: <DisconnectOutlined />, title: 'Link inválido', description: 'Peça um novo link de votação à mesa receptora.' }
+    : link.used_at
+      ? { icon: <CheckOutlined />, title: 'Voto já registrado', description: 'Este link já foi usado. Cada link vale para um único voto.' }
+      : !cargos.length
+        ? { icon: <ProfileOutlined />, title: 'Nenhum cargo em votação', description: 'Avise a mesa receptora.' }
+        : null;
 
-  if (!link || !link.has_link) return <EmptyState title="Link inválido" description="Peça um novo link de votação à mesa receptora." />;
-  if (link.used_at) return <EmptyState title="Voto já registrado" description="Este link já foi utilizado." />;
+  if (blocked) {
+    return (
+      <Panel>
+        <EmptyState {...blocked} />
+      </Panel>
+    );
+  }
 
   if (done) {
     return (
-      <Result
-        icon={<CheckCircleFilled style={{ color: token.colorSuccess }} />}
-        title="FIM"
-        subTitle="Seu voto foi registrado. Obrigado por participar da simulação."
-      />
+      <Panel>
+        <div role="status" style={{ textAlign: 'center', padding: '72px 24px' }}>
+          <h1 style={{ margin: 0, fontSize: 96, lineHeight: 1, fontWeight: 800, letterSpacing: '0.06em' }}>FIM</h1>
+          <div style={{ marginTop: 24, fontSize: 18, fontWeight: 600 }}>
+            <CheckCircleFilled aria-hidden style={{ color: token.colorSuccess, marginRight: 8 }} />
+            Seu voto foi registrado
+          </div>
+          <div style={{ marginTop: 6, fontSize: 14, color: token.colorTextSecondary }}>Obrigado por participar da simulação.</div>
+        </div>
+      </Panel>
     );
   }
 
   if (!started) {
     return (
-      <div style={{ textAlign: 'center', padding: '24px 8px', display: 'grid', gap: 16, justifyItems: 'center' }}>
-        <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700 }}>Pronto para votar</h1>
-        <div style={{ fontSize: 15, color: 'inherit' }}>Você vai votar para <strong>{cargos.length}</strong> {cargos.length === 1 ? 'cargo' : 'cargos'}.</div>
-        <div style={{ fontSize: 13, opacity: 0.7 }}>{link.label}</div>
-        <Button type="primary" size="large" onClick={() => setStarted(true)} style={{ height: 52, paddingInline: 40, fontSize: 16, fontWeight: 600 }}>
-          Iniciar votação
-        </Button>
-      </div>
+      <Panel>
+        <div style={{ textAlign: 'center', padding: '32px 24px', display: 'grid', gap: 20, justifyItems: 'center' }}>
+          <div>
+            <h1 style={{ margin: 0, fontSize: 24, fontWeight: 700 }}>Pronto para votar</h1>
+            {link.label && <div style={{ marginTop: 4, fontSize: 13.5, color: token.colorTextSecondary }}>{link.label}</div>}
+          </div>
+          {/* The voting order is a real sequence, so it is numbered. */}
+          <ol style={{ margin: 0, padding: 0, listStyle: 'none', alignSelf: 'stretch', justifySelf: 'stretch', textAlign: 'left' }}>
+            {cargos.map((c, i) => (
+              <li key={c.id} style={{ display: 'flex', alignItems: 'baseline', gap: 12, padding: '12px 4px', borderTop: `1px solid ${token.colorBorderSecondary}` }}>
+                <span style={{ fontFamily: mono, fontWeight: 700 }}>{i + 1}</span>
+                <span style={{ fontWeight: 600, flex: 1 }}>{c.nome}</span>
+                <span style={{ fontSize: 13, color: token.colorTextSecondary }}>{c.digitos} dígitos</span>
+              </li>
+            ))}
+          </ol>
+          <Button type="primary" size="large" block onClick={() => setStarted(true)} style={{ height: 52, fontSize: 16, fontWeight: 600 }}>
+            Iniciar votação
+          </Button>
+        </div>
+      </Panel>
     );
   }
 
-  return <Ballot cargos={cargos} candidatos={candidatosQ.rows} partidos={partidosQ.rows} total={link.total_cargos} onDone={() => setDone(true)} />;
+  return <Ballot cargos={cargos} candidatos={candidatosQ.rows} partidos={partidosQ.rows} total={cargos.length} onDone={() => setDone(true)} />;
 }

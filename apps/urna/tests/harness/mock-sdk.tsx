@@ -24,11 +24,14 @@ export function useAppRoute() {
 type Result<T> = { columns: { name: string; type: string }[]; rows: T[]; row_count: number; ms: number };
 const table = <T,>(rows: T[]): Result<T> => ({ columns: [], rows, row_count: rows.length, ms: 1 });
 
+// Screenshot states: ?state=loading|error|used|empty (empty = no link → "Link inválido").
+const STATE = new URLSearchParams(window.location.search).get('state');
+
 // Query ids the UI reads; these are imports from the Cadastro app. Composer wires them when the backend is ready.
 function queryRows(id: string): unknown[] {
   switch (id) {
     case 'urna_link':
-      return [SAMPLE.link];
+      return [STATE === 'used' ? { ...SAMPLE.link, used_at: '2026-11-26T14:10:00-03:00' } : SAMPLE.link];
     case 'urna_cargos':
       return SAMPLE.cargos;
     case 'urna_candidatos':
@@ -42,8 +45,6 @@ function queryRows(id: string): unknown[] {
   }
 }
 
-// Screenshot states: ?state=loading|error|empty (empty = no link → "Link inválido").
-const STATE = new URLSearchParams(window.location.search).get('state');
 const MOCK_ERROR = Object.assign(new Error('Falha de rede ao consultar o servidor.'), { name: 'FluticsError', code: 'network' });
 
 export function useQuery<T = unknown>(id: string, _args?: Record<string, unknown>, opts?: { enabled?: boolean }) {

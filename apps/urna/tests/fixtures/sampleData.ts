@@ -57,6 +57,6 @@ const candidatos: UrnaCandidatoRow[] = seeds.map((s, i) => {
   };
 });
 
-const link: UrnaLinkRow = { label: 'Sala 102 — urna 1', used_at: null, total_cargos: cargos.length, has_link: true };
+const link: UrnaLinkRow = { label: 'Sala 102, eleitor 05', used_at: null, total_cargos: cargos.length, has_link: true };
 
 export const SAMPLE = { cargos, partidos, candidatos, fotos, link };
