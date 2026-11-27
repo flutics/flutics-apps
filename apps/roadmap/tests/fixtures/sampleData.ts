@@ -28,7 +28,7 @@ const people: PersonRow[] = [
 ];
 const personName = (id: string | null) => people.find((p) => p.id === id)?.name ?? null;
 
-const boards: BoardRow[] = [{ id: 'b-1', name: 'Plataforma', key_prefix: 'FLU', description: 'Trabalho de plataforma e infraestrutura dos apps Flutics.', next_key: 141, issue_count: 15 }];
+const boards: BoardRow[] = [{ id: 'b-1', name: 'Plataforma', key_prefix: 'FLU', description: 'Trabalho de plataforma e infraestrutura dos apps Flutics.', next_key: 141, issue_count: 16 }];
 
 type Seed = {
   n: number;
@@ -111,7 +111,7 @@ const burndown: BurndownPoint[] = [
 
 const comments: CommentRow[] = [
   { id: 'c-1', issue_id: 'i-130', body: 'Consegui ler o segredo do cofre pelo nome. Falta cobrir a rotação sem derrubar o webhook ativo.', author_name: 'Sofia Marques', created_at: '2026-11-25T11:20:00-03:00' },
-  { id: 'c-2', issue_id: 'i-130', body: 'Podemos manter os dois segredos válidos por 24 h durante a troca. Alinho com ops o janela.', author_name: 'Rafael Antunes', created_at: '2026-11-25T16:05:00-03:00' },
+  { id: 'c-2', issue_id: 'i-130', body: 'Podemos manter os dois segredos válidos por 24 h durante a troca. Alinho com ops a janela.', author_name: 'Rafael Antunes', created_at: '2026-11-25T16:05:00-03:00' },
   { id: 'c-3', issue_id: 'i-130', body: 'Fechado. Deixo o publish lendo só o nome do segredo e documento no runbook.', author_name: 'Sofia Marques', created_at: '2026-11-26T09:40:00-03:00' },
   { id: 'c-4', issue_id: 'i-128', body: 'Limite inicial de 30 publicações por minuto por workspace; acima disso o CLI recebe 429 com Retry-After.', author_name: 'Tiago Barros', created_at: '2026-11-26T10:15:00-03:00' },
 ];

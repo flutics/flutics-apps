@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Button, Dropdown, Input, theme } from 'antd';
 import { DeleteOutlined, DownOutlined, EditOutlined, MoreOutlined } from '@ant-design/icons';
 import { navigateApp, useQuery } from '@flutics/sdk';
-import type { ActivityRow, CommentRow, IssueRow } from '../data/model';
+import type { ActivityRow, CommentRow, IssuePriority, IssueRow } from '../data/model';
 import { STATUS_TRANSITIONS } from '../data/model';
 import { Avatar, EmptyState, Field, PageHeader, Panel, Pill, queryFallback, useBreakpoint } from '../flutics-ui';
 import { PriorityIcon, StatusDot } from '../components/IssueBits';
@@ -10,18 +10,26 @@ import { AREA, PLAN, PRIORITY, STATUS } from '../utils/labels';
 import { clockTime, dateLabel, relTime } from '../utils/time';
 import { demo } from '../utils/demo';
 
+const FIELD: Record<string, string> = { priority: 'prioridade', sprint: 'sprint', estimate: 'estimativa', area: 'área', plan: 'plano', owner: 'responsável', title: 'título' };
+
 function activityText(a: ActivityRow): string {
   if (a.kind === 'status_change') return `moveu de ${a.from_status ? STATUS[a.from_status].label : '—'} para ${a.to_status ? STATUS[a.to_status].label : '—'}`;
-  if (a.kind === 'field_change') return `alterou ${a.field_name} de "${a.old_value ?? '—'}" para "${a.new_value ?? '—'}"`;
+  if (a.kind === 'field_change') {
+    const field = FIELD[a.field_name ?? ''] ?? a.field_name;
+    const value = (v: string) => (a.field_name === 'priority' ? (PRIORITY[v as IssuePriority]?.label ?? v) : v);
+    if (a.old_value == null) return `definiu ${field}: ${a.new_value != null ? value(a.new_value) : '—'}`;
+    if (a.new_value == null) return `removeu ${field}: ${value(a.old_value)}`;
+    return `alterou ${field} de ${value(a.old_value)} para ${value(a.new_value)}`;
+  }
   return 'comentou';
 }
 
-function Properties({ issue }: { issue: IssueRow }) {
+function Properties({ issue, columns = 1 }: { issue: IssueRow; columns?: 1 | 2 }) {
   const { token } = theme.useToken();
   const children = useQuery<IssueRow>('issue_children', { parent_id: issue.id }, { enabled: issue.child_count > 0 });
   const row = (label: string, value: ReactNode) => <Field label={label}>{value}</Field>;
   return (
-    <div style={{ display: 'grid', gap: 14 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 14 }}>
       {row('Status', (
         <Dropdown trigger={['click']} menu={{ items: STATUS_TRANSITIONS[issue.status].map((s) => ({ key: s, label: STATUS[s].label, onClick: demo(`Mover para ${STATUS[s].label}`) })) }}>
           <button type="button" style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
@@ -36,7 +44,7 @@ function Properties({ issue }: { issue: IssueRow }) {
       {row('Sprint', issue.sprint_name ?? 'Sem sprint')}
       {row('Estimativa', issue.estimate != null ? `${issue.estimate} pontos` : '—')}
       {row('Etiquetas', issue.labels.length ? <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{issue.labels.map((l) => <Pill key={l} tone="neutral" dot={false}>{l}</Pill>)}</span> : '—')}
-      {issue.child_count > 0 && row('Sub-issues', (
+      {issue.child_count > 0 && <div style={{ gridColumn: '1 / -1' }}>{row('Sub-issues', (
         <div style={{ display: 'grid', gap: 6 }}>
           {children.rows.map((c) => (
             <button key={c.id} type="button" onClick={() => navigateApp(`/issue/${c.issue_key}`)} style={{ all: 'unset', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
@@ -44,7 +52,7 @@ function Properties({ issue }: { issue: IssueRow }) {
             </button>
           ))}
         </div>
-      ))}
+      ))}</div>}
     </div>
   );
 }
@@ -53,7 +61,7 @@ function Comments({ issueKey }: { issueKey: string }) {
   const { token } = theme.useToken();
   const comments = useQuery<CommentRow>('issue_comments', { issue_key: issueKey });
   return (
-    <Panel title={`Comentários · ${comments.rows.length}`}>
+    <Panel title={`Comentários (${comments.rows.length})`}>
       <div style={{ display: 'grid', gap: 14 }}>
         {comments.rows.map((c) => (
           <div key={c.id} style={{ display: 'flex', gap: 10 }}>
@@ -89,8 +97,10 @@ function Activity({ issueKey }: { issueKey: string }) {
         {activity.rows.map((a) => (
           <div key={a.id} style={{ display: 'flex', gap: 10, alignItems: 'baseline', fontSize: 13 }}>
             <span style={{ width: 7, height: 7, borderRadius: 99, background: token.colorTextTertiary, flexShrink: 0, transform: 'translateY(-1px)' }} />
-            <span><strong style={{ fontWeight: 600 }}>{a.actor_name}</strong> {activityText(a)}</span>
-            <span style={{ marginLeft: 'auto', color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>{dateLabel(a.created_at)} {clockTime(a.created_at)}</span>
+            <div style={{ flex: 1, display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '2px 12px' }}>
+              <span><strong style={{ fontWeight: 600 }}>{a.actor_name}</strong> {activityText(a)}</span>
+              <span style={{ color: token.colorTextTertiary, whiteSpace: 'nowrap' }}>{dateLabel(a.created_at)} {clockTime(a.created_at)}</span>
+            </div>
           </div>
         ))}
       </div>
@@ -106,13 +116,17 @@ export function IssuePage({ issueKey }: { issueKey: string }) {
   const issue = detail.rows[0];
   if (!issue) return <><PageHeader title="Issue" back={{ to: '/lista', label: 'Lista' }} /><Panel><EmptyState title="Issue não encontrada" description="Ela pode ter sido removida." /></Panel></>;
 
+  const description = (
+    <Panel>
+      <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', maxWidth: '70ch' }}>
+        {issue.description ?? <span style={{ opacity: 0.6 }}>Sem descrição.</span>}
+      </div>
+    </Panel>
+  );
   const main = (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <Panel>
-        <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
-          {issue.description ?? <span style={{ opacity: 0.6 }}>Sem descrição.</span>}
-        </div>
-      </Panel>
+    <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
+      {description}
+      {mobile && <Panel title="Detalhes"><Properties issue={issue} columns={2} /></Panel>}
       <Comments issueKey={issueKey} />
       <Activity issueKey={issueKey} />
     </div>
@@ -138,10 +152,7 @@ export function IssuePage({ issueKey }: { issueKey: string }) {
         }
       />
       {mobile ? (
-        <div style={{ display: 'grid', gap: 16 }}>
-          <Panel title="Detalhes"><Properties issue={issue} /></Panel>
-          {main}
-        </div>
+        main
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 300px', gap: 16, alignItems: 'start' }}>
           {main}

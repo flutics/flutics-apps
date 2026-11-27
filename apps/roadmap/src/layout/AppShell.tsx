@@ -51,7 +51,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             }}
           >
             {mobile ? brand : <span style={{ fontSize: 13, color: token.colorTextTertiary }}>Plataforma · engenharia</span>}
-            <Button type="primary" icon={<PlusOutlined />} onClick={demo('Novo issue')}>
+            <Button type="primary" icon={<PlusOutlined />} aria-label="Novo issue" onClick={demo('Novo issue')}>
               {mobile ? '' : 'Novo issue'}
             </Button>
           </header>

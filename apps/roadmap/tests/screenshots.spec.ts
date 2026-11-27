@@ -43,6 +43,8 @@ const mobileViews = [
   { name: 'quadro-mobile', hash: '#/' },
   { name: 'lista-mobile', hash: '#/lista' },
   { name: 'issue-mobile', hash: '#/issue/FLU-130' },
+  { name: 'sprints-mobile', hash: '#/sprints' },
+  { name: 'ajustes-mobile', hash: '#/ajustes' },
 ];
 for (const { name, hash } of mobileViews) {
   test(`stage2 mobile ${name}`, async ({ page }) => {

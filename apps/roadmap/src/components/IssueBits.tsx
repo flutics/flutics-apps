@@ -48,7 +48,7 @@ export function IssueCard({ issue }: { issue: IssueRow }) {
         <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12, color: token.colorTextTertiary, fontWeight: 600 }}>{issue.issue_key}</span>
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           {issue.estimate != null && <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{issue.estimate} pt</span>}
-          {issue.owner_name && <Avatar name={issue.owner_name} size={20} tone="neutral" />}
+          {issue.owner_name && <Avatar name={issue.owner_name} size={22} tone="neutral" />}
         </span>
       </div>
       <div style={{ fontSize: 13.5, fontWeight: 550, lineHeight: 1.35, marginBottom: 8 }}>{issue.title}</div>

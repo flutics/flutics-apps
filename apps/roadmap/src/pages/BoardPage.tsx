@@ -2,16 +2,17 @@ import { Button, theme } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import type { BoardRow, IssueRow } from '../data/model';
-import { EmptyState, ErrorState, PageHeader, PageSkeleton } from '../flutics-ui';
+import { EmptyState, ErrorState, PageHeader, PageSkeleton, useBreakpoint } from '../flutics-ui';
 import { IssueCard, StatusDot } from '../components/IssueBits';
 import { BOARD_COLUMNS, STATUS } from '../utils/labels';
 import { demo } from '../utils/demo';
 
 function Column({ status, issues }: { status: (typeof BOARD_COLUMNS)[number]; issues: IssueRow[] }) {
   const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
   const rows = issues.filter((i) => i.status === status).sort((a, b) => a.position - b.position);
   return (
-    <div style={{ flex: '0 0 276px', display: 'flex', flexDirection: 'column', background: token.colorBgLayout, borderRadius: 14 }}>
+    <section aria-label={STATUS[status].label} style={{ flex: mobile ? '0 0 82%' : '1 0 208px', minWidth: 0, scrollSnapAlign: 'start', display: 'flex', flexDirection: 'column', background: token.colorFillQuaternary, borderRadius: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 12px' }}>
         <StatusDot status={status} />
         <span style={{ fontWeight: 600, fontSize: 13.5 }}>{STATUS[status].label}</span>
@@ -19,9 +20,9 @@ function Column({ status, issues }: { status: (typeof BOARD_COLUMNS)[number]; is
         <Button type="text" size="small" icon={<PlusOutlined />} aria-label={`Novo issue em ${STATUS[status].label}`} onClick={demo('Novo issue')} style={{ marginLeft: 'auto' }} />
       </div>
       <div style={{ display: 'grid', gap: 8, padding: '0 8px 10px', alignContent: 'start', minHeight: 120 }}>
-        {rows.length ? rows.map((i) => <IssueCard key={i.id} issue={i} />) : <div style={{ padding: 12, fontSize: 12.5, color: token.colorTextTertiary }}>—</div>}
+        {rows.length ? rows.map((i) => <IssueCard key={i.id} issue={i} />) : <div style={{ padding: 12, borderRadius: 10, border: `1px dashed ${token.colorBorder}`, textAlign: 'center', fontSize: 12.5, color: token.colorTextTertiary }}>Nenhuma issue</div>}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -37,14 +38,13 @@ export function BoardPage() {
       <PageHeader
         title="Quadro"
         subtitle={board ? `${board.name} · ${active.length} issues abertas` : 'Issues por status.'}
-        extra={<Button type="primary" icon={<PlusOutlined />} onClick={demo('Novo issue')}>Novo issue</Button>}
       />
       {issues.error ? (
         <ErrorState description="Verifique sua conexão e tente novamente." onRetry={() => void issues.refetch()} />
       ) : issues.loading ? (
         <PageSkeleton />
       ) : active.length ? (
-        <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 8 }}>
+        <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 8, scrollSnapType: 'x proximity' }}>
           {BOARD_COLUMNS.map((s) => (
             <Column key={s} status={s} issues={active} />
           ))}

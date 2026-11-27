@@ -1,35 +1,66 @@
-import { Button, theme } from 'antd';
+import { Button, Progress, theme } from 'antd';
 import { PlusOutlined, RocketOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import type { BurndownPoint, SprintRow } from '../data/model';
-import { EmptyState, Meter, PageHeader, Panel, Pill, queryFallback } from '../flutics-ui';
+import { EmptyState, PageHeader, Panel, Pill, queryFallback, useBreakpoint } from '../flutics-ui';
 import { SPRINT_STATE } from '../utils/labels';
 import { dateLabel } from '../utils/time';
 import { demo } from '../utils/demo';
 
 function Burndown({ points }: { points: BurndownPoint[] }) {
   const { token } = theme.useToken();
-  if (points.length < 2) return null;
-  const W = 520;
-  const H = 150;
-  const pad = 8;
+  if (points.length < 2) return <div style={{ fontSize: 13, color: token.colorTextTertiary }}>O burndown aparece a partir do segundo dia do sprint.</div>;
+  const W = 100;
+  const H = 100;
   const max = Math.max(...points.map((p) => Math.max(p.remaining, p.ideal))) || 1;
-  const x = (i: number) => pad + (i / (points.length - 1)) * (W - pad * 2);
-  const y = (v: number) => pad + (1 - v / max) * (H - pad * 2);
+  const x = (i: number) => (i / (points.length - 1)) * W;
+  const y = (v: number) => (1 - v / max) * H;
   const line = (sel: (p: BurndownPoint) => number) => points.map((p, i) => `${x(i)},${y(sel(p))}`).join(' ');
+  const first = points[0];
+  const last = points[points.length - 1];
+  const axis = { fontSize: 11.5, color: token.colorTextTertiary, fontVariantNumeric: 'tabular-nums' } as const;
+  const key = (color: string, dashed: boolean, text: string) => (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span aria-hidden style={{ width: 16, borderTop: `2px ${dashed ? 'dashed' : 'solid'} ${color}` }} />
+      {text}
+    </span>
+  );
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H} role="img" aria-label="Burndown do sprint" style={{ display: 'block' }}>
-      <polyline points={line((p) => p.ideal)} fill="none" stroke={token.colorTextTertiary} strokeWidth={1.5} strokeDasharray="4 4" />
-      <polyline points={line((p) => p.remaining)} fill="none" stroke={token.colorPrimary} strokeWidth={2.5} strokeLinejoin="round" />
-      {points.map((p, i) => (
-        <circle key={i} cx={x(i)} cy={y(p.remaining)} r={2.5} fill={token.colorPrimary} />
-      ))}
-    </svg>
+    <figure style={{ margin: 0 }}>
+      <figcaption style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, marginBottom: 10, fontSize: 12.5, color: token.colorTextSecondary }}>
+        <span style={{ fontWeight: 600, color: token.colorText }}>Pontos restantes</span>
+        <span style={{ display: 'inline-flex', gap: 14 }}>
+          {key(token.colorPrimary, false, `Atual: ${last.remaining}`)}
+          {key(token.colorTextTertiary, true, `Ideal: ${Math.round(last.ideal)}`)}
+        </span>
+      </figcaption>
+      <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', gap: '4px 8px' }}>
+        <div style={{ ...axis, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', textAlign: 'right', lineHeight: 1 }}>
+          <span>{max}</span>
+          <span>0</span>
+        </div>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" width="100%" height={150} role="img" aria-label={`Burndown do sprint: ${last.remaining} pontos restantes, ideal ${Math.round(last.ideal)}`} style={{ display: 'block', overflow: 'visible' }}>
+          {[0, H / 2, H].map((g) => (
+            <line key={g} x1={0} x2={W} y1={g} y2={g} stroke={token.colorBorderSecondary} vectorEffect="non-scaling-stroke" />
+          ))}
+          <polyline points={line((p) => p.ideal)} fill="none" stroke={token.colorTextTertiary} strokeWidth={1.5} strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+          <polyline points={line((p) => p.remaining)} fill="none" stroke={token.colorPrimary} strokeWidth={2.5} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <span />
+        <div style={{ ...axis, display: 'flex', justifyContent: 'space-between' }}>
+          <span>{dateLabel(first.date)}</span>
+          <span>{dateLabel(last.date)}</span>
+        </div>
+      </div>
+    </figure>
   );
 }
 
+const percent = (done: number, total: number) => (total ? (done / total) * 100 : 0);
+
 function ActiveSprint() {
   const { token } = theme.useToken();
+  const mobile = useBreakpoint(900);
   const active = useQuery<SprintRow>('active_sprint', {});
   const s = active.rows[0];
   const burndown = useQuery<BurndownPoint>('sprint_burndown', { sprint_id: s?.id }, { enabled: !!s });
@@ -39,7 +70,7 @@ function ActiveSprint() {
       title="Sprint ativo"
       extra={<Button onClick={demo('Concluir sprint')}>Concluir sprint</Button>}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)', gap: 20, alignItems: 'center' }} className="rm-sprint-grid">
+      <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1.2fr)', gap: 28, alignItems: 'center' }}>
         <div style={{ display: 'grid', gap: 12 }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -54,18 +85,15 @@ function ActiveSprint() {
               <span>Pontos concluídos</span>
               <span style={{ fontVariantNumeric: 'tabular-nums', color: token.colorTextSecondary }}>{s.points_done}/{s.points_total}</span>
             </div>
-            <Meter value={s.points_done} min={s.points_total} tone="primary" />
+            <Progress percent={percent(s.points_done, s.points_total)} showInfo={false} size="small" aria-label="Pontos concluídos" />
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginTop: 4 }}>
               <span>Issues concluídas</span>
               <span style={{ fontVariantNumeric: 'tabular-nums', color: token.colorTextSecondary }}>{s.done_count}/{s.issue_count}</span>
             </div>
-            <Meter value={s.done_count} min={s.issue_count} tone="success" />
+            <Progress percent={percent(s.done_count, s.issue_count)} showInfo={false} size="small" strokeColor={token.colorSuccess} aria-label="Issues concluídas" />
           </div>
         </div>
-        <div>
-          <div style={{ fontSize: 12.5, color: token.colorTextTertiary, marginBottom: 6 }}>Burndown</div>
-          <Burndown points={burndown.rows} />
-        </div>
+        <Burndown points={burndown.rows} />
       </div>
     </Panel>
   );
@@ -74,14 +102,14 @@ function ActiveSprint() {
 function SprintRowItem({ s }: { s: SprintRow }) {
   const { token } = theme.useToken();
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 18px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontWeight: 600 }}>{s.name}</span>
           <Pill tone={SPRINT_STATE[s.state].tone}>{SPRINT_STATE[s.state].label}</Pill>
         </div>
         <div style={{ fontSize: 12.5, color: token.colorTextSecondary, marginTop: 2 }}>
-          {s.start_date && s.end_date ? `${dateLabel(s.start_date)} – ${dateLabel(s.end_date)}` : 'Sem datas'} · {s.issue_count} issues · {s.points_done}/{s.points_total} pts
+          {s.start_date && s.end_date ? `${dateLabel(s.start_date)} – ${dateLabel(s.end_date)}` : 'Sem datas'} · {s.issue_count ? `${s.issue_count} issues · ${s.points_done}/${s.points_total} pts` : 'sem issues'}
         </div>
       </div>
       {s.state === 'planned' && <Button size="small" onClick={demo('Iniciar sprint')}>Iniciar</Button>}
