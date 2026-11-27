@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { NOW } from './fixtures/sampleData';
 
 // Stage 2 full UI: the voting flow driven through the real keypad, plus states.
@@ -51,6 +51,7 @@ test('stage2 mobile branco', async ({ page }) => {
   await open(page, mobile, 'light');
   await start(page);
   await tap(page, 'BRANCO');
+  await expect(page.getByRole('heading', { name: 'PREFEITO' })).toBeFocused();
   await shot(page, 'stage2-branco.png');
 });
 
@@ -79,6 +80,7 @@ test('stage2 mobile fim', async ({ page }) => {
   await tap(page, 'CONFIRMA');
   await type(page, '11123');
   await tap(page, 'CONFIRMA'); // last cargo → FIM
+  await expect(page.getByRole('heading', { name: 'FIM' })).toBeFocused();
   await shot(page, 'stage2-fim.png');
 });
 

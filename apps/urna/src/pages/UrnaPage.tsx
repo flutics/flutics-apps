@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, theme } from 'antd';
 import { CheckCircleFilled, CheckOutlined, DisconnectOutlined, ProfileOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
@@ -59,13 +59,22 @@ function Panel({ children }: { children: ReactNode }) {
   );
 }
 
-function Ballot({ cargos, candidatos, partidos, total, onDone }: { cargos: UrnaCargoRow[]; candidatos: UrnaCandidatoRow[]; partidos: UrnaPartidoRow[]; total: number; onDone: () => void }) {
+// Stable ref: focuses a screen's heading once, when it appears.
+const focusOnMount = (el: HTMLElement | null) => el?.focus();
+
+function Ballot({ cargos, candidatos, partidos, onDone }: { cargos: UrnaCargoRow[]; candidatos: UrnaCandidatoRow[]; partidos: UrnaPartidoRow[]; onDone: () => void }) {
   const { token } = theme.useToken();
   const [index, setIndex] = useState(0);
   const [digits, setDigits] = useState('');
   const [branco, setBranco] = useState(false);
   const cargo = cargos[index];
   const res = resolve(digits, cargo, candidatos, partidos);
+
+  // Action keys disable themselves and each cargo replaces the last, so move focus to the heading:
+  // keyboard users keep their place and screen readers hear which cargo they are on.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const focusHeading = () => heading.current?.focus();
+  useEffect(focusHeading, [cargo.id]);
 
   const press = (d: string) => {
     if (branco) return;
@@ -75,6 +84,7 @@ function Ballot({ cargos, candidatos, partidos, total, onDone }: { cargos: UrnaC
   const corrige = () => {
     setDigits('');
     setBranco(false);
+    focusHeading();
   };
   const confirmaEnabled = branco || res.kind === 'candidato' || res.kind === 'legenda' || res.kind === 'nulo';
 
@@ -95,9 +105,9 @@ function Ballot({ cargos, candidatos, partidos, total, onDone }: { cargos: UrnaC
       <div style={{ background: token.colorPrimary, color: '#fff', padding: '12px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontSize: 11.5, opacity: 0.85, letterSpacing: '0.08em' }}>SEU VOTO PARA</div>
-          <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: '0.04em' }}>{cargo.nome.toUpperCase()}</h1>
+          <h1 ref={heading} tabIndex={-1} style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: '0.04em' }}>{cargo.nome.toUpperCase()}</h1>
         </div>
-        <div style={{ fontSize: 13 }}>Cargo {index + 1} de {total}</div>
+        <div style={{ fontSize: 13 }}>Cargo {index + 1} de {cargos.length}</div>
       </div>
 
       <div style={{ padding: 18, display: 'grid', gap: 16 }}>
@@ -122,7 +132,7 @@ function Ballot({ cargos, candidatos, partidos, total, onDone }: { cargos: UrnaC
         <Keypad onKey={press} disabled={branco} />
         <ActionBar
           onCorrige={corrige}
-          onBranco={() => { setDigits(''); setBranco(true); }}
+          onBranco={() => { setDigits(''); setBranco(true); focusHeading(); }}
           onConfirma={confirma}
           corrigeEnabled={digits.length > 0 || branco}
           brancoEnabled={digits.length === 0 && !branco}
@@ -174,9 +184,9 @@ export function UrnaPage() {
   if (done) {
     return (
       <Panel>
-        <div role="status" style={{ textAlign: 'center', padding: '72px 24px' }}>
-          <h1 style={{ margin: 0, fontSize: 96, lineHeight: 1, fontWeight: 800, letterSpacing: '0.06em' }}>FIM</h1>
-          <div style={{ marginTop: 24, fontSize: 18, fontWeight: 600 }}>
+        <div style={{ textAlign: 'center', padding: '72px 24px' }}>
+          <h1 ref={focusOnMount} tabIndex={-1} aria-describedby="urna-fim" style={{ margin: 0, fontSize: 96, lineHeight: 1, fontWeight: 800, letterSpacing: '0.06em' }}>FIM</h1>
+          <div id="urna-fim" style={{ marginTop: 24, fontSize: 18, fontWeight: 600 }}>
             <CheckCircleFilled aria-hidden style={{ color: token.colorSuccess, marginRight: 8 }} />
             Seu voto foi registrado
           </div>
@@ -212,5 +222,5 @@ export function UrnaPage() {
     );
   }
 
-  return <Ballot cargos={cargos} candidatos={candidatosQ.rows} partidos={partidosQ.rows} total={cargos.length} onDone={() => setDone(true)} />;
+  return <Ballot cargos={cargos} candidatos={candidatosQ.rows} partidos={partidosQ.rows} onDone={() => setDone(true)} />;
 }

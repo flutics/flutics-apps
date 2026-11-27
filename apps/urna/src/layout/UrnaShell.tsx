@@ -13,6 +13,7 @@ export function UrnaShell({ children }: { children: ReactNode }) {
   return (
     <ConfigProvider locale={fluticsPtBrLocale} theme={accentTheme}>
       <style>{`${fluticsShellCss(token, 'urna-root')}
+.urna-root :focus-visible { outline-color: ${token.colorText}; }
 .urna-root .urna-key:active:not(:disabled) { transform: translateY(1px); filter: brightness(0.92); }`}</style>
       <div
         className="urna-root"
