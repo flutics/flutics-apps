@@ -64,54 +64,43 @@ const candidatos: CandidatoRow[] = seeds.map((s, i) => {
   };
 });
 
-const links: LinkRow[] = [
-  { id: 'lk-1', token_hash: 'h1', label: 'Sala 101 — urna 1', used_at: '2026-11-26T14:10:00-03:00' },
-  { id: 'lk-2', token_hash: 'h2', label: 'Sala 101 — urna 2', used_at: '2026-11-26T14:22:00-03:00' },
-  { id: 'lk-3', token_hash: 'h3', label: 'Sala 102 — urna 1', used_at: null },
-  { id: 'lk-4', token_hash: 'h4', label: 'Sala 102 — urna 2', used_at: '2026-11-26T13:48:00-03:00' },
-  { id: 'lk-5', token_hash: 'h5', label: 'Mesa de apoio', used_at: null },
-];
+// One single-use link per voter; each used link produced one ballot with a vote per cargo.
+const USED = 12;
+const links: LinkRow[] = Array.from({ length: 16 }, (_, i) => ({
+  id: `lk-${i + 1}`,
+  token_hash: `h${i + 1}`,
+  label: `Sala ${i < 8 ? 101 : 102}, eleitor ${String((i % 8) + 1).padStart(2, '0')}`,
+  used_at: i < USED ? `2026-11-26T${13 + Math.floor(i / 6)}:${String((i % 6) * 9 + 4).padStart(2, '0')}:00-03:00` : null,
+}));
 
-// A small audit sample for lista_votos.
-const votos: VotoRow[] = [
-  { id: 'v-1', link_hash: 'h1', cargo: 'Prefeito', tipo: 'candidato', numero: '11' },
-  { id: 'v-2', link_hash: 'h1', cargo: 'Vereador', tipo: 'candidato', numero: '11123' },
-  { id: 'v-3', link_hash: 'h2', cargo: 'Prefeito', tipo: 'candidato', numero: '22' },
-  { id: 'v-4', link_hash: 'h2', cargo: 'Vereador', tipo: 'legenda', numero: '11' },
-  { id: 'v-5', link_hash: 'h4', cargo: 'Prefeito', tipo: 'branco', numero: null },
-  { id: 'v-6', link_hash: 'h4', cargo: 'Vereador', tipo: 'nulo', numero: null },
-];
+// Number typed per voter; 'B' = branco, 'N' = nulo, a party number on Vereador = legenda.
+const BALLOTS: Record<string, string[]> = {
+  'cg-pref': ['11', '22', '11', 'B', '45', '11', '22', 'N', '11', '45', '22', '11'],
+  'cg-ver': ['11123', '50077', '11', '22045', '50077', 'B', '11123', '33200', 'N', '50077', '22045', '11456'],
+};
 
-const resultados: ResultadoCargo[] = [
-  {
-    cargo_id: 'cg-pref',
-    cargo_nome: 'Prefeito',
-    total: 120,
-    legenda: 0,
-    branco: 5,
-    nulo: 4,
-    candidatos: [
-      { numero: '11', nome: 'Helena Marinho', partido: 'PVA', votos: 52 },
-      { numero: '22', nome: 'Rogério Pacheco', partido: 'MUR', votos: 41 },
-      { numero: '45', nome: 'Dulce Andrade', partido: 'NOV', votos: 18 },
-    ],
-  },
-  {
-    cargo_id: 'cg-ver',
-    cargo_nome: 'Vereador',
-    total: 120,
-    legenda: 8,
-    branco: 7,
-    nulo: 8,
-    candidatos: [
-      { numero: '50077', nome: 'Núbia Castro', partido: 'UNI', votos: 22 },
-      { numero: '11123', nome: 'Marcos Vilela', partido: 'PVA', votos: 20 },
-      { numero: '22045', nome: 'Jonas Prado', partido: 'MUR', votos: 18 },
-      { numero: '33200', nome: 'Lúcia Bastos', partido: 'PFC', votos: 15 },
-      { numero: '11456', nome: 'Teresa Fonseca', partido: 'PVA', votos: 12 },
-      { numero: '45011', nome: 'Caio Rangel', partido: 'NOV', votos: 10 },
-    ],
-  },
-];
+const votos: VotoRow[] = links.slice(0, USED).flatMap((l, i) =>
+  cargos.map((c): VotoRow => {
+    const n = BALLOTS[c.id][i];
+    const tipo = n === 'B' ? 'branco' : n === 'N' ? 'nulo' : n.length < c.digitos ? 'legenda' : 'candidato';
+    return { id: `v-${i + 1}-${c.id}`, link_hash: l.token_hash, cargo: c.nome, tipo, numero: tipo === 'branco' || tipo === 'nulo' ? null : n };
+  }),
+);
+
+const resultados: ResultadoCargo[] = cargos.map((c) => {
+  const cast = votos.filter((v) => v.cargo === c.nome);
+  const count = (tipo: VotoRow['tipo']) => cast.filter((v) => v.tipo === tipo).length;
+  return {
+    cargo_id: c.id,
+    cargo_nome: c.nome,
+    total: cast.length,
+    legenda: count('legenda'),
+    branco: count('branco'),
+    nulo: count('nulo'),
+    candidatos: candidatos
+      .filter((k) => k.cargo_id === c.id)
+      .map((k) => ({ numero: k.numero, nome: k.nome, partido: k.partido, votos: cast.filter((v) => v.numero === k.numero).length })),
+  };
+});
 
 export const SAMPLE = { partidos, cargos, fotos, candidatos, links, votos, resultados };

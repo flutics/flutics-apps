@@ -1,3 +1,4 @@
+import { message } from 'antd';
 import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { SAMPLE } from '../fixtures/sampleData';
 
@@ -64,7 +65,9 @@ export function useAction() {
   return { run: async () => table([]), loading: false, error: null };
 }
 
-export function toast() {}
+export function toast(text: string) {
+  void message.info(text);
+}
 
 export const config = { app: 'cadastro', app_id: 'cadastro', name: 'Cadastro Eleitoral', version: '0.1.0', toolchain: '2026.10' };
 

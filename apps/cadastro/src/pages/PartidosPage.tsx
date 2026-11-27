@@ -22,13 +22,13 @@ export function PartidosPage() {
             dataSource={rows}
             pagination={false}
             columns={[
-              { title: 'Número', dataIndex: 'numero', width: 110, render: (n: string) => <Numero value={n} /> },
+              { title: 'Número', dataIndex: 'numero', width: 100, render: (n: string) => <Numero value={n} /> },
               { title: 'Sigla', dataIndex: 'sigla', render: (s: string) => <span style={{ fontWeight: 600 }}>{s}</span> },
-              { title: 'Candidatos', dataIndex: 'candidato_count', width: 120, align: 'center' },
-              { title: '', key: 'act', width: 92, align: 'right', render: () => (
-                <span>
-                  <Button type="text" size="small" icon={<EditOutlined />} aria-label="Editar partido" onClick={demo('Editar partido')} />
-                  <Button type="text" size="small" icon={<DeleteOutlined />} aria-label="Excluir partido" onClick={demo('Excluir partido')} />
+              { title: 'Candidatos', dataIndex: 'candidato_count', width: 112, align: 'center' },
+              { title: '', key: 'act', width: 92, align: 'right', render: (_: unknown, r: PartidoRow) => (
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  <Button type="text" size="small" icon={<EditOutlined />} aria-label={`Editar ${r.sigla}`} onClick={demo('Editar partido')} />
+                  <Button type="text" size="small" icon={<DeleteOutlined />} aria-label={`Excluir ${r.sigla}`} onClick={demo('Excluir partido')} />
                 </span>
               ) },
             ]}

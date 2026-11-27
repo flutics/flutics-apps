@@ -47,7 +47,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               backdropFilter: 'saturate(180%) blur(10px)',
             }}
           >
-            {mobile ? brand : <span style={{ fontSize: 13, color: token.colorTextTertiary }}>Eleição de simulação · administração</span>}
+            {mobile ? brand : <span style={{ fontSize: 13, color: token.colorTextSecondary }}>Eleição de simulação · administração</span>}
           </header>
           <main style={fluticsPageMainStyle(mobile)}>{children}</main>
         </div>

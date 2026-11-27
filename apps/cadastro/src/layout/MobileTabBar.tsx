@@ -19,7 +19,7 @@ export function MobileTabBar() {
         background: `${token.colorBgContainer}f2`,
         backdropFilter: 'saturate(180%) blur(10px)',
         borderTop: `1px solid ${token.colorBorderSecondary}`,
-        paddingBottom: 'env(safe-area-inset-bottom)',
+        padding: '0 4px env(safe-area-inset-bottom)',
       }}
     >
       {NAV.flatMap((g) => g.items).map((t) => {
@@ -30,12 +30,13 @@ export function MobileTabBar() {
             to={t.key}
             style={{
               flex: 1,
+              minWidth: 0,
               display: 'flex',
               flexDirection: 'column',
               alignItems: 'center',
               gap: 3,
               padding: '8px 2px 6px',
-              fontSize: 11,
+              fontSize: 10.5,
               fontWeight: on ? 600 : 500,
               color: on ? token.colorPrimary : token.colorTextSecondary,
             }}

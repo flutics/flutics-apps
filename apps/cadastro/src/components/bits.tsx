@@ -19,3 +19,9 @@ export function Numero({ value }: { value: string }) {
     </span>
   );
 }
+
+/** Row count for a panel header. */
+export function Count({ n, one, many }: { n: number; one: string; many: string }) {
+  const { token } = theme.useToken();
+  return <span style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{n} {n === 1 ? one : many}</span>;
+}

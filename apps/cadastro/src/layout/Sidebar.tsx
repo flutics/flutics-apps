@@ -25,7 +25,7 @@ export function Brand({ icon, fallbackName }: { icon: ReactNode; fallbackName: s
       </span>
       <div style={{ lineHeight: 1.2 }}>
         <div style={{ fontWeight: 650, fontSize: 15, color: token.colorText }}>{config.name || fallbackName}</div>
-        <div style={{ fontSize: 11.5, color: token.colorTextTertiary }}>Flutics</div>
+        <div style={{ fontSize: 11.5, color: token.colorTextSecondary }}>Flutics</div>
       </div>
     </div>
   );
@@ -44,7 +44,7 @@ export function Sidebar({ brand }: { brand: ReactNode }) {
         <nav aria-label="Navegação principal" style={{ flex: 1, overflowY: 'auto', padding: '4px 10px' }}>
           {NAV.map((g) => (
             <div key={g.title} style={{ marginBottom: 18 }}>
-              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: token.colorTextTertiary, padding: '6px 10px' }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: token.colorTextSecondary, padding: '6px 10px' }}>
                 {g.title}
               </div>
               {g.items.map((it) => {
@@ -81,7 +81,7 @@ export function Sidebar({ brand }: { brand: ReactNode }) {
             <Avatar name={user.name} size={32} />
             <div style={{ minWidth: 0 }}>
               <div style={{ fontWeight: 600, fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.name}</div>
-              <div style={{ fontSize: 12, color: token.colorTextTertiary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</div>
+              <div style={{ fontSize: 12, color: token.colorTextSecondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</div>
             </div>
           </div>
         )}

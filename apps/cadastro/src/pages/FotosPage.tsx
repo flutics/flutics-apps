@@ -17,7 +17,7 @@ export function FotosPage() {
       <PageHeader title="Fotos" subtitle="Banco de fotos para as candidaturas." extra={<Button type="primary" icon={<PlusOutlined />} onClick={demo('Nova foto')}>Nova foto</Button>} />
       <Panel padded={fotos.rows.length === 0}>
         {fotos.rows.length ? (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(140px, 100%), 1fr))', gap: 14, padding: 4 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(140px, 100%), 1fr))', gap: 14, padding: 16 }}>
             {fotos.rows.map((f) => (
               <div key={f.id} style={{ display: 'grid', gap: 8, justifyItems: 'center', padding: 12, border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 12, background: token.colorBgContainer }}>
                 <Foto src={f.data_url} name={f.nome} size={72} />

@@ -41,7 +41,11 @@ for (const { name, hash } of desktopViews) {
 }
 
 const mobileViews = [
+  { name: 'cargos-mobile', hash: '#/' },
   { name: 'candidatos-mobile', hash: '#/candidatos' },
+  { name: 'partidos-mobile', hash: '#/partidos' },
+  { name: 'fotos-mobile', hash: '#/fotos' },
+  { name: 'links-mobile', hash: '#/links' },
   { name: 'resultados-mobile', hash: '#/resultados' },
 ];
 for (const { name, hash } of mobileViews) {
