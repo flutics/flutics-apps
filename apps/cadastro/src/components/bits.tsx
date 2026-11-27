@@ -5,7 +5,7 @@ import { Avatar, mono } from '../flutics-ui';
 export function Foto({ src, name, size = 40 }: { src: string | null; name: string; size?: number }) {
   const { token } = theme.useToken();
   if (src) {
-    return <img src={src} alt={name} width={size} height={size} style={{ borderRadius: size > 48 ? 14 : 10, objectFit: 'cover', border: `1px solid ${token.colorBorderSecondary}`, display: 'block', flexShrink: 0 }} />;
+    return <img src={src} alt="" width={size} height={size} style={{ borderRadius: size > 48 ? 14 : 10, objectFit: 'cover', border: `1px solid ${token.colorBorderSecondary}`, display: 'block', flexShrink: 0 }} />;
   }
   return <Avatar name={name} size={size} tone="neutral" />;
 }

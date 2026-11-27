@@ -65,12 +65,6 @@ export type VotoRow = {
   numero: string | null;
 };
 
-export type CedulaRow = {
-  id: string;
-  link_hash: string;
-  votos: { cargo: string; tipo: VotoTipo; numero: string | null }[];
-};
-
 /** One candidate's tally within a cargo result. */
 export type ResultadoEntry = {
   numero: string;

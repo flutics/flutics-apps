@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { theme } from 'antd';
 import { Link, config, useAppRoute, useUser } from '@flutics/sdk';
-import { Avatar } from '../flutics-ui';
+import { Avatar, isDarkToken } from '../flutics-ui';
 import { NAV, activeKey } from './nav';
 
 export function Brand({ icon, fallbackName }: { icon: ReactNode; fallbackName: string }) {
@@ -64,11 +64,11 @@ export function Sidebar({ brand }: { brand: ReactNode }) {
                       borderRadius: 9,
                       fontSize: 14,
                       fontWeight: active ? 600 : 500,
-                      color: active ? token.colorPrimary : token.colorText,
+                      color: active && !isDarkToken(token) ? token.colorPrimary : token.colorText,
                       background: active ? `${token.colorPrimary}17` : undefined,
                     }}
                   >
-                    <span style={{ fontSize: 15, display: 'inline-flex', color: active ? undefined : token.colorTextSecondary }}>{it.icon}</span>
+                    <span style={{ fontSize: 15, display: 'inline-flex', color: active ? token.colorPrimary : token.colorTextSecondary }}>{it.icon}</span>
                     {it.label}
                   </Link>
                 );

@@ -2,7 +2,6 @@
 import type { CandidatoRow, CargoRow, FotoRow, LinkRow, PartidoRow, ResultadoCargo, VotoRow } from '../../src/data/model';
 
 export const NOW = '2026-11-26T15:00:00-03:00';
-export const CARGO_PREFEITO = 'cg-pref';
 
 function initials(nome: string): string {
   return nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toUpperCase() ?? '').join('');
