@@ -219,11 +219,11 @@ tables:
           select id into v_opp2 from {schema}.opportunities where title = 'Escritório 3º andar Vereda' and deleted_at is null limit 1;
           v_qnum := 'OR-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_or')::text, 4, '0');
           insert into {schema}.quotes (number, account_id, contact_id, opportunity_id, status, valid_until, currency, subtotal_minor, total_minor)
-          select v_qnum, v_hotel, v_renata, v_opp1, 'sent', current_date + 15, 'BRL', 16092000, 16092000
+          select v_qnum, v_hotel, v_renata, v_opp1, 'draft', current_date + 15, 'BRL', 16092000, 16092000
           where v_hotel is not null
           returning id into v_quote;
           if v_quote is null then
-            select id into v_quote from {schema}.quotes where account_id = v_hotel and status = 'sent' and deleted_at is null order by created_at desc limit 1;
+            select id into v_quote from {schema}.quotes where account_id = v_hotel and status in ('sent','accepted') and deleted_at is null order by created_at desc limit 1;
           end if;
           insert into {schema}.quote_lines (quote_id, line_no, product_id, description, qty, unit_price_minor, line_total_minor)
           select v_quote, 1, v_pd_aur, 'Bronze escovado', 24, 289000, 6936000 where v_quote is not null and v_pd_aur is not null
@@ -231,6 +231,7 @@ tables:
           insert into {schema}.quote_lines (quote_id, line_no, product_id, qty, unit_price_minor, line_total_minor)
           select v_quote, 2, v_ar_lis, 36, 124000, 4464000 where v_quote is not null and v_ar_lis is not null
           on conflict do nothing;
+          update {schema}.quotes set status = 'sent' where id = v_quote and status = 'draft';
           v_pv_draft := 'PV-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_pv')::text, 4, '0');
           insert into {schema}.sales_orders (number, account_id, quote_id, status, currency, subtotal_minor, total_minor, promised_date, reservation_state)
           select v_pv_draft, v_studio, null, 'draft', 'BRL', 4420000, 4420000, current_date + 60, 'none'
@@ -518,6 +519,16 @@ tables:
         drop trigger if exists trg_trg_quote_retotal on {schema}.quote_lines;
         create trigger trg_trg_quote_retotal after insert or update or delete on {schema}.quote_lines for each row execute function {schema}.trg_quote_retotal();
         create unique index if not exists quote_lines_uq on {schema}.quote_lines (quote_id, line_no) where deleted_at is null;
+      - |
+        create or replace function {schema}.trg_quote_line_draft() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if not exists (select 1 from {schema}.quotes where id = new.quote_id and status = 'draft' and deleted_at is null) then
+          raise exception 'Só orçamentos em rascunho recebem itens.';
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_quote_line_draft on {schema}.quote_lines;
+        create trigger trg_quote_line_draft before insert on {schema}.quote_lines for each row execute function {schema}.trg_quote_line_draft();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -646,6 +657,16 @@ tables:
         drop trigger if exists trg_trg_order_retotal on {schema}.sales_order_lines;
         create trigger trg_trg_order_retotal after insert or update or delete on {schema}.sales_order_lines for each row execute function {schema}.trg_order_retotal();
         create unique index if not exists sales_order_lines_uq on {schema}.sales_order_lines (order_id, line_no) where deleted_at is null;
+      - |
+        create or replace function {schema}.trg_order_line_draft() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if not exists (select 1 from {schema}.sales_orders where id = new.order_id and status = 'draft' and deleted_at is null) then
+          raise exception 'Só pedidos em rascunho recebem itens.';
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_order_line_draft on {schema}.sales_order_lines;
+        create trigger trg_order_line_draft before insert on {schema}.sales_order_lines for each row execute function {schema}.trg_order_line_draft();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -1992,26 +2013,6 @@ exports:
       owner: uuid
       stage_changed_at: timestamp
       updated_at: timestamp
-
-  - name: contact_keys_v1
-    description: Chave de origem dos contatos criados por outros apps.
-    visibility: protected
-    share_with: [app:inbox]
-    sql: |
-      select id, source_key from contacts where deleted_at is null and source_key is not null
-    columns:
-      id: uuid
-      source_key: text
-
-  - name: opportunity_keys_v1
-    description: Chave de origem das oportunidades criadas por outros apps.
-    visibility: protected
-    share_with: [app:inbox]
-    sql: |
-      select id, source_key from opportunities where deleted_at is null and source_key is not null
-    columns:
-      id: uuid
-      source_key: text
 
   - name: mark_line_delivered_v1
     kind: action

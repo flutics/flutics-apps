@@ -5,16 +5,19 @@ import { action, navigateApp, useQuery } from '@flutics/sdk';
 import { queryFallback, useRun } from '../flutics-ui';
 import { SchedulePreview, useClientOptions } from '../components/forms';
 import { EmptyState, PageHeader, Panel, tabular } from '../components/ui';
-import { lineTotalMinor, schedule } from '../domain/aging';
+import { lineTotalMinor, netUnitMinor, schedule } from '../domain/aging';
 import { formatMinor } from '../utils/formatMoney';
 
-type OrderLine = { sales_order_line_id: string; order_id: string; order_number: string; line_no: number; open_qty: number; unit_price_minor: number; product_id: string | null; uom: string };
+type OrderLine = { sales_order_line_id: string; order_id: string; order_number: string; line_no: number; order_qty: number; open_qty: number; unit_price_minor: number; line_total_minor: number; product_id: string | null; uom: string };
 
 export function InvoiceFromOrderPage({ orderId }: { orderId: string }) {
   // shortcut: reads the first 200 open Sales lines; add an order_id filter past that.
   const lines = useQuery<OrderLine>('sales_order_lines_import', { limit: 200 });
   const clients = useClientOptions(true);
-  const orderLines = useMemo(() => lines.rows.filter((l) => l.order_id === orderId && Number(l.open_qty) > 0), [lines.rows, orderId]);
+  const orderLines = useMemo(
+    () => lines.rows.filter((l) => l.order_id === orderId && Number(l.open_qty) > 0).map((l) => ({ ...l, unit_price_minor: netUnitMinor(l) })),
+    [lines.rows, orderId],
+  );
   const orderNumber = orderLines[0]?.order_number ?? '';
   const [clientId, setClientId] = useState<string>();
   const [count, setCount] = useState(1);

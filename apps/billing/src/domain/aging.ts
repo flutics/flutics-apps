@@ -30,3 +30,9 @@ export function schedule(totalMinor: number, count: number, firstDue: string): {
 
 /** Server rounds each line the same way (quantity × unit price, to the minor unit). */
 export const lineTotalMinor = (qty: number, unitMinor: number) => Math.round(Number((qty * unitMinor).toFixed(4)));
+
+/** Unit price after the Sales line discount, which only the line total carries. */
+export function netUnitMinor(line: { order_qty: number; unit_price_minor: number; line_total_minor: number }): number {
+  const qty = Number(line.order_qty);
+  return qty > 0 ? Math.round(Number(line.line_total_minor) / qty) : Number(line.unit_price_minor);
+}

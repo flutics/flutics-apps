@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { blankToNull, friendlyError, fromMinor, parseCsv, toCsv, toMinor } from '../src/flutics-ui/format';
-import { lineTotalMinor, schedule } from '../src/domain/aging';
+import { lineTotalMinor, netUnitMinor, schedule } from '../src/domain/aging';
 
 describe('money', () => {
   it('converts between typed amounts and minor units without float drift', () => {
@@ -12,6 +12,12 @@ describe('money', () => {
   it('rounds a line the way the server does', () => {
     expect(lineTotalMinor(3, 1000)).toBe(3000);
     expect(lineTotalMinor(1.005, 1000)).toBe(1005);
+  });
+});
+
+describe('billing a Sales line', () => {
+  it('keeps the Sales discount', () => {
+    expect(netUnitMinor({ order_qty: 3, unit_price_minor: 10000, line_total_minor: 27000 })).toBe(9000);
   });
 });
 

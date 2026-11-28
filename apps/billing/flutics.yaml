@@ -57,6 +57,7 @@ tables:
         -- Definer functions cannot see imported Sales views, so the assertions pass that data in.
         drop function if exists {schema}.billing_invoice_from_order(uuid, uuid, text, json, json, uuid, text);
         drop function if exists {schema}.billing_import_client_from_sales(uuid);
+        drop function if exists {schema}.billing_record_payment(uuid, uuid, bigint, text, timestamp, uuid, text, text);
         create or replace function {schema}.billing_invoice_from_order(
           p_client_id uuid,
           p_order_id uuid,
@@ -85,6 +86,7 @@ tables:
           if not exists (select 1 from {schema}.clients where id = p_client_id and deleted_at is null) then
             raise exception 'Cliente não encontrado.';
           end if;
+          perform pg_advisory_xact_lock(hashtext('{schema}.billing_invoice'));
           if p_client_ref is not null then
             select id into v_inv from {schema}.invoices where client_ref = p_client_ref and deleted_at is null limit 1;
             if v_inv is not null then return v_inv; end if;
@@ -92,7 +94,6 @@ tables:
           if p_lines is null or json_array_length(p_lines) = 0 then
             raise exception 'Adicione ao menos um item.';
           end if;
-          perform pg_advisory_xact_lock(hashtext('{schema}.billing_invoice'));
           for v_line in select * from json_array_elements(p_lines) loop
             v_oid := (v_line->>'sales_order_line_id')::uuid;
             v_qty := coalesce((v_line->>'qty')::numeric, 0);
@@ -201,7 +202,7 @@ tables:
         end;
         $void$;
         create or replace function {schema}.billing_record_payment(
-          p_invoice_id uuid, p_installment_id uuid, p_amount_minor bigint, p_method text, p_paid_at timestamp, p_client_ref uuid,
+          p_invoice_id uuid, p_installment_id uuid, p_amount_minor bigint, p_method text, p_paid_at timestamptz, p_client_ref uuid,
           p_pix_e2e text default null, p_boleto_nosso_numero text default null
         ) returns uuid
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $pay$
@@ -706,7 +707,6 @@ actions:
     require: finance
     table: settings
     key: [singleton]
-    upsert: true
     args:
       singleton: { default: main }
       currency: { optional: true }
@@ -769,7 +769,8 @@ actions:
         sql: |
           select billing_invoice_from_order(:client_id, nullif(:order_id, '')::uuid, nullif(:order_number, '')::text, :lines::json, :installments::json, nullif(:client_ref, '')::uuid, :currency,
             (select coalesce(json_object_agg(ol.id, ol.qty), '{}'::json) from order_lines_v1 ol
-             where ol.id in (select (e->>'sales_order_line_id')::uuid from json_array_elements(:lines::json) e))
+             where ol.id in (select (e->>'sales_order_line_id')::uuid from json_array_elements(:lines::json) e)
+               and ol.order_id = nullif(:order_id, '')::uuid and ol.cancelled is not true)
           ) is not null
         error: { code: INVOICE_FAILED, message: Não foi possível gerar a fatura. Verifique quantidades já faturadas. }
     rate_limit: 30/min
@@ -790,7 +791,7 @@ actions:
     assertions:
       - id: pay_ok
         sql: |
-          select billing_record_payment(:invoice_id, nullif(:installment_id, '')::uuid, :amount_minor, :method, nullif(:paid_at, '')::timestamp, nullif(:client_ref, '')::uuid, nullif(:pix_e2e, '')::text, nullif(:boleto_nosso_numero, '')::text) is not null
+          select billing_record_payment(:invoice_id, nullif(:installment_id, '')::uuid, :amount_minor, :method, nullif(:paid_at, '')::timestamptz, nullif(:client_ref, '')::uuid, nullif(:pix_e2e, '')::text, nullif(:boleto_nosso_numero, '')::text) is not null
         error: { code: PAYMENT_FAILED, message: Falha ao registrar pagamento. }
     rate_limit: 60/min
 

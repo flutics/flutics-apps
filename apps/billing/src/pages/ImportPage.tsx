@@ -3,10 +3,11 @@ import { Button, Input, Table } from 'antd';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
 import { useDebounced, useRefetchOnChange, useRun } from '../flutics-ui';
 import { EmptyState, ErrorState, PageHeader, Panel, Pill, tabular } from '../components/ui';
+import { lineTotalMinor, netUnitMinor } from '../domain/aging';
 import { formatMinor } from '../utils/formatMoney';
 
 type SalesAcct = { id: string; legal_name: string; trade_name: string | null };
-type OrderLine = { sales_order_line_id: string; order_id: string; order_number: string; line_no: number; order_qty: number; billed_qty: number; open_qty: number; unit_price_minor: number };
+type OrderLine = { sales_order_line_id: string; order_id: string; order_number: string; line_no: number; order_qty: number; billed_qty: number; open_qty: number; unit_price_minor: number; line_total_minor: number };
 type Order = { order_id: string; order_number: string; lines: number; open_minor: number };
 
 export function ImportPage() {
@@ -24,7 +25,7 @@ export function ImportPage() {
     if (Number(l.open_qty) <= 0) continue;
     const o = orders.get(l.order_id) ?? { order_id: l.order_id, order_number: l.order_number, lines: 0, open_minor: 0 };
     o.lines += 1;
-    o.open_minor += Math.round(Number(l.open_qty) * Number(l.unit_price_minor));
+    o.open_minor += lineTotalMinor(Number(l.open_qty), netUnitMinor(l));
     orders.set(l.order_id, o);
   }
   const unavailable = (retry: () => unknown) => <ErrorState title="Não foi possível consultar Vendas" description="Confirme que o app Vendas está publicado e compartilhado com o Faturamento." onRetry={() => void retry()} />;

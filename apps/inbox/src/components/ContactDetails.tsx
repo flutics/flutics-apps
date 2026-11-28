@@ -7,16 +7,17 @@ import type { InboxConversationRow, InboxParticipantRow } from '../flutics-ui';
 import { ChannelIcon } from './ChannelIcon';
 import { CHANNEL_LABEL } from '../utils/labels';
 
-/** Id of the Sales record Inbox created under `key`, creating it first when needed. */
-async function findOrCreate(kind: 'contact' | 'opportunity', key: string, args: Record<string, unknown>): Promise<string> {
-  const find = async () => (await query<{ id: string }>(`${kind}_by_key`, { source_key: key })).rows[0]?.id;
-  let id = await find();
-  if (!id) {
-    await action(`sales.create_${kind}_v1`, { ...args, source_key: key });
-    id = await find();
-  }
-  if (!id) throw new Error('Criado em Vendas, mas não foi possível localizar o registro para vincular.');
-  return id;
+/**
+ * Creates the Sales record and returns its id. The Sales contract returns no id, so the
+ * new record is the one with this name that was not there before. `source_key` keeps a
+ * second attempt from creating a duplicate.
+ */
+async function createInSales(find: () => Promise<{ rows: { id: string }[] }>, create: () => Promise<unknown>): Promise<string> {
+  const before = new Set((await find()).rows.map((r) => r.id));
+  await create();
+  const fresh = (await find()).rows.filter((r) => !before.has(r.id));
+  if (fresh.length !== 1) throw new Error('Criado em Vendas. Use "Vincular" para ligar o registro a esta conversa.');
+  return fresh[0].id;
 }
 
 export function ContactDetails({ c }: { c: InboxConversationRow }) {
@@ -37,7 +38,10 @@ export function ContactDetails({ c }: { c: InboxConversationRow }) {
     runTask(
       'contact',
       async () => {
-        const id = await findOrCreate('contact', `inbox:participant:${c.participant_id}`, { full_name: c.participant_name });
+        const id = await createInSales(
+          () => query('contacts_named', { name: c.participant_name }),
+          () => action('sales.create_contact_v1', { full_name: c.participant_name, source_key: `inbox:participant:${c.participant_id}` }),
+        );
         await action('link_sales_contact', { conversation_id: c.id, sales_contact_id: id });
       },
       'Contato vinculado',
@@ -46,12 +50,18 @@ export function ContactDetails({ c }: { c: InboxConversationRow }) {
     runTask(
       'opportunity',
       async () => {
-        const id = await findOrCreate('opportunity', `inbox:conversation:${c.id}`, {
-          title: `${c.participant_name} (${CHANNEL_LABEL[c.channel_kind]})`,
-          source: 'inbox',
-          ...(c.sales_contact_id ? { contact_id: c.sales_contact_id } : null),
-          ...(c.sales_account_id ? { account_id: c.sales_account_id } : null),
-        });
+        const title = `${c.participant_name} (${CHANNEL_LABEL[c.channel_kind]})`;
+        const id = await createInSales(
+          () => query('opportunities_titled', { name: title }),
+          () =>
+            action('sales.create_opportunity_v1', {
+              title,
+              source: 'inbox',
+              source_key: `inbox:conversation:${c.id}`,
+              ...(c.sales_contact_id ? { contact_id: c.sales_contact_id } : null),
+              ...(c.sales_account_id ? { account_id: c.sales_account_id } : null),
+            }),
+        );
         await action('link_sales_opportunity', { conversation_id: c.id, sales_opportunity_id: id });
       },
       'Oportunidade vinculada',

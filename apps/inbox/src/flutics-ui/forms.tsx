@@ -163,13 +163,15 @@ export function useOptions<T>(id: string, args: Record<string, unknown> | null, 
   const key = args && JSON.stringify(args);
   useEffect(() => {
     if (key == null) return;
-    let live = true;
+    // Only the newest request may write: a reload can overtake the one before it.
+    let latest = 0;
     const load = () => {
+      const n = ++latest;
       setState((s) => ({ ...s, loading: true }));
       query<T>(id, JSON.parse(key)).then(
-        (r) => live && setState({ rows: r.rows, loading: false }),
+        (r) => n === latest && setState({ rows: r.rows, loading: false }),
         (err) => {
-          if (!live) return;
+          if (n !== latest) return;
           setState({ rows: [], loading: false });
           toast(friendlyError(err), 'error');
         },
@@ -178,7 +180,7 @@ export function useOptions<T>(id: string, args: Record<string, unknown> | null, 
     load();
     window.addEventListener(CHANGED_EVENT, load);
     return () => {
-      live = false;
+      latest = -1;
       window.removeEventListener(CHANGED_EVENT, load);
     };
   }, [id, key]);

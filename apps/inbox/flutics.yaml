@@ -308,8 +308,6 @@ imports:
   - sales.accounts_v1
   - sales.create_contact_v1
   - sales.create_opportunity_v1
-  - sales.contact_keys_v1
-  - sales.opportunity_keys_v1
 
 queries:
   - id: conversations_queue
@@ -415,20 +413,20 @@ queries:
     args: {}
     rate_limit: 60/min
 
-  - id: contact_by_key
-    description: Contato de Vendas criado a partir de uma chave de origem do Inbox.
+  - id: contacts_named
+    description: Contatos de Vendas com exatamente este nome.
     sql: |
-      select id from contact_keys_v1 where source_key = :source_key order by id limit 1
+      select id from contacts_v1 where full_name = :name order by id limit 200
     args:
-      source_key: { type: text, required: true, max_length: 200, description: Chave de origem. }
+      name: { type: text, required: true, max_length: 200, description: Nome completo. }
     rate_limit: 120/min
 
-  - id: opportunity_by_key
-    description: Oportunidade criada a partir de uma chave de origem do Inbox.
+  - id: opportunities_titled
+    description: Oportunidades de Vendas com exatamente este título.
     sql: |
-      select id from opportunity_keys_v1 where source_key = :source_key order by id limit 1
+      select id from opportunities_v1 where title = :name order by id limit 200
     args:
-      source_key: { type: text, required: true, max_length: 200, description: Chave de origem. }
+      name: { type: text, required: true, max_length: 240, description: Título. }
     rate_limit: 120/min
 
   - id: participant_detail
