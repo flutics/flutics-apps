@@ -1,6 +1,7 @@
 export {
   Avatar,
   EmptyState,
+  ErrorState,
   Field,
   Meter,
   PageHeader,

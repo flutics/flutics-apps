@@ -1,6 +1,8 @@
 import { Button, Form, Input, Select, Space } from 'antd';
-import { useAction, useQuery, toast } from '@flutics/sdk';
-import { PageHeader, PageSkeleton } from '../components/ui';
+import { queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
+import { SampleDataBar } from '../components/SampleDataBar';
+import { useQuery } from '@flutics/sdk';
+import { PageHeader, Panel } from '../components/ui';
 
 type SettingsRow = {
   currency: string;
@@ -14,24 +16,24 @@ type SettingsRow = {
 
 export function SettingsPage() {
   const settings = useQuery<SettingsRow>('get_settings');
-  const save = useAction('save_settings');
+  const { run, busy } = useRun();
+  useRefetchOnChange(settings);
   const row = settings.rows[0];
 
-  if (settings.loading && !row) return <PageSkeleton />;
+  const fallback = queryFallback(settings, 'Ajustes');
+  if (fallback) return fallback;
 
   return (
     <>
       <PageHeader title="Ajustes" />
+      <div style={{ display: 'grid', gap: 16, maxWidth: 640 }}>
+      <Panel title="Empresa emissora">
       <Form
         layout="vertical"
         style={{ maxWidth: 520 }}
         initialValues={row}
         key={row?.legal_name ?? 'new'}
-        onFinish={async (values) => {
-          await save.run({ singleton: 'main', ...values });
-          toast('Configurações salvas');
-          settings.refetch();
-        }}
+        onFinish={(values) => run('save_settings', { singleton: 'main', ...values }, 'Configurações salvas')}
       >
         <Form.Item name="legal_name" label="Razão social">
           <Input />
@@ -61,11 +63,16 @@ export function SettingsPage() {
           <Input />
         </Form.Item>
         <Space>
-          <Button type="primary" htmlType="submit" loading={save.loading}>
+          <Button type="primary" htmlType="submit" loading={busy === 'save_settings'}>
             Salvar
           </Button>
         </Space>
       </Form>
+      </Panel>
+      <Panel title="Dados de demonstração">
+        <SampleDataBar />
+      </Panel>
+      </div>
     </>
   );
 }

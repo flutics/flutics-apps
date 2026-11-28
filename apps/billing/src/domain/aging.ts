@@ -18,3 +18,15 @@ export function splitInstallments(totalMinor: bigint, count: number): bigint[] {
   const rem = totalMinor % BigInt(count);
   return Array.from({ length: count }, (_, i) => base + (i < Number(rem) ? 1n : 0n));
 }
+/** Monthly schedule from the first due date (YYYY-MM-DD); short months clamp to their last day. */
+export function schedule(totalMinor: number, count: number, firstDue: string): { seq: number; due_date: string; amount_minor: number }[] {
+  const [y, m, d] = firstDue.split('-').map(Number);
+  return splitInstallments(BigInt(totalMinor), count).map((amount, i) => {
+    const lastDay = new Date(Date.UTC(y, m + i, 0)).getUTCDate();
+    const due = new Date(Date.UTC(y, m - 1 + i, Math.min(d, lastDay)));
+    return { seq: i + 1, due_date: due.toISOString().slice(0, 10), amount_minor: Number(amount) };
+  });
+}
+
+/** Server rounds each line the same way (quantity × unit price, to the minor unit). */
+export const lineTotalMinor = (qty: number, unitMinor: number) => Math.round(Number((qty * unitMinor).toFixed(4)));

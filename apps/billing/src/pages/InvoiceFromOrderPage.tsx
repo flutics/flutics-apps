@@ -1,132 +1,117 @@
-import { useMemo, useState } from 'react';
-import { Button, Form, InputNumber, Select, Space, Table, Typography } from 'antd';
-import { Link, useAction, useQuery, toast, navigateApp } from '@flutics/sdk';
-import { PageHeader } from '../components/ui';
-import { splitInstallments } from '../domain/aging';
-import { formatMinor, tabularNums } from '../utils/formatMoney';
+import { useMemo, useRef, useState } from 'react';
+import { Button, DatePicker, Form, InputNumber, Select, Table } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
+import { action, navigateApp, useQuery } from '@flutics/sdk';
+import { queryFallback, useRun } from '../flutics-ui';
+import { SchedulePreview, useClientOptions } from '../components/forms';
+import { EmptyState, PageHeader, Panel, tabular } from '../components/ui';
+import { lineTotalMinor, schedule } from '../domain/aging';
+import { formatMinor } from '../utils/formatMoney';
 
-type ClientOpt = { id: string; legal_name: string; trade_name: string | null };
-type OrderLine = {
-  sales_order_line_id: string;
-  order_id: string;
-  order_number: string;
-  line_no: number;
-  open_qty: number;
-  unit_price_minor: number;
-  line_total_minor: number;
-  product_id: string | null;
-  uom: string;
-};
+type OrderLine = { sales_order_line_id: string; order_id: string; order_number: string; line_no: number; open_qty: number; unit_price_minor: number; product_id: string | null; uom: string };
 
 export function InvoiceFromOrderPage({ orderId }: { orderId: string }) {
-  const clients = useQuery<ClientOpt>('clients_list', { limit: 100 });
-  const lines = useQuery<OrderLine>('sales_order_lines_import', { limit: 100 });
-  const orderLines = useMemo(() => lines.rows.filter((l) => l.order_id === orderId), [lines.rows, orderId]);
+  // shortcut: reads the first 200 open Sales lines; add an order_id filter past that.
+  const lines = useQuery<OrderLine>('sales_order_lines_import', { limit: 200 });
+  const clients = useClientOptions(true);
+  const orderLines = useMemo(() => lines.rows.filter((l) => l.order_id === orderId && Number(l.open_qty) > 0), [lines.rows, orderId]);
   const orderNumber = orderLines[0]?.order_number ?? '';
   const [clientId, setClientId] = useState<string>();
-  const [parcelas, setParcelas] = useState(3);
+  const [count, setCount] = useState(1);
+  const [first, setFirst] = useState<Dayjs>(() => dayjs().add(30, 'day'));
   const [qtyByLine, setQtyByLine] = useState<Record<string, number>>({});
-  const create = useAction('invoice_from_order');
+  const clientRef = useRef(crypto.randomUUID());
+  const { runTask, busy } = useRun();
 
-  const totalMinor = useMemo(() => {
-    return orderLines.reduce((s, l) => {
-      const q = qtyByLine[l.sales_order_line_id] ?? l.open_qty;
-      return s + Math.round(q * l.unit_price_minor);
-    }, 0);
-  }, [orderLines, qtyByLine]);
+  const qtyOf = (l: OrderLine) => qtyByLine[l.sales_order_line_id] ?? Number(l.open_qty);
+  const total = orderLines.reduce((s, l) => s + lineTotalMinor(qtyOf(l), Number(l.unit_price_minor)), 0);
+  const plan = total > 0 ? schedule(total, count, first.format('YYYY-MM-DD')) : [];
 
-  const onSubmit = async () => {
-    if (!clientId) {
-      toast('Selecione o cliente');
-      return;
-    }
-    const linePayload = orderLines
-      .map((l) => {
-        const qty = qtyByLine[l.sales_order_line_id] ?? l.open_qty;
-        if (qty <= 0) return null;
-        return {
-          line_no: l.line_no,
-          sales_order_line_id: l.sales_order_line_id,
-          product_id: l.product_id,
-          qty,
-          uom: l.uom,
-          unit_price_minor: l.unit_price_minor,
-          line_total_minor: Math.round(qty * l.unit_price_minor),
-        };
-      })
-      .filter(Boolean);
-    const amounts = splitInstallments(BigInt(totalMinor), parcelas);
-    const installments = amounts.map((amount_minor, i) => ({
-      seq: i + 1,
-      due_date: new Date(Date.now() + (i + 1) * 30 * 864e5).toISOString().slice(0, 10),
-      amount_minor: Number(amount_minor),
-    }));
-    await create.run({
-      client_id: clientId,
-      order_id: orderId,
-      order_number: orderNumber,
-      lines: linePayload,
-      installments,
-    });
-    toast('Fatura gerada');
-    navigateApp('/faturas');
-  };
+  const submit = () =>
+    runTask(
+      'invoice',
+      async () => {
+        await action('invoice_from_order', {
+          client_id: clientId,
+          order_id: orderId,
+          order_number: orderNumber,
+          client_ref: clientRef.current,
+          installments: plan,
+          lines: orderLines
+            .filter((l) => qtyOf(l) > 0)
+            .map((l) => ({
+              line_no: l.line_no,
+              sales_order_line_id: l.sales_order_line_id,
+              product_id: l.product_id,
+              description: `Pedido ${orderNumber}, item ${l.line_no}`,
+              qty: qtyOf(l),
+              uom: l.uom,
+              unit_price_minor: Number(l.unit_price_minor),
+            })),
+        });
+        navigateApp('/faturas');
+      },
+      'Fatura emitida',
+    );
+
+  const fallback = queryFallback(lines, 'Faturar pedido');
+  if (fallback) return fallback;
+  if (!orderLines.length) return <EmptyState title="Pedido sem saldo a faturar" description="Todos os itens já foram faturados ou o pedido não existe." action={{ label: 'Voltar', onClick: () => navigateApp('/importar') }} />;
 
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <PageHeader title={`Faturar pedido ${orderNumber || orderId}`} extra={<Link to="/importar">Voltar</Link>} />
-      <Form layout="vertical" style={{ maxWidth: 480 }}>
-        <Form.Item label="Cliente" required>
-          <Select
-            showSearch
-            placeholder="Selecione"
-            options={clients.rows.map((c) => ({
-              value: c.id,
-              label: c.trade_name ?? c.legal_name,
-            }))}
-            onChange={setClientId}
+    <>
+      <PageHeader back={{ to: '/importar', label: 'Importar de Vendas' }} title={`Faturar ${orderNumber}`} />
+      <div style={{ display: 'grid', gap: 16 }}>
+        <Panel padded={false} style={{ overflow: 'hidden' }}>
+          <Table<OrderLine>
+            rowKey="sales_order_line_id"
+            pagination={false}
+            dataSource={orderLines}
+            scroll={{ x: 520 }}
+            columns={[
+              { title: 'Item', dataIndex: 'line_no', width: 64 },
+              { title: 'Saldo', dataIndex: 'open_qty', align: 'right', render: (v) => <span style={tabular}>{Number(v).toLocaleString('pt-BR')}</span> },
+              {
+                title: 'Faturar agora',
+                key: 'qty',
+                align: 'right',
+                render: (_, r) => (
+                  <InputNumber
+                    aria-label={`Quantidade do item ${r.line_no}`}
+                    min={0}
+                    max={Number(r.open_qty)}
+                    decimalSeparator=","
+                    style={{ width: 120 }}
+                    value={qtyOf(r)}
+                    onChange={(v) => setQtyByLine((prev) => ({ ...prev, [r.sales_order_line_id]: Number(v ?? 0) }))}
+                  />
+                ),
+              },
+              { title: 'Unitário', dataIndex: 'unit_price_minor', align: 'right', render: (v: number) => <span style={tabular}>{formatMinor(v)}</span> },
+              { title: 'Total', key: 'total', align: 'right', render: (_, r) => <b style={tabular}>{formatMinor(lineTotalMinor(qtyOf(r), Number(r.unit_price_minor)))}</b> },
+            ]}
           />
-        </Form.Item>
-        <Form.Item label="Parcelas">
-          <InputNumber min={1} max={12} value={parcelas} onChange={(v) => setParcelas(v ?? 3)} />
-        </Form.Item>
-      </Form>
-      <Table<OrderLine>
-        pagination={false}
-        dataSource={orderLines}
-        rowKey="sales_order_line_id"
-        columns={[
-          { title: 'Linha', dataIndex: 'line_no' },
-          {
-            title: 'Qtd a faturar',
-            align: 'right',
-            render: (_, r) => (
-              <InputNumber
-                min={0}
-                max={r.open_qty}
-                style={{ width: 100, ...tabularNums }}
-                defaultValue={r.open_qty}
-                onChange={(v) =>
-                  setQtyByLine((prev) => ({ ...prev, [r.sales_order_line_id]: Number(v ?? 0) }))
-                }
-              />
-            ),
-          },
-          {
-            title: 'Unit.',
-            dataIndex: 'unit_price_minor',
-            align: 'right',
-            onCell: () => ({ style: tabularNums }),
-            render: (v: number) => formatMinor(v),
-          },
-        ]}
-      />
-      <Typography.Text strong style={tabularNums}>
-        Total: {formatMinor(totalMinor)}
-      </Typography.Text>
-      <Button type="primary" loading={create.loading} onClick={onSubmit}>
-        Gerar fatura
-      </Button>
-    </Space>
+        </Panel>
+        <Panel>
+          <Form layout="vertical" onFinish={submit} style={{ maxWidth: 480 }}>
+            <Form.Item label="Cliente" required extra={!clients.loading && !clients.rows.length ? 'Importe ou cadastre o cliente antes de faturar.' : undefined}>
+              <Select aria-label="Cliente" showSearch optionFilterProp="label" placeholder="Selecione" loading={clients.loading} options={clients.options} value={clientId} onChange={setClientId} />
+            </Form.Item>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <Form.Item label="Parcelas">
+                <InputNumber aria-label="Parcelas" min={1} max={36} precision={0} value={count} onChange={(v) => setCount(v ?? 1)} style={{ width: '100%' }} />
+              </Form.Item>
+              <Form.Item label="Primeiro vencimento">
+                <DatePicker aria-label="Primeiro vencimento" format="DD/MM/YYYY" allowClear={false} value={first} onChange={(v) => v && setFirst(v)} style={{ width: '100%' }} />
+              </Form.Item>
+            </div>
+            <SchedulePreview total={total} plan={plan} />
+            <Button type="primary" htmlType="submit" loading={busy === 'invoice'} disabled={!clientId || total <= 0} style={{ marginTop: 16 }}>
+              Emitir fatura
+            </Button>
+          </Form>
+        </Panel>
+      </div>
+    </>
   );
 }

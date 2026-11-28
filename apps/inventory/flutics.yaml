@@ -1658,9 +1658,9 @@ actions:
     kind: transaction
     agent: true
     args:
-      outbox_id: { type: uuid, optional: true, description: "Id da linha na outbox de e-mail." }
-      movement_id: { type: uuid, optional: true, description: Filtrar pendentes da movimentação. }
-      reservation_request_id: { type: uuid, optional: true, description: Filtrar pendentes da reserva. }
+      outbox_id: { type: text, optional: true, default: "", description: "Filtro opcional." }
+      movement_id: { type: text, optional: true, default: "", description: "Filtro opcional." }
+      reservation_request_id: { type: text, optional: true, default: "", description: "Filtro opcional." }
     assertions:
       - id: can_send
         sql: |
@@ -1668,9 +1668,9 @@ actions:
           and exists (
             select 1 from stock_alert_email_outbox o
             where o.deleted_at is null and o.status = 'pending'
-            and (:outbox_id is null or o.id = :outbox_id)
-            and (:movement_id is null or o.movement_id = :movement_id)
-            and (:reservation_request_id is null or o.reservation_request_id = :reservation_request_id)
+            and (nullif(:outbox_id, '')::uuid is null or o.id = nullif(:outbox_id, '')::uuid)
+            and (nullif(:movement_id, '')::uuid is null or o.movement_id = nullif(:movement_id, '')::uuid)
+            and (nullif(:reservation_request_id, '')::uuid is null or o.reservation_request_id = nullif(:reservation_request_id, '')::uuid)
           )
           and exists (
             select 1 from flutics_group_members gm
@@ -1687,9 +1687,9 @@ actions:
           id = (
             select o.id from stock_alert_email_outbox o
             where o.deleted_at is null and o.status = 'pending'
-            and (:outbox_id is null or o.id = :outbox_id)
-            and (:movement_id is null or o.movement_id = :movement_id)
-            and (:reservation_request_id is null or o.reservation_request_id = :reservation_request_id)
+            and (nullif(:outbox_id, '')::uuid is null or o.id = nullif(:outbox_id, '')::uuid)
+            and (nullif(:movement_id, '')::uuid is null or o.movement_id = nullif(:movement_id, '')::uuid)
+            and (nullif(:reservation_request_id, '')::uuid is null or o.reservation_request_id = nullif(:reservation_request_id, '')::uuid)
             order by o.created_at, o.id
             limit 1
           )

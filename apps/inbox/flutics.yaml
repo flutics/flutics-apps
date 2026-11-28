@@ -618,7 +618,7 @@ actions:
     args:
       channel_id: { type: uuid, required: true, description: Canal de destino. }
       payload: { type: json, required: true, description: Corpo JSON do webhook Meta. }
-      signature: { type: text, optional: true, max_length: 256, description: Cabeçalho X-Hub-Signature-256 (stub). }
+      signature: { type: text, optional: true, default: "", max_length: 256, description: Cabeçalho X-Hub-Signature-256 (stub). }
     assertions:
       - id: intake
         sql: "select inbox_meta_intake(:channel_id, :payload::jsonb, :signature)"

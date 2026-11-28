@@ -1,9 +1,9 @@
 import { useMemo } from 'react';
-import { Table, theme } from 'antd';
+import { Table } from 'antd';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
+import { EmptyState, PageHeader, Panel } from '../components/ui';
+import { queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
-import { SampleDataBar } from '../components/SampleDataBar';
 import { sortAgingBuckets, sumAgingMinor } from '../domain/aging';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { AGING_LABELS, formatDatePt } from '../utils/labels';
@@ -23,10 +23,9 @@ type OpenRow = {
 };
 
 export function ReceivablesPage() {
-  const { token } = theme.useToken();
   const settings = useQuery<{ currency: string; locale: string }>('get_settings');
   const aging = useQuery<AgingRow>('receivables_aging');
-  const open = useQuery<OpenRow>('receivables_open', { limit: 50 });
+  const open = useQuery<OpenRow>('receivables_open', { limit: 500 });
 
   const currency = settings.rows[0]?.currency ?? 'BRL';
   const locale = settings.rows[0]?.locale ?? 'pt-BR';
@@ -34,11 +33,12 @@ export function ReceivablesPage() {
   const totalOpen = useMemo(() => sumAgingMinor(aging.rows), [aging.rows]);
   const parcelasOpen = useMemo(() => aging.rows.reduce((s, r) => s + (r.parcelas ?? 0), 0), [aging.rows]);
 
-  if (aging.loading && !aging.rows.length) return <PageSkeleton />;
+  useRefetchOnChange(aging, open, settings);
+  const fallback = queryFallback(aging, 'Recebíveis');
+  if (fallback) return fallback;
 
   return (
     <>
-      <SampleDataBar onDone={() => { aging.refetch(); open.refetch(); }} />
       <PageHeader title="Recebíveis" />
       <MetricStrip
         items={[
@@ -47,11 +47,11 @@ export function ReceivablesPage() {
           { label: 'Vencidas', value: String(open.rows.filter((r) => r.days_past > 0).length) },
         ]}
       />
+      <div style={{ display: 'grid', gap: 16, marginTop: 16 }}>
+      <Panel title="Por atraso" padded={false} style={{ overflow: 'hidden' }}>
       <Table<AgingRow>
         size="middle"
         pagination={false}
-        sticky
-        style={{ marginBottom: token.marginLG }}
         dataSource={agingSorted}
         rowKey="bucket"
         locale={{ emptyText: <EmptyState title="Nenhum recebível em aberto" /> }}
@@ -67,10 +67,12 @@ export function ReceivablesPage() {
           },
         ]}
       />
-      <PageHeader title="Próximos vencimentos" />
+      </Panel>
+      <Panel title="Próximos vencimentos" padded={false} style={{ overflow: 'hidden' }}>
       <Table<OpenRow>
+        scroll={{ x: 520 }}
+        loading={open.loading}
         size="middle"
-        sticky
         dataSource={open.rows}
         rowKey="id"
         locale={{ emptyText: <EmptyState title="Nada a vencer" description="Emita faturas para acompanhar parcelas." /> }}
@@ -91,6 +93,8 @@ export function ReceivablesPage() {
           },
         ]}
       />
+      </Panel>
+      </div>
     </>
   );
 }
