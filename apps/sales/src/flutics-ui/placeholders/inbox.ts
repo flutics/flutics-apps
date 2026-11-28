@@ -35,6 +35,7 @@ export type InboxConversationRow = {
   participant_handle: string | null;
   kind: 'dm' | 'comment_thread';
   status: 'open' | 'pending' | 'snoozed' | 'closed';
+  assignee?: string | null;
   assignee_name: string | null;
   priority: 'normal' | 'high';
   last_inbound_at: string | null;

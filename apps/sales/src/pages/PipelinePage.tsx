@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Badge, Button, Card, Col, Form, Input, Row, Select, Space, Table, Tag, Typography, theme } from 'antd';
-import { DownloadOutlined, PlusOutlined, ProjectOutlined } from '@ant-design/icons';
+import { DownloadOutlined, MessageOutlined, PlusOutlined, ProjectOutlined } from '@ant-design/icons';
 import { action, navigateApp, useQuery } from '@flutics/sdk';
 import { FormDrawer, notifyChanged, useRefetchOnChange, useRun } from '../flutics-ui';
 import { OpportunityForm } from '../components/crmForms';
@@ -9,12 +9,10 @@ import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { MetricStrip } from '../components/MetricStrip';
 import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
 import { EntityAvatar } from '../components/EntityAvatar';
-import { ChannelIcon } from '../components/ChannelIcon';
 import type { SalesPipelineOppRow } from '../flutics-ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { PIPELINE_STAGE_LABEL, PIPELINE_STAGES, SOURCE_LABEL, formatDatePt, options } from '../utils/labels';
 
-// Columns of the `pipeline` query plus Inbox-derived display fields (see SalesPipelineOppRow).
 type OppRow = SalesPipelineOppRow;
 
 const TZ = 'America/Sao_Paulo';
@@ -138,7 +136,7 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
                         <Typography.Link strong style={{ lineHeight: 1.3, color: token.colorText }} onClick={() => setEditing({ record: o })}>
                           {o.title}
                         </Typography.Link>
-                        {o.source === 'inbox' && <ChannelIcon kind={o.inbox_channel_kind} />}
+                        {o.source === 'inbox' && <MessageOutlined aria-label="Veio do Inbox" />}
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
                         {o.account_name ?? '—'}
@@ -160,11 +158,6 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
                         <Typography.Text type="secondary" style={{ fontSize: 11, display: 'block' }}>
                           Fechamento: {formatDatePt(o.expected_close)}
                         </Typography.Text>
-                      )}
-                      {o.awaiting_reply && (
-                        <Tag bordered={false} color="error" style={{ marginTop: 6 }}>
-                          Aguardando resposta
-                        </Tag>
                       )}
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
                         {o.owner_name ? <span title={`Responsável: ${o.owner_name}`}><EntityAvatar label={o.owner_name} id={o.owner_name} size={26} /></span> : <span />}

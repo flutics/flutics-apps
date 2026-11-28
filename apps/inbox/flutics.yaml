@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.3.0
+version: 0.4.0
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -24,6 +24,24 @@ tables:
       meta_webhook_channel_id: { type: uuid }
     hooks:
       - |
+        insert into {schema}.settings (singleton) values ('main') on conflict do nothing;
+        create or replace function {schema}.inbox_approve_draft(p_message_id uuid, p_body text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
+        declare m record;
+        begin
+          select msg.id, msg.conversation_id, c.kind, c.reply_window_ends_at into m
+          from {schema}.messages msg join {schema}.conversations c on c.id = msg.conversation_id and c.deleted_at is null
+          where msg.id = p_message_id and msg.deleted_at is null and msg.delivery_status = 'draft' for update of msg;
+          if not found then raise exception 'Rascunho não encontrado ou já aprovado.'; end if;
+          if m.kind = 'dm' and m.reply_window_ends_at < now() then raise exception 'A janela de 24 h está encerrada.'; end if;
+          update {schema}.messages set body = p_body, delivery_status = 'queued', sent_at = now(),
+            approved_by = flutics_rt.current_user_id(), author = flutics_rt.current_user_id()
+          where id = p_message_id;
+          update {schema}.conversations set preview = left(p_body, 500), last_outbound_at = now(), first_unanswered_at = null, updated_at = now()
+          where id = m.conversation_id;
+          return true;
+        end;
+        $fn$;
         create or replace function {schema}.inbox_meta_verify(p_mode text, p_token text, p_challenge text) returns text
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
         declare s record;
@@ -113,7 +131,7 @@ tables:
           insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, author, delivery_status, client_ref)
           values (p_conversation_id, 'outbound', sk, p_body, now(), flutics_rt.current_user_id(), 'queued', p_client_ref);
           update {schema}.conversations set preview = left(p_body, 500), last_outbound_at = now(), first_unanswered_at = null,
-            reply_window_ends_at = now() + interval '24 hours', updated_at = now()
+            updated_at = now()
           where id = p_conversation_id and deleted_at is null;
           if not found then
             return false;
@@ -209,6 +227,23 @@ tables:
     hooks:
       - "create unique index if not exists conversations_source_key_uq on {schema}.conversations (source_key) where source_key is not null and deleted_at is null"
       - "create unique index if not exists conversations_client_ref_uq on {schema}.conversations (client_ref) where client_ref is not null and deleted_at is null"
+      - |
+        create or replace function {schema}.trg_conversation_clock() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_min int;
+        begin
+        if new.kind = 'dm' and new.last_inbound_at is not null and (tg_op = 'INSERT' or new.last_inbound_at is distinct from old.last_inbound_at) then
+          new.reply_window_ends_at := new.last_inbound_at + interval '24 hours';
+        end if;
+        if new.first_unanswered_at is null then
+          new.sla_due_at := null;
+        elsif (tg_op = 'INSERT' and new.sla_due_at is null) or (tg_op = 'UPDATE' and new.first_unanswered_at is distinct from old.first_unanswered_at) then
+          select first_response_sla_min into v_min from {schema}.settings where singleton = 'main' and deleted_at is null;
+          new.sla_due_at := new.first_unanswered_at + make_interval(mins => coalesce(v_min, 120));
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_conversation_clock on {schema}.conversations;
+        create trigger trg_conversation_clock before insert or update of last_inbound_at, first_unanswered_at on {schema}.conversations for each row execute function {schema}.trg_conversation_clock();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
@@ -273,6 +308,8 @@ imports:
   - sales.accounts_v1
   - sales.create_contact_v1
   - sales.create_opportunity_v1
+  - sales.contact_keys_v1
+  - sales.opportunity_keys_v1
 
 queries:
   - id: conversations_queue
@@ -280,9 +317,15 @@ queries:
     sql: |
       select c.id, c.channel_id, ch.kind as channel_kind, c.participant_id,
              p.display_name as participant_name, p.handle as participant_handle,
-             c.kind, c.status, u.name as assignee_name, c.priority,
+             c.kind, c.status, c.assignee, u.name as assignee_name, c.priority,
              c.last_inbound_at, c.last_outbound_at, c.first_unanswered_at,
-             c.sla_due_at, c.sla_state, c.reply_window_ends_at,
+             c.sla_due_at, case
+               when c.first_unanswered_at is null or c.sla_due_at is null then 'ok'
+               when now() >= c.sla_due_at then 'breached'
+               when now() >= c.first_unanswered_at + (c.sla_due_at - c.first_unanswered_at)
+                 * coalesce((select warning_at_pct from settings where singleton = 'main' and deleted_at is null), 75) / 100.0 then 'warning'
+               else 'ok'
+             end as sla_state, c.reply_window_ends_at,
              c.sales_contact_id, c.sales_account_id, c.sales_opportunity_id,
              coalesce(c.tags::jsonb, '[]'::jsonb)::json as tags, c.post_ref, c.preview,
              ct.full_name as sales_contact_name,
@@ -296,9 +339,11 @@ queries:
       left join accounts_v1 ac on ac.id = c.sales_account_id
       left join opportunities_v1 op on op.id = c.sales_opportunity_id
       where c.deleted_at is null
-        and c.status <> 'closed'
+        and (c.status = 'closed') = coalesce(:closed, false)
       order by coalesce(c.first_unanswered_at, c.last_inbound_at) desc nulls last, c.id
-    args: {}
+      limit 300
+    args:
+      closed: { type: boolean, optional: true, description: Listar as encerradas. }
     rate_limit: 120/min
 
   - id: conversation_detail
@@ -306,9 +351,15 @@ queries:
     sql: |
       select c.id, c.channel_id, ch.kind as channel_kind, c.participant_id,
              p.display_name as participant_name, p.handle as participant_handle,
-             c.kind, c.status, u.name as assignee_name, c.priority,
+             c.kind, c.status, c.assignee, u.name as assignee_name, c.priority,
              c.last_inbound_at, c.last_outbound_at, c.first_unanswered_at,
-             c.sla_due_at, c.sla_state, c.reply_window_ends_at,
+             c.sla_due_at, case
+               when c.first_unanswered_at is null or c.sla_due_at is null then 'ok'
+               when now() >= c.sla_due_at then 'breached'
+               when now() >= c.first_unanswered_at + (c.sla_due_at - c.first_unanswered_at)
+                 * coalesce((select warning_at_pct from settings where singleton = 'main' and deleted_at is null), 75) / 100.0 then 'warning'
+               else 'ok'
+             end as sla_state, c.reply_window_ends_at,
              c.sales_contact_id, c.sales_account_id, c.sales_opportunity_id,
              coalesce(c.tags::jsonb, '[]'::jsonb)::json as tags, c.post_ref, c.preview,
              ct.full_name as sales_contact_name,
@@ -327,6 +378,57 @@ queries:
       limit 1
     args:
       conversation_id: { type: uuid, required: true, description: Id da conversa. }
+    rate_limit: 120/min
+
+  - id: team_members
+    description: Pessoas que podem assumir conversas.
+    sql: |
+      select distinct gm.user_id, gm.name
+      from flutics_group_members gm join flutics_groups g on g.id = gm.group_id
+      where g.slug in ('sales', 'sales-manager')
+      order by gm.name, gm.user_id
+    args: {}
+    rate_limit: 60/min
+
+  - id: sales_contacts
+    description: Contatos de Vendas para vincular a uma conversa.
+    sql: |
+      select id, full_name, email from contacts_v1
+      where (:q is null or full_name ilike '%'||:q||'%' or coalesce(email,'') ilike '%'||:q||'%')
+      order by full_name, id
+      limit 100
+    args:
+      q: { type: text, optional: true, max_length: 120, description: Busca por nome ou e-mail. }
+    rate_limit: 120/min
+
+  - id: sales_accounts
+    description: Empresas de Vendas.
+    sql: |
+      select id, legal_name, trade_name from accounts_v1 order by legal_name, id limit 200
+    args: {}
+    rate_limit: 60/min
+
+  - id: sales_opportunities
+    description: Oportunidades abertas de Vendas.
+    sql: |
+      select id, title from opportunities_v1 where stage not in ('won', 'lost') order by title, id limit 200
+    args: {}
+    rate_limit: 60/min
+
+  - id: contact_by_key
+    description: Contato de Vendas criado a partir de uma chave de origem do Inbox.
+    sql: |
+      select id from contact_keys_v1 where source_key = :source_key order by id limit 1
+    args:
+      source_key: { type: text, required: true, max_length: 200, description: Chave de origem. }
+    rate_limit: 120/min
+
+  - id: opportunity_by_key
+    description: Oportunidade criada a partir de uma chave de origem do Inbox.
+    sql: |
+      select id from opportunity_keys_v1 where source_key = :source_key order by id limit 1
+    args:
+      source_key: { type: text, required: true, max_length: 200, description: Chave de origem. }
     rate_limit: 120/min
 
   - id: participant_detail
@@ -445,6 +547,9 @@ actions:
       - id: conv
         sql: "select exists (select 1 from conversations where id = :conversation_id and deleted_at is null)"
         error: { code: NOT_FOUND, message: Conversa não encontrada. }
+      - id: window
+        sql: "select exists (select 1 from conversations where id = :conversation_id and (kind <> 'dm' or reply_window_ends_at is null or reply_window_ends_at > now()))"
+        error: { code: WINDOW_CLOSED, message: A janela de 24 h está encerrada. }
       - id: fresh
         sql: "select not exists (select 1 from messages where client_ref = :client_ref and deleted_at is null)"
         error: { code: DUPLICATE, message: Resposta já enviada para client_ref. }
@@ -551,9 +656,61 @@ actions:
           status: active
     rate_limit: 30/min
 
+  - id: approve_draft
+    description: Aprova (e ajusta) um rascunho do agente e coloca na fila de envio.
+    kind: transaction
+    require: sales
+    args:
+      message_id: { type: uuid, required: true, description: Rascunho. }
+      body: { type: text, required: true, max_length: 8000, description: Texto final. }
+    assertions:
+      - id: ok
+        sql: "select inbox_approve_draft(:message_id, :body)"
+        error: { code: FAILED, message: Não foi possível aprovar o rascunho. }
+    mutations: []
+    rate_limit: 120/min
+
+  - id: unassign_conversation
+    description: Remove o responsável de uma conversa.
+    kind: merge_data
+    table: conversations
+    args:
+      id: { description: Conversa. }
+      assignee: { optional: true, description: Envie vazio (null) para desatribuir. }
+    rate_limit: 120/min
+
+  - id: reopen_conversation
+    description: Reabre uma conversa encerrada ou adiada.
+    kind: transaction
+    args:
+      conversation_id: { type: uuid, required: true, description: Conversa. }
+    mutations:
+      - kind: update
+        table: conversations
+        where: "id = :conversation_id"
+        set:
+          status: open
+    rate_limit: 60/min
+
+  - id: save_channel
+    description: Cadastra ou edita um canal (o token fica no cofre; aqui vai só o nome do segredo).
+    kind: merge_data
+    upsert: true
+    require: sales-manager
+    table: channels
+    args:
+      id: { optional: true, description: Canal. }
+      kind: { description: Plataforma. }
+      name: { description: Nome exibido. }
+      external_account_id: { description: Id da conta na Meta. }
+      secret_name: { description: Nome do segredo no cofre. }
+      status: { optional: true, description: Situação. }
+    rate_limit: 30/min
+
   - id: save_canned_reply
     description: Cria ou atualiza resposta pronta.
     kind: merge_data
+    upsert: true
     require: sales-manager
     table: canned_replies
     args:

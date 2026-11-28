@@ -32,6 +32,7 @@ tables:
   opportunities:
     columns:
       title: { type: text, required: true, max_length: 240 }
+      stage: { type: text, default: lead }
       source_key: { type: text, max_length: 200 }
     rls:
       select: "true"
@@ -47,8 +48,18 @@ exports:
 
   - name: opportunities_v1
     visibility: protected
-    sql: select id, title from opportunities where deleted_at is null
-    columns: { id: uuid, title: text }
+    sql: select id, title, stage from opportunities where deleted_at is null
+    columns: { id: uuid, title: text, stage: text }
+
+  - name: contact_keys_v1
+    visibility: protected
+    sql: select id, source_key from contacts where deleted_at is null
+    columns: { id: uuid, source_key: text }
+
+  - name: opportunity_keys_v1
+    visibility: protected
+    sql: select id, source_key from opportunities where deleted_at is null
+    columns: { id: uuid, source_key: text }
 
   - name: accounts_v1
     visibility: protected

@@ -4,9 +4,9 @@ Snapshot of directories under `apps/` vs the target suite. **exists** = approved
 
 | App (target) | Path / slug | Status | Notes |
 | --- | --- | --- | --- |
-| sales-crm | `apps/sales` | partial | Full CRM UI; manifest has core tables, queries, and actions. Gaps per [apps/sales/README.md](../apps/sales/README.md): `account_contacts`, `addresses_list`, `activities_list`, `inbox_conversations`, pipeline filters/columns. |
-| inbox | `apps/inbox` | partial | Approved UI; schema + queries/actions/webhook on `main` (v0.3.0). UI still harness-backed for screenshots; live wiring is a follow-up PR. |
-| billing | `apps/billing` | partial | Invoices UI + manifest with queries/actions; optional Sales imports declared. |
+| sales-crm | `apps/sales` | exists | CRM screens on live queries and actions. Order revision has no screen. |
+| inbox | `apps/inbox` | partial | UI on live queries and actions. Sending to and receiving from Meta is not integrated (see its README). |
+| billing | `apps/billing` | exists | Invoices, payments, clients and Sales import on live queries and actions. No Pix or boleto generation. |
 | inventory (suite) | `apps/inventory` | exists | Stock/ERP UI with full `flutics.yaml` backend. |
 | urna | — | missing | Voting simulator; not in `flutics-apps`. |
 | cadastro | — | missing | Election registry admin (cargos, partidos, candidaturas); not in `flutics-apps`. |

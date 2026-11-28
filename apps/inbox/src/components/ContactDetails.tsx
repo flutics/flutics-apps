@@ -1,0 +1,123 @@
+import { useState } from 'react';
+import { Button, Form, Select, Tag, Typography, theme } from 'antd';
+import { LinkOutlined, PlusOutlined } from '@ant-design/icons';
+import { action, query, toast, useQuery } from '@flutics/sdk';
+import { Avatar, Field, FormDrawer, notifyChanged, openApp, useOptions, useRun } from '../flutics-ui';
+import type { InboxConversationRow, InboxParticipantRow } from '../flutics-ui';
+import { ChannelIcon } from './ChannelIcon';
+import { CHANNEL_LABEL } from '../utils/labels';
+
+/** Id of the Sales record Inbox created under `key`, creating it first when needed. */
+async function findOrCreate(kind: 'contact' | 'opportunity', key: string, args: Record<string, unknown>): Promise<string> {
+  const find = async () => (await query<{ id: string }>(`${kind}_by_key`, { source_key: key })).rows[0]?.id;
+  let id = await find();
+  if (!id) {
+    await action(`sales.create_${kind}_v1`, { ...args, source_key: key });
+    id = await find();
+  }
+  if (!id) throw new Error('Criado em Vendas, mas não foi possível localizar o registro para vincular.');
+  return id;
+}
+
+export function ContactDetails({ c }: { c: InboxConversationRow }) {
+  const { token } = theme.useToken();
+  const participant = useQuery<InboxParticipantRow>('participant_detail', { participant_id: c.participant_id });
+  const p = participant.rows[0];
+  const { runTask, busy } = useRun();
+  const [linking, setLinking] = useState<'contact' | 'opportunity' | null>(null);
+  const contacts = useOptions<{ id: string; full_name: string; email: string | null }>('sales_contacts', linking === 'contact' ? {} : null, (r) => ({
+    value: r.id,
+    label: r.email ? `${r.full_name} (${r.email})` : r.full_name,
+  }));
+  const accounts = useOptions<{ id: string; legal_name: string; trade_name: string | null }>('sales_accounts', linking === 'contact' ? {} : null, (r) => ({ value: r.id, label: r.trade_name || r.legal_name }));
+  const opps = useOptions<{ id: string; title: string }>('sales_opportunities', linking === 'opportunity' ? {} : null, (r) => ({ value: r.id, label: r.title }));
+  const link = (path: string, label: string) => <Typography.Link onClick={() => openApp('sales', path)}>{label}</Typography.Link>;
+
+  const createContact = () =>
+    runTask(
+      'contact',
+      async () => {
+        const id = await findOrCreate('contact', `inbox:participant:${c.participant_id}`, { full_name: c.participant_name });
+        await action('link_sales_contact', { conversation_id: c.id, sales_contact_id: id });
+      },
+      'Contato vinculado',
+    );
+  const createOpportunity = () =>
+    runTask(
+      'opportunity',
+      async () => {
+        const id = await findOrCreate('opportunity', `inbox:conversation:${c.id}`, {
+          title: `${c.participant_name} (${CHANNEL_LABEL[c.channel_kind]})`,
+          source: 'inbox',
+          ...(c.sales_contact_id ? { contact_id: c.sales_contact_id } : null),
+          ...(c.sales_account_id ? { account_id: c.sales_account_id } : null),
+        });
+        await action('link_sales_opportunity', { conversation_id: c.id, sales_opportunity_id: id });
+      },
+      'Oportunidade vinculada',
+    );
+
+  return (
+    <div style={{ display: 'grid', gap: 16 }}>
+      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <Avatar name={c.participant_name} size={44} />
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600 }}>{c.participant_name}</div>
+          <div style={{ fontSize: 13, color: token.colorTextSecondary }}>
+            <ChannelIcon kind={c.channel_kind} /> {c.participant_handle ?? CHANNEL_LABEL[c.channel_kind]}
+          </div>
+        </div>
+      </div>
+      <Field label="Contato em Vendas">{c.sales_contact_id ? link(`/contatos/${c.sales_contact_id}`, c.sales_contact_name ?? 'Abrir contato') : '—'}</Field>
+      <Field label="Empresa">{c.sales_account_id ? link(`/empresas/${c.sales_account_id}`, c.sales_account_name ?? 'Abrir empresa') : '—'}</Field>
+      <Field label="Oportunidade">{c.sales_opportunity_id ? link('/pipeline', c.sales_opportunity_title ?? 'Abrir no pipeline') : '—'}</Field>
+      <Field label="Etiquetas">{c.tags.length ? c.tags.map((t) => <Tag key={t}>{t}</Tag>) : '—'}</Field>
+      {p && <Field label="Id na plataforma">{p.external_id}</Field>}
+      <div style={{ display: 'grid', gap: 8 }}>
+        {!c.sales_contact_id && (
+          <>
+            <Button block type="primary" icon={<PlusOutlined />} loading={busy === 'contact'} disabled={!!busy} onClick={createContact}>
+              Criar contato em Vendas
+            </Button>
+            <Button block icon={<LinkOutlined />} onClick={() => setLinking('contact')}>
+              Vincular contato existente
+            </Button>
+          </>
+        )}
+        {!c.sales_opportunity_id && (
+          <>
+            <Button block icon={<PlusOutlined />} loading={busy === 'opportunity'} disabled={!!busy} onClick={createOpportunity}>
+              Criar oportunidade
+            </Button>
+            <Button block icon={<LinkOutlined />} onClick={() => setLinking('opportunity')}>
+              Vincular oportunidade
+            </Button>
+          </>
+        )}
+      </div>
+      <FormDrawer<{ id: string; account_id?: string }>
+        open={!!linking}
+        title={linking === 'contact' ? 'Vincular contato' : 'Vincular oportunidade'}
+        submitLabel="Vincular"
+        onClose={() => setLinking(null)}
+        onSubmit={async (v) => {
+          await action(linking === 'contact' ? 'link_sales_contact' : 'link_sales_opportunity', {
+            conversation_id: c.id,
+            ...(linking === 'contact' ? { sales_contact_id: v.id, ...(v.account_id ? { sales_account_id: v.account_id } : null) } : { sales_opportunity_id: v.id }),
+          });
+          toast('Vínculo salvo');
+          notifyChanged();
+        }}
+      >
+        <Form.Item name="id" label={linking === 'contact' ? 'Contato' : 'Oportunidade'} rules={[{ required: true, message: 'Escolha uma opção' }]}>
+          <Select showSearch optionFilterProp="label" loading={contacts.loading || opps.loading} options={linking === 'contact' ? contacts.options : opps.options} />
+        </Form.Item>
+        {linking === 'contact' && (
+          <Form.Item name="account_id" label="Empresa">
+            <Select allowClear showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
+          </Form.Item>
+        )}
+      </FormDrawer>
+    </div>
+  );
+}
