@@ -1,330 +1,188 @@
-import { Alert, Button, Card, Descriptions, Space, Table, Tag, Timeline, Typography, theme } from 'antd';
-import { ArrowLeftOutlined, RightOutlined } from '@ant-design/icons';
-import { Link, navigateApp, query, toast, useAction, useQuery } from '@flutics/sdk';
+import { useState } from 'react';
+import { Alert, Button, Popconfirm, Table, Timeline, Typography, theme } from 'antd';
+import { CheckOutlined, EditOutlined, RightOutlined } from '@ant-design/icons';
+import { Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
+import { useRefetchOnChange, useRun } from '../flutics-ui';
 import { releaseSourceKey } from '../domain/lineStage';
-import {
-  loadReservePayload,
-  reservationSourceKey,
-  resolveReservationState,
-  type AvailabilityRow,
-} from '../domain/reservation';
-import { EntityAvatar } from '../components/EntityAvatar';
+import { reserveOrder } from '../domain/reservation';
+import { LinesTable, type DocLine } from '../components/LinesTable';
+import { OrderForm } from '../components/orderForms';
 import { ReservationChip } from '../components/ReservationChip';
 import { StageChip } from '../components/StageChip';
-import { useBreakpoint } from '../hooks/useBreakpoint';
-import { EmptyState, queryFallback } from '../components/ui';
-import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { ORDER_STATUS_LABEL, RESERVATION_LABEL, formatDatePt, formatQty } from '../utils/labels';
+import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback, tabular } from '../components/ui';
+import { formatMinor } from '../utils/formatMoney';
+import { EVENT_LABEL, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, formatDatePt, formatDateTimeShort, formatQty } from '../utils/labels';
 
-type OrderHeader = Record<string, unknown>;
-type OrderLine = {
-  id: string;
-  line_no: number;
-  product_code: string | null;
-  product_name: string | null;
-  qty: number;
-  uom: string;
-  line_total_minor: number;
-  delivered_qty: number;
-};
-type EventRow = { kind: string; at: string; by_name: string | null; data?: unknown };
-type AvailRow = {
-  item_name: string;
-  sku: string;
-  qty_required: number;
-  available: number;
-  reserved: number;
-  short_qty: number;
-};
-type LineStatus = { line_id: string; stage: string };
+type OrderLine = DocLine & { delivered_qty: number };
+type EventRow = { id: string; kind: string; at: string; by_name: string | null };
+type AvailRow = { order_line_id: string; item_id: string; item_name: string; sku: string; qty_required: number; available: number; reserved: number; short_qty: number };
 
 export function OrderDetailPage({ orderId }: { orderId: string }) {
   const { token } = theme.useToken();
-  const mobile = useBreakpoint(767);
-  const confirm = useAction('confirm_order');
-  const reserve = useAction('inventory__reserve_for_order_v1');
-  const release = useAction('inventory__release_order_v1');
-  const cancel = useAction('cancel_order');
-  const setResult = useAction('set_reservation_result');
-  const header = useQuery<OrderHeader>('order_detail', { order_id: orderId });
+  const header = useQuery<Record<string, unknown>>('order_detail', { order_id: orderId });
   const lines = useQuery<OrderLine>('order_lines', { order_id: orderId });
   const events = useQuery<EventRow>('order_events_list', { order_id: orderId });
   const availability = useQuery<AvailRow>('order_availability', { order_id: orderId });
-  const lineStatus = useQuery<LineStatus>('line_status', { order_id: orderId });
-
-  const stageMap = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
+  const lineStatus = useQuery<{ line_id: string; stage: string }>('line_status', { order_id: orderId });
+  useRefetchOnChange(header, lines, events, availability, lineStatus);
+  const [editing, setEditing] = useState(false);
+  const { runTask, busy } = useRun();
   const row = header.rows[0];
 
   const fallback = queryFallback(header, 'Pedido');
   if (fallback) return fallback;
-  if (!row) return <EmptyState title="Pedido não encontrado" description="Ele pode ter sido removido. Volte para a lista de pedidos." />;
+  if (!row) return <EmptyState title="Pedido não encontrado" description="Ele pode ter sido removido." action={{ label: 'Ver pedidos', onClick: () => navigateApp('/') }} />;
 
   const currency = String(row.currency ?? 'BRL');
-  const status = String(row.status ?? '');
+  const status = String(row.status);
+  const reservation = String(row.reservation_state);
+  const revision = Number(row.revision || 1);
+  const draft = status === 'draft';
+  const open = !['delivered', 'closed', 'cancelled'].includes(status);
+  const stages = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
+  const short = availability.rows.some((r) => Number(r.short_qty) > 0);
 
-  const confirmAndReserve = async () => {
-    await confirm.run({ order_id: orderId });
-    const revision = 1;
-    const payload = await loadReservePayload(orderId);
-    if (payload.length > 0) {
-      await reserve.run({
-        sales_order_id: orderId,
-        revision,
-        source_key: reservationSourceKey(orderId, revision),
-        payload,
-      });
-      const avail = await query<AvailabilityRow>('order_availability', { order_id: orderId });
-      const { state, requireFullBlocked } = await resolveReservationState(avail.rows);
-      await setResult.run({ order_id: orderId, reservation_state: state });
-      if (requireFullBlocked) toast('Falta material; política exige reserva completa', 'error');
-    }
-    toast('Pedido confirmado');
-    await Promise.all([header.refetch(), lines.refetch(), availability.refetch(), events.refetch(), lineStatus.refetch()]);
-  };
-
-  const reserveNow = async () => {
-    const revision = Number(row.revision ?? 1);
-    const payload = await loadReservePayload(orderId);
-    if (payload.length === 0) {
-      toast('Nenhum requisito de material para reservar', 'error');
-      return;
-    }
-    await reserve.run({
-      sales_order_id: orderId,
-      revision,
-      source_key: reservationSourceKey(orderId, revision),
-      payload,
+  const confirmAndReserve = () =>
+    runTask('confirm', async () => {
+      await action('confirm_order', { order_id: orderId });
+      toast('Pedido confirmado');
+      toast(await reserveOrder(orderId, 1));
     });
-    const avail = await query<AvailabilityRow>('order_availability', { order_id: orderId });
-    const { state: reservation_state, requireFullBlocked } = await resolveReservationState(avail.rows);
-    await setResult.run({ order_id: orderId, reservation_state });
-    if (requireFullBlocked) toast('Falta material; política exige reserva completa', 'error');
-    else toast(reservation_state === 'full' ? 'Reserva completa' : 'Reserva parcial registrada');
-    await Promise.all([header.refetch(), availability.refetch(), events.refetch()]);
-  };
-
-  const cancelWithRelease = async () => {
-    const revision = Number(row.revision ?? 1);
-    if (['pending', 'partial', 'full'].includes(String(row.reservation_state))) {
-      await release.run({
-        sales_order_id: orderId,
-        revision,
-        source_key: releaseSourceKey(orderId, revision),
-      });
-    }
-    await cancel.run({ order_id: orderId });
-    toast('Pedido cancelado');
-    await Promise.all([header.refetch(), events.refetch(), availability.refetch()]);
-  };
-
-  const cancellable = !['draft', 'cancelled', 'closed'].includes(status);
-  const shortTotal = availability.rows.reduce((s, r) => s + Math.max(0, Number(r.short_qty ?? 0)), 0);
-
-  if (mobile) {
-    return (
-      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigateApp('/')} style={{ paddingLeft: 0 }}>
-          Voltar
-        </Button>
-        <div>
-          <Typography.Title level={4} style={{ margin: 0 }}>
-            {String(row.number)}
-          </Typography.Title>
-          <Typography.Text type="secondary" style={{ display: 'block' }}>
-            {String(row.trade_name ?? row.account_name)}
-          </Typography.Text>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-          <Typography.Text style={{ ...tabularNums, fontSize: 22, fontWeight: 700 }}>
-            {formatMinor(Number(row.total_minor), currency)}
-          </Typography.Text>
-          <ReservationChip state={String(row.reservation_state)} />
-        </div>
-        {shortTotal > 0 && (
-          <Alert type="warning" showIcon message="Faltam componentes" description="A reserva não cobre todos os itens do pedido." />
-        )}
-        <Typography.Text strong style={{ marginTop: token.marginXS }}>
-          Itens ({lines.rows.length})
-        </Typography.Text>
-        <Space direction="vertical" size="small" style={{ width: '100%' }}>
-          {lines.rows.map((l) => (
-            <Card
-              key={l.id}
-              size="small"
-              hoverable
-              onClick={() => navigateApp(`/pedidos/${orderId}/itens/${l.id}`)}
-              styles={{ body: { padding: 12 } }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <EntityAvatar label={l.product_name ?? l.product_code ?? 'Item'} id={l.id} size={40} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <Typography.Text strong ellipsis style={{ display: 'block' }}>
-                    {l.product_name ?? l.product_code ?? '—'}
-                  </Typography.Text>
-                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                    {formatQty(Number(l.qty), l.uom)} · <StageChip stage={stageMap.get(l.id)} />
-                  </Typography.Text>
-                </div>
-                <RightOutlined style={{ color: token.colorTextTertiary }} />
-              </div>
-            </Card>
-          ))}
-        </Space>
-        {status === 'confirmed' && ['none', 'pending', 'partial'].includes(String(row.reservation_state)) && (
-          <Button block type="primary" loading={reserve.loading || setResult.loading} onClick={reserveNow}>
-            Reservar agora
-          </Button>
-        )}
-      </Space>
+  const reserve = () => runTask('reserve', async () => toast(await reserveOrder(orderId, revision)));
+  const cancel = () =>
+    runTask(
+      'cancel',
+      async () => {
+        if (reservation !== 'none') {
+          await action('inventory.release_order_v1', { sales_order_id: orderId, revision, source_key: releaseSourceKey(orderId, revision, crypto.randomUUID()) });
+        }
+        await action('cancel_order', { order_id: orderId });
+      },
+      'Pedido cancelado',
     );
-  }
 
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <Space wrap>
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigateApp('/')}>
-          Voltar
-        </Button>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {String(row.number)}
-        </Typography.Title>
-        <Tag>{ORDER_STATUS_LABEL[status] ?? status}</Tag>
-        <Tag color="blue">{RESERVATION_LABEL[String(row.reservation_state)] ?? String(row.reservation_state)}</Tag>
-        {status === 'draft' && (
-          <Button type="primary" loading={confirm.loading || reserve.loading || setResult.loading} onClick={confirmAndReserve}>
-            Confirmar pedido
-          </Button>
-        )}
-        {status === 'confirmed' && ['none', 'pending'].includes(String(row.reservation_state)) && (
-          <Button loading={reserve.loading || setResult.loading} onClick={reserveNow}>
-            Reservar agora
-          </Button>
-        )}
-        {cancellable && status !== 'draft' && (
-          <Button danger loading={cancel.loading || release.loading} onClick={cancelWithRelease}>
-            Cancelar pedido
-          </Button>
-        )}
-      </Space>
+    <>
+      <PageHeader
+        back={{ to: '/', label: 'Pedidos' }}
+        title={String(row.number)}
+        subtitle={
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Pill tone={ORDER_STATUS_TONE[status]}>{ORDER_STATUS_LABEL[status] ?? status}</Pill>
+            {!draft && <ReservationChip state={reservation} />}
+            <Link to={`/empresas/${row.account_id}`}>{String(row.trade_name ?? row.account_name)}</Link>
+          </span>
+        }
+        extra={
+          <>
+            {draft && (
+              <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>
+                Editar
+              </Button>
+            )}
+            {open && (
+              <Popconfirm title="Cancelar este pedido?" description="A reserva de estoque é liberada." okText="Cancelar pedido" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={cancel}>
+                <Button danger loading={busy === 'cancel'} disabled={!!busy}>
+                  Cancelar pedido
+                </Button>
+              </Popconfirm>
+            )}
+            {['confirmed', 'in_fulfillment'].includes(status) && reservation !== 'full' && (
+              <Button type="primary" loading={busy === 'reserve'} disabled={!!busy} onClick={reserve}>
+                Reservar estoque
+              </Button>
+            )}
+            {draft && (
+              <Popconfirm title="Confirmar o pedido?" description="Os itens ficam travados e o estoque é reservado." okText="Confirmar" cancelText="Voltar" onConfirm={confirmAndReserve}>
+                <Button type="primary" icon={<CheckOutlined />} loading={busy === 'confirm'} disabled={!!busy || !lines.rows.length}>
+                  Confirmar pedido
+                </Button>
+              </Popconfirm>
+            )}
+          </>
+        }
+      />
+      <div style={{ display: 'grid', gap: 16 }}>
+        <Panel>
+          <StatGrid min={150}>
+            <Field label="Total">{formatMinor(Number(row.total_minor), currency)}</Field>
+            <Field label="Entrega prometida">{formatDatePt(row.promised_date as string)}</Field>
+            <Field label="Pagamento">{String(row.payment_terms ?? '—')}</Field>
+            <Field label="Contato">{String(row.contact_name ?? '—')}</Field>
+            <Field label="Confirmado em">{formatDatePt(row.confirmed_at as string)}</Field>
+          </StatGrid>
+          {!!row.notes && (
+            <Typography.Paragraph type="secondary" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+              {String(row.notes)}
+            </Typography.Paragraph>
+          )}
+        </Panel>
 
-      <Card>
-        <Descriptions column={{ xs: 1, sm: 2, md: 3 }} size="small">
-          <Descriptions.Item label="Cliente">{String(row.trade_name ?? row.account_name)}</Descriptions.Item>
-          <Descriptions.Item label="Contato">{String(row.contact_name ?? '—')}</Descriptions.Item>
-          <Descriptions.Item label="Promessa">
-            <span style={tabularNums}>{formatDatePt(row.promised_date as string)}</span>
-          </Descriptions.Item>
-          <Descriptions.Item label="Total">
-            <span style={tabularNums}>{formatMinor(Number(row.total_minor), currency)}</span>
-          </Descriptions.Item>
-          <Descriptions.Item label="Confirmado em">
-            <span style={tabularNums}>{formatDatePt(row.confirmed_at as string)}</span>
-          </Descriptions.Item>
-        </Descriptions>
-      </Card>
-
-      <Card title="Itens do pedido">
-        <Table<OrderLine>
-          rowKey="id"
-          dataSource={lines.rows}
-          pagination={false}
-          columns={[
-            { title: '#', dataIndex: 'line_no', width: 48 },
-            {
-              title: 'Produto',
-              render: (_, l) => (
-                <Link to={`/pedidos/${orderId}/itens/${l.id}`}>
-                  <Typography.Text strong>{l.product_name ?? l.product_code ?? '—'}</Typography.Text>
-                  {l.product_code && (
-                    <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-                      {l.product_code}
-                    </Typography.Text>
-                  )}
-                </Link>
-              ),
-            },
-            {
-              title: 'Qtd',
-              dataIndex: 'qty',
-              align: 'right',
-              render: (v, l) => <span style={tabularNums}>{formatQty(Number(v), l.uom)}</span>,
-            },
-            {
-              title: 'Entregue',
-              dataIndex: 'delivered_qty',
-              align: 'right',
-              render: (v, l) => <span style={tabularNums}>{formatQty(Number(v), l.uom)}</span>,
-            },
-            {
-              title: 'Etapa',
-              render: (_, l) => <StageChip stage={stageMap.get(l.id)} />,
-            },
-            {
-              title: 'Total',
-              dataIndex: 'line_total_minor',
-              align: 'right',
-              render: (v) => <span style={tabularNums}>{formatMinor(Number(v), currency)}</span>,
-            },
-          ]}
+        <LinesTable<OrderLine>
+          kind="order"
+          parentId={orderId}
+          lines={lines.rows}
+          loading={lines.loading}
+          currency={currency}
+          editable={draft}
+          productLink={
+            draft
+              ? undefined
+              : (l, label) => (
+                  <Link to={`/pedidos/${orderId}/itens/${l.id}`} style={{ display: 'flex', alignItems: 'center', gap: 8, color: token.colorText }}>
+                    <span>{label}</span>
+                    <RightOutlined style={{ fontSize: 11, color: token.colorTextTertiary }} />
+                  </Link>
+                )
+          }
+          extraColumns={
+            draft
+              ? []
+              : [
+                  { title: 'Entregue', dataIndex: 'delivered_qty', align: 'right', render: (v, l) => <span style={tabular}>{formatQty(Number(v), l.uom)}</span> },
+                  { title: 'Etapa', key: 'stage', render: (_, l) => <StageChip stage={stages.get(l.id)} /> },
+                ]
+          }
         />
-      </Card>
 
-      <Card title="Disponibilidade e reserva">
-        <Table<AvailRow>
-          rowKey={(r) => `${r.sku}-${r.item_name}`}
-          dataSource={availability.rows}
-          pagination={false}
-          locale={{ emptyText: 'Sem requisitos de material' }}
-          columns={[
-            { title: 'Item', dataIndex: 'item_name' },
-            { title: 'SKU', dataIndex: 'sku' },
-            {
-              title: 'Necessário',
-              dataIndex: 'qty_required',
-              align: 'right',
-              render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span>,
-            },
-            {
-              title: 'Disponível',
-              dataIndex: 'available',
-              align: 'right',
-              render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span>,
-            },
-            {
-              title: 'Reservado',
-              dataIndex: 'reserved',
-              align: 'right',
-              render: (v) => <span style={tabularNums}>{formatQty(Number(v))}</span>,
-            },
-            {
-              title: 'Falta',
-              dataIndex: 'short_qty',
-              align: 'right',
-              render: (v) => (
-                <span style={{ ...tabularNums, color: Number(v) > 0 ? token.colorError : undefined }}>
-                  {formatQty(Number(v))}
-                </span>
-              ),
-            },
-          ]}
-        />
-      </Card>
+        {!draft && (
+          <Panel title="Materiais e reserva" padded={false} style={{ overflow: 'hidden' }}>
+            {short && open && <Alert banner type="warning" message="Faltam materiais. Receba no Estoque e reserve de novo." />}
+            <Table<AvailRow>
+              rowKey={(r) => `${r.order_line_id}-${r.item_id}`}
+              dataSource={availability.rows}
+              loading={availability.loading}
+              pagination={false}
+              scroll={{ x: 640 }}
+              locale={{ emptyText: availability.error ? 'Não foi possível consultar o Estoque.' : 'Sem requisitos de material.' }}
+              columns={[
+                { title: 'Material', key: 'item', render: (_, r) => `${r.sku ?? ''} ${r.item_name ?? ''}` },
+                { title: 'Necessário', dataIndex: 'qty_required', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}</span> },
+                { title: 'Reservado', dataIndex: 'reserved', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}</span> },
+                { title: 'Disponível', dataIndex: 'available', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}</span> },
+                { title: 'Falta', dataIndex: 'short_qty', align: 'right', render: (v) => <span style={{ ...tabular, color: Number(v) > 0 ? token.colorError : undefined }}>{formatQty(Number(v))}</span> },
+              ]}
+            />
+          </Panel>
+        )}
 
-      <Card title="Eventos">
-        <Timeline
-          items={events.rows.map((e) => ({
-            children: (
-              <span>
-                <strong>{e.kind}</strong>
-                {e.by_name && ` · ${e.by_name}`}
-                <Typography.Text type="secondary" style={{ marginLeft: 8 }}>
-                  {formatDatePt(e.at)}
-                </Typography.Text>
-              </span>
-            ),
-          }))}
-        />
-      </Card>
-    </Space>
+        {events.rows.length > 0 && (
+          <Panel title="Histórico">
+            <Timeline
+              style={{ marginBottom: -24 }}
+              items={events.rows.map((e) => ({
+                children: (
+                  <>
+                    <b style={{ fontWeight: 600 }}>{EVENT_LABEL[e.kind] ?? e.kind}</b>
+                    <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{[formatDateTimeShort(e.at), e.by_name].filter(Boolean).join(', ')}</div>
+                  </>
+                ),
+              }))}
+            />
+          </Panel>
+        )}
+      </div>
+      <OrderForm open={editing} record={row} onClose={() => setEditing(false)} />
+    </>
   );
 }

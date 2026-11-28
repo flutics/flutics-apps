@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.1.0
+version: 0.1.1
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -716,13 +716,13 @@ tables:
         if new.kind = 'ship' then
         insert into {schema}.line_progress (sales_order_line_id, shipped_qty, shipped_at)
         values (new.sales_order_line_id, new.qty, now())
-        on conflict (sales_order_line_id) do update
+        on conflict (sales_order_line_id) where deleted_at is null do update
         set shipped_qty = {schema}.line_progress.shipped_qty + excluded.shipped_qty,
         shipped_at = now();
         else
         insert into {schema}.line_progress (sales_order_line_id, assembly_started_at)
         values (new.sales_order_line_id, now())
-        on conflict (sales_order_line_id) do update
+        on conflict (sales_order_line_id) where deleted_at is null do update
         set assembly_started_at = coalesce({schema}.line_progress.assembly_started_at, excluded.assembly_started_at);
         end if;
         end if;
@@ -750,7 +750,7 @@ tables:
         if new.kind = 'assembly_output' and new.sales_order_line_id is not null then
         insert into {schema}.line_progress (sales_order_line_id, finished_qty, finished_at)
         values (new.sales_order_line_id, new.qty, now())
-        on conflict (sales_order_line_id) do update
+        on conflict (sales_order_line_id) where deleted_at is null do update
         set finished_qty = {schema}.line_progress.finished_qty + excluded.finished_qty,
         finished_at = now();
         end if;
@@ -881,7 +881,7 @@ tables:
         end if;
         insert into {schema}.line_progress (sales_order_line_id, reserved_pct)
         values ((v_line->>'sales_order_line_id')::uuid, least(100, (v_qty - v_need) / nullif(v_qty,0) * 100))
-        on conflict (sales_order_line_id) do update set reserved_pct = excluded.reserved_pct,
+        on conflict (sales_order_line_id) where deleted_at is null do update set reserved_pct = excluded.reserved_pct,
         reserved_complete_at = case when excluded.reserved_pct >= 100 then now() else {schema}.line_progress.reserved_complete_at end;
         end loop;
         update {schema}.reservation_requests set status = case when v_total_short > 0 then 'partial' else 'done' end,
@@ -890,11 +890,16 @@ tables:
           perform {schema}.apply_stock_alert_for_item(v_item_row.item_id, null, new.id);
         end loop;
         elsif new.kind = 'release' then
+        -- Give back only what is still active (consumed reservations already left the balance).
+        update {schema}.stock_balances b set reserved = greatest(0, b.reserved - r.qty)
+        from (
+          select item_id, location_id, sum(qty) as qty from {schema}.reservations
+          where sales_order_id = new.sales_order_id and revision = new.revision and status = 'active'
+          group by item_id, location_id
+        ) r
+        where r.item_id = b.item_id and r.location_id = b.location_id;
         update {schema}.reservations set status = 'released'
         where sales_order_id = new.sales_order_id and revision = new.revision and status = 'active';
-        update {schema}.stock_balances b set reserved = greatest(0, reserved - r.qty)
-        from {schema}.reservations r
-        where r.item_id = b.item_id and r.location_id = b.location_id and r.sales_order_id = new.sales_order_id and r.revision = new.revision;
         update {schema}.shortages set status = 'cancelled'
         where sales_order_id = new.sales_order_id and status = 'open';
         update {schema}.reservation_requests set status = 'done', result = json_build_object('released', true) where id = new.id;

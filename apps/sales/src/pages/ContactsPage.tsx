@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Button, Input, Space, Table, Tag, Typography, theme } from 'antd';
+import { Button, Input, Space, Table, Typography, theme } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
 import { EntityAvatar } from '../components/EntityAvatar';
-import { EmptyState, PageHeader, queryFallback } from '../components/ui';
-import { ListSegmentTabs } from '../components/ListSegmentTabs';
+import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
+import { useDebounced, useRefetchOnChange } from '../flutics-ui';
+import { ContactForm } from '../components/crmForms';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 
 type ContactRow = {
@@ -17,22 +18,17 @@ type ContactRow = {
   whatsapp?: string | null;
   owner_name?: string | null;
   companies_count?: number;
-  awaiting_reply?: boolean;
-  last_interaction?: string | null;
 };
-
-const TABS = [
-  { key: 'all', label: 'Todos' },
-  { key: 'unanswered', label: 'Sem resposta' },
-];
 
 export function ContactsPage() {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);
-  const [tab, setTab] = useState('all');
   const [q, setQ] = useState('');
-  const list = useQuery<ContactRow>('contacts_list', { q: q || undefined, limit: 100 });
-  const rows = tab === 'unanswered' ? list.rows.filter((r) => r.awaiting_reply) : list.rows;
+  const [creating, setCreating] = useState(false);
+  const term = useDebounced(q.trim());
+  const list = useQuery<ContactRow>('contacts_list', { q: term || undefined, limit: 200 });
+  useRefetchOnChange(list);
+  const rows = list.rows;
 
   const fallback = queryFallback(list, 'Contatos');
   if (fallback) return fallback;
@@ -42,16 +38,14 @@ export function ContactsPage() {
       <PageHeader
         title="Contatos"
         extra={
-          <Button type="primary" icon={<PlusOutlined />}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
             Novo contato
           </Button>
         }
       />
 
-      <ListSegmentTabs tabs={TABS} active={tab} onChange={setTab} />
-
       <Input
-        placeholder="Buscar nome, e-mail ou canal"
+        placeholder="Buscar nome ou e-mail"
         value={q}
         onChange={(e) => setQ(e.target.value)}
         style={{ width: mobile ? '100%' : 320 }}
@@ -59,7 +53,9 @@ export function ContactsPage() {
       />
 
       {!rows.length && !list.loading ? (
-        <EmptyState title="Nenhum contato" description="Adicione contatos ou ajuste a busca." />
+        <Panel>
+          <EmptyState title="Nenhum contato" description="Adicione um contato ou ajuste a busca." action={{ label: 'Novo contato', onClick: () => setCreating(true) }} />
+        </Panel>
       ) : (
         <Table<ContactRow>
           rowKey="id"
@@ -118,22 +114,10 @@ export function ContactsPage() {
                   '—'
                 ),
             },
-            {
-              title: 'Última interação',
-              render: (_, r) => (
-                <Space direction="vertical" size={2}>
-                  <span>{r.last_interaction ?? '—'}</span>
-                  {r.awaiting_reply ? (
-                    <Tag bordered={false} color="error" style={{ margin: 0 }}>
-                      Sem resposta
-                    </Tag>
-                  ) : null}
-                </Space>
-              ),
-            },
           ]}
         />
       )}
+      <ContactForm open={creating} onClose={() => setCreating(false)} />
     </Space>
   );
 }
