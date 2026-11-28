@@ -2,7 +2,10 @@ import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, theme } from 'antd';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, queryFallback } from '../components/ui';
+import { useDebounced, useRefetchOnChange } from '../flutics-ui';
+import { OrderForm } from '../components/orderForms';
+import { exportCsv } from '../utils/exportCsv';
+import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { MetricStrip } from '../components/MetricStrip';
 import { ReconciliationBanner } from '../components/ReconciliationBanner';
@@ -10,7 +13,7 @@ import { ReservationChip } from '../components/ReservationChip';
 import { StageChipGroup } from '../components/StageChipGroup';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { formatDatePt } from '../utils/labels';
+import { ORDER_STATUS_LABEL, RESERVATION_LABEL, formatDatePt } from '../utils/labels';
 
 type OrderRow = {
   id: string;
@@ -48,15 +51,14 @@ export function OrdersPage() {
   const [statusTab, setStatusTab] = useState('all');
   const [reservation, setReservation] = useState<string | undefined>();
   const [q, setQ] = useState('');
-  const list = useQuery<OrderRow>(
-    'orders_list',
-    { reservation_state: reservation, q: q || undefined, limit: 200, offset: 0 },
-    { enabled: true },
-  );
+  const [creating, setCreating] = useState(false);
+  const term = useDebounced(q.trim());
+  const list = useQuery<OrderRow>('orders_list', { reservation_state: reservation, q: term || undefined, limit: 200, offset: 0 });
   const needsReservation = useQuery<{ id: string; number: string; account_name: string; revision: number }>(
     'orders_without_reservation',
   );
   const lineStages = useQuery<LineStageAgg>('line_status', {});
+  useRefetchOnChange(list, needsReservation, lineStages);
 
   const stagesByOrder = useMemo(() => {
     const m = new Map<string, string[]>();
@@ -94,11 +96,12 @@ export function OrdersPage() {
     };
   }, [list.rows, needsReservation.rows, lineStages.rows]);
 
-  const refetchAll = () => {
-    list.refetch();
-    needsReservation.refetch();
-    lineStages.refetch();
-  };
+  const onExport = () =>
+    exportCsv(
+      'pedidos.csv',
+      ['Pedido', 'Cliente', 'Status', 'Reserva', 'Entrega prometida', 'Valor', 'Moeda'],
+      filteredRows.map((r) => [r.number, r.trade_name ?? r.legal_name, ORDER_STATUS_LABEL[r.status], RESERVATION_LABEL[r.reservation_state], r.promised_date, Number(r.total_minor) / 100, r.currency]),
+    );
 
   const fallback = queryFallback(list, 'Pedidos');
   if (fallback) {
@@ -111,8 +114,10 @@ export function OrdersPage() {
         title="Pedidos"
         extra={
           <>
-            <Button icon={<DownloadOutlined />}>Exportar CSV</Button>
-            <Button type="primary" icon={<PlusOutlined />}>
+            <Button icon={<DownloadOutlined />} onClick={onExport} disabled={!filteredRows.length}>
+              Exportar CSV
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
               Novo pedido
             </Button>
           </>
@@ -124,12 +129,12 @@ export function OrdersPage() {
           { label: 'Pedidos abertos', value: kpis.openCount },
           { label: 'Valor em aberto', value: formatMinor(kpis.openValue, kpis.currency) },
           { label: 'Aguardando reserva', value: kpis.awaiting, emphasize: kpis.awaiting ? 'warning' : 'default' },
-          { label: 'Itens com falta de material', value: kpis.shortLines, emphasize: kpis.shortLines ? 'danger' : 'default' },
+          { label: 'Itens aguardando produção', value: kpis.shortLines },
           { label: 'Entrega nos próximos 7 dias', value: kpis.dueSoon },
         ]}
       />
 
-      <ReconciliationBanner orders={needsReservation.rows} onReserved={refetchAll} />
+      <ReconciliationBanner orders={needsReservation.rows} />
 
       <ListSegmentTabs tabs={STATUS_TABS} active={statusTab} onChange={setStatusTab} />
 
@@ -157,10 +162,9 @@ export function OrdersPage() {
       </Space>
 
       {!filteredRows.length && !list.loading ? (
-        <EmptyState
-          title="Nenhum pedido neste filtro"
-          description="Ajuste os filtros ou crie um novo pedido para começar."
-        />
+        <Panel>
+          <EmptyState title="Nenhum pedido neste filtro" description="Ajuste os filtros ou crie um pedido." action={{ label: 'Novo pedido', onClick: () => setCreating(true) }} />
+        </Panel>
       ) : (
         <Table<OrderRow>
           rowKey="id"
@@ -209,6 +213,7 @@ export function OrdersPage() {
           ]}
         />
       )}
+      <OrderForm open={creating} onClose={() => setCreating(false)} />
     </Space>
   );
 }

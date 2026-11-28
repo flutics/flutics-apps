@@ -11,7 +11,7 @@ Routes: `/` orders, `/pedidos/:id`, `/pipeline` (board), `/pipeline/lista` (list
 - Views: `inventory.items_v1`, `inventory.stock_v1`, `inventory.reservations_v1`, `inventory.line_progress_v1`, `inventory.stock_movements_v1`
 - Actions: `inventory.reserve_for_order_v1`, `inventory.release_order_v1`
 
-**Billing / Inbox (phase 2, optional):** not declared as hard `imports:` until those apps ship. UI placeholders (faturamento tabs on order/item screens) are ready; wire `billing.*` exports when Billing is published.
+**Billing / Inbox:** Sales does not import them. Both already import Sales, and importing back would make a publish cycle.
 
 ## Local checks
 
@@ -39,7 +39,7 @@ Screenshots come from a Vite harness with a mocked `@flutics/sdk` (`tests/harnes
 - `docs/screenshots/*.png`: order and item-status baselines (`tests/screenshots.spec.ts`).
 - `docs/screenshots/skeleton/`: the approved step-1 skeleton, kept as a record (no longer regenerated).
 
-Query ids the CRM screens read that `flutics.yaml` does not define yet (placeholder only; row shapes in `packages/ui/src/placeholders/sales.ts` and `inbox.ts`): `account_contacts`, `addresses_list`, `activities_list`, `inbox_conversations` (import of `inbox.conversations_v1`), plus `account_id` / `contact_id` filters on `pipeline` and `orders_list`, and `owner_name` / `awaiting_reply` / `inbox_channel_kind` on `pipeline`.
+Screenshot fixtures predate the live wiring; verify behaviour against a published app, not the harness.
 
 ## Sequences
 

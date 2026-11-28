@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar';
 import { HeaderBar } from './Header';
 import { MobileTabBar } from './MobileTabBar';
 import { GlobalSearchModal } from '../components/GlobalSearchModal';
+import { InvoiceForm } from '../components/forms';
 import {
   fluticsFormValidateMessages,
   fluticsPageMainStyle,
@@ -25,6 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const dark = isDarkToken(token);
   const mobile = useBreakpoint(767);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [newInvoice, setNewInvoice] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,11 +57,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="billing-root" style={{ display: 'flex', minHeight: '100vh', background: token.colorBgLayout }}>
         {!mobile && <Sidebar />}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <HeaderBar mobile={mobile} onSearchOpen={() => setSearchOpen(true)} />
+          <HeaderBar mobile={mobile} onSearchOpen={() => setSearchOpen(true)} onNewInvoice={() => setNewInvoice(true)} />
           <main style={fluticsPageMainStyle(mobile)}>{children}</main>
         </div>
         {mobile && <MobileTabBar />}
         <GlobalSearchModal open={searchOpen} mobile={mobile} onClose={() => setSearchOpen(false)} />
+        <InvoiceForm open={newInvoice} onClose={() => setNewInvoice(false)} />
       </div>
     </ConfigProvider>
   );

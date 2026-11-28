@@ -2,18 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Input, Modal, Tag, Typography, theme } from 'antd';
 import {
   ApartmentOutlined,
-  AppstoreOutlined,
-  AuditOutlined,
   FileTextOutlined,
   InboxOutlined,
-  MessageOutlined,
   RocketOutlined,
-  ShopOutlined,
   ShoppingOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import type { InputRef } from 'antd';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
+import { openApp } from '../flutics-ui';
 
 type SearchRow = {
   kind: string;
@@ -23,8 +20,8 @@ type SearchRow = {
   ref: string;
 };
 
-// `path` navigates inside Sales; `href` opens another Flutics app (shell URL convention, see billing salesLinks).
-type KindMeta = { title: string; icon: ReactNode; path: (id: string) => string; href?: boolean };
+// `path` navigates inside Sales, or inside `app` when set.
+type KindMeta = { title: string; icon: ReactNode; path: (id: string) => string; app?: string };
 
 const KIND_META: Record<string, KindMeta> = {
   order: { title: 'Pedidos', icon: <ShoppingOutlined />, path: (id) => `/pedidos/${id}` },
@@ -33,10 +30,6 @@ const KIND_META: Record<string, KindMeta> = {
   product: { title: 'Produtos', icon: <InboxOutlined />, path: (id) => `/produtos/${id}` },
   account: { title: 'Empresas', icon: <ApartmentOutlined />, path: (id) => `/empresas/${id}` },
   contact: { title: 'Contatos', icon: <UserOutlined />, path: (id) => `/contatos/${id}` },
-  invoice: { title: 'Faturas', icon: <AuditOutlined />, path: (id) => `/billing#/faturas/${id}`, href: true },
-  supplier: { title: 'Fornecedores', icon: <ShopOutlined />, path: (id) => `/inventory#/fornecedores/${id}`, href: true },
-  stock_item: { title: 'Itens de estoque', icon: <AppstoreOutlined />, path: (id) => `/inventory#/item/${id}`, href: true },
-  conversation: { title: 'Conversas', icon: <MessageOutlined />, path: (id) => `/inbox#/conversas/${id}`, href: true },
 };
 
 const FILTER_CHIPS = [{ key: 'all', label: 'Tudo' }, ...Object.entries(KIND_META).map(([key, m]) => ({ key, label: m.title }))];
@@ -84,7 +77,7 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
   const goTo = useCallback(
     (row: SearchRow) => {
       const meta = KIND_META[row.kind];
-      if (meta?.href) window.location.assign(meta.path(row.id));
+      if (meta?.app) openApp(meta.app, meta.path(row.id));
       else if (meta) navigateApp(meta.path(row.id));
       onClose();
     },
@@ -129,7 +122,7 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
         <Input
           ref={inputRef as never}
           size="large"
-          placeholder="Buscar pedidos, produtos, empresas, faturas…"
+          placeholder="Buscar pedidos, produtos, empresas…"
           value={term}
           onChange={(e) => setTerm(e.target.value)}
           allowClear

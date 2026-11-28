@@ -1,5 +1,5 @@
-import { query } from '@flutics/sdk';
-import { reservationSourceKey } from './lineStage';
+import { action, query } from '@flutics/sdk';
+import { releaseSourceKey, reservationSourceKey } from './lineStage';
 
 export type AvailabilityRow = {
   order_line_id: string;
@@ -46,4 +46,24 @@ export async function resolveReservationState(
   return { state: 'partial', requireFullBlocked: false };
 }
 
-export { reservationSourceKey };
+/**
+ * Reserves stock for a confirmed order and records the outcome. Releases first, so
+ * running it again after new stock arrives replaces the old reservation.
+ */
+export async function reserveOrder(orderId: string, revision: number): Promise<string> {
+  const payload = await loadReservePayload(orderId);
+  if (payload.length === 0) throw new Error('O pedido não tem materiais para reservar.');
+  const attempt = crypto.randomUUID();
+  await action('inventory.release_order_v1', { sales_order_id: orderId, revision, source_key: releaseSourceKey(orderId, revision, attempt) });
+  await action('inventory.reserve_for_order_v1', {
+    sales_order_id: orderId,
+    revision,
+    source_key: reservationSourceKey(orderId, revision, attempt),
+    payload,
+  });
+  const avail = await query<AvailabilityRow>('order_availability', { order_id: orderId });
+  const { state, requireFullBlocked } = await resolveReservationState(avail.rows);
+  await action('set_reservation_result', { order_id: orderId, reservation_state: state });
+  if (requireFullBlocked) return 'Falta material e a política exige reserva completa';
+  return state === 'full' ? 'Reserva completa' : 'Reserva parcial: ainda falta material';
+}

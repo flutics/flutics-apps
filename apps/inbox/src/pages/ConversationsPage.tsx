@@ -1,17 +1,31 @@
-import { useState } from 'react';
-import { Button, Drawer, Dropdown, Input, Select, Skeleton, Tag, Typography, theme } from 'antd';
-import { CommentOutlined, IdcardOutlined, MessageOutlined, RobotOutlined, SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { navigateApp, useQuery, useUser } from '@flutics/sdk';
-import type { InboxCannedReplyRow, InboxConversationRow, InboxMessageRow, InboxParticipantRow } from '../flutics-ui';
-import { Avatar, EmptyState, ErrorState, Field, PageHeader, Panel, Pill, useBreakpoint } from '../flutics-ui';
+import { useEffect, useRef, useState } from 'react';
+import { Button, Drawer, Dropdown, Form, Input, Select, Skeleton, Tag, theme } from 'antd';
+import { CheckOutlined, ClockCircleOutlined, CommentOutlined, IdcardOutlined, MessageOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons';
+import { action, navigateApp, useQuery, useUser } from '@flutics/sdk';
+import type { InboxCannedReplyRow, InboxConversationRow, InboxMessageRow } from '../flutics-ui';
+import { Avatar, EmptyState, ErrorState, FormDrawer, PageHeader, Panel, Pill, notifyChanged, useBreakpoint, useOptions, useRefetchOnChange, useRun } from '../flutics-ui';
+import { Composer } from '../components/Composer';
+import { ContactDetails } from '../components/ContactDetails';
 import { ChannelIcon } from '../components/ChannelIcon';
-import { CHANNEL_LABEL, CONVERSATION_STATUS, salesHref } from '../utils/labels';
+import { CHANNEL_LABEL, CONVERSATION_STATUS } from '../utils/labels';
 import { clockTime, relTime, replyWindow, slaBadge } from '../utils/time';
 
-const FILTERS = ['Todas', 'Sem resposta', 'Minhas', 'Não atribuídas'] as const;
+const FILTERS = ['Todas', 'Sem resposta', 'Minhas', 'Não atribuídas', 'Encerradas'] as const;
 type Filter = (typeof FILTERS)[number];
 const CHANNELS = Object.entries(CHANNEL_LABEL).map(([value, label]) => ({ value, label }));
 const PANE_HEIGHT = 640;
+const REFRESH_MS = 20_000;
+
+/** New messages arrive from outside the app, so poll while the tab is visible. */
+function usePolling(...queries: { refetch: () => unknown }[]) {
+  useRefetchOnChange(...queries);
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (!document.hidden) queries.forEach((q) => void q.refetch());
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  });
+}
 
 // Unanswered first, most urgent SLA first; then most recent activity.
 function byUrgency(a: InboxConversationRow, b: InboxConversationRow) {
@@ -20,9 +34,12 @@ function byUrgency(a: InboxConversationRow, b: InboxConversationRow) {
   return (b.last_inbound_at ?? '').localeCompare(a.last_inbound_at ?? '');
 }
 
+// A snoozed or closed conversation shows its status, not a running deadline.
+const activeSla = (c: InboxConversationRow) => (c.status === 'snoozed' || c.status === 'closed' ? null : slaBadge(c));
+
 function QueueItem({ c, active }: { c: InboxConversationRow; active: boolean }) {
   const { token } = theme.useToken();
-  const sla = slaBadge(c);
+  const sla = activeSla(c);
   return (
     <button
       type="button"
@@ -68,24 +85,33 @@ function Queue({ selectedId }: { selectedId?: string }) {
   const user = useUser();
   const [filter, setFilter] = useState<Filter>('Todas');
   const [channel, setChannel] = useState<string>();
-  const queue = useQuery<InboxConversationRow>('conversations_queue', {});
+  const [search, setSearch] = useState('');
+  const closed = filter === 'Encerradas';
+  const queue = useQuery<InboxConversationRow>('conversations_queue', { closed });
+  usePolling(queue);
+  const term = search.trim().toLowerCase();
   const match: Record<Filter, (c: InboxConversationRow) => boolean> = {
     Todas: () => true,
     'Sem resposta': (c) => !!c.first_unanswered_at,
-    Minhas: (c) => c.assignee_name === user?.name,
-    'Não atribuídas': (c) => !c.assignee_name,
+    Minhas: (c) => c.assignee === user?.id,
+    'Não atribuídas': (c) => !c.assignee,
+    Encerradas: () => true,
   };
-  const rows = queue.rows.filter((c) => match[filter](c) && (!channel || c.channel_kind === channel)).sort(byUrgency);
+  const rows = queue.rows
+    .filter((c) => match[filter](c) && (!channel || c.channel_kind === channel))
+    .filter((c) => !term || `${c.participant_name} ${c.participant_handle ?? ''} ${c.preview ?? ''}`.toLowerCase().includes(term))
+    .sort(byUrgency);
   const count = (f: Filter) => queue.rows.filter(match[f]).length;
 
   return (
     <Panel padded={false} style={{ minHeight: PANE_HEIGHT, overflow: 'hidden' }}>
       <div style={{ padding: 14, borderBottom: `1px solid ${token.colorBorderSecondary}`, display: 'grid', gap: 10 }}>
+        <Input allowClear prefix={<SearchOutlined />} placeholder="Buscar conversas" aria-label="Buscar conversas" value={search} onChange={(e) => setSearch(e.target.value)} />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {FILTERS.map((f) => (
             <Tag.CheckableTag key={f} checked={filter === f} onChange={() => setFilter(f)} style={{ margin: 0, padding: '2px 10px', borderRadius: 99, fontSize: 13 }}>
               {f}
-              {queue.rows.length > 0 && ` · ${count(f)}`}
+              {!closed && f !== 'Encerradas' && queue.rows.length > 0 && ` ${count(f)}`}
             </Tag.CheckableTag>
           ))}
         </div>
@@ -93,7 +119,7 @@ function Queue({ selectedId }: { selectedId?: string }) {
       </div>
       {queue.error ? (
         <ErrorState description="Verifique sua conexão e tente novamente." onRetry={() => void queue.refetch()} />
-      ) : queue.loading ? (
+      ) : queue.loading && !queue.rows.length ? (
         <div style={{ padding: 14 }}>
           <Skeleton active avatar paragraph={{ rows: 2 }} />
           <Skeleton active avatar paragraph={{ rows: 2 }} />
@@ -105,7 +131,7 @@ function Queue({ selectedId }: { selectedId?: string }) {
         <EmptyState
           icon={<MessageOutlined />}
           title={queue.rows.length ? 'Nada neste filtro' : 'Nenhuma conversa'}
-          description={queue.rows.length ? 'Troque o filtro ou o canal.' : 'DMs e comentários dos canais conectados aparecem aqui.'}
+          description={queue.rows.length ? 'Troque o filtro, o canal ou a busca.' : 'DMs e comentários dos canais conectados aparecem aqui.'}
         />
       )}
     </Panel>
@@ -114,6 +140,8 @@ function Queue({ selectedId }: { selectedId?: string }) {
 
 function Bubble({ m }: { m: InboxMessageRow }) {
   const { token } = theme.useToken();
+  const [editing, setEditing] = useState(false);
+  const { run, busy } = useRun();
   const meta = { fontSize: 11.5, color: token.colorTextTertiary, marginTop: 4 };
   if (m.direction === 'note') {
     return (
@@ -151,47 +179,87 @@ function Bubble({ m }: { m: InboxMessageRow }) {
           {clockTime(m.sent_at)}
           {out && !draft && m.author_name ? ` · ${m.author_name}` : ''}
           {m.delivery_status === 'failed' && <span style={{ color: token.colorError }}> · falhou</span>}
+          {m.delivery_status === 'queued' && <span> · na fila de envio</span>}
         </div>
         {draft && (
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 6 }}>
-            <Button size="small">Editar</Button>
-            <Button size="small" type="primary">
+            <Button size="small" onClick={() => setEditing(true)} disabled={!!busy}>
+              Editar
+            </Button>
+            <Button size="small" type="primary" loading={busy === 'approve_draft'} onClick={() => run('approve_draft', { message_id: m.id, body: m.body }, 'Resposta na fila de envio')}>
               Aprovar e enviar
             </Button>
           </div>
+        )}
+        {draft && (
+          <FormDrawer<{ body: string }>
+            open={editing}
+            title="Editar rascunho"
+            submitLabel="Aprovar e enviar"
+            initialValues={{ body: m.body }}
+            onClose={() => setEditing(false)}
+            onSubmit={async ({ body }) => {
+              await action('approve_draft', { message_id: m.id, body: body.trim() });
+              notifyChanged();
+            }}
+          >
+            <Form.Item name="body" label="Resposta" rules={[{ required: true, whitespace: true, message: 'Escreva a resposta' }]}>
+              <Input.TextArea autoSize={{ minRows: 5, maxRows: 14 }} maxLength={8000} />
+            </Form.Item>
+          </FormDrawer>
         )}
       </div>
     </div>
   );
 }
 
-function ContactDetails({ c }: { c: InboxConversationRow }) {
-  const { token } = theme.useToken();
-  const participant = useQuery<InboxParticipantRow>('participant_detail', { participant_id: c.participant_id });
-  const p = participant.rows[0];
-  const link = (path: string, label: string) => <Typography.Link href={salesHref(path)}>{label}</Typography.Link>;
+/** Assign, snooze and close: the decisions an agent makes without leaving the thread. */
+function ThreadActions({ c }: { c: InboxConversationRow }) {
+  const user = useUser();
+  const { run, busy } = useRun();
+  const team = useOptions<{ user_id: string; name: string }>('team_members', {}, (m) => ({ value: m.user_id, label: m.user_id === user?.id ? `${m.name} (eu)` : m.name }));
+  const snooze = (label: string, until: Date) => ({
+    key: label,
+    label,
+    onClick: () => run('snooze_conversation', { conversation_id: c.id, snoozed_until: until.toISOString(), client_ref: crypto.randomUUID() }, 'Conversa adiada'),
+  });
+  const at9 = (days: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + days);
+    d.setHours(9, 0, 0, 0);
+    return d;
+  };
   return (
-    <div style={{ display: 'grid', gap: 16 }}>
-      <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <Avatar name={c.participant_name} size={44} />
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontWeight: 600 }}>{c.participant_name}</div>
-          <div style={{ fontSize: 13, color: token.colorTextSecondary }}>
-            <ChannelIcon kind={c.channel_kind} /> {c.participant_handle ?? CHANNEL_LABEL[c.channel_kind]}
-          </div>
-        </div>
-      </div>
-      <Field label="Contato em Vendas">{c.sales_contact_id ? link(`/contatos/${c.sales_contact_id}`, c.sales_contact_name ?? 'Abrir contato') : '—'}</Field>
-      <Field label="Empresa">{c.sales_account_id ? link(`/empresas/${c.sales_account_id}`, c.sales_account_name ?? 'Abrir empresa') : '—'}</Field>
-      <Field label="Oportunidade">{c.sales_opportunity_id ? link('/pipeline', c.sales_opportunity_title ?? 'Abrir no pipeline') : '—'}</Field>
-      <Field label="Responsável">{c.assignee_name ?? 'Não atribuída'}</Field>
-      <Field label="Etiquetas">{c.tags.length ? c.tags.map((t) => <Tag key={t}>{t}</Tag>) : '—'}</Field>
-      {p && <Field label={c.channel_kind === 'instagram' ? 'IGSID' : 'PSID'}>{p.external_id}</Field>}
-      <div style={{ display: 'grid', gap: 8 }}>
-        {!c.sales_contact_id && <Button block type="primary">Criar contato em Vendas</Button>}
-        {!c.sales_opportunity_id && <Button block>Criar oportunidade</Button>}
-      </div>
-    </div>
+    <>
+      <Select
+        aria-label="Responsável"
+        placeholder="Atribuir"
+        allowClear
+        style={{ minWidth: 170, flex: '1 1 170px', maxWidth: 240 }}
+        loading={team.loading || busy === 'assign_conversation' || busy === 'unassign_conversation'}
+        disabled={!!busy}
+        value={c.assignee ?? undefined}
+        options={team.options}
+        onChange={(v) => (v ? run('assign_conversation', { conversation_id: c.id, assignee: v }, 'Conversa atribuída') : run('unassign_conversation', { id: c.id, assignee: null }, 'Responsável removido'))}
+      />
+      {c.status !== 'closed' && (
+        <Dropdown trigger={['click']} menu={{ items: [snooze('Por 1 hora', new Date(Date.now() + 3600_000)), snooze('Até amanhã às 9h', at9(1)), snooze('Por uma semana', at9(7))] }}>
+          <Button icon={<ClockCircleOutlined />} loading={busy === 'snooze_conversation'}>
+            Adiar
+          </Button>
+        </Dropdown>
+      )}
+      {c.status === 'closed' || c.status === 'snoozed' ? (
+        <Button loading={busy === 'reopen_conversation'} onClick={() => run('reopen_conversation', { conversation_id: c.id }, 'Conversa reaberta')}>
+          Reabrir
+        </Button>
+      ) : null}
+      {c.status !== 'closed' && (
+        <Button icon={<CheckOutlined />} loading={busy === 'close_conversation'} onClick={() => run('close_conversation', { conversation_id: c.id, client_ref: crypto.randomUUID() }, 'Conversa encerrada')}>
+          Encerrar
+        </Button>
+      )}
+    </>
   );
 }
 
@@ -202,12 +270,18 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
   const replies = useQuery<InboxCannedReplyRow>('canned_replies_list', {});
   const c = detail.rows[0];
   const bar = { padding: '10px 18px', borderBottom: `1px solid ${token.colorBorderSecondary}` };
+  usePolling(detail, messages);
+  // Keep the newest message in view; the pane scrolls so the reply box stays on screen.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+  }, [id, messages.rows.length]);
 
-  if (detail.error) return <Panel><ErrorState title="Não foi possível abrir a conversa" description="Verifique sua conexão e tente novamente." onRetry={() => void detail.refetch()} /></Panel>;
-  if (detail.loading) return <Panel><Skeleton active avatar paragraph={{ rows: 8 }} /></Panel>;
+  if (detail.error && !c) return <Panel><ErrorState title="Não foi possível abrir a conversa" description="Verifique sua conexão e tente novamente." onRetry={() => void detail.refetch()} /></Panel>;
+  if (detail.loading && c?.id !== id) return <Panel><Skeleton active avatar paragraph={{ rows: 8 }} /></Panel>;
   if (!c) return <Panel><EmptyState title="Conversa não encontrada" description="Ela pode ter sido encerrada ou removida." /></Panel>;
 
-  const sla = slaBadge(c);
+  const sla = activeSla(c);
   const win = replyWindow(c);
   const canReply = !win || win.open;
   const quick = replies.rows.filter((r) => r.active && r.channel_kinds.includes(c.channel_kind));
@@ -229,7 +303,9 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
             Contato
           </Button>
         )}
-        {!mobile && <Button>Encerrar</Button>}
+      </div>
+      <div style={{ ...bar, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <ThreadActions c={c} />
       </div>
       <div style={{ ...bar, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 12.5, color: token.colorTextSecondary }}>
         {sla ? <Pill tone={sla.tone}>{sla.label}</Pill> : <Pill tone={CONVERSATION_STATUS[c.status].tone}>{CONVERSATION_STATUS[c.status].label}</Pill>}
@@ -240,10 +316,19 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
           </span>
         )}
       </div>
-      <div style={{ minHeight: mobile ? 360 : PANE_HEIGHT - 196, padding: 18, display: 'grid', gap: 12, alignContent: 'start' }}>
+      <div
+        ref={scroller}
+        style={{
+          ...(mobile ? { minHeight: 360 } : { height: 'max(240px, calc(100vh - 430px))', overflowY: 'auto' }),
+          padding: 18,
+          display: 'grid',
+          gap: 12,
+          alignContent: 'start',
+        }}
+      >
         {messages.error ? (
           <ErrorState description="Não foi possível carregar as mensagens." onRetry={() => void messages.refetch()} />
-        ) : messages.loading ? (
+        ) : messages.loading && !messages.rows.length ? (
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : messages.rows.length ? (
           messages.rows.map((m) => <Bubble key={m.id} m={m} />)
@@ -253,8 +338,6 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
       </div>
       <div
         style={{
-          display: 'flex',
-          gap: 8,
           padding: 12,
           borderTop: `1px solid ${token.colorBorderSecondary}`,
           background: token.colorBgContainer,
@@ -263,11 +346,7 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
           ...(mobile ? { position: 'sticky' as const, bottom: 'calc(58px + env(safe-area-inset-bottom))' } : null),
         }}
       >
-        <Dropdown disabled={!canReply || !quick.length} menu={{ items: quick.map((r) => ({ key: r.id, label: r.title })) }} trigger={['click']}>
-          <Button icon={<ThunderboltOutlined />} aria-label="Respostas prontas" />
-        </Dropdown>
-        <Input.TextArea autoSize={{ minRows: 1, maxRows: 4 }} placeholder={canReply ? 'Escreva uma resposta' : 'Janela encerrada: aguarde o cliente escrever'} aria-label="Resposta" disabled={!canReply} />
-        <Button type="primary" icon={<SendOutlined />} aria-label="Enviar" disabled={!canReply} />
+        <Composer key={id} conversationId={id} canReply={canReply} quick={quick} />
       </div>
     </Panel>
   );
@@ -275,9 +354,10 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
 
 function ContactPane({ id }: { id: string }) {
   const detail = useQuery<InboxConversationRow>('conversation_detail', { conversation_id: id });
+  useRefetchOnChange(detail);
   const c = detail.rows[0];
-  if (detail.error) return <ErrorState title="Não foi possível carregar o contato" onRetry={() => void detail.refetch()} />;
-  if (detail.loading) return <Skeleton active paragraph={{ rows: 6 }} />;
+  if (detail.error && !c) return <ErrorState title="Não foi possível carregar o contato" onRetry={() => void detail.refetch()} />;
+  if (detail.loading && c?.id !== id) return <Skeleton active paragraph={{ rows: 6 }} />;
   if (!c) return <EmptyState title="Sem contato" />;
   return <ContactDetails c={c} />;
 }
