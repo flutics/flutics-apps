@@ -93,3 +93,5 @@ export const openFile = files.open;
 export function ready() {
   return Promise.resolve();
 }
+export const getShellOrigin = () => '';
+export const shellHref = (path = '/') => `#${path}`;

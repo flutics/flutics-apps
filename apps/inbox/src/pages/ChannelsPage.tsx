@@ -1,30 +1,38 @@
-import { Alert, Button, theme } from 'antd';
+import { useState } from 'react';
+import { Alert, Button, Form, Input, Select, theme } from 'antd';
 import { ApiOutlined, PlusOutlined } from '@ant-design/icons';
-import { useQuery } from '@flutics/sdk';
+import { action, toast, useQuery } from '@flutics/sdk';
 import type { InboxChannelRow } from '../flutics-ui';
-import { PageHeader, Pill, queryFallback } from '../flutics-ui';
+import { FormDrawer, PageHeader, Pill, blankToNull, notifyChanged, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
 import { ChannelIcon } from '../components/ChannelIcon';
 import { DataTable } from '../components/DataTable';
 import { CHANNEL_LABEL, CHANNEL_STATUS } from '../utils/labels';
 import { relTime } from '../utils/time';
 
 const Status = ({ s }: { s: string }) => <Pill tone={CHANNEL_STATUS[s]?.tone}>{CHANNEL_STATUS[s]?.label ?? s}</Pill>;
+type Values = Pick<InboxChannelRow, 'kind' | 'name' | 'external_account_id' | 'secret_name' | 'status'>;
 
-// Columns follow inbox.channels; secret_name is a vault reference and is never shown.
+// Columns follow inbox.channels; secret_name is a vault reference and is never listed.
 export function ChannelsPage() {
   const { token } = theme.useToken();
   const list = useQuery<InboxChannelRow>('channels_list', {});
+  useRefetchOnChange(list);
+  const [editing, setEditing] = useState<{ record?: InboxChannelRow } | null>(null);
+  const { run, busy } = useRun();
   const fallback = queryFallback(list, 'Canais');
   if (fallback) return fallback;
   const broken = list.rows.filter((c) => c.status === 'error');
+  const record = editing?.record;
+  const add = { label: 'Adicionar canal', onClick: () => setEditing({}) };
 
   return (
     <>
       <PageHeader
         title="Canais"
+        subtitle="Mensagens chegam pelo webhook da Meta configurado no servidor."
         extra={
-          <Button type="primary" icon={<PlusOutlined />}>
-            Conectar canal
+          <Button type="primary" icon={<PlusOutlined />} onClick={add.onClick}>
+            Adicionar canal
           </Button>
         }
       />
@@ -35,13 +43,18 @@ export function ChannelsPage() {
           showIcon
           style={{ marginBottom: 16 }}
           message={`${CHANNEL_LABEL[c.kind]} ${c.name} parou de receber mensagens`}
-          description={`Último evento ${c.last_event_at ? relTime(c.last_event_at) : 'desconhecido'}. Reconecte o canal para voltar a receber DMs.`}
-          action={<Button size="small">Reconectar</Button>}
+          description={`Último evento ${c.last_event_at ? relTime(c.last_event_at) : 'desconhecido'}. Corrija o token na Meta e marque o canal como ativo.`}
+          action={
+            <Button size="small" loading={busy === c.id} onClick={() => run('reconnect_channel', { channel_id: c.id }, 'Canal marcado como ativo', c.id)}>
+              Marcar como ativo
+            </Button>
+          }
         />
       ))}
       <DataTable
         rows={list.rows}
-        empty={{ icon: <ApiOutlined />, title: 'Nenhum canal conectado', description: 'Conecte uma conta do Instagram, uma página do Facebook ou um número do WhatsApp.' }}
+        onOpen={(r) => setEditing({ record: r })}
+        empty={{ icon: <ApiOutlined />, title: 'Nenhum canal cadastrado', description: 'Cadastre uma conta do Instagram, uma página do Facebook ou um número do WhatsApp.', action: add }}
         columns={[
           {
             title: 'Canal',
@@ -66,11 +79,49 @@ export function ChannelsPage() {
               <Status s={c.status} />
             </div>
             <div style={{ fontSize: 13, color: token.colorTextSecondary, marginTop: 4 }}>
-              {CHANNEL_LABEL[c.kind]} · último evento {c.last_event_at ? relTime(c.last_event_at) : '—'}
+              {CHANNEL_LABEL[c.kind]}, último evento {c.last_event_at ? relTime(c.last_event_at) : '—'}
             </div>
           </>
         )}
       />
+      <FormDrawer<Values>
+        open={!!editing}
+        recordId={record?.id}
+        title={record ? 'Editar canal' : 'Adicionar canal'}
+        submitLabel={record ? 'Salvar alterações' : 'Adicionar canal'}
+        onClose={() => setEditing(null)}
+        initialValues={
+          record
+            ? { kind: record.kind, name: record.name, external_account_id: record.external_account_id, secret_name: record.secret_name, status: record.status }
+            : { kind: 'instagram', status: 'active' }
+        }
+        onSubmit={async (v, id) => {
+          await action('save_channel', { id, ...blankToNull(v) });
+          toast('Canal salvo');
+          notifyChanged();
+        }}
+      >
+        <Form.Item name="kind" label="Plataforma" rules={[{ required: true }]}>
+          <Select options={Object.entries(CHANNEL_LABEL).map(([value, label]) => ({ value, label }))} />
+        </Form.Item>
+        <Form.Item name="name" label="Nome" rules={[{ required: true, whitespace: true }]}>
+          <Input maxLength={120} placeholder="@minhaloja" />
+        </Form.Item>
+        <Form.Item name="external_account_id" label="Id da conta na Meta" rules={[{ required: true, whitespace: true }]}>
+          <Input maxLength={128} />
+        </Form.Item>
+        <Form.Item
+          name="secret_name"
+          label="Nome do segredo no cofre"
+          extra="Informe só o nome. O token é cadastrado em Settings, Secrets, e nunca aqui."
+          rules={[{ required: true, whitespace: true }, { pattern: /^[A-Za-z0-9._/-]+$/, message: 'Use letras, números, ponto, barra ou hífen' }]}
+        >
+          <Input maxLength={200} placeholder="inbox/instagram" />
+        </Form.Item>
+        <Form.Item name="status" label="Situação">
+          <Select options={Object.entries(CHANNEL_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
+        </Form.Item>
+      </FormDrawer>
     </>
   );
 }

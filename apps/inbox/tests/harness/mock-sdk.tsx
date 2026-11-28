@@ -88,3 +88,12 @@ export function Link({ to = '/', children, style, className, onClick }: { to?: s
     </a>
   );
 }
+
+export const getShellOrigin = () => '';
+export const shellHref = (path = '/') => `#${path}`;
+export async function query<T = unknown>(_id: string, _args?: Record<string, unknown>) {
+  return { columns: [], rows: [] as T[], row_count: 0, ms: 1 };
+}
+export async function action(_id?: string, _args?: Record<string, unknown>) {
+  return { columns: [], rows: [], row_count: 0, ms: 1 };
+}

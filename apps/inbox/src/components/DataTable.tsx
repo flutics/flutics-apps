@@ -9,20 +9,26 @@ export function DataTable<T extends { id: string }>({
   columns,
   card,
   empty,
+  loading,
+  onOpen,
 }: {
+  loading?: boolean;
+  onOpen?: (row: T) => void;
   rows: T[];
   columns: ColumnsType<T>;
   card: (row: T) => ReactNode;
-  empty: { icon: ReactNode; title: string; description: string };
+  empty: { icon: ReactNode; title: string; description: string; action?: { label: string; onClick: () => void } };
 }) {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);
-  const emptyState = <EmptyState icon={empty.icon} title={empty.title} description={empty.description} />;
+  const emptyState = <EmptyState {...empty} />;
   if (mobile) {
     return rows.length ? (
       <div style={{ display: 'grid', gap: 8 }}>
         {rows.map((r) => (
-          <RowCard key={r.id}>{card(r)}</RowCard>
+          <RowCard key={r.id} onClick={onOpen && (() => onOpen(r))}>
+            {card(r)}
+          </RowCard>
         ))}
       </div>
     ) : (
@@ -36,6 +42,8 @@ export function DataTable<T extends { id: string }>({
         columns={columns}
         dataSource={rows}
         pagination={false}
+        loading={loading}
+        onRow={onOpen && ((r) => ({ onClick: () => onOpen(r), style: { cursor: 'pointer' } }))}
         // antd paints the empty cell in disabled text; restore normal text for the EmptyState.
         locale={{ emptyText: <div style={{ color: token.colorText }}>{emptyState}</div> }}
       />

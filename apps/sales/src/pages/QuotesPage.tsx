@@ -1,87 +1,71 @@
 import { useState } from 'react';
-import { Input, Select, Space, Table, Tag, Typography } from 'antd';
+import { Button, Input, Select, Space, Table, theme } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import { useBreakpoint } from '../hooks/useBreakpoint';
-import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { QUOTE_STATUS_LABEL, formatDatePt } from '../utils/labels';
+import { useRefetchOnChange } from '../flutics-ui';
+import { QuoteForm } from '../components/orderForms';
+import { EmptyState, PageHeader, Panel, Pill, queryFallback, tabular } from '../components/ui';
+import { formatMinor } from '../utils/formatMoney';
+import { QUOTE_STATUS_LABEL, QUOTE_STATUS_TONE, formatDatePt, options } from '../utils/labels';
 
-type QuoteRow = {
-  id: string;
-  number: string;
-  status: string;
-  valid_until: string | null;
-  total_minor: number;
-  currency: string;
-  account_name: string;
-};
+type QuoteRow = { id: string; number: string; status: string; valid_until: string | null; total_minor: number; currency: string; account_name: string };
 
 export function QuotesPage() {
-  const mobile = useBreakpoint(767);
-  const [status, setStatus] = useState<string | undefined>();
+  const { token } = theme.useToken();
+  const [status, setStatus] = useState<string>();
   const [q, setQ] = useState('');
-  const list = useQuery<QuoteRow>('quotes_list', { status, limit: 100 });
+  const [creating, setCreating] = useState(false);
+  const list = useQuery<QuoteRow>('quotes_list', { status, limit: 200 });
+  useRefetchOnChange(list);
+  const term = q.trim().toLowerCase();
+  const rows = list.rows.filter((r) => !term || `${r.number} ${r.account_name}`.toLowerCase().includes(term));
 
-  const filtered = list.rows.filter(
-    (r) => !q || r.number.toLowerCase().includes(q.toLowerCase()) || r.account_name.toLowerCase().includes(q.toLowerCase()),
-  );
+  const fallback = queryFallback(list, 'Orçamentos');
+  if (fallback) return fallback;
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        Orçamentos
-      </Typography.Title>
-      <Space wrap>
-        <Input
-          placeholder="Buscar número ou cliente"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          style={{ width: mobile ? '100%' : 260 }}
-          allowClear
-        />
-        <Select
-          allowClear
-          placeholder="Status"
-          style={{ minWidth: 160 }}
-          value={status}
-          onChange={setStatus}
-          options={Object.entries(QUOTE_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
-        />
-      </Space>
-      <Table<QuoteRow>
-        rowKey="id"
-        loading={list.loading}
-        dataSource={filtered}
-        pagination={{ pageSize: 25 }}
-        scroll={{ x: mobile ? 700 : undefined }}
-        columns={[
-          {
-            title: 'Número',
-            dataIndex: 'number',
-            render: (n: string, r) => (
-              <Link to={`/orcamentos/${r.id}`}>
-                <Typography.Text strong>{n}</Typography.Text>
-              </Link>
-            ),
-          },
-          { title: 'Cliente', dataIndex: 'account_name' },
-          {
-            title: 'Status',
-            dataIndex: 'status',
-            render: (s: string) => <Tag>{QUOTE_STATUS_LABEL[s] ?? s}</Tag>,
-          },
-          {
-            title: 'Validade',
-            dataIndex: 'valid_until',
-            render: (d: string | null) => <span style={tabularNums}>{formatDatePt(d)}</span>,
-          },
-          {
-            title: 'Total',
-            dataIndex: 'total_minor',
-            align: 'right',
-            render: (v: number, r) => <span style={tabularNums}>{formatMinor(v, r.currency)}</span>,
-          },
-        ]}
+    <>
+      <PageHeader
+        title="Orçamentos"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+            Novo orçamento
+          </Button>
+        }
       />
-    </Space>
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Input allowClear placeholder="Buscar número ou cliente" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
+        <Select allowClear placeholder="Status: todos" aria-label="Status" style={{ width: 180 }} value={status} onChange={setStatus} options={options(QUOTE_STATUS_LABEL)} />
+      </Space>
+      <Panel padded={false} style={{ overflow: 'hidden' }}>
+        {!rows.length && !list.loading ? (
+          <EmptyState title="Nenhum orçamento" description="Crie um orçamento, adicione itens e envie ao cliente." action={{ label: 'Novo orçamento', onClick: () => setCreating(true) }} />
+        ) : (
+          <Table<QuoteRow>
+            rowKey="id"
+            loading={list.loading}
+            dataSource={rows}
+            pagination={rows.length > 25 ? { pageSize: 25, showSizeChanger: false } : false}
+            scroll={{ x: 640 }}
+            columns={[
+              {
+                title: 'Número',
+                dataIndex: 'number',
+                render: (n: string, r) => (
+                  <Link to={`/orcamentos/${r.id}`} style={{ fontWeight: 600, color: token.colorPrimary }}>
+                    {n}
+                  </Link>
+                ),
+              },
+              { title: 'Cliente', dataIndex: 'account_name' },
+              { title: 'Status', dataIndex: 'status', render: (s: string) => <Pill tone={QUOTE_STATUS_TONE[s]}>{QUOTE_STATUS_LABEL[s] ?? s}</Pill> },
+              { title: 'Validade', dataIndex: 'valid_until', render: (d: string | null) => <span style={tabular}>{formatDatePt(d)}</span> },
+              { title: 'Total', dataIndex: 'total_minor', align: 'right', render: (v: number, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
+            ]}
+          />
+        )}
+      </Panel>
+      <QuoteForm open={creating} onClose={() => setCreating(false)} />
+    </>
   );
 }

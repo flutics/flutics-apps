@@ -30,10 +30,11 @@ export function deriveLineStage(input: LineStageInput): LineStage {
   return 'rascunho';
 }
 
-export function reservationSourceKey(orderId: string, revision: number): string {
-  return `res:${orderId}:${revision}`;
+/** Inventory processes each source key once, so a retry needs a fresh `attempt`. */
+export function reservationSourceKey(orderId: string, revision: number, attempt?: string): string {
+  return ['res', orderId, revision, attempt].filter((p) => p != null).join(':');
 }
 
-export function releaseSourceKey(orderId: string, revision: number): string {
-  return `rel:${orderId}:${revision}`;
+export function releaseSourceKey(orderId: string, revision: number, attempt?: string): string {
+  return ['rel', orderId, revision, attempt].filter((p) => p != null).join(':');
 }

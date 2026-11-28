@@ -1,98 +1,111 @@
-import { Button, Card, Descriptions, Space, Table, Tag, Typography } from 'antd';
-import { ArrowLeftOutlined } from '@ant-design/icons';
-import { navigateApp, toast, useAction, useQuery } from '@flutics/sdk';
-import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { QUOTE_STATUS_LABEL, formatDatePt } from '../utils/labels';
+import { useState } from 'react';
+import { Button, Popconfirm, Typography } from 'antd';
+import { CheckOutlined, EditOutlined, SendOutlined } from '@ant-design/icons';
+import { Link, action, navigateApp, query, toast, useQuery } from '@flutics/sdk';
+import dayjs from 'dayjs';
+import { useRefetchOnChange, useRun } from '../flutics-ui';
+import { LinesTable, type DocLine } from '../components/LinesTable';
+import { QuoteForm } from '../components/orderForms';
+import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback } from '../components/ui';
+import { formatMinor } from '../utils/formatMoney';
+import { QUOTE_STATUS_LABEL, QUOTE_STATUS_TONE, formatDatePt } from '../utils/labels';
 
 export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
-  const accept = useAction('accept_quote');
   const detail = useQuery<Record<string, unknown>>('quote_detail', { quote_id: quoteId });
-  const lines = useQuery<{
-    line_no: number;
-    product_code: string;
-    product_name: string;
-    qty: number;
-    unit_price_minor: number;
-    line_total_minor: number;
-  }>('quote_lines_list', { quote_id: quoteId });
+  const lines = useQuery<DocLine>('quote_lines_list', { quote_id: quoteId });
+  const settings = useQuery<{ quote_validity_days: number }>('get_settings');
+  useRefetchOnChange(detail, lines);
+  const [editing, setEditing] = useState(false);
+  const { run, runTask, busy } = useRun();
   const row = detail.rows[0];
 
-  if (!row && detail.loading) return <Typography.Text>Carregando…</Typography.Text>;
-  if (!row) return <Typography.Text type="danger">Orçamento não encontrado</Typography.Text>;
+  const fallback = queryFallback(detail, 'Orçamento');
+  if (fallback) return fallback;
+  if (!row) return <EmptyState title="Orçamento não encontrado" description="Ele pode ter sido removido." action={{ label: 'Ver orçamentos', onClick: () => navigateApp('/orcamentos') }} />;
 
+  const status = String(row.status);
   const currency = String(row.currency ?? 'BRL');
+  const accept = () =>
+    runTask(
+      'accept',
+      async () => {
+        await action('accept_quote', { quote_id: quoteId, client_ref: crypto.randomUUID() });
+        const orders = await query<{ id: string; quote_id: string | null }>('orders_list', { account_id: row.account_id, status: 'draft', limit: 200 });
+        const order = orders.rows.find((o) => o.quote_id === quoteId);
+        toast('Orçamento aceito. Pedido em rascunho criado.');
+        navigateApp(order ? `/pedidos/${order.id}` : '/');
+      },
+    );
 
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <Space wrap>
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigateApp('/orcamentos')}>
-          Voltar
-        </Button>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {String(row.number)}
-        </Typography.Title>
-        <Tag>{QUOTE_STATUS_LABEL[String(row.status)] ?? String(row.status)}</Tag>
-        {['sent', 'accepted'].includes(String(row.status)) && (
-          <Button
-            type="primary"
-            loading={accept.loading}
-            onClick={async () => {
-              await accept.run({ quote_id: quoteId });
-              toast('Pedido rascunho criado a partir do orçamento');
-              await detail.refetch();
-              navigateApp('/');
-            }}
-          >
-            Aceitar e gerar pedido
-          </Button>
-        )}
-      </Space>
-
-      <Card>
-        <Descriptions column={{ xs: 1, sm: 2, md: 3 }} size="small">
-          <Descriptions.Item label="Cliente">{String(row.account_name)}</Descriptions.Item>
-          <Descriptions.Item label="Contato">{String(row.contact_name ?? '—')}</Descriptions.Item>
-          <Descriptions.Item label="Validade">
-            <span style={tabularNums}>{formatDatePt(row.valid_until as string)}</span>
-          </Descriptions.Item>
-          <Descriptions.Item label="Subtotal">
-            <span style={tabularNums}>{formatMinor(Number(row.subtotal_minor), currency)}</span>
-          </Descriptions.Item>
-          <Descriptions.Item label="Total">
-            <span style={tabularNums}>{formatMinor(Number(row.total_minor), currency)}</span>
-          </Descriptions.Item>
-        </Descriptions>
-        {row.notes != null && String(row.notes).length > 0 && (
-          <Typography.Paragraph type="secondary" style={{ marginTop: 16, marginBottom: 0 }}>
-            {String(row.notes)}
-          </Typography.Paragraph>
-        )}
-      </Card>
-
-      <Card title="Linhas do orçamento">
-        <Table
-          rowKey="line_no"
-          size="small"
-          pagination={false}
-          loading={lines.loading}
-          dataSource={lines.rows}
-          columns={[
-            { title: '#', dataIndex: 'line_no', width: 48, render: (n) => <span style={tabularNums}>{n}</span> },
-            { title: 'Produto', render: (_, r) => `${r.product_code} · ${r.product_name}` },
-            { title: 'Qtd', dataIndex: 'qty', render: (q) => <span style={tabularNums}>{q}</span> },
-            {
-              title: 'Unitário',
-              dataIndex: 'unit_price_minor',
-              render: (v) => <span style={tabularNums}>{formatMinor(v, currency)}</span>,
-            },
-            {
-              title: 'Total',
-              dataIndex: 'line_total_minor',
-              render: (v) => <span style={tabularNums}>{formatMinor(v, currency)}</span>,
-            },
-          ]}
-        />
-      </Card>
-    </Space>
+    <>
+      <PageHeader
+        back={{ to: '/orcamentos', label: 'Orçamentos' }}
+        title={String(row.number)}
+        subtitle={
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Pill tone={QUOTE_STATUS_TONE[status]}>{QUOTE_STATUS_LABEL[status] ?? status}</Pill>
+            <Link to={`/empresas/${row.account_id}`}>{String(row.account_name)}</Link>
+          </span>
+        }
+        extra={
+          <>
+            {status === 'draft' && (
+              <>
+                <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>
+                  Editar
+                </Button>
+                <Button
+                  type="primary"
+                  icon={<SendOutlined />}
+                  loading={busy === 'send_quote'}
+                  disabled={!lines.rows.length}
+                  title={lines.rows.length ? undefined : 'Adicione ao menos um item'}
+                  onClick={() =>
+                    run(
+                      'send_quote',
+                      { quote_id: quoteId, valid_until: row.valid_until ?? dayjs().add(settings.rows[0]?.quote_validity_days ?? 15, 'day').format('YYYY-MM-DD') },
+                      'Orçamento marcado como enviado',
+                    )
+                  }
+                >
+                  Marcar como enviado
+                </Button>
+              </>
+            )}
+            {status === 'sent' && (
+              <>
+                <Popconfirm title="Marcar como recusado?" okText="Recusar" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={() => run('decline_quote', { quote_id: quoteId }, 'Orçamento recusado')}>
+                  <Button danger loading={busy === 'decline_quote'}>
+                    Recusado
+                  </Button>
+                </Popconfirm>
+                <Popconfirm title="Aceitar e gerar o pedido?" okText="Gerar pedido" cancelText="Voltar" onConfirm={accept}>
+                  <Button type="primary" icon={<CheckOutlined />} loading={busy === 'accept'}>
+                    Aceitar e gerar pedido
+                  </Button>
+                </Popconfirm>
+              </>
+            )}
+          </>
+        }
+      />
+      <div style={{ display: 'grid', gap: 16 }}>
+        <Panel>
+          <StatGrid min={150}>
+            <Field label="Total">{formatMinor(Number(row.total_minor), currency)}</Field>
+            <Field label="Válido até">{formatDatePt(row.valid_until as string)}</Field>
+            <Field label="Contato">{String(row.contact_name ?? '—')}</Field>
+          </StatGrid>
+          {!!row.notes && (
+            <Typography.Paragraph type="secondary" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
+              {String(row.notes)}
+            </Typography.Paragraph>
+          )}
+        </Panel>
+        <LinesTable kind="quote" parentId={quoteId} lines={lines.rows} loading={lines.loading} currency={currency} editable={status === 'draft'} />
+      </div>
+      <QuoteForm open={editing} record={row} onClose={() => setEditing(false)} />
+    </>
   );
 }
