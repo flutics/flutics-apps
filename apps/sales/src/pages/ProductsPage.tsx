@@ -1,83 +1,73 @@
 import { useState } from 'react';
-import { Input, Select, Space, Table, Tag, Typography } from 'antd';
+import { Button, Input, Select, Space, Table, theme } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import { useBreakpoint } from '../hooks/useBreakpoint';
-import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { PRODUCT_STATUS_LABEL } from '../utils/labels';
+import { useDebounced, useRefetchOnChange } from '../flutics-ui';
+import { ProductForm } from '../components/orderForms';
+import { EmptyState, PageHeader, Panel, Pill, queryFallback, tabular } from '../components/ui';
+import { formatMinor } from '../utils/formatMoney';
+import { MAKE_POLICY_LABEL, PRODUCT_STATUS_LABEL, options } from '../utils/labels';
 
-type ProductRow = {
-  id: string;
-  code: string;
-  name: string;
-  family: string | null;
-  finish: string | null;
-  list_price_minor: number;
-  currency: string;
-  status: string;
-  make_policy: string;
-};
+type ProductRow = { id: string; code: string; name: string; family: string | null; finish: string | null; list_price_minor: number; currency: string; status: string; make_policy: string };
 
 export function ProductsPage() {
-  const mobile = useBreakpoint(767);
-  const [status, setStatus] = useState<string | undefined>();
+  const { token } = theme.useToken();
+  const [status, setStatus] = useState<string>();
   const [q, setQ] = useState('');
-  const list = useQuery<ProductRow>('products_list', { status, q: q || undefined, limit: 100 });
+  const [creating, setCreating] = useState(false);
+  const term = useDebounced(q.trim());
+  const list = useQuery<ProductRow>('products_list', { status, q: term || undefined, limit: 200 });
+  useRefetchOnChange(list);
+
+  const fallback = queryFallback(list, 'Produtos');
+  if (fallback) return fallback;
 
   return (
-    <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-      <Typography.Title level={4} style={{ margin: 0 }}>
-        Produtos
-      </Typography.Title>
-      <Space wrap>
-        <Input
-          placeholder="Buscar código ou nome"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          style={{ width: mobile ? '100%' : 260 }}
-          allowClear
-        />
-        <Select
-          allowClear
-          placeholder="Status"
-          style={{ minWidth: 160 }}
-          value={status}
-          onChange={setStatus}
-          options={Object.entries(PRODUCT_STATUS_LABEL).map(([value, label]) => ({ value, label }))}
-        />
-      </Space>
-      <Table<ProductRow>
-        rowKey="id"
-        loading={list.loading}
-        dataSource={list.rows}
-        pagination={{ pageSize: 25 }}
-        scroll={{ x: mobile ? 800 : undefined }}
-        columns={[
-          {
-            title: 'Código',
-            dataIndex: 'code',
-            render: (c: string, r) => (
-              <Link to={`/produtos/${r.id}`}>
-                <Typography.Text strong>{c}</Typography.Text>
-              </Link>
-            ),
-          },
-          { title: 'Nome', dataIndex: 'name' },
-          { title: 'Família', dataIndex: 'family', render: (v) => v ?? '—' },
-          { title: 'Acabamento', dataIndex: 'finish', render: (v) => v ?? '—' },
-          { title: 'Política', dataIndex: 'make_policy' },
-          {
-            title: 'Preço lista',
-            dataIndex: 'list_price_minor',
-            align: 'right',
-            render: (v, r) => <span style={tabularNums}>{formatMinor(v, r.currency)}</span>,
-          },
-          {
-            title: 'Status',
-            dataIndex: 'status',
-            render: (s: string) => <Tag>{PRODUCT_STATUS_LABEL[s] ?? s}</Tag>,
-          },
-        ]}
+    <>
+      <PageHeader
+        title="Produtos"
+        extra={
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+            Novo produto
+          </Button>
+        }
       />
-    </Space>
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Input allowClear placeholder="Buscar código ou nome" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
+        <Select allowClear placeholder="Situação: todas" aria-label="Situação" style={{ width: 180 }} value={status} onChange={setStatus} options={options(PRODUCT_STATUS_LABEL)} />
+      </Space>
+      <Panel padded={false} style={{ overflow: 'hidden' }}>
+        {!list.rows.length && !list.loading ? (
+          <EmptyState title="Nenhum produto" description="Cadastre os produtos que entram em orçamentos e pedidos." action={{ label: 'Novo produto', onClick: () => setCreating(true) }} />
+        ) : (
+          <Table<ProductRow>
+            rowKey="id"
+            loading={list.loading}
+            dataSource={list.rows}
+            pagination={list.rows.length > 25 ? { pageSize: 25, showSizeChanger: false } : false}
+            scroll={{ x: 720 }}
+            columns={[
+              {
+                title: 'Produto',
+                key: 'name',
+                render: (_, r) => (
+                  <>
+                    <Link to={`/produtos/${r.id}`} style={{ fontWeight: 600, color: token.colorText }}>
+                      {r.name}
+                    </Link>
+                    <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{[r.code, r.finish].filter(Boolean).join(', ')}</div>
+                  </>
+                ),
+              },
+              { title: 'Família', dataIndex: 'family', render: (v) => v ?? '—' },
+              { title: 'Obtenção', dataIndex: 'make_policy', render: (v: string) => MAKE_POLICY_LABEL[v] ?? v },
+              { title: 'Situação', dataIndex: 'status', render: (s: string) => <Pill tone={s === 'active' ? 'success' : 'neutral'}>{PRODUCT_STATUS_LABEL[s] ?? s}</Pill> },
+              { title: 'Preço de lista', dataIndex: 'list_price_minor', align: 'right', render: (v, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
+            ]}
+          />
+        )}
+      </Panel>
+      <ProductForm open={creating} onClose={() => setCreating(false)} />
+    </>
   );
 }

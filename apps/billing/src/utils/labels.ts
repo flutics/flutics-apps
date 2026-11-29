@@ -1,26 +1,24 @@
-import dayjs from 'dayjs';
-import 'dayjs/locale/pt-br';
-
-dayjs.locale('pt-br');
+import type { Tone } from '../flutics-ui';
 
 export function formatDatePt(iso: string | null | undefined, locale = 'pt-BR'): string {
   if (!iso) return '—';
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
+  // A bare date is a calendar day: formatting it in local time would show the day before.
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(iso.length === 10 ? { timeZone: 'UTC' } : null) }).format(new Date(iso));
 }
 
-const INVOICE_STATUS: Record<string, { label: string; color: string }> = {
-  draft: { label: 'Rascunho', color: 'default' },
-  issued: { label: 'Emitida', color: 'blue' },
-  partial: { label: 'Parcial', color: 'gold' },
-  paid: { label: 'Paga', color: 'green' },
-  void: { label: 'Anulada', color: 'red' },
+const INVOICE_STATUS: Record<string, { label: string; tone: Tone }> = {
+  draft: { label: 'Rascunho', tone: 'neutral' },
+  issued: { label: 'Emitida', tone: 'info' },
+  partial: { label: 'Parcial', tone: 'warning' },
+  paid: { label: 'Paga', tone: 'success' },
+  void: { label: 'Anulada', tone: 'danger' },
 };
 
-const INST_STATUS: Record<string, { label: string; color: string }> = {
-  open: { label: 'Em aberto', color: 'blue' },
-  paid: { label: 'Paga', color: 'green' },
-  overdue: { label: 'Vencida', color: 'red' },
-  void: { label: 'Anulada', color: 'default' },
+const INST_STATUS: Record<string, { label: string; tone: Tone }> = {
+  open: { label: 'Em aberto', tone: 'info' },
+  paid: { label: 'Paga', tone: 'success' },
+  overdue: { label: 'Vencida', tone: 'danger' },
+  void: { label: 'Anulada', tone: 'neutral' },
 };
 
 const PAY_METHOD: Record<string, string> = {
@@ -33,12 +31,15 @@ const PAY_METHOD: Record<string, string> = {
 };
 
 export function invoiceStatusMeta(status: string) {
-  return INVOICE_STATUS[status] ?? { label: status, color: 'default' };
+  return INVOICE_STATUS[status] ?? { label: status, tone: 'neutral' as Tone };
 }
 
 export function installmentStatusMeta(status: string) {
-  return INST_STATUS[status] ?? { label: status, color: 'default' };
+  return INST_STATUS[status] ?? { label: status, tone: 'neutral' as Tone };
 }
+
+export const invoiceStatusOptions = ['issued', 'partial', 'paid', 'void'].map((value) => ({ value, label: INVOICE_STATUS[value].label }));
+export const paymentMethodOptions = Object.entries(PAY_METHOD).map(([value, label]) => ({ value, label }));
 
 export function paymentMethodLabel(method: string) {
   return PAY_METHOD[method] ?? method;

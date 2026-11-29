@@ -2,7 +2,7 @@ import { Button, theme } from 'antd';
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons';
 import { Brand } from './Sidebar';
 
-export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; mobile: boolean }) {
+export function HeaderBar({ onSearchOpen, onNewOrder, mobile }: { onSearchOpen: () => void; onNewOrder: () => void; mobile: boolean }) {
   const { token } = theme.useToken();
   return (
     <header
@@ -58,7 +58,7 @@ export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; 
             </kbd>
           </button>
           <div style={{ flex: 1 }} />
-          <Button type="primary" icon={<PlusOutlined />}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={onNewOrder}>
             Novo pedido
           </Button>
         </>

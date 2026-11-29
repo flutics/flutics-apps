@@ -14,6 +14,3 @@ export const CHANNEL_STATUS: Record<string, { label: string; tone: Tone }> = {
   paused: { label: 'Pausado', tone: 'neutral' },
   error: { label: 'Erro de conexão', tone: 'danger' },
 };
-
-/** Sales lives in its own app; shell URL convention as in billing salesLinks. */
-export const salesHref = (path: string) => `/sales#${path}`;

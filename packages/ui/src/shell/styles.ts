@@ -7,6 +7,9 @@ type Token = ReturnType<typeof theme.useToken>['token'];
 export function fluticsShellCss(t: Token, rootClass = 'inv-root'): string {
   const dark = isDarkToken(t);
   return `
+/* The host pads #root for plain apps; these bring their own full-bleed shell. */
+#root:has(.${rootClass}) { padding: 0; }
+.${rootClass} *, .${rootClass} *::before, .${rootClass} *::after { box-sizing: border-box; }
 .${rootClass} { color: ${t.colorText}; -webkit-font-smoothing: antialiased; }
 .${rootClass} a { text-decoration: none; }
 .${rootClass} :focus-visible { outline: 2px solid ${t.colorPrimary}; outline-offset: 2px; border-radius: 6px; }
