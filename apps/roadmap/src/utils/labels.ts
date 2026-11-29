@@ -48,3 +48,10 @@ export const SPRINT_STATE: Record<SprintState, { label: string; tone: Tone }> = 
   active: { label: 'Ativo', tone: 'primary' },
   completed: { label: 'Concluído', tone: 'success' },
 };
+
+/** Select options from one of the label maps above. */
+export const options = <T extends string>(rec: Record<T, { label: string } | string>) =>
+  (Object.keys(rec) as T[]).map((value) => {
+    const entry = rec[value] as { label: string } | string;
+    return { value, label: typeof entry === 'string' ? entry : entry.label };
+  });

@@ -2,23 +2,22 @@ import { useState } from 'react';
 import { Select, Table, theme } from 'antd';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
 import type { IssueArea, IssuePriority, IssueRow, IssueStatus } from '../data/model';
-import { Avatar, EmptyState, PageHeader, Panel, Pill, RowCard, queryFallback, useBreakpoint } from '../flutics-ui';
+import { Avatar, EmptyState, PageHeader, Panel, Pill, RowCard, queryFallback, useBreakpoint, useRefetchOnChange } from '../flutics-ui';
 import { PriorityIcon, StatusDot } from '../components/IssueBits';
-import { AREA, PLAN, PRIORITY, STATUS } from '../utils/labels';
-import { demo } from '../utils/demo';
-
-const opts = <T extends string>(rec: Record<T, { label: string } | string>) =>
-  (Object.keys(rec) as T[]).map((v) => ({ value: v, label: typeof rec[v] === 'string' ? (rec[v] as string) : (rec[v] as { label: string }).label }));
+import { AREA, PLAN, PRIORITY, STATUS, options } from '../utils/labels';
+import { useApp } from '../state/app';
 
 export function ListPage() {
   const { token } = theme.useToken();
-  const issues = useQuery<IssueRow>('list_issues', {});
+  const { board, edit } = useApp();
+  const issues = useQuery<IssueRow>('list_issues', { board_id: board!.id });
+  useRefetchOnChange(issues);
   const [status, setStatus] = useState<IssueStatus>();
   const [priority, setPriority] = useState<IssuePriority>();
   const [area, setArea] = useState<IssueArea>();
   const mobile = useBreakpoint(767);
 
-  const fallback = queryFallback(issues, 'Lista');
+  const fallback = queryFallback({ ...issues, loading: issues.loading && !issues.data }, 'Lista');
   if (fallback) return <>{fallback}</>;
 
   const rows = issues.rows
@@ -32,9 +31,9 @@ export function ListPage() {
         subtitle={`${rows.length} de ${issues.rows.length} issues`}
         extra={
           <div style={{ display: 'grid', gridTemplateColumns: `repeat(3, ${mobile ? 'minmax(0, 1fr)' : '150px'})`, gap: 8, width: mobile ? 'calc(100vw - 28px)' : undefined }}>
-            <Select allowClear placeholder="Status" aria-label="Filtrar por status" value={status} onChange={setStatus} options={opts(STATUS)} />
-            <Select allowClear placeholder="Prioridade" aria-label="Filtrar por prioridade" value={priority} onChange={setPriority} options={opts(PRIORITY)} />
-            <Select allowClear placeholder="Área" aria-label="Filtrar por área" value={area} onChange={setArea} options={opts(AREA)} />
+            <Select allowClear placeholder="Status" aria-label="Filtrar por status" value={status} onChange={setStatus} options={options(STATUS)} />
+            <Select allowClear placeholder="Prioridade" aria-label="Filtrar por prioridade" value={priority} onChange={setPriority} options={options(PRIORITY)} />
+            <Select allowClear placeholder="Área" aria-label="Filtrar por área" value={area} onChange={setArea} options={options(AREA)} />
           </div>
         }
       />
@@ -47,7 +46,7 @@ export function ListPage() {
               action={{ label: 'Limpar filtros', onClick: () => { setStatus(undefined); setPriority(undefined); setArea(undefined); } }}
             />
           ) : (
-            <EmptyState title="Nenhuma issue" description="Crie a primeira issue para começar a lista." action={{ label: 'Nova issue', onClick: demo('Nova issue') }} />
+            <EmptyState title="Nenhuma issue" description="Crie a primeira issue para começar a lista." action={{ label: 'Nova issue', onClick: () => edit({ kind: 'issue' }) }} />
           )
         ) : mobile ? (
           <div style={{ display: 'grid', gap: 8, padding: 10 }}>

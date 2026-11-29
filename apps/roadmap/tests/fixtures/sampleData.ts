@@ -28,7 +28,7 @@ const people: PersonRow[] = [
 ];
 const personName = (id: string | null) => people.find((p) => p.id === id)?.name ?? null;
 
-const boards: BoardRow[] = [{ id: 'b-1', name: 'Plataforma', key_prefix: 'FLU', description: 'Trabalho de plataforma e infraestrutura dos apps Flutics.', next_key: 141, issue_count: 18 }];
+const boards: BoardRow[] = [{ id: 'b-1', name: 'Plataforma', key_prefix: 'FLU', description: 'Trabalho de plataforma e infraestrutura dos apps Flutics.', next_key: 141, members: people.map((p) => p.id), issue_count: 18 }];
 
 type Seed = {
   n: number;
@@ -113,21 +113,18 @@ const burndown: BurndownPoint[] = [
 ];
 
 const comments: CommentRow[] = [
-  { id: 'c-1', issue_id: 'i-130', body: 'Consegui ler o segredo do cofre pelo nome. Falta cobrir a rotação sem derrubar o webhook ativo.', author_name: 'Sofia Marques', created_at: '2026-11-25T11:20:00-03:00' },
-  { id: 'c-2', issue_id: 'i-130', body: 'Podemos manter os dois segredos válidos por 24 h durante a troca. Alinho com ops a janela.', author_name: 'Rafael Antunes', created_at: '2026-11-25T16:05:00-03:00' },
-  { id: 'c-3', issue_id: 'i-130', body: 'Fechado. Deixo o publish lendo só o nome do segredo e documento no runbook.', author_name: 'Sofia Marques', created_at: '2026-11-26T09:40:00-03:00' },
-  { id: 'c-4', issue_id: 'i-128', body: 'Limite inicial de 30 publicações por minuto por workspace; acima disso o CLI recebe 429 com Retry-After.', author_name: 'Tiago Barros', created_at: '2026-11-26T10:15:00-03:00' },
+  { id: 'c-1', issue_id: 'i-130', body: 'Consegui ler o segredo do cofre pelo nome. Falta cobrir a rotação sem derrubar o webhook ativo.', author_name: 'Sofia Marques', mine: false, created_at: '2026-11-25T11:20:00-03:00' },
+  { id: 'c-2', issue_id: 'i-130', body: 'Podemos manter os dois segredos válidos por 24 h durante a troca. Alinho com ops a janela.', author_name: 'Rafael Antunes', mine: true, created_at: '2026-11-25T16:05:00-03:00' },
+  { id: 'c-3', issue_id: 'i-130', body: 'Fechado. Deixo o publish lendo só o nome do segredo e documento no runbook.', author_name: 'Sofia Marques', mine: false, created_at: '2026-11-26T09:40:00-03:00' },
+  { id: 'c-4', issue_id: 'i-128', body: 'Limite inicial de 30 publicações por minuto por workspace; acima disso o CLI recebe 429 com Retry-After.', author_name: 'Tiago Barros', mine: false, created_at: '2026-11-26T10:15:00-03:00' },
 ];
 
 const activity: ActivityRow[] = [
-  { id: 'a-1', issue_id: 'i-130', kind: 'status_change', from_status: 'todo', to_status: 'in_progress', detail: null, field_name: null, old_value: null, new_value: null, actor_name: 'Sofia Marques', created_at: '2026-11-24T10:05:00-03:00' },
-  { id: 'a-2', issue_id: 'i-130', kind: 'field_change', from_status: null, to_status: null, detail: null, field_name: 'priority', old_value: 'high', new_value: 'urgent', actor_name: 'Rafael Antunes', created_at: '2026-11-24T10:40:00-03:00' },
-  { id: 'a-3', issue_id: 'i-130', kind: 'field_change', from_status: null, to_status: null, detail: null, field_name: 'sprint', old_value: null, new_value: 'Ciclo 24', actor_name: 'Rafael Antunes', created_at: '2026-11-24T10:41:00-03:00' },
+  { id: 'a-1', issue_id: 'i-130', kind: 'status_change', from_status: 'todo', to_status: 'in_progress', field_name: null, old_value: null, new_value: null, actor_name: 'Sofia Marques', created_at: '2026-11-24T10:05:00-03:00' },
+  { id: 'a-2', issue_id: 'i-130', kind: 'field_change', from_status: null, to_status: null, field_name: 'priority', old_value: 'high', new_value: 'urgent', actor_name: 'Rafael Antunes', created_at: '2026-11-24T10:40:00-03:00' },
+  { id: 'a-3', issue_id: 'i-130', kind: 'field_change', from_status: null, to_status: null, field_name: 'sprint', old_value: null, new_value: 'Ciclo 24', actor_name: 'Rafael Antunes', created_at: '2026-11-24T10:41:00-03:00' },
 ];
 
-const settings: SettingRow[] = [
-  { name: 'default_board', value: 'Plataforma' },
-  { name: 'triage_owner', value: 'Rafael Antunes' },
-];
+const settings: SettingRow[] = [{ default_board_id: 'b-1' }];
 
 export const SAMPLE = { boards, people, issues, sprints, burndown, comments, activity, settings };

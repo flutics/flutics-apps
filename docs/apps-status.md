@@ -11,7 +11,7 @@ Snapshot of directories under `apps/` vs the target suite. **exists** = approved
 | urna | — | missing | Voting simulator; not in `flutics-apps`. |
 | cadastro | — | missing | Election registry admin (cargos, partidos, candidaturas); not in `flutics-apps`. |
 | homework | — | missing | Classes, assignments, audio answers, grading; not in `flutics-apps`. |
-| roadmap | — | missing | Linear-style issue tracker app; not in `flutics-apps` (platform has a `plans` app in `flutics/flutics`, not this repo). |
+| roadmap | `apps/roadmap` | exists | Linear-style issue tracker on live queries and actions, all exposed to agents. Boards are visible to their members only. No drag and drop. |
 
 ## Legacy app manifests (reference only)
 

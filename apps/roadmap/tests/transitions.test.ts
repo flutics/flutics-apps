@@ -1,7 +1,14 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { STATUS_TRANSITIONS, type IssueStatus } from '../src/data/model';
 
 describe('STATUS_TRANSITIONS', () => {
+  it('matches the map the database enforces', () => {
+    const manifest = readFileSync(new URL('../flutics.yaml', import.meta.url), 'utf8');
+    const enforced = manifest.match(/allowed jsonb := '(\{.*\})';/)![1];
+    expect(JSON.parse(enforced)).toEqual(STATUS_TRANSITIONS);
+  });
+
   it('matches the spec state machine', () => {
     expect(STATUS_TRANSITIONS.backlog).toEqual(['todo', 'canceled', 'duplicate']);
     expect(STATUS_TRANSITIONS.in_progress).toEqual(['in_review', 'todo', 'canceled', 'duplicate']);

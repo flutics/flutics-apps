@@ -1,11 +1,11 @@
-import { Button, Progress, Skeleton, theme } from 'antd';
+import { Button, Popconfirm, Progress, Skeleton, theme } from 'antd';
 import { PlusOutlined, RocketOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import type { BurndownPoint, SprintRow } from '../data/model';
-import { EmptyState, ErrorState, PageHeader, Panel, Pill, queryFallback, useBreakpoint } from '../flutics-ui';
+import { EmptyState, ErrorState, PageHeader, Panel, Pill, queryFallback, useBreakpoint, useRefetchOnChange } from '../flutics-ui';
 import { SPRINT_STATE } from '../utils/labels';
 import { dateLabel } from '../utils/time';
-import { demo } from '../utils/demo';
+import { useApp } from '../state/app';
 
 function Burndown({ points }: { points: BurndownPoint[] }) {
   const { token } = theme.useToken();
@@ -61,16 +61,23 @@ const percent = (done: number, total: number) => (total ? (done / total) * 100 :
 function ActiveSprint() {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(900);
-  const active = useQuery<SprintRow>('active_sprint', {});
+  const { board, run, busy } = useApp();
+  const active = useQuery<SprintRow>('active_sprint', { board_id: board!.id });
   const s = active.rows[0];
   const burndown = useQuery<BurndownPoint>('sprint_burndown', { sprint_id: s?.id }, { enabled: !!s });
+  // refetch() ignores `enabled`, so the burndown only joins once there is a sprint to ask about.
+  useRefetchOnChange(active, ...(s ? [burndown] : []));
   if (active.error) return <Panel title="Sprint ativo"><ErrorState onRetry={() => void active.refetch()} /></Panel>;
-  if (active.loading) return <Panel title="Sprint ativo"><Skeleton active /></Panel>;
+  if (active.loading && !active.data) return <Panel title="Sprint ativo"><Skeleton active /></Panel>;
   if (!s) return null;
   return (
     <Panel
       title="Sprint ativo"
-      extra={<Button onClick={demo('Concluir sprint')}>Concluir sprint</Button>}
+      extra={
+        <Popconfirm title="Concluir o sprint?" description="As issues abertas continuam nele até serem movidas." okText="Concluir" cancelText="Voltar" onConfirm={() => run('complete_sprint', { id: s.id }, 'Sprint concluído.')}>
+          <Button loading={busy === 'complete_sprint'}>Concluir sprint</Button>
+        </Popconfirm>
+      }
     >
       <div style={{ display: 'grid', gridTemplateColumns: mobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1.2fr)', gap: 28, alignItems: 'center' }}>
         <div style={{ display: 'grid', gap: 12 }}>
@@ -103,6 +110,7 @@ function ActiveSprint() {
 
 function SprintRowItem({ s }: { s: SprintRow }) {
   const { token } = theme.useToken();
+  const { run, busy, edit } = useApp();
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 18px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -114,15 +122,17 @@ function SprintRowItem({ s }: { s: SprintRow }) {
           {s.start_date && s.end_date ? `${dateLabel(s.start_date)} – ${dateLabel(s.end_date)}` : 'Sem datas'} · {s.issue_count ? `${s.issue_count} issues · ${s.points_done}/${s.points_total} pts` : 'sem issues'}
         </div>
       </div>
-      {s.state === 'planned' && <Button size="small" onClick={demo('Iniciar sprint')}>Iniciar</Button>}
-      <Button size="small" type="text" onClick={demo('Editar sprint')}>Editar</Button>
+      {s.state === 'planned' && <Button size="small" loading={busy === s.id} onClick={() => run('start_sprint', { id: s.id }, 'Sprint iniciado.', s.id)}>Iniciar</Button>}
+      <Button size="small" type="text" onClick={() => edit({ kind: 'sprint', sprint: s })}>Editar</Button>
     </div>
   );
 }
 
 export function SprintsPage() {
-  const sprints = useQuery<SprintRow>('list_sprints', {});
-  const fallback = queryFallback(sprints, 'Sprints');
+  const { board, edit } = useApp();
+  const sprints = useQuery<SprintRow>('list_sprints', { board_id: board!.id });
+  useRefetchOnChange(sprints);
+  const fallback = queryFallback({ ...sprints, loading: sprints.loading && !sprints.data }, 'Sprints');
   if (fallback) return <>{fallback}</>;
   const order = { active: 0, planned: 1, completed: 2 } as const;
   const rows = [...sprints.rows].sort((a, b) => order[a.state] - order[b.state]);
@@ -132,7 +142,7 @@ export function SprintsPage() {
       <PageHeader
         title="Sprints"
         subtitle="Sprint ativo, burndown e próximos ciclos."
-        extra={<Button type="primary" icon={<PlusOutlined />} onClick={demo('Novo sprint')}>Novo sprint</Button>}
+        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => edit({ kind: 'sprint' })}>Novo sprint</Button>}
       />
       {sprints.rows.length ? (
         <div style={{ display: 'grid', gap: 16 }}>
@@ -145,7 +155,7 @@ export function SprintsPage() {
         </div>
       ) : (
         <Panel>
-          <EmptyState icon={<RocketOutlined />} title="Nenhum sprint" description="Crie um sprint para planejar o próximo ciclo." action={{ label: 'Novo sprint', onClick: demo('Novo sprint') }} />
+          <EmptyState icon={<RocketOutlined />} title="Nenhum sprint" description="Crie um sprint para planejar o próximo ciclo." action={{ label: 'Novo sprint', onClick: () => edit({ kind: 'sprint' }) }} />
         </Panel>
       )}
     </>

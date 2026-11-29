@@ -25,7 +25,7 @@ export function useAppRoute() {
 type Result<T> = { columns: { name: string; type: string }[]; rows: T[]; row_count: number; ms: number };
 const table = <T,>(rows: T[]): Result<T> => ({ columns: [], rows, row_count: rows.length, ms: 1 });
 
-// Query ids the UI reads; Composer adds matching flutics.yaml queries later.
+// Fixture answers for the query ids declared in flutics.yaml.
 function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
   switch (id) {
     case 'list_boards':
@@ -70,13 +70,21 @@ export function useQuery<T = unknown>(id: string, args?: Record<string, unknown>
   return { data: table(rows), rows, loading: false, error: null, refetch: async () => table(rows) };
 }
 
-export function useAction() {
-  return { run: async () => table([]), loading: false, error: null };
+export async function query<T = unknown>(id: string, args?: Record<string, unknown>) {
+  return table(queryRows(id, args) as T[]);
+}
+
+// Writes are not simulated: the screenshots only read.
+export async function action() {
+  return table([]);
 }
 
 export function toast(text: string) {
   void message.info(text);
 }
+
+export const getShellOrigin = () => '';
+export const shellHref = (path = '/') => `#${path}`;
 
 export const config = { app: 'roadmap', app_id: 'roadmap', name: 'Roadmap', version: '0.1.0', toolchain: '2026.10' };
 

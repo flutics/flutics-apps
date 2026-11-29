@@ -1,7 +1,6 @@
 /**
- * Row shapes for the Roadmap (Linear-style issue tracker) v1 data model. Field names and enums
- * mirror the flutics.yaml tables Composer will add when the backend is wired; `*_name` and `*_count`
- * are display columns joined by the queries. UI reads these via @flutics/sdk; nothing touches the network.
+ * Row shapes returned by the queries in flutics.yaml. Field names and enums mirror its tables;
+ * `*_name`, `*_count` and point totals are joined by the queries.
  */
 
 export type IssueStatus = 'backlog' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'canceled' | 'duplicate';
@@ -28,6 +27,8 @@ export type BoardRow = {
   key_prefix: string;
   description: string | null;
   next_key: number;
+  /** User ids; only these users can see the board. */
+  members: string[];
   /** Joined. */
   issue_count: number;
 };
@@ -80,6 +81,7 @@ export type CommentRow = {
   issue_id: string;
   body: string;
   /** Joined. */
+  mine: boolean;
   author_name: string;
   created_at: string;
 };
@@ -90,7 +92,6 @@ export type ActivityRow = {
   kind: ActivityKind;
   from_status: IssueStatus | null;
   to_status: IssueStatus | null;
-  detail: string | null;
   field_name: string | null;
   old_value: string | null;
   new_value: string | null;
@@ -106,8 +107,7 @@ export type PersonRow = {
 };
 
 export type SettingRow = {
-  name: string;
-  value: string;
+  default_board_id: string | null;
 };
 
 /** Burndown point for the active sprint chart. */
