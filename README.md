@@ -8,7 +8,7 @@ Official Flutics v1 apps maintained in this repository:
 | Sales | `apps/sales` | CRM: pipeline, companies, contacts, activities, quotes, orders |
 | Billing | `apps/billing` | Invoices, subscriptions, payments |
 | Inbox | `apps/inbox` | Instagram, Facebook and WhatsApp DMs and comments, linked to Sales |
-| Roadmap | `apps/roadmap` | Issue boards, list and sprints, visible to board members only |
+| Roadmap | `apps/roadmap` | Issue boards, list and sprints, visible to board members and `ops-admin` |
 
 Each app is a Flutics package:
 

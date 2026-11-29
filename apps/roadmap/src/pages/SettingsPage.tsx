@@ -1,5 +1,5 @@
-import { Button, Select, theme } from 'antd';
-import { EditOutlined, PlusOutlined } from '@ant-design/icons';
+import { Button, Popconfirm, Select, theme } from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { EmptyState, Field, PageHeader, Panel, Pill, queryFallback } from '../flutics-ui';
 import { useApp } from '../state/app';
 
@@ -25,9 +25,19 @@ export function SettingsPage() {
                   <span style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{b.issue_count} issues</span>
                 </div>
                 <div style={{ fontSize: 12.5, color: token.colorTextSecondary, marginTop: 2 }}>{b.description ?? 'Sem descrição'}</div>
-                <div style={{ fontSize: 12.5, color: token.colorTextSecondary, marginTop: 2 }}>Membros: {memberNames(b.members)}</div>
+                <div style={{ fontSize: 12.5, color: token.colorTextSecondary, marginTop: 2 }}>Membros: {memberNames(b.members) || 'nenhum'}</div>
               </div>
               <Button type="text" icon={<EditOutlined />} onClick={() => edit({ kind: 'board', board: b })} aria-label={`Editar quadro ${b.name}`} />
+              <Popconfirm
+                title={`Excluir o quadro ${b.name}?`}
+                description="Issues, sprints e comentários dele são excluídos junto."
+                okText="Excluir"
+                cancelText="Voltar"
+                okButtonProps={{ danger: true }}
+                onConfirm={() => run('delete_board', { id: b.id }, 'Quadro excluído.', b.id)}
+              >
+                <Button type="text" danger icon={<DeleteOutlined />} loading={busy === b.id} aria-label={`Excluir quadro ${b.name}`} />
+              </Popconfirm>
             </div>
           ))}
         </Panel>

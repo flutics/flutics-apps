@@ -111,7 +111,7 @@ export function BoardDrawer() {
         const { name, description, members, key_prefix } = values;
         if (board) {
           await save('update_board', { id: board.id, ...actionArgs({ name, description }, true) });
-          return save('set_board_members', { id: board.id, members });
+          return save('set_board_members', { board_id: board.id, members });
         }
         await save('create_board', actionArgs({ name, key_prefix, description, members }, false));
         const created = (await query<BoardRow>('list_boards', {})).rows.find((b) => b.key_prefix === key_prefix?.trim().toUpperCase());
@@ -132,11 +132,11 @@ export function BoardDrawer() {
       <Form.Item name="description" label="Descrição">
         <Input.TextArea autoSize={{ minRows: 2, maxRows: 5 }} maxLength={400} />
       </Form.Item>
-      <Form.Item name="members" label="Membros" extra="Só os membros veem o quadro, as issues e os sprints. Você sempre faz parte.">
+      <Form.Item name="members" label="Membros" extra={board ? 'Só membros e administradores veem o quadro. Se você sair, ele some da sua lista.' : 'Só membros e administradores veem o quadro. Você entra como membro.'}>
         <Select
           mode="multiple"
           optionFilterProp="label"
-          options={people.rows.map((p) => ({ value: p.id, label: p.name, disabled: p.id === user?.id }))}
+          options={people.rows.map((p) => ({ value: p.id, label: p.name, disabled: !board && p.id === user?.id }))}
         />
       </Form.Item>
     </FormDrawer>

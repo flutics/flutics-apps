@@ -1,5 +1,5 @@
 import { theme } from 'antd';
-import { WarningFilled } from '@ant-design/icons';
+import { HolderOutlined, WarningFilled } from '@ant-design/icons';
 import { navigateApp } from '@flutics/sdk';
 import type { IssuePriority, IssueRow, IssueStatus } from '../data/model';
 import { Avatar, Pill, toneColors } from '../flutics-ui';
@@ -35,7 +35,7 @@ export function StatusDot({ status }: { status: IssueStatus }) {
   );
 }
 
-export function IssueCard({ issue }: { issue: IssueRow }) {
+export function IssueCard({ issue, draggable }: { issue: IssueRow; draggable?: boolean }) {
   const { token } = theme.useToken();
   return (
     <button
@@ -45,6 +45,12 @@ export function IssueCard({ issue }: { issue: IssueRow }) {
       style={{ font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', display: 'block', width: '100%', padding: '10px 12px', borderRadius: 10, border: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}
     >
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+        {draggable && (
+          // Touch drags start here only. The negative margin widens the touch area without moving anything.
+          <span data-drag-handle aria-hidden title="Arrastar" onClick={(e) => e.stopPropagation()} style={{ display: 'inline-flex', cursor: 'grab', touchAction: 'none', color: token.colorTextTertiary, padding: 10, margin: -10, marginRight: -8 }}>
+            <HolderOutlined />
+          </span>
+        )}
         <PriorityIcon priority={issue.priority} />
         <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12, color: token.colorTextSecondary, fontWeight: 600 }}>{issue.issue_key}</span>
         <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6 }}>

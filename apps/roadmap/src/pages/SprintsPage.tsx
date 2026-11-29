@@ -74,7 +74,7 @@ function ActiveSprint() {
     <Panel
       title="Sprint ativo"
       extra={
-        <Popconfirm title="Concluir o sprint?" description="As issues abertas continuam nele até serem movidas." okText="Concluir" cancelText="Voltar" onConfirm={() => run('complete_sprint', { id: s.id }, 'Sprint concluído.')}>
+        <Popconfirm title="Concluir o sprint?" description="As issues abertas passam para o próximo sprint planejado." okText="Concluir" cancelText="Voltar" onConfirm={() => run('complete_sprint', { id: s.id }, 'Sprint concluído.')}>
           <Button loading={busy === 'complete_sprint'}>Concluir sprint</Button>
         </Popconfirm>
       }
@@ -112,8 +112,8 @@ function SprintRowItem({ s }: { s: SprintRow }) {
   const { token } = theme.useToken();
   const { run, busy, edit } = useApp();
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 18px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12, padding: '12px 18px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
+      <div style={{ flex: '1 1 220px', minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontWeight: 600 }}>{s.name}</span>
           <Pill tone={SPRINT_STATE[s.state].tone}>{SPRINT_STATE[s.state].label}</Pill>
@@ -122,8 +122,20 @@ function SprintRowItem({ s }: { s: SprintRow }) {
           {s.start_date && s.end_date ? `${dateLabel(s.start_date)} – ${dateLabel(s.end_date)}` : 'Sem datas'} · {s.issue_count ? `${s.issue_count} issues · ${s.points_done}/${s.points_total} pts` : 'sem issues'}
         </div>
       </div>
-      {s.state === 'planned' && <Button size="small" loading={busy === s.id} onClick={() => run('start_sprint', { id: s.id }, 'Sprint iniciado.', s.id)}>Iniciar</Button>}
-      <Button size="small" type="text" onClick={() => edit({ kind: 'sprint', sprint: s })}>Editar</Button>
+      <div style={{ display: 'flex', gap: 8, marginLeft: 'auto' }}>
+        {s.state === 'planned' && <Button size="small" loading={busy === s.id} onClick={() => run('start_sprint', { id: s.id }, 'Sprint iniciado.', s.id)}>Iniciar</Button>}
+        <Button size="small" type="text" onClick={() => edit({ kind: 'sprint', sprint: s })}>Editar</Button>
+        <Popconfirm
+          title={`Excluir ${s.name}?`}
+          description="As issues continuam no quadro, sem sprint."
+          okText="Excluir"
+          cancelText="Voltar"
+          okButtonProps={{ danger: true }}
+          onConfirm={() => run('delete_sprint', { id: s.id }, 'Sprint excluído.', `delete-${s.id}`)}
+        >
+          <Button size="small" type="text" danger loading={busy === `delete-${s.id}`} aria-label={`Excluir sprint ${s.name}`}>Excluir</Button>
+        </Popconfirm>
+      </div>
     </div>
   );
 }

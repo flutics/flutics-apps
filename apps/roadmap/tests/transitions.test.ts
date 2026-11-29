@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { STATUS_TRANSITIONS, type IssueStatus } from '../src/data/model';
+import { dropPosition } from '../src/components/useBoardDrag';
 
 describe('STATUS_TRANSITIONS', () => {
   it('matches the map the database enforces', () => {
@@ -25,5 +26,15 @@ describe('STATUS_TRANSITIONS', () => {
 
   it('only allows backlog to reach todo (not in_progress directly)', () => {
     expect(STATUS_TRANSITIONS.backlog).not.toContain('in_progress');
+  });
+});
+
+describe('dropPosition', () => {
+  const column = [{ id: 'a', position: 1 }, { id: 'b', position: 2 }];
+  it('places a card between, above and below its neighbours', () => {
+    expect(dropPosition(column, 'b')).toBe(1.5);
+    expect(dropPosition(column, 'a')).toBe(0);
+    expect(dropPosition(column, null)).toBe(3);
+    expect(dropPosition([], null)).toBeNull();
   });
 });

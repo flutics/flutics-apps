@@ -17,8 +17,9 @@ state_machines:
       planned: { start: active }
       active: { complete: completed }
 
-# Access rule: a board and everything on it is visible only to the users in boards.members.
-# The policies on the other tables select through their parent, so they inherit that rule.
+# Access rule: a board and everything on it is visible only to the users in boards.members and
+# to the ops-admin group. The policies on the other tables select through their parent, so they
+# inherit that rule, and deleting (archiving) a board hides everything on it.
 tables:
   boards:
     columns:
@@ -45,8 +46,7 @@ tables:
           if tg_op = 'INSERT' or new.members is distinct from old.members then
             wanted := coalesce(new.members, '[]'::jsonb);
             if jsonb_typeof(wanted) <> 'array' then raise exception 'Membros devem ser uma lista de usuários.'; end if;
-            -- The creator is always a member; the update policy stops anyone removing themselves,
-            -- so a board never ends up without members.
+            -- The creator starts as a member. Later changes go through member_changes.
             if tg_op = 'INSERT' then wanted := wanted || to_jsonb(current_user_id()::text); end if;
             if exists (select 1 from jsonb_array_elements_text(wanted) w
                        where not exists (select 1 from flutics_users u where u.id::text = lower(w))) then
@@ -58,10 +58,42 @@ tables:
         end $fn$;
         drop trigger if exists trg_board on {schema}.boards;
         create trigger trg_board before insert or update on {schema}.boards for each row execute function {schema}.trg_board();
+      - |
+        -- Archiving a board archives its issues too, so a later board can reuse the key prefix.
+        create or replace function {schema}.trg_board_gone() returns trigger language plpgsql set search_path = {schema}, flutics_rt, public as $fn$
+        begin
+          if new.deleted_at is not null and old.deleted_at is null then
+            delete from issues where board_id = new.id and deleted_at is null;
+          end if;
+          return null;
+        end $fn$;
+        drop trigger if exists trg_board_gone on {schema}.boards;
+        create trigger trg_board_gone after update on {schema}.boards for each row execute function {schema}.trg_board_gone();
     rls:
-      select: "members @> to_jsonb(current_user_id()::text)"
-      insert: "members @> to_jsonb(current_user_id()::text)"
-      update: "members @> to_jsonb(current_user_id()::text)"
+      select: "members @> to_jsonb(current_user_id()::text) or has_group('ops-admin')"
+      insert: "members @> to_jsonb(current_user_id()::text) or has_group('ops-admin')"
+      update: "members @> to_jsonb(current_user_id()::text) or has_group('ops-admin')"
+      delete: "members @> to_jsonb(current_user_id()::text) or has_group('ops-admin')"
+
+  # Members who remove themselves can no longer see the new board row, which the boards policy
+  # refuses on a direct update. A change is therefore a request row: its insert policy authorizes
+  # the caller against the board as it is now, and the trigger applies it as the table owner.
+  member_changes:
+    columns:
+      board_id: { type: ref, table: boards, required: true, on_delete: cascade }
+      members: { type: json }
+    hooks:
+      - |
+        create or replace function {schema}.trg_member_change() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
+        begin
+          update boards set members = new.members where id = new.board_id and deleted_at is null;
+          return null;
+        end $fn$;
+        drop trigger if exists trg_member_change on {schema}.member_changes;
+        create trigger trg_member_change after insert on {schema}.member_changes for each row execute function {schema}.trg_member_change();
+    rls:
+      select: "created_by = current_user_id()"
+      insert: "board_id in (select b.id from boards b) and created_by = current_user_id()"
 
   sprints:
     columns:
@@ -88,10 +120,37 @@ tables:
         end $fn$;
         drop trigger if exists trg_sprint on {schema}.sprints;
         create trigger trg_sprint before insert or update on {schema}.sprints for each row execute function {schema}.trg_sprint();
+      - |
+        -- Completing a sprint carries its unfinished issues to the next planned one; deleting a
+        -- sprint takes its issues out of it. Both run for every path that changes the row.
+        create or replace function {schema}.trg_sprint_after() returns trigger language plpgsql set search_path = {schema}, flutics_rt, public as $fn$
+        declare target uuid; pending int;
+        begin
+          if new.deleted_at is not null then
+            update issues set sprint_id = null where sprint_id = new.id and deleted_at is null;
+          elsif old.state = 'active' and new.state = 'completed' then
+            select count(*) into pending from issues
+              where sprint_id = new.id and deleted_at is null and status not in ('done', 'canceled', 'duplicate');
+            if pending > 0 then
+              select s.id into target from sprints s
+                where s.board_id = new.board_id and s.state = 'planned' and s.deleted_at is null
+                order by s.start_date nulls last, s.created_at, s.id limit 1;
+              if target is null then
+                raise exception 'Crie o próximo sprint antes de concluir: há issues abertas (%).', pending;
+              end if;
+              update issues set sprint_id = target
+                where sprint_id = new.id and deleted_at is null and status not in ('done', 'canceled', 'duplicate');
+            end if;
+          end if;
+          return null;
+        end $fn$;
+        drop trigger if exists trg_sprint_after on {schema}.sprints;
+        create trigger trg_sprint_after after update on {schema}.sprints for each row execute function {schema}.trg_sprint_after();
     rls:
       select: "board_id in (select b.id from boards b)"
       insert: "board_id in (select b.id from boards b) and state = 'planned'"
       update: "board_id in (select b.id from boards b)"
+      delete: "board_id in (select b.id from boards b)"
 
   issues:
     columns:
@@ -243,7 +302,7 @@ tables:
 
 queries:
   - id: list_boards
-    description: "Boards the signed-in user is a member of, with member user ids and open issue counts."
+    description: "Boards you can access (those you are a member of; every board for ops-admin), with member user ids and issue counts."
     sql: |
       select b.id, b.name, b.key_prefix, b.description, b.next_key, b.members,
         (select count(*) from issues i where i.board_id = b.id)::int as issue_count
@@ -430,12 +489,19 @@ actions:
       description: { optional: true, description: "What the board is for" }
     rate_limit: 60/min
   - id: set_board_members
-    description: "Replace the member list of a board you belong to. Include your own user id; you cannot remove yourself."
-    kind: merge_data
+    description: "Replace the member list of a board. Leaving your own user id out removes you from the board; an empty list leaves it to ops-admin."
+    kind: insert_data
+    table: member_changes
+    args:
+      board_id: { description: "Board id from list_boards" }
+      members: { description: "Complete list of member user ids from list_people" }
+    rate_limit: 60/min
+  - id: delete_board
+    description: "Delete a board together with its sprints, issues and comments."
+    kind: delete_data
     table: boards
     args:
       id: { description: "Board id from list_boards" }
-      members: { description: "Complete list of member user ids from list_people" }
     rate_limit: 60/min
   - id: create_issue
     description: "Create an issue. The key is numbered automatically."
@@ -484,6 +550,7 @@ actions:
       id: { description: "Issue id from list_issues" }
       status: { description: "Target status" }
       duplicate_of: { optional: true, description: "Original issue id when the target is duplicate" }
+      position: { optional: true, description: "Sort position in the target column; lower comes first" }
     rate_limit: 60/min
   - id: reposition_issue
     description: "Change the order of an issue inside its board column; lower comes first."
@@ -563,7 +630,7 @@ actions:
         event: start
     rate_limit: 60/min
   - id: complete_sprint
-    description: "Complete the active sprint. Unfinished issues stay on it until moved."
+    description: "Complete the active sprint. Unfinished issues move to the next planned sprint; if there are any and no sprint is planned, create one first."
     kind: transaction
     args:
       id: { type: uuid, description: "Active sprint id from list_sprints" }
@@ -572,6 +639,13 @@ actions:
         machine: sprint
         row: id
         event: complete
+    rate_limit: 60/min
+  - id: delete_sprint
+    description: "Delete a sprint. Its issues stay on the board without a sprint."
+    kind: delete_data
+    table: sprints
+    args:
+      id: { description: "Sprint id from list_sprints" }
     rate_limit: 60/min
   - id: set_default_board
     description: "Choose the board that opens first for you."
