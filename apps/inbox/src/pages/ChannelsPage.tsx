@@ -29,7 +29,7 @@ export function ChannelsPage() {
     <>
       <PageHeader
         title="Canais"
-        subtitle="Mensagens chegam pelo webhook da Meta configurado no servidor."
+        subtitle="O WhatsApp conversa com a Meta pelo hub de mensagens da Flutics; Instagram e Facebook ainda não recebem mensagens."
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={add.onClick}>
             Adicionar canal
@@ -107,7 +107,20 @@ export function ChannelsPage() {
         <Form.Item name="name" label="Nome" rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={120} placeholder="@minhaloja" />
         </Form.Item>
-        <Form.Item name="external_account_id" label="Id da conta na Meta" rules={[{ required: true, whitespace: true }]}>
+        <Form.Item noStyle shouldUpdate={(a, b) => a.kind !== b.kind}>
+          {({ getFieldValue }) =>
+            getFieldValue('kind') === 'whatsapp' && (
+              <Alert
+                type="info"
+                showIcon
+                style={{ marginBottom: 16 }}
+                message="Como ligar o WhatsApp"
+                description="Peça à Flutics a conexão do seu número no hub. Ela devolve o id da conexão e dois segredos: guarde-os em Settings, Secrets como meta_hub_connection, meta_hub_in e meta_hub_out. Aqui, use o id do número (phone number ID) da Meta como id da conta. O token da Meta fica no hub, então o nome do segredo pode ser 'hub'."
+              />
+            )
+          }
+        </Form.Item>
+        <Form.Item name="external_account_id" label="Id da conta na Meta" extra="WhatsApp: o id do número (phone number ID), não o telefone." rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={128} />
         </Form.Item>
         <Form.Item
