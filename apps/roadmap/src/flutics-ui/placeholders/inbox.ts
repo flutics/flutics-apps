@@ -19,6 +19,8 @@ export type InboxParticipantRow = {
   /** IGSID / PSID. */
   external_id: string;
   handle: string | null;
+  /** WhatsApp number, when known. */
+  phone?: string | null;
   display_name: string;
   avatar_url: string | null;
   sales_contact_id: string | null;
@@ -56,6 +58,9 @@ export type InboxConversationRow = {
   sales_contact_name: string | null;
   sales_account_name: string | null;
   sales_opportunity_title: string | null;
+  /** Only in `conversation_detail`: who a reply goes to, and through which channel account (WhatsApp phone number id). */
+  recipient_id?: string;
+  channel_account_id?: string;
 };
 
 export type InboxMessageRow = {
@@ -71,7 +76,9 @@ export type InboxMessageRow = {
   author: string | null;
   /** Joined display: user name, or the participant for inbound. */
   author_name: string | null;
-  delivery_status: 'received' | 'draft' | 'queued' | 'sent' | 'failed';
+  delivery_status: 'received' | 'draft' | 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
+  /** Meta's error code when `delivery_status` is `failed`. */
+  error_code?: string | null;
   drafted_by_agent: boolean;
   approved_by: string | null;
 };

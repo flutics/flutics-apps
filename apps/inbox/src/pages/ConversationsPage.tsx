@@ -7,7 +7,7 @@ import { Avatar, EmptyState, ErrorState, FormDrawer, PageHeader, Panel, Pill, no
 import { Composer } from '../components/Composer';
 import { ContactDetails } from '../components/ContactDetails';
 import { ChannelIcon } from '../components/ChannelIcon';
-import { CHANNEL_LABEL, CONVERSATION_STATUS } from '../utils/labels';
+import { CHANNEL_LABEL, CONVERSATION_STATUS, SEND_STATE, sendErrorLabel } from '../utils/labels';
 import { clockTime, relTime, replyWindow, slaBadge } from '../utils/time';
 
 const FILTERS = ['Todas', 'Sem resposta', 'Minhas', 'Não atribuídas', 'Encerradas'] as const;
@@ -138,7 +138,7 @@ function Queue({ selectedId }: { selectedId?: string }) {
   );
 }
 
-function Bubble({ m }: { m: InboxMessageRow }) {
+function Bubble({ m, target }: { m: InboxMessageRow; target?: { recipient_id: string; channel_account_id: string } }) {
   const { token } = theme.useToken();
   const [editing, setEditing] = useState(false);
   const { run, busy } = useRun();
@@ -178,15 +178,14 @@ function Bubble({ m }: { m: InboxMessageRow }) {
         <div style={{ ...meta, textAlign: out ? 'right' : 'left' }}>
           {clockTime(m.sent_at)}
           {out && !draft && m.author_name ? ` · ${m.author_name}` : ''}
-          {m.delivery_status === 'failed' && <span style={{ color: token.colorError }}> · falhou</span>}
-          {m.delivery_status === 'queued' && <span> · na fila de envio</span>}
+          {out && !draft && <span style={m.delivery_status === 'failed' ? { color: token.colorError } : undefined}> · {m.delivery_status === 'failed' ? `não enviada: ${sendErrorLabel(m.error_code)}` : SEND_STATE[m.delivery_status]}</span>}
         </div>
         {draft && (
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 6 }}>
             <Button size="small" onClick={() => setEditing(true)} disabled={!!busy}>
               Editar
             </Button>
-            <Button size="small" type="primary" loading={busy === 'approve_draft'} onClick={() => run('approve_draft', { message_id: m.id, body: m.body }, 'Resposta na fila de envio')}>
+            <Button size="small" type="primary" loading={busy === 'approve_draft'} disabled={!target} onClick={() => run('approve_draft', { message_id: m.id, body: m.body, client_ref: crypto.randomUUID(), ...target }, 'Resposta na fila de envio')}>
               Aprovar e enviar
             </Button>
           </div>
@@ -199,7 +198,7 @@ function Bubble({ m }: { m: InboxMessageRow }) {
             initialValues={{ body: m.body }}
             onClose={() => setEditing(false)}
             onSubmit={async ({ body }) => {
-              await action('approve_draft', { message_id: m.id, body: body.trim() });
+              await action('approve_draft', { message_id: m.id, body: body.trim(), client_ref: crypto.randomUUID(), ...target });
               notifyChanged();
             }}
           >
@@ -284,6 +283,7 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
   const sla = activeSla(c);
   const win = replyWindow(c);
   const canReply = !win || win.open;
+  const target = c.channel_kind === 'whatsapp' && c.recipient_id && c.channel_account_id ? { recipient_id: c.recipient_id, channel_account_id: c.channel_account_id } : undefined;
   const quick = replies.rows.filter((r) => r.active && r.channel_kinds.includes(c.channel_kind));
 
   return (
@@ -331,7 +331,7 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
         ) : messages.loading && !messages.rows.length ? (
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : messages.rows.length ? (
-          messages.rows.map((m) => <Bubble key={m.id} m={m} />)
+          messages.rows.map((m) => <Bubble key={m.id} m={m} target={target} />)
         ) : (
           <EmptyState title="Nenhuma mensagem ainda" description="O histórico da conversa e as notas internas aparecem aqui." />
         )}
@@ -346,7 +346,7 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
           ...(mobile ? { position: 'sticky' as const, bottom: 'calc(58px + env(safe-area-inset-bottom))' } : null),
         }}
       >
-        <Composer key={id} conversationId={id} canReply={canReply} quick={quick} />
+        <Composer key={id} conversationId={id} canReply={canReply} target={target} quick={quick} />
       </div>
     </Panel>
   );
