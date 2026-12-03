@@ -100,7 +100,7 @@ jobs:
 
   plan:
     name: Plan publish order
-    needs: [config, order-tests, export-sql-pg16]
+    needs: [config, order-tests, app-tests, export-sql-pg16]
     runs-on: ubuntu-latest
     outputs:
       apps: ${{ steps.plan.outputs.apps }}
