@@ -15,7 +15,7 @@ export const STAGES: Stage[] = [
 export const DEFAULT_CONFIG: Config = { widgets: {}, density: 'comfortable', stages: STAGES, fields: [{ key: 'f_lote', label: 'Lote da matéria-prima', type: 'text' }] };
 
 export type StationStatus = 'running' | 'setup' | 'down' | 'idle';
-export interface Station { id: string; name: string; status: StationStatus; oee: number; op?: string; product?: string; done?: number; plan?: number; note?: string }
+export interface Station { id: string; name: string; status: StationStatus; oee?: number; op?: string; product?: string; done?: number; plan?: number; note?: string }
 
 export const STATIONS: Station[] = [
   { id: 's1', name: 'Corte a laser', status: 'running', oee: 86, op: 'OP-0412', product: 'Pendente Aurora 40', done: 312, plan: 400 },
@@ -51,7 +51,8 @@ export const DOWNTIME = [
   { label: 'Troca de ferramenta', value: 212 }, { label: 'Falta de material', value: 168 }, { label: 'Manutenção corretiva', value: 131 }, { label: 'Setup', value: 96 }, { label: 'Ajuste de qualidade', value: 54 },
 ];
 export const OEE_COLS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-export const OEE_HEAT = STATIONS.map((s, i) => ({ label: s.name, cells: wave(s.oee, 8, i, 6).map((v) => Math.max(30, Math.min(98, v))) }));
+export const oeeHeat = (stations: Station[]) => stations.filter((s) => s.oee !== undefined)
+  .map((s) => ({ label: s.name, cells: wave(s.oee!, 8, STATIONS.findIndex((x) => x.id === s.id), 6).map((v) => Math.max(30, Math.min(98, v))) }));
 export const SCRAP = wave(3, 1, 2).map((v) => Math.max(1, v) / 1);
 export const KPIS = {
   today: { value: ACTUAL[9], delta: -4.2, spark: ACTUAL },

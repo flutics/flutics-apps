@@ -8,6 +8,8 @@ Read first, in this repo (PR #30):
 - `apps/*/flutics.yaml`: the `*_v1` actions and their `kind: action` exports.
 - `apps/command-center/src/Automations.tsx` and `Orders.tsx`: the UI that expects this to exist (placeholder data today).
 
+> Check first: the platform README describes an existing transactional outbox and dispatcher for platform events (`internal/events/outbox.go`, `SKIP LOCKED`, `NOTIFY`, retries). Extend it where possible instead of building a second one in steps 2 and 5. External sources are covered in [automations.md](automations.md).
+
 ## Goal
 
 When an app changes state, an event is recorded in the same database transaction, then delivered at least once to every subscribed app action, with retries, a dead-letter state, a pause switch and an audit trail. No app calls another app directly.

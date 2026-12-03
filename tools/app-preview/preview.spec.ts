@@ -59,3 +59,58 @@ test('board: create, move and open a card; list view; personalize persists', asy
   await page.reload();
   await expect(page.getByLabel(/^Nome da etapa/).last()).toHaveValue('Nova etapa');
 });
+
+test('production: a company defines its own stations', async ({ page }) => {
+  test.skip(app !== 'production', 'production only');
+  await open(page, 1440, 900, 'light', '/customize');
+  await page.getByLabel('Nome da nova estação').fill('Usinagem CNC');
+  await page.getByRole('button', { name: 'Adicionar estação' }).click();
+  await page.getByRole('button', { name: 'Remover Embalagem' }).click();
+  await page.getByRole('button', { name: 'Remover', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Remover Corte a laser' })).toBeDisabled();
+  await page.screenshot({ path: path.join(dir, 'desktop-light-stations.png'), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await noSideScroll(page)).toBe(true);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: path.join(dir, 'mobile-light-stations.png') });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${base}?primary=${encodeURIComponent(primary)}#/overview`);
+  await page.reload();
+  const floor = page.getByRole('list', { name: 'Estações da fábrica' });
+  await expect(floor.getByText('Usinagem CNC')).toBeVisible();
+  await expect(floor.getByText('Embalagem')).toHaveCount(0);
+  await page.screenshot({ path: path.join(dir, 'desktop-light-floor-custom.png') });
+});
+
+test('shipping: a driver reports a delivery in one tap each', async ({ page }) => {
+  test.skip(app !== 'shipping', 'shipping only');
+  const errors = await open(page, 390, 844, 'light', '/deliveries');
+  const stop = page.getByRole('listitem', { name: /Loja Farol/ });
+  await stop.getByRole('button', { name: /Saí para entrega/ }).click();
+  await stop.getByRole('button', { name: /Confirmar entrega/ }).click();
+  await expect(stop.getByText(/Entregue ao destinatário/)).toBeVisible();
+  await expect(stop.getByRole('button')).toHaveCount(0);
+  await page.getByRole('listitem', { name: /Marcenaria Pinho/ }).getByRole('combobox').click();
+  await page.getByTitle('Destinatário ausente').click();
+  await expect(page.getByRole('listitem', { name: /Marcenaria Pinho/ }).getByText(/Destinatário ausente/)).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: path.join(dir, 'mobile-light-delivery-flow.png') });
+  // The harness's toast mock uses antd's static message, which warns; the real SDK toast is not involved.
+  expect(errors.filter((e) => !e.includes('[antd: message]'))).toEqual([]);
+});
+
+test('shipping: external carrier and tracking number are plain fields', async ({ page }) => {
+  test.skip(app !== 'shipping', 'shipping only');
+  await open(page, 390, 844, 'light', '/shipments');
+  const card = page.getByRole('article', { name: /^EX-2203/ });
+  await card.click();
+  await page.getByRole('combobox', { name: 'Transportadora' }).fill('Total Express');
+  await page.getByLabel('Número de rastreio').fill('TX123');
+  await page.waitForTimeout(600);
+  await page.getByLabel('Número de rastreio').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: path.join(dir, 'mobile-light-external-carrier.png') });
+  await page.locator('.ant-drawer-close').click();
+  await expect(card).toContainText('Total Express');
+  await card.click();
+  await expect(page.getByLabel('Número de rastreio')).toHaveValue('TX123');
+});

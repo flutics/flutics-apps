@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
 import { App, ConfigProvider, theme } from 'antd';
 import ptBR from 'antd/locale/pt_BR';
-import { BarChartOutlined, CarOutlined, DashboardOutlined, SlidersOutlined } from '@ant-design/icons';
+import { BarChartOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined, SlidersOutlined } from '@ant-design/icons';
 import { navigateApp, useAppRoute } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Heat, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, fmtDate, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
 import { CARRIERS, COST_KG, DAYS, DEFAULT_CONFIG, DELIVERED, DISPATCHED, DOCK_COLS, DOCK_HEAT, FUNNEL, KPIS, OWNERS, items } from './data';
 import { Board } from './Hero';
+import { CarrierFields, Deliveries, TrackingTimeline, isOwnFleet, useTracking } from './tracking';
 
 const NOUN: Noun = { one: 'remessa', many: 'remessas', add: 'Nova remessa', amount: 'Valor da carga' };
 const WIDGETS = [
@@ -21,6 +22,7 @@ const LOOK = { accent: '#13788C', accentDark: '#4CC9E5', ink: '#071E2A', ink2: '
 const TABS = [
   { path: '/overview', label: 'Visão geral', icon: <DashboardOutlined /> },
   { path: '/shipments', label: 'Remessas', icon: <CarOutlined /> },
+  { path: '/deliveries', label: 'Entregas', icon: <CheckSquareOutlined /> },
   { path: '/analytics', label: 'Análises', icon: <BarChartOutlined /> },
   { path: '/customize', label: 'Personalizar', icon: <SlidersOutlined /> },
 ];
@@ -31,6 +33,7 @@ export default function ShippingApp() {
   const phone = usePhone();
   const { config, update, reset } = useConfig('shipping', DEFAULT_CONFIG);
   const store = useCollection(useMemo(items, []));
+  const { events, report } = useTracking(store.move);
   const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
   const show = (k: string) => config.widgets[k] !== false;
   const counts = useMemo(() => store.items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.stage]: (a[i.stage] ?? 0) + 1 }), {}), [store.items]);
@@ -76,7 +79,8 @@ export default function ShippingApp() {
               )}
             </>
           )}
-          {current === '/shipments' && <Collection store={store} config={config} noun={NOUN} owners={OWNERS} phone={phone} doneStage="entregue" />}
+          {current === '/shipments' && <Collection store={store} config={config} noun={NOUN} owners={OWNERS} phone={phone} doneStage="entregue" extra={(i) => (isOwnFleet(i) ? <TrackingTimeline item={i} events={events} /> : <CarrierFields item={i} patch={store.patch} />)} />}
+          {current === '/deliveries' && <Deliveries items={store.items} events={events} report={report} />}
           {current === '/analytics' && (
             <>
               <div className="k-grid2 k-even">
@@ -94,6 +98,10 @@ export default function ShippingApp() {
 }
 
 const css = `
+.sh-carrier-form { display: grid; gap: 10px; margin-bottom: 16px; } .sh-carrier-form label { display: grid; gap: 4px; font-size: 13px; } .sh-carrier-form .ant-select { width: 100%; }
+.sh-run { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; } .sh-run li { border: 1px solid rgba(128,128,128,.22); border-radius: 14px; padding: 14px; display: grid; gap: 10px; }
+.sh-run b { display: block; font-size: 16px; } .sh-run small { display: block; opacity: .7; } .sh-run p { margin: 0; font-size: 13px; opacity: .8; }
+.sh-acts { display: flex; gap: 8px; flex-wrap: wrap; } .sh-acts > * { flex: 1 1 180px; }
 .sh-board { display: flex; flex-direction: column; gap: 2px; font-variant-numeric: tabular-nums; }
 .sh-row { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 110px minmax(150px, 1.6fr) 1fr 90px minmax(130px, 1fr); gap: 14px; align-items: center; padding: 10px 12px; border-radius: 10px; width: 100%; cursor: pointer; }
 .sh-row:not(.sh-head):hover { background: rgba(255,255,255,.07); } .sh-row:focus-visible { outline: 2px solid #fff; }

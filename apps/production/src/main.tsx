@@ -6,8 +6,9 @@ import { useAppRoute } from '@flutics/sdk';
 import { AreaChart, HBars, Heat, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, day, fmtDate, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
-import { ACTUAL, DAYS, DEFAULT_CONFIG, DOWNTIME, KPIS, OEE_COLS, OEE_HEAT, OWNERS, PLAN, SCRAP, STATIONS, items } from './data';
+import { ACTUAL, DAYS, DEFAULT_CONFIG, DOWNTIME, KPIS, OEE_COLS, OWNERS, PLAN, SCRAP, items, oeeHeat } from './data';
 import { Floor } from './Hero';
+import { StationEditor, useStations } from './Stations';
 
 const NOUN: Noun = { one: 'ordem', many: 'ordens de produção', add: 'Nova ordem', amount: 'Valor da ordem' };
 const WIDGETS = [
@@ -31,12 +32,13 @@ export default function ProductionApp() {
   const phone = usePhone();
   const { config, update, reset } = useConfig('production', DEFAULT_CONFIG);
   const store = useCollection(useMemo(items, []));
+  const [stations, saveStations] = useStations();
   const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
   const show = (k: string) => config.widgets[k] !== false;
   const counts = useMemo(() => store.items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.stage]: (a[i.stage] ?? 0) + 1 }), {}), [store.items]);
   const risk = store.items.filter((i) => i.stage !== 'concluida' && i.due && i.due <= day(0)).slice(0, 5);
   const late = store.items.filter((i) => i.stage !== 'concluida' && i.due && i.due < day(0)).length;
-  const running = STATIONS.filter((s) => s.status === 'running').length;
+  const running = stations.filter((s) => s.status === 'running').length;
 
   return (
     <ConfigProvider locale={ptBR}>
@@ -49,9 +51,9 @@ export default function ProductionApp() {
                 <section className="k-hero">
                   <div className="k-hero-head">
                     <div><h2>Chão de fábrica</h2><p>O anel mostra o OEE de cada estação; a esteira, o avanço da ordem em curso.</p></div>
-                    <span className="k-live">{running} de {STATIONS.length} estações produzindo</span>
+                    <span className="k-live">{running} de {stations.length} estações produzindo</span>
                   </div>
-                  <Floor />
+                  <Floor stations={stations} />
                 </section>
               )}
               {show('kpis') && (
@@ -82,13 +84,18 @@ export default function ProductionApp() {
           {current === '/analytics' && (
             <>
               <div className="k-grid2 k-even">
-                <Panel title="OEE por estação e dia"><Heat rows={OEE_HEAT} cols={OEE_COLS} format={(n) => `${n}`} /></Panel>
+                <Panel title="OEE por estação e dia"><Heat rows={oeeHeat(stations)} cols={OEE_COLS} format={(n) => `${n}`} /></Panel>
                 <Panel title="Refugo diário (%)"><AreaChart label="Refugo diário" labels={DAYS} height={230} format={(n) => `${num(n, 1)}%`} series={[{ name: 'Refugo', color: '#D64545', data: SCRAP }]} /></Panel>
               </div>
-              <Panel title="OEE médio por estação"><HBars rows={STATIONS.map((s) => ({ label: s.name, value: s.oee }))} format={(n) => `${n}%`} /></Panel>
+              <Panel title="OEE médio por estação"><HBars rows={stations.filter((s) => s.oee !== undefined).map((s) => ({ label: s.name, value: s.oee! }))} format={(n) => `${n}%`} /></Panel>
             </>
           )}
-          {current === '/customize' && <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />}
+          {current === '/customize' && (
+            <>
+              <div className="k-pers pr-stations"><StationEditor stations={stations} save={saveStations} /></div>
+              <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />
+            </>
+          )}
         </Shell>
       </App>
     </ConfigProvider>
@@ -96,6 +103,7 @@ export default function ProductionApp() {
 }
 
 const css = `
+.pr-stations { margin-bottom: 20px; } .pr-stations .k-addfield { margin-top: 14px; }
 .pr-floor { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 .pr-lane { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); }
 .pr-lane.pr-down { border-color: color-mix(in srgb, var(--st) 70%, transparent); background: color-mix(in srgb, var(--st) 10%, transparent); }

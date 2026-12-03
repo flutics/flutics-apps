@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.1.4
+version: 0.1.5
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -819,6 +819,7 @@ actions:
         error: { code: NOT_READY, message: Recebível do pedido ainda não existe. }
     mutations:
       - kind: update
+        optional: true
         table: receivables
         where: "sales_order_id = :sales_order_id and status = 'open'"
         set:
@@ -836,6 +837,7 @@ actions:
         error: { code: NOT_READY, message: Recebível do pedido ainda não existe. }
     mutations:
       - kind: update
+        optional: true
         table: receivables
         where: "sales_order_id = :sales_order_id and status <> 'void'"
         set:

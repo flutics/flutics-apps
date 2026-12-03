@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.1.2
+version: 0.1.3
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -119,6 +119,8 @@ tables:
       capacity_per_hour: { type: int, default: 0, min: 0 }
       current_order_id: { type: ref, table: work_orders, on_delete: "set null" }
       status_note: { type: text, max_length: 200 }
+      position: { type: int, default: 0 }
+      active: { type: boolean, default: true }
     rls:
       select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
       insert: "has_group('production-manager') or has_group('ops-admin')"
@@ -216,7 +218,7 @@ queries:
       select s.id, s.name, s.kind, s.status, s.capacity_per_hour, s.status_note,
              w.title as order_title, w.qty, w.produced_qty
       from stations s left join work_orders w on w.id = s.current_order_id and w.deleted_at is null
-      where s.deleted_at is null order by s.name, s.id
+      where s.deleted_at is null and s.active is not false order by s.position, s.name, s.id
     rate_limit: 120/min
 
   - id: downtime_by_cause
@@ -332,6 +334,20 @@ actions:
       density: { optional: true, description: comfortable ou compact. }
     rate_limit: 60/min
 
+  - id: save_station
+    description: Cria ou edita uma estação do chão de fábrica (nome, tipo, capacidade, ordem). Use active=false para retirar uma estação sem apagar o histórico de paradas.
+    kind: merge_data
+    require: production-manager
+    table: stations
+    args:
+      id: { optional: true, description: Id para editar. }
+      name: { optional: true, description: Nome exibido; obrigatório ao criar. }
+      kind: { optional: true, description: Tipo da estação. }
+      capacity_per_hour: { optional: true, description: Capacidade por hora. }
+      position: { optional: true, description: Ordem no chão de fábrica. }
+      active: { optional: true, description: Falso retira a estação. }
+    rate_limit: 60/min
+
   - id: set_station_status
     description: Altera o estado de uma estação (produzindo, setup, parada ou ociosa).
     kind: merge_data
@@ -389,6 +405,7 @@ actions:
       order_number: { type: text, required: true, max_length: 64, description: Número do pedido de venda. }
     mutations:
       - kind: update
+        optional: true
         table: work_orders
         where: "sales_order_ref = :order_number and stage not in ('concluida', 'cancelada')"
         set:

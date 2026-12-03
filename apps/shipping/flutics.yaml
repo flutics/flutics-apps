@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.1.1
+version: 0.1.2
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -97,6 +97,7 @@ tables:
       shipped_at: { type: timestamp }
       delivered_at: { type: timestamp }
       issue: { type: text, max_length: 400 }
+      tracking_at: { type: timestamp }
 
     indexes: [[stage, owner], [due_date]]
     rls:
@@ -118,6 +119,22 @@ tables:
       insert: "has_group('shipping') or has_group('ops-admin')"
       update: "has_group('shipping') or has_group('ops-admin')"
       delete: "has_group('shipping') or has_group('ops-admin')"
+
+  tracking_events:
+    columns:
+      shipment_id: { type: ref, table: shipments, required: true, on_delete: cascade }
+      source: { type: enum, values: [own_fleet], required: true }
+      status: { type: enum, values: [posted, in_transit, out_for_delivery, delivered, exception, info], required: true }
+      external_id: { type: text, required: true, unique: true, max_length: 160 }
+      occurred_at: { type: timestamp, required: true }
+      location: { type: text, max_length: 160 }
+      description: { type: text, max_length: 400 }
+    indexes: [[shipment_id, occurred_at]]
+    rls:
+      select: "has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('shipping') or has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+      delete: "has_group('ops-admin')"
 
   carriers:
     columns:
@@ -227,6 +244,24 @@ queries:
       from: { type: timestamp, optional: true, description: Início do período. }
     rate_limit: 120/min
 
+  - id: my_deliveries
+    description: Entregas de frota própria atribuídas à pessoa atual e ainda não concluídas.
+    sql: |
+      select s.id, s.title, s.customer, s.destination_city, s.destination_uf, s.volumes, s.stage, s.due_date
+      from shipments s join carriers c on c.id = s.carrier_id
+      where s.deleted_at is null and s.delivered_at is null and c.mode = 'own_fleet' and s.owner = flutics_rt.current_user_id()
+      order by s.due_date nulls last, s.id
+    rate_limit: 120/min
+
+  - id: tracking_list
+    description: Eventos de rastreio de uma remessa, do mais recente ao mais antigo, com a origem.
+    sql: |
+      select source, status, occurred_at, location, description from tracking_events
+      where shipment_id = :shipment_id and deleted_at is null order by occurred_at desc, id
+    args:
+      shipment_id: { type: uuid, required: true, description: Id da remessa. }
+    rate_limit: 120/min
+
 actions:
   - id: create_shipment
     description: Cria uma remessa.
@@ -287,6 +322,8 @@ actions:
       subtitle: { optional: true, description: Subtítulo. }
       owner: { optional: true, description: Responsável. }
       due_date: { optional: true, description: Prazo. }
+      carrier_id: { optional: true, description: Transportadora externa. }
+      tracking_code: { optional: true, description: Número de rastreio informado pela transportadora. }
       amount_minor: { optional: true, description: Valor em centavos. }
       progress: { optional: true, description: Avanço de 0 a 100. }
       flag: { optional: true, description: Prioridade. }
@@ -307,6 +344,19 @@ actions:
       wip_limit: { optional: true, description: Limite de itens em andamento. }
       position: { optional: true, description: Ordem. }
       is_done: { optional: true, description: Etapa final. }
+    rate_limit: 60/min
+
+  - id: save_carrier
+    description: Cria ou edita uma transportadora externa ou a frota própria.
+    kind: merge_data
+    require: shipping-manager
+    table: carriers
+    args:
+      id: { optional: true, description: Id para editar. }
+      name: { optional: true, description: Nome; obrigatório ao criar. }
+      mode: { optional: true, description: "road, parcel, own_fleet ou pickup." }
+      tracking_url: { optional: true, description: Página de rastreio da transportadora. }
+      active: { optional: true, description: Falso retira da lista. }
     rate_limit: 60/min
 
   - id: save_custom_field
@@ -378,6 +428,67 @@ actions:
           kind: note
           text: ":issue"
     rate_limit: 60/min
+
+  - id: report_tracking_v1
+    description: Registra um evento de rastreio da frota própria e atualiza a situação da remessa. external_id é a chave idempotente (DUPLICATE se repetido). Eventos antigos são guardados sem voltar a situação; entregue é final.
+    kind: transaction
+    require: shipping
+    args:
+      shipment_id: { type: uuid, required: true, description: Id da remessa. }
+      source: { type: text, required: true, max_length: 16, description: "own_fleet." }
+      status: { type: text, required: true, max_length: 24, description: "posted, in_transit, out_for_delivery, delivered, exception ou info." }
+      external_id: { type: text, required: true, max_length: 160, description: Identificador único do evento na origem. }
+      occurred_at: { type: timestamp, required: true, description: Quando aconteceu. }
+      location: { type: text, optional: true, max_length: 160, description: Local. }
+      description: { type: text, optional: true, max_length: 400, description: Texto da origem. }
+    assertions:
+      - id: fresh
+        sql: "select not exists (select 1 from tracking_events where external_id = :external_id)"
+        error: { code: DUPLICATE, message: Evento de rastreio já registrado. }
+      - id: shipment
+        sql: "select exists (select 1 from shipments where id = :shipment_id and deleted_at is null)"
+        error: { code: NOT_FOUND, message: Remessa não encontrada. }
+    mutations:
+      - kind: insert
+        table: tracking_events
+        args:
+          shipment_id: ":shipment_id"
+          source: ":source"
+          status: ":status"
+          external_id: ":external_id"
+          occurred_at: ":occurred_at"
+          location: ":location"
+          description: ":description"
+      - kind: update
+        optional: true
+        table: shipments
+        where: "id = :shipment_id and shipped_at is null and :status in ('posted', 'in_transit', 'out_for_delivery', 'delivered')"
+        set:
+          shipped_at: ":occurred_at"
+      - kind: update
+        optional: true
+        table: shipments
+        where: "id = :shipment_id and :status in ('posted', 'in_transit', 'out_for_delivery') and stage <> 'entregue' and (tracking_at is null or tracking_at <= :occurred_at)"
+        set:
+          stage: transito
+          tracking_at: ":occurred_at"
+      - kind: update
+        optional: true
+        table: shipments
+        where: "id = :shipment_id and :status = 'exception' and stage <> 'entregue' and (tracking_at is null or tracking_at <= :occurred_at)"
+        set:
+          stage: ocorrencia
+          issue: ":description"
+          tracking_at: ":occurred_at"
+      - kind: update
+        optional: true
+        table: shipments
+        where: "id = :shipment_id and :status = 'delivered' and stage <> 'entregue'"
+        set:
+          stage: entregue
+          delivered_at: ":occurred_at"
+          tracking_at: ":occurred_at"
+    rate_limit: 600/min
 
   - id: intake_shipment_v1
     description: Cria a remessa de um pedido cuja produção terminou (contrato v1). client_ref é a chave idempotente.
