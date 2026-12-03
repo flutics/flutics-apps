@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.1.0
+version: 0.1.1
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -642,7 +642,7 @@ tables:
     columns:
       order_id: { type: ref, table: sales_orders, on_delete: cascade, required: true }
       order_line_id: { type: uuid }
-      kind: { type: enum, values: [created, confirmed, revised, reservation_requested, reservation_result, delivered, cancelled, note], required: true }
+      kind: { type: enum, values: [created, confirmed, revised, reservation_requested, reservation_result, shipped, delivered, closed, cancelled, note], required: true }
       data: { type: json }
       at: { type: timestamp, default: $now }
       by: { type: user, default: $user_id }
@@ -1580,6 +1580,69 @@ actions:
         error: { code: CLEAR_FAILED, message: Falha ao limpar dados de exemplo. }
     rate_limit: 5/min
 
+  - id: mark_shipped_v1
+    description: Move o pedido para enviado quando a expedição despacha (contrato v1). Estado inválido devolve INVALID_STATE; o despachante trata como já aplicado.
+    kind: transaction
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    assertions:
+      - id: valid_state
+        sql: "select status in ('confirmed', 'in_fulfillment') from sales_orders where id = :order_id for update"
+        error: { code: INVALID_STATE, message: Pedido não está em um estado que aceite esta etapa. }
+    mutations:
+      - kind: transition
+        machine: sales_order
+        row: order_id
+        event: ship
+      - kind: insert
+        table: order_events
+        args:
+          order_id: ":order_id"
+          kind: shipped
+    rate_limit: 120/min
+
+  - id: mark_delivered_v1
+    description: Move o pedido para entregue quando a expedição confirma a entrega (contrato v1).
+    kind: transaction
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    assertions:
+      - id: valid_state
+        sql: "select status in ('confirmed', 'in_fulfillment', 'shipped') from sales_orders where id = :order_id for update"
+        error: { code: INVALID_STATE, message: Pedido não está em um estado que aceite esta etapa. }
+    mutations:
+      - kind: transition
+        machine: sales_order
+        row: order_id
+        event: deliver
+      - kind: insert
+        table: order_events
+        args:
+          order_id: ":order_id"
+          kind: delivered
+    rate_limit: 120/min
+
+  - id: close_order_v1
+    description: Encerra o pedido depois do pagamento (contrato v1).
+    kind: transaction
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    assertions:
+      - id: valid_state
+        sql: "select status in ('shipped', 'delivered') from sales_orders where id = :order_id for update"
+        error: { code: INVALID_STATE, message: Pedido não está em um estado que aceite esta etapa. }
+    mutations:
+      - kind: transition
+        machine: sales_order
+        row: order_id
+        event: close
+      - kind: insert
+        table: order_events
+        args:
+          order_id: ":order_id"
+          kind: closed
+    rate_limit: 120/min
+
 exports:
   - name: accounts_v1
     description: Contas comerciais exportáveis para apps consumidores.
@@ -1788,3 +1851,18 @@ exports:
   - name: create_opportunity_v1
     kind: action
     visibility: protected
+
+  - name: mark_shipped_v1
+    kind: action
+    visibility: protected
+    share_with: [app:shipping]
+
+  - name: mark_delivered_v1
+    kind: action
+    visibility: protected
+    share_with: [app:shipping]
+
+  - name: close_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:billing]
