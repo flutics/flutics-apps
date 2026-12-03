@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.1.0
+version: 0.1.1
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -379,6 +379,20 @@ actions:
           text: ":issue"
     rate_limit: 60/min
 
+  - id: intake_shipment_v1
+    description: Cria a remessa de um pedido cuja produção terminou (contrato v1). client_ref é a chave idempotente.
+    kind: insert_data
+    table: shipments
+    args:
+      title: { description: Título da remessa. }
+      sales_order_ref: { description: Número do pedido de venda. }
+      customer: { optional: true, description: Cliente. }
+      due_date: { optional: true, description: Prazo prometido. }
+      destination_city: { optional: true, description: Cidade de destino. }
+      destination_uf: { optional: true, description: UF de destino. }
+      client_ref: { description: Chave idempotente derivada do evento. }
+    rate_limit: 120/min
+
 exports:
   - name: health_v1
     description: Sinais de saúde da área para o Centro de comando.
@@ -396,3 +410,8 @@ exports:
       overdue: int
       due_soon: int
       updated_at: timestamp
+
+  - name: intake_shipment_v1
+    kind: action
+    visibility: protected
+    share_with: [app:production]
