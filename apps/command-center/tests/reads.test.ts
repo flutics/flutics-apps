@@ -1,0 +1,46 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { NODES } from '../src/data';
+
+const apps = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const manifest = (app: string) => fs.readFileSync(path.join(apps, app, 'flutics.yaml'), 'utf8');
+const own = manifest('command-center');
+
+const groups = (expr: string) => new Set([...expr.matchAll(/has_group\('([\w-]+)'\)/g)].map((m) => m[1]!));
+
+/** Groups that can read every table behind an export, taken from the exporter's manifest. */
+function readers(exportName: string) {
+  const app = own.match(new RegExp(`^  - ([\\w-]+)\\.${exportName}$`, 'm'))![1]!;
+  const src = manifest(app);
+  const body = src.slice(src.indexOf(`\n  - name: ${exportName}\n`)).split('    columns:')[0]!;
+  const tables = [...body.matchAll(/\b(?:from|join) (\w+)/g)].map((m) => m[1]!);
+  const sets = tables.map((t) => groups(src.slice(src.indexOf(`\n  ${t}:\n`)).match(/\n      select: "(.*)"/)![1]!));
+  return [...sets[0]!].filter((g) => sets.every((s) => s.has(g))).sort();
+}
+
+describe('access guards match the exporters', () => {
+  const health = [...own.matchAll(/select '(\w+)' as slug[^\n]*\n\s+from \(select (.*) as ok\) v\n\s+left join (\w+) h/g)];
+
+  it('reads one health export per area', () => {
+    expect(health.map((m) => m[1])).toEqual(NODES.map((n) => n.slug));
+  });
+
+  it.each(health.map((m) => [m[1]!, m[2]!, m[3]!]))('%s shows no access instead of zero', (_, guard, name) => {
+    expect([...groups(guard)].sort()).toEqual(readers(name));
+  });
+
+  it.each([['production', 'order_progress_v1'], ['shipping', 'order_shipments_v1']])('pipeline %s guard', (alias, name) => {
+    const guard = own.match(new RegExp(`([^\\n]*) as ${alias}[,)]`))![1]!;
+    expect([...groups(guard)].sort()).toEqual(readers(name));
+  });
+
+  it('shows pipeline orders to everyone who sees sales health, even without account access', () => {
+    expect(manifest('sales')).toContain('from sales_orders o left join accounts a');
+    const sales = groups(health.find((m) => m[1] === 'sales')![2]!);
+    const src = manifest('sales');
+    const orders = groups(src.slice(src.indexOf('\n  sales_orders:\n')).match(/\n      select: "(.*)"/)![1]!);
+    expect([...sales].sort()).toEqual([...orders].sort());
+  });
+});

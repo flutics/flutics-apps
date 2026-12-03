@@ -1,13 +1,27 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.1.0
+version: 0.2.0
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"
 toolchain: "2026.10"
 owners: [group:ops-admin]
 agent: all
+
+imports:
+  - marketing.marketing_health_v1
+  - sales.sales_health_v1
+  - billing.billing_health_v1
+  - inventory.purchasing_health_v1
+  - inventory.inventory_health_v1
+  - production.production_health_v1
+  - shipping.shipping_health_v1
+  - people.people_health_v1
+  - legal.legal_health_v1
+  - sales.orders_v1
+  - production.order_progress_v1
+  - shipping.order_shipments_v1
 
 tables:
   settings:
@@ -19,3 +33,75 @@ tables:
       insert: "has_group('ops-admin')"
       update: "has_group('ops-admin')"
       delete: "false"
+
+queries:
+  - id: area_health
+    description: Sinais de saúde por área (itens ativos, atrasados e a vencer). visible=false significa sem acesso, não zero.
+    sql: |
+      select 'marketing' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
+      from (select has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as ok) v
+      left join marketing_health_v1 h on v.ok
+      union all
+      select 'sales' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
+      from (select has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer') as ok) v
+      left join sales_health_v1 h on v.ok
+      union all
+      select 'billing' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
+      from (select has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin') as ok) v
+      left join billing_health_v1 h on v.ok
+      union all
+      select 'purchasing' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
+      from (select has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') as ok) v
+      left join purchasing_health_v1 h on v.ok
+      union all
+      select 'inventory' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
+      from (select has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') as ok) v
+      left join inventory_health_v1 h on v.ok
+      union all
+      select 'production' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
+      from (select has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as ok) v
+      left join production_health_v1 h on v.ok
+      union all
+      select 'shipping' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
+      from (select has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as ok) v
+      left join shipping_health_v1 h on v.ok
+      union all
+      select 'hr' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
+      from (select has_group('people') or has_group('ops-admin') as ok) v
+      left join people_health_v1 h on v.ok
+      union all
+      select 'legal' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
+      from (select has_group('legal') or has_group('ops-admin') as ok) v
+      left join legal_health_v1 h on v.ok
+      order by slug
+    rate_limit: 60/min
+
+  - id: order_pipeline
+    description: Pedidos confirmados com andamento de produção e expedição. Colunas nulas com *_visible=false significam sem acesso. Vazio se não houver acesso a Vendas.
+    sql: |
+      select o.id, o.number, o.customer, o.status, o.total_minor, o.currency, o.promised_date, o.confirmed_at, o.updated_at,
+             v.production as production_visible,
+             case when v.production then coalesce(p.total, 0) end as work_orders,
+             case when v.production then coalesce(p.done, 0) end as work_orders_done,
+             v.shipping as shipping_visible,
+             case when v.shipping then coalesce(s.total, 0) end as shipments,
+             case when v.shipping then coalesce(s.delivered, 0) end as shipments_delivered,
+             s.stage as shipment_stage, s.issue as shipment_issue
+      from orders_v1 o
+      cross join (select has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as production,
+                         has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as shipping) v
+      left join order_progress_v1 p on v.production and p.order_number = o.number
+      left join (
+        select order_number, count(*) as total, count(*) filter (where delivered) as delivered,
+               (array_agg(stage order by updated_at desc, id))[1] as stage,
+               (array_agg(issue order by updated_at desc, id) filter (where issue is not null and not delivered))[1] as issue
+        from order_shipments_v1 group by order_number
+      ) s on v.shipping and s.order_number = o.number
+      where (:status is null or o.status = :status)
+      order by o.promised_date nulls last, o.number, o.id
+      limit coalesce(:limit, 50) offset coalesce(:offset, 0)
+    args:
+      status: { type: text, optional: true, max_length: 32, description: Filtrar pelo status do pedido de venda. }
+      limit: { type: int, optional: true, default: 50, min: 1, max: 200, description: Tamanho da página. }
+      offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
+    rate_limit: 60/min
