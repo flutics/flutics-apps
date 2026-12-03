@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
-import { Drawer, Segmented } from 'antd';
-import { alertText, defaultSelection, describe, getOverview, updatedText, worstFirst, type Slug, type Subsystem } from './data';
+import { Alert, Button, Drawer, Segmented, Skeleton } from 'antd';
+import { useQuery } from '@flutics/sdk';
+import { alertText, defaultSelection, describe, stateText, toOverview, updatedText, worstFirst, type HealthRow, type Overview as Data, type Slug, type Subsystem } from './data';
 import { Orbit } from './Orbit';
 import { StatusText } from './status';
 
@@ -11,27 +12,34 @@ function Detail({ item }: { item: Subsystem }) {
         <span className="cc-identity" aria-hidden="true" />
         <div>
           <h2>{item.label}</h2>
-          <p>{updatedText(item.updatedMin)}</p>
+          <p>{updatedText(item)}</p>
         </div>
         <strong>{item.score ?? '—'}</strong>
       </header>
-      {item.score === null ? (
-        <p className="cc-note">Aplicativo não instalado neste espaço de trabalho.</p>
+      {item.counts === null ? (
+        <p className="cc-note">
+          {item.locked
+            ? `Você não está em um grupo que lê ${item.app}. Peça acesso a um administrador.`
+            : 'A leitura desta área não respondeu.'}
+        </p>
       ) : (
         <>
           <div className="cc-detailstate">
             <StatusText status={item.status} />
             <span>{alertText(item.alerts)}</span>
           </div>
-          <div className="cc-blank cc-blank-kpis" aria-hidden="true"><i /><i /><i /><i /></div>
-          <div className="cc-blank cc-blank-chart" aria-hidden="true"><i /></div>
+          <dl className="cc-counts">
+            <div><dt>Em aberto</dt><dd>{item.counts.active}</dd></div>
+            <div className={item.counts.overdue ? 'cc-hot' : undefined}><dt>Críticos ou atrasados</dt><dd>{item.counts.overdue}</dd></div>
+            <div className={item.counts.dueSoon ? 'cc-soon' : undefined}><dt>Pedem atenção</dt><dd>{item.counts.dueSoon}</dd></div>
+          </dl>
         </>
       )}
     </div>
   );
 }
 
-function Cards({ data }: { data: ReturnType<typeof getOverview> }) {
+function Cards({ data }: { data: Data }) {
   const [order, setOrder] = useState<'severity' | 'flow'>('severity');
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<Slug>(() => defaultSelection(data.subsystems));
@@ -46,7 +54,7 @@ function Cards({ data }: { data: ReturnType<typeof getOverview> }) {
         <div>
           <StatusText status={summary.band} />
           <span>
-            Saúde da empresa, {summary.known} de {summary.total} fontes
+            Saúde da empresa, {summary.known} de {summary.total} áreas
             {summary.partial ? ' (parcial)' : ''}
           </span>
         </div>
@@ -73,9 +81,9 @@ function Cards({ data }: { data: ReturnType<typeof getOverview> }) {
             >
               <span className="cc-cardname">{s.label}</span>
               <span className="cc-cardscore">{s.score ?? '—'}</span>
-              <StatusText status={s.status} />
+              {s.score === null ? <span className="cc-status">{stateText(s)}</span> : <StatusText status={s.status} />}
               {s.alerts > 0 && <span className="cc-cardalerts">{alertText(s.alerts)}</span>}
-              <span className="cc-cardtime">{updatedText(s.updatedMin)}</span>
+              {s.score !== null && <span className="cc-cardtime">{updatedText(s)}</span>}
             </button>
           </li>
         ))}
@@ -87,7 +95,7 @@ function Cards({ data }: { data: ReturnType<typeof getOverview> }) {
   );
 }
 
-function Stage({ data }: { data: ReturnType<typeof getOverview> }) {
+function Stage({ data }: { data: Data }) {
   const [selected, setSelected] = useState<Slug>(() => defaultSelection(data.subsystems));
   return (
     <div className="cc-split">
@@ -100,6 +108,20 @@ function Stage({ data }: { data: ReturnType<typeof getOverview> }) {
 }
 
 export function Overview({ phone }: { phone: boolean }) {
-  const data = getOverview();
-  return phone ? <Cards data={data} /> : <Stage data={data} />;
+  const { data, rows, loading, error, refetch } = useQuery<HealthRow>('area_health');
+  const retry = <Button size="small" onClick={() => void refetch()} loading={loading}>Tentar de novo</Button>;
+  if (!data) {
+    return error
+      ? <Alert type="error" showIcon message="Não foi possível ler as áreas." description={error.message} action={retry} />
+      : <Skeleton active paragraph={{ rows: 8 }} />;
+  }
+  const overview = toOverview(rows);
+  const locked = overview.subsystems.every((s) => s.locked);
+  return (
+    <div className="cc-stack">
+      {error && <Alert type="warning" showIcon message="Mostrando a última leitura; a atualização falhou." action={retry} />}
+      {locked && <Alert type="info" showIcon message="Você ainda não está nos grupos que leem as áreas. Um administrador adiciona membros em Grupos." />}
+      {phone ? <Cards data={overview} /> : <Stage data={overview} />}
+    </div>
+  );
 }
