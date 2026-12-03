@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs/screenshots/skeleton');
 const base = 'http://127.0.0.1:5203/';
-const tabs = ['overview', 'alerts', 'analytics', 'rules'];
+const tabs = ['overview', 'orders', 'alerts', 'analytics', 'automations', 'rules'];
 
 async function open(page: Page, width: number, height: number, theme: string, tab: string) {
   const errors: string[] = [];
@@ -75,4 +75,15 @@ test('phone card opens and closes the sheet', async ({ page }) => {
   await page.screenshot({ path: path.join(dir, 'mobile-light-sheet.png') });
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
+});
+
+test('order advances and automation pauses', async ({ page }) => {
+  await open(page, 1440, 900, 'light', 'orders');
+  await expect(page.getByRole('group', { name: 'Processo do pedido ao recebimento' })).toBeVisible();
+  await page.getByRole('button', { name: /^Avançar PV-26-0418/ }).click();
+  await expect(page.getByText(/PV-26-0418 segue para Em produção/)).toBeVisible();
+  await page.getByRole('link', { name: /Automações/ }).click();
+  const sw = page.getByRole('switch', { name: /Pausar Produção: intake_order_v1/ });
+  await sw.click();
+  await expect(page.getByRole('switch', { name: /Ativar Produção: intake_order_v1/ })).not.toBeChecked();
 });
