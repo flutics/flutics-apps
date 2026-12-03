@@ -34,6 +34,7 @@ export const SUBS: Sub[] = [
   s('s5', 'sales.order_cancelled.v1', 'Vendas', 'Estoque', 'release_order_v1', 'Libera as reservas.', 9, 0, 0, 'há 3 h'),
   s('s6', 'sales.order_cancelled.v1', 'Vendas', 'Produção', 'cancel_for_order_v1', 'Cancela ordens abertas.', 9, 0, 0, 'há 3 h'),
   s('s7', 'sales.order_cancelled.v1', 'Vendas', 'Faturamento', 'void_receivable_v1', 'Anula o recebível.', 9, 0, 0, 'há 3 h'),
+  s('s13', 'sales.order_cancelled.v1', 'Vendas', 'Expedição', 'cancel_for_order_v1', 'Bloqueia o despacho.', 9, 0, 0, 'há 3 h'),
   s('s8', 'production.work_order_completed.v1', 'Produção', 'Expedição', 'intake_shipment_v1', 'Cria a remessa quando todas as linhas terminam.', 97, 0, 0, 'há 41 min'),
   s('s9', 'shipping.shipment_dispatched.v1', 'Expedição', 'Vendas', 'mark_shipped_v1', 'Move o pedido para enviado.', 88, 0, 0, 'há 1 h'),
   s('s10', 'shipping.shipment_delivered.v1', 'Expedição', 'Vendas', 'mark_delivered_v1', 'Move o pedido para entregue.', 81, 0, 0, 'há 1 h'),

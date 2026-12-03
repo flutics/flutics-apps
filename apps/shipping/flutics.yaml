@@ -186,6 +186,7 @@ tables:
       issue: { type: text, max_length: 400 }
       tracking_at: { type: timestamp }
       sales_order_id: { type: uuid }
+      order_cancelled: { type: boolean, default: false }
 
     indexes: [[stage, owner], [due_date]]
     rls:
@@ -400,6 +401,10 @@ actions:
     args:
       id: { type: uuid, required: true, description: Id. }
       stage: { type: text, required: true, max_length: 48, description: Chave da nova etapa. }
+    assertions:
+      - id: not_cancelled
+        sql: "select :stage not in ('transito', 'entregue') or not exists (select 1 from shipments where id = :id and order_cancelled)"
+        error: { code: ORDER_CANCELLED, message: O pedido desta remessa foi cancelado. }
     mutations:
       - kind: update
         table: shipments
@@ -544,6 +549,10 @@ actions:
     args:
       id: { type: uuid, required: true, description: Id da remessa. }
       tracking_code: { type: text, optional: true, max_length: 64, description: Código de rastreio. }
+    assertions:
+      - id: not_cancelled
+        sql: "select not exists (select 1 from shipments where id = :id and order_cancelled)"
+        error: { code: ORDER_CANCELLED, message: O pedido desta remessa foi cancelado. }
     mutations:
       - kind: update
         table: shipments
@@ -694,7 +703,28 @@ actions:
       client_ref: { description: Chave idempotente derivada do evento. }
     rate_limit: 120/min
 
+  - id: cancel_for_order_v1
+    description: Bloqueia o despacho das remessas ainda não enviadas de um pedido cancelado (contrato v1). Repetir não tem efeito adicional.
+    kind: transaction
+    args:
+      sales_order_id: { type: uuid, required: true, description: Id do pedido de venda. }
+    mutations:
+      - kind: update
+        optional: true
+        table: shipments
+        where: "sales_order_id = :sales_order_id and shipped_at is null and stage <> 'entregue'"
+        set:
+          order_cancelled: "true"
+          stage: ocorrencia
+          issue: "Pedido cancelado: não despachar"
+    rate_limit: 120/min
+
 exports:
+  - name: cancel_for_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
   - name: order_shipments_v1
     description: Situação das remessas por número de pedido de venda.
     visibility: protected
@@ -755,6 +785,10 @@ exports:
     share_with: [app:production]
 
 subscribes:
+  - on: sales.order_cancelled.v1
+    action: cancel_for_order_v1
+    groups: [shipping]
+    args: { sales_order_id: "{{event.correlationid}}" }
   - on: production.work_order_completed.v1
     action: intake_shipment_v1
     groups: [shipping]

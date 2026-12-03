@@ -25,7 +25,7 @@ describe('catalog stays in sync with the UI', () => {
 
   it('lists every subscription of the AsyncAPI file and nothing else', () => {
     const declared = [...asyncapi.matchAll(/\{ on: ([\w.]+),\s+consumer: ([\w-]+),\s+action: (\w+)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]}`);
-    expect(declared).toHaveLength(12);
+    expect(declared).toHaveLength(13);
     const slug = (name: string) => ({ 'Centro de comando': 'command-center', Estoque: 'inventory', Produção: 'production', Faturamento: 'billing', Vendas: 'sales', Expedição: 'shipping' })[name];
     expect(SUBS.map((s) => `${s.event} ${slug(s.consumer)} ${s.action}`).sort()).toEqual(declared.sort());
   });

@@ -165,6 +165,8 @@ tables:
       scrap_qty: { type: int, default: 0, min: 0 }
       sales_order_ref: { type: text, max_length: 64 }
       sales_order_id: { type: uuid }
+      order_line_count: { type: int, min: 0 }
+      order_cancelled: { type: boolean, default: false }
 
     indexes: [[stage, owner], [due_date]]
     rls:
@@ -371,7 +373,9 @@ actions:
                  jsonb_build_object('work_order_id', w.id, 'order_id', w.sales_order_id, 'number', w.sales_order_ref,
                                     'title', 'Remessa ' || w.sales_order_ref, 'all_lines_done', true) as data
           from work_orders w
-          where w.id = :id and w.sales_order_id is not null
+          where w.id = :id and w.sales_order_id is not null and coalesce(w.order_cancelled, false) = false
+            -- every produced line must have arrived: intake creates them one by one
+            and (select count(*) from work_orders o where o.sales_order_id = w.sales_order_id) >= coalesce(w.order_line_count, 1)
             and not exists (
               select 1 from work_orders o left join stages s on s.entity = 'work_orders' and s.key = o.stage and s.deleted_at is null
               where o.sales_order_id = w.sales_order_id and o.deleted_at is null
@@ -535,6 +539,7 @@ actions:
       due_date: { optional: true, description: Prazo prometido no pedido. }
       sales_order_ref: { description: Número do pedido de venda. }
       sales_order_id: { optional: true, description: Id do pedido de venda. }
+      order_line_count: { optional: true, description: Quantas linhas produzidas o pedido tem. }
       client_ref: { description: Chave idempotente derivada do evento e da linha. }
     rate_limit: 120/min
 
@@ -550,6 +555,12 @@ actions:
         where: "sales_order_ref = :order_number and stage not in ('concluida', 'cancelada')"
         set:
           stage: cancelada
+      - kind: update
+        optional: true
+        table: work_orders
+        where: "sales_order_ref = :order_number"
+        set:
+          order_cancelled: "true"
     rate_limit: 120/min
 
 exports:
@@ -627,6 +638,7 @@ subscribes:
       due_date: "{{item.due_date}}"
       sales_order_ref: "{{data.number}}"
       sales_order_id: "{{event.correlationid}}"
+      order_line_count: "{{data.produced_lines}}"
       client_ref: "{{uuid:event.id,item.line_id}}"
   - on: sales.order_cancelled.v1
     action: cancel_for_order_v1

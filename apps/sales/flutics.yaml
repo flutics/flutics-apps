@@ -1461,6 +1461,9 @@ actions:
                    'order_id', o.id, 'number', o.number, 'account_id', o.account_id,
                    'customer', coalesce(a.trade_name, a.legal_name),
                    'total_minor', o.total_minor, 'currency', o.currency, 'revision', o.revision,
+                   'produced_lines', (select count(*) from sales_order_lines l join products p on p.id = l.product_id
+                                      where l.order_id = o.id and l.deleted_at is null and not coalesce(l.cancelled, false)
+                                        and p.make_policy = 'make' and p.inventory_item_id is null),
                    'lines', (select coalesce(jsonb_agg(jsonb_build_object(
                                'line_id', l.id, 'item_id', p.inventory_item_id, 'product', p.name,
                                'title', left(o.number || ' · ' || p.name, 240),
@@ -1523,6 +1526,9 @@ actions:
                    'order_id', o.id, 'number', o.number, 'account_id', o.account_id,
                    'customer', coalesce(a.trade_name, a.legal_name),
                    'total_minor', o.total_minor, 'currency', o.currency, 'revision', o.revision,
+                   'produced_lines', (select count(*) from sales_order_lines l join products p on p.id = l.product_id
+                                      where l.order_id = o.id and l.deleted_at is null and not coalesce(l.cancelled, false)
+                                        and p.make_policy = 'make' and p.inventory_item_id is null),
                    'lines', (select coalesce(jsonb_agg(jsonb_build_object(
                                'line_id', l.id, 'item_id', p.inventory_item_id, 'product', p.name,
                                'title', left(o.number || ' · ' || p.name, 240),

@@ -847,7 +847,13 @@ actions:
             select coalesce(sum(x.total_minor) filter (where x.status = 'paid'), 0)::bigint as paid_minor,
                    bool_and(x.status = 'paid') as all_paid
             from invoices x where x.sales_order_id = i.sales_order_id and x.status <> 'void' and x.deleted_at is null) t
-          where i.id = :invoice_id and t.all_paid and t.paid_minor >= r.total_minor
+          where i.id = :invoice_id and t.all_paid
+            -- settled by quantity: unit price rounding and header tax make amounts differ from the order total
+            and not exists (
+              select 1 from order_lines_v1 ol
+              where ol.order_id = i.sales_order_id and ol.cancelled is not true
+                and ol.qty > (select coalesce(sum(il.qty), 0) from invoice_lines il join invoices v on v.id = il.invoice_id
+                              where il.sales_order_line_id = ol.id and il.deleted_at is null and v.deleted_at is null and v.status <> 'void'))
     rate_limit: 60/min
 
   - id: reverse_payment

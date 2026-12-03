@@ -42,6 +42,7 @@ x-subscriptions:
   - { on: sales.order_confirmed.v1,            consumer: billing,    action: open_receivable_v1,    note: Open the receivable for the order total. }
   - { on: sales.order_cancelled.v1,            consumer: inventory, action: release_order_v1,      note: Release reservations. }
   - { on: sales.order_cancelled.v1,            consumer: production, action: cancel_for_order_v1,   note: Cancel open work orders. }
+  - { on: sales.order_cancelled.v1,            consumer: shipping,  action: cancel_for_order_v1,   note: Block dispatch of unshipped shipments. }
   - { on: sales.order_cancelled.v1,            consumer: billing,    action: void_receivable_v1,    note: Void the receivable. }
   - { on: production.work_order_completed.v1,  consumer: shipping,   action: intake_shipment_v1,    note: Create the shipment; the publisher emits only when all lines of the order are done. }
   - { on: shipping.shipment_dispatched.v1,     consumer: sales,      action: mark_shipped_v1,       note: Move the order to shipped. }
@@ -77,6 +78,7 @@ components:
       required: [order_id, number, account_id, total_minor, currency, revision]
       properties:
         revision: { type: integer }
+        produced_lines: { type: integer }
         customer: { type: string }
         order_id: { type: string, format: uuid }
         number: { type: string }
