@@ -48,7 +48,7 @@ function Cards({ data }: { data: Data }) {
   const item = data.subsystems.find((s) => s.slug === selected)!;
 
   return (
-    <>
+    <div>
       <section className="cc-summary" aria-label="Saúde da empresa">
         <strong>{summary.index ?? '—'}</strong>
         <div>
@@ -91,7 +91,7 @@ function Cards({ data }: { data: Data }) {
       <Drawer rootClassName="cc-sheet" placement="bottom" height="90%" open={open} onClose={() => setOpen(false)} title="Detalhes">
         <Detail item={item} />
       </Drawer>
-    </>
+    </div>
   );
 }
 
@@ -122,6 +122,7 @@ export function Overview({ phone }: { phone: boolean }) {
       {error && <Alert type="warning" showIcon message="Mostrando a última leitura; a atualização falhou." action={retry} />}
       {locked && <Alert type="info" showIcon message="Você ainda não está nos grupos que leem as áreas. Um administrador adiciona membros em Grupos." />}
       {phone ? <Cards data={overview} /> : <Stage data={overview} />}
+      <Button className="cc-refresh" onClick={() => void refetch()} loading={loading}>Atualizar</Button>
     </div>
   );
 }

@@ -24,5 +24,11 @@ const AREA_HEALTH = [
 ];
 
 export function useQuery() {
+  const state = new URLSearchParams(window.location.search).get('state');
+  if (state === 'error') return { data: null, rows: [], loading: false, error: new Error('Falha de teste'), refetch: async () => null };
+  if (state === 'locked') {
+    const rows = AREA_HEALTH.map((r) => locked(r.slug));
+    return { data: { rows }, rows, loading: false, error: null, refetch: async () => null };
+  }
   return { data: { rows: AREA_HEALTH }, rows: AREA_HEALTH, loading: false, error: null, refetch: async () => null };
 }

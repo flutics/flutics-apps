@@ -21,7 +21,6 @@ export function css(t: GlobalToken) {
 .cc-tabs .cc-tab { padding: 11px 0; color: ${t.colorTextSecondary}; white-space: nowrap; border-bottom: 2px solid transparent; }
 .cc-tabs .cc-tab.cc-on { color: ${t.colorText}; font-weight: 600; border-bottom-color: ${t.colorPrimary}; }
 .cc-tab { text-decoration: none; }
-.cc-count { display: inline-block; min-width: 20px; margin-left: 8px; padding: 0 6px; border-radius: 10px; font-size: 12px; font-weight: 600; line-height: 20px; text-align: center; background: ${t.colorFillSecondary}; color: ${t.colorText}; }
 .cc-main { max-width: 1360px; margin: 0 auto; padding: 24px; }
 .cc-status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
 .cc-glyph { flex: none; }
@@ -94,7 +93,6 @@ export function css(t: GlobalToken) {
 .cc-counts .cc-hot dd { color: ${t.colorError}; }
 .cc-counts .cc-soon dd { color: ${t.colorWarning}; }
 .cc-blank i { display: block; border-radius: 6px; background: ${t.colorFillQuaternary}; }
-.cc-blank-chart i { height: 180px; }
 .cc-blank-rows { display: flex; flex-direction: column; gap: 10px; } .cc-blank-rows i { height: 40px; }
 
 .cc-frame { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
@@ -103,6 +101,7 @@ export function css(t: GlobalToken) {
 .cc-columns span { flex: 1; }
 .cc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 16px; }
 .cc-stack { display: flex; flex-direction: column; gap: 16px; }
+.cc-refresh { align-self: flex-end; }
 
 @media (max-width: 767px) {
   .cc-header { padding: 14px 16px; }
@@ -116,7 +115,6 @@ export function css(t: GlobalToken) {
   .cc-tabbar .cc-tab > span { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .cc-tabbar .cc-tab.cc-on { color: ${t.colorText}; font-weight: 600; box-shadow: inset 0 2px 0 ${t.colorPrimary}; }
   .cc-tabicon { font-size: 19px; }
-  .cc-tabbar .cc-count { position: absolute; top: -4px; left: 50%; }
 }
 .cc-summary { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; padding: 14px 16px; border-radius: 8px; background: ${t.colorBgContainer}; border: 1px solid ${t.colorBorderSecondary}; }
 .cc-summary > strong { font-size: 40px; font-weight: 650; line-height: 1; }

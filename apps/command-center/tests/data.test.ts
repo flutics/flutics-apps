@@ -27,6 +27,11 @@ suite('live overview', () => {
     expect(worstFirst(subsystems).slice(0, 5).map((s) => s.slug)).toEqual(['sales', 'inventory', 'marketing', 'billing', 'legal']);
   });
 
+  it('never opens on a locked area when another is readable', () => {
+    const one = toOverview([{ slug: 'legal', visible: true, active: 1, overdue: 0, due_soon: 0, updated_at: null }], now);
+    expect(defaultSelection(one.subsystems)).toBe('legal');
+  });
+
   it('never reads a locked or missing area as zero or healthy', () => {
     expect(describe(subsystems[8]!)).toBe('Jurídico, sem acesso');
     const none = toOverview([], now);

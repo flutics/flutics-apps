@@ -95,7 +95,7 @@ export function worstFirst(items: Subsystem[]) {
 }
 
 export function defaultSelection(items: Subsystem[]): Slug {
-  return worstFirst(items.filter((s) => s.critical > 0))[0]?.slug ?? 'marketing';
+  return worstFirst(items.filter((s) => s.critical > 0))[0]?.slug ?? items.find((s) => s.score !== null)?.slug ?? 'marketing';
 }
 
 export function updatedText(s: Health) {
