@@ -1,6 +1,5 @@
 # Org config for the default workspace. Applied by .github/workflows/infra.yml.
-# `members` is not written here: see ../memberships.yaml. A group without members
-# keeps whatever the workspace already has.
+# Group definitions only. Memberships are managed in the UI; apply keeps them.
 apiVersion: flutics/v1
 workspace: default
 
