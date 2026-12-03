@@ -523,12 +523,16 @@ exports:
     visibility: protected
     share_with: [app:command-center]
     sql: |
-      select id, sales_order_ref as order_number, stage, shipped_at, delivered_at, issue, updated_at
-      from shipments where deleted_at is null and sales_order_ref is not null
+      select t.id, t.sales_order_ref as order_number, t.stage,
+             (t.delivered_at is not null or t.stage = 'entregue' or s.is_done is true) as delivered,
+             t.shipped_at, t.delivered_at, t.issue, t.updated_at
+      from shipments t left join stages s on s.entity = 'shipments' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null and t.sales_order_ref is not null
     columns:
       id: uuid
       order_number: text
       stage: text
+      delivered: bool
       shipped_at: timestamp
       delivered_at: timestamp
       issue: text

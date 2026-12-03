@@ -1913,7 +1913,7 @@ exports:
     sql: |
       select o.id, o.number, coalesce(a.trade_name, a.legal_name) as customer, o.status, o.total_minor, o.currency,
              o.promised_date, o.confirmed_at, o.updated_at
-      from sales_orders o join accounts a on a.id = o.account_id
+      from sales_orders o left join accounts a on a.id = o.account_id
       where o.deleted_at is null and o.confirmed_at is not null
     columns:
       id: uuid
