@@ -16,7 +16,8 @@
     "test:inbox": "npm test --prefix apps/inbox",
     "test:inbox:screenshots": "npm run test:screenshots --prefix apps/inbox",
     "test:command-center": "npm test --prefix apps/command-center",
-    "test:command-center:screenshots": "npm run test:screenshots --prefix apps/command-center"
+    "test:command-center:screenshots": "npm run test:screenshots --prefix apps/command-center",
+    "preview:app": "APP=${APP:-marketing} npx playwright test -c tools/app-preview/playwright.config.ts"
   },
   "dependencies": {
     "@ant-design/icons": "^5.6.1",

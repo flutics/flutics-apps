@@ -1,0 +1,362 @@
+manifest: 1
+name: Marketing
+slug: marketing
+version: 0.1.0
+description: Campanhas, canais, leads e funil de conversão em um só lugar.
+category: Marketing
+color: "#B0286B"
+toolchain: "2026.10"
+owners: [group:marketing-manager, group:ops-admin]
+agent: all
+
+tables:
+  settings:
+    columns:
+      singleton: { type: text, required: true, unique: true, default: main, max_length: 16 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      locale: { type: text, default: "pt-BR", max_length: 16 }
+      timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
+      demo_mode: { type: boolean, default: true }
+
+    rls:
+      select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+      delete: "false"
+
+  stages:
+    columns:
+      entity: { type: text, required: true, max_length: 32 }
+      key: { type: text, required: true, max_length: 48 }
+      label: { type: text, required: true, max_length: 48 }
+      color: { type: text, default: "#8B95A5", max_length: 9 }
+      wip_limit: { type: int, min: 0, max: 99 }
+      position: { type: int, default: 0 }
+      is_done: { type: boolean, default: false }
+    indexes: [[entity, position]]
+    hooks:
+      - "create unique index if not exists stages_entity_key_uq on {schema}.stages (entity, key) where deleted_at is null"
+    rls:
+      select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('ops-admin') or has_group('marketing-manager')"
+      update: "has_group('ops-admin') or has_group('marketing-manager')"
+      delete: "has_group('ops-admin') or has_group('marketing-manager')"
+
+  custom_fields:
+    columns:
+      entity: { type: text, required: true, max_length: 32 }
+      key: { type: text, required: true, max_length: 48 }
+      label: { type: text, required: true, max_length: 64 }
+      field_type: { type: enum, values: [text, number, date], default: text }
+      position: { type: int, default: 0 }
+    hooks:
+      - "create unique index if not exists custom_fields_entity_key_uq on {schema}.custom_fields (entity, key) where deleted_at is null"
+    rls:
+      select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('ops-admin') or has_group('marketing-manager')"
+      update: "has_group('ops-admin') or has_group('marketing-manager')"
+      delete: "has_group('ops-admin') or has_group('marketing-manager')"
+
+  layouts:
+    columns:
+      owner: { type: user, required: true, default: $user_id }
+      widgets: { type: json }
+      density: { type: enum, values: [comfortable, compact], default: comfortable }
+    hooks:
+      - "create unique index if not exists layouts_owner_uq on {schema}.layouts (owner) where deleted_at is null"
+    rls:
+      select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('marketing') or has_group('ops-admin')"
+      update: "has_group('marketing') or has_group('ops-admin')"
+      delete: "has_group('marketing') or has_group('ops-admin')"
+
+  campaigns:
+    columns:
+      title: { type: text, required: true, max_length: 240 }
+      subtitle: { type: text, max_length: 400 }
+      stage: { type: text, required: true, default: ideia, max_length: 48 }
+      owner: { type: user, default: $user_id }
+      due_date: { type: date }
+      amount_minor: { type: bigint, default: 0, min: 0 }
+      progress: { type: int, default: 0, min: 0, max: 100 }
+      flag: { type: enum, values: [high, normal, low], default: normal }
+      tags: { type: json }
+      custom: { type: json }
+      client_ref: { type: uuid, unique: true }
+      channel: { type: enum, values: [instagram, google, email, whatsapp, feira, outro], default: outro }
+      start_date: { type: date }
+      end_date: { type: date }
+      spent_minor: { type: bigint, default: 0, min: 0 }
+      leads: { type: int, default: 0, min: 0 }
+
+    indexes: [[stage, owner], [due_date]]
+    rls:
+      select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('marketing') or has_group('ops-admin')"
+      update: "has_group('marketing') or has_group('ops-admin')"
+      delete: "has_group('marketing') or has_group('ops-admin')"
+
+  campaigns_events:
+    columns:
+      campaign_id: { type: ref, table: campaigns, required: true, on_delete: cascade }
+      kind: { type: enum, values: [created, moved, updated, note], required: true }
+      text: { type: text, max_length: 400 }
+      at: { type: timestamp, default: $now }
+      by: { type: user, default: $user_id }
+    indexes: [[campaign_id, at]]
+    rls:
+      select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('marketing') or has_group('ops-admin')"
+      update: "has_group('marketing') or has_group('ops-admin')"
+      delete: "has_group('marketing') or has_group('ops-admin')"
+
+  channel_metrics:
+    columns:
+      day: { type: date, required: true }
+      channel: { type: enum, values: [instagram, google, email, whatsapp, feira, outro], required: true }
+      campaign_id: { type: ref, table: campaigns, on_delete: "set null" }
+      spend_minor: { type: bigint, default: 0, min: 0 }
+      impressions: { type: int, default: 0, min: 0 }
+      clicks: { type: int, default: 0, min: 0 }
+      leads: { type: int, default: 0, min: 0 }
+      orders: { type: int, default: 0, min: 0 }
+    indexes: [[day, channel]]
+    rls:
+      select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('marketing') or has_group('ops-admin')"
+      update: "has_group('marketing') or has_group('ops-admin')"
+      delete: "has_group('marketing') or has_group('ops-admin')"
+
+queries:
+  - id: stages_list
+    description: Etapas configuradas do quadro, em ordem.
+    sql: |
+      select key, label, color, wip_limit, position, is_done from stages
+      where entity = 'campaigns' and deleted_at is null order by position, key
+    rate_limit: 120/min
+
+  - id: custom_fields_list
+    description: Campos personalizados definidos para campanhas.
+    sql: |
+      select key, label, field_type, position from custom_fields
+      where entity = 'campaigns' and deleted_at is null order by position, key
+    rate_limit: 120/min
+
+  - id: my_layout
+    description: Preferências de layout (painéis visíveis e densidade) da pessoa atual.
+    sql: |
+      select widgets, density from layouts
+      where owner = flutics_rt.current_user_id() and deleted_at is null order by id limit 1
+    rate_limit: 120/min
+
+  - id: campaigns_list
+    description: Lista campanhas com filtros por etapa, responsável, atraso e texto.
+    sql: |
+      select t.id, t.title, t.subtitle, t.stage, t.owner, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.channel, t.start_date, t.end_date, t.spent_minor, t.leads,
+             (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
+      from campaigns t
+      left join stages s on s.entity = 'campaigns' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null
+        and (:stage is null or t.stage = :stage)
+        and (:owner is null or t.owner = :owner)
+        and (:overdue is null or :overdue = false or (t.due_date < current_date and coalesce(s.is_done, false) = false))
+        and (:q is null or t.title ilike '%'||:q||'%' or coalesce(t.subtitle,'') ilike '%'||:q||'%')
+      order by t.due_date nulls last, t.title, t.id
+      limit coalesce(:limit, 100) offset coalesce(:offset, 0)
+    args:
+      stage: { type: text, optional: true, max_length: 48, description: Filtrar por etapa (chave). }
+      owner: { type: uuid, optional: true, description: Filtrar por responsável. }
+      overdue: { type: boolean, optional: true, description: Somente itens atrasados. }
+      q: { type: text, optional: true, max_length: 120, description: Busca por título ou subtítulo. }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 500, description: Tamanho da página. }
+      offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
+    rate_limit: 120/min
+
+  - id: campaign_detail
+    description: Detalhe completo de uma campanha.
+    sql: |
+      select * from campaigns where id = :campaign_id and deleted_at is null order by id
+    args:
+      campaign_id: { type: uuid, required: true, description: Id. }
+    rate_limit: 120/min
+
+  - id: campaigns_events_list
+    description: Histórico de uma campanha, do mais recente ao mais antigo.
+    sql: |
+      select e.id, e.kind, e.text, e.at, e.by, u.name as by_name
+      from campaigns_events e left join flutics_users u on u.id = e.by
+      where e.campaign_id = :campaign_id and e.deleted_at is null order by e.at desc, e.id
+    args:
+      campaign_id: { type: uuid, required: true, description: Id. }
+    rate_limit: 120/min
+
+  - id: stage_summary
+    description: Quantidade, valor e atrasos por etapa, base do quadro e dos painéis.
+    sql: |
+      select t.stage, count(*) as n, coalesce(sum(t.amount_minor), 0) as amount_minor,
+             count(*) filter (where t.due_date < current_date) as overdue
+      from campaigns t where t.deleted_at is null group by t.stage order by t.stage
+    rate_limit: 120/min
+
+  - id: channel_performance
+    description: Investimento, leads, pedidos e custo por lead por canal em um período.
+    sql: |
+      select channel, sum(spend_minor) as spend_minor, sum(impressions) as impressions, sum(clicks) as clicks,
+             sum(leads) as leads, sum(orders) as orders,
+             case when sum(leads) > 0 then sum(spend_minor) / sum(leads) end as cost_per_lead_minor
+      from channel_metrics
+      where deleted_at is null and day between coalesce(:from, current_date - 28) and coalesce(:to, current_date)
+      group by channel order by sum(spend_minor) desc
+    args:
+      from: { type: date, optional: true, description: Início do período. }
+      to: { type: date, optional: true, description: Fim do período. }
+    rate_limit: 120/min
+
+  - id: leads_by_week
+    description: Leads por semana e canal nas últimas semanas.
+    sql: |
+      select date_trunc('week', day)::date as week, channel, sum(leads) as leads
+      from channel_metrics
+      where deleted_at is null and day >= current_date - (coalesce(:weeks, 12) * 7)::int
+      group by 1, 2 order by 1, 2
+    args:
+      weeks: { type: int, optional: true, default: 12, min: 1, max: 52, description: Quantidade de semanas. }
+    rate_limit: 120/min
+
+actions:
+  - id: create_campaign
+    description: Cria uma campanha.
+    kind: insert_data
+    require: marketing
+    table: campaigns
+    args:
+      title: { description: Título. }
+      subtitle: { optional: true, description: Subtítulo ou resumo. }
+      stage: { optional: true, description: Chave da etapa inicial. }
+      owner: { optional: true, description: Responsável. }
+      due_date: { optional: true, description: Prazo. }
+      amount_minor: { optional: true, description: Valor em centavos. }
+      flag: { optional: true, description: "Prioridade: high, normal ou low."  }
+      tags: { optional: true, description: Lista de etiquetas. }
+      custom: { optional: true, description: Valores dos campos personalizados. }
+      client_ref: { optional: true, description: Chave idempotente do cliente. }
+      channel: { optional: true, description: "Canal: instagram, google, email, whatsapp, feira ou outro." }
+      start_date: { optional: true, description: Início. }
+      end_date: { optional: true, description: Fim. }
+    rate_limit: 60/min
+
+  - id: move_campaign
+    description: Move uma campanha para outra etapa e registra no histórico.
+    kind: transaction
+    require: marketing
+    args:
+      id: { type: uuid, required: true, description: Id. }
+      stage: { type: text, required: true, max_length: 48, description: Chave da nova etapa. }
+    mutations:
+      - kind: update
+        table: campaigns
+        where: "id = :id"
+        set:
+          stage: ":stage"
+      - kind: insert
+        table: campaigns_events
+        args:
+          campaign_id: ":id"
+          kind: moved
+          text: ":stage"
+    rate_limit: 120/min
+
+  - id: update_campaign
+    description: Atualiza campos de uma campanha; o id é obrigatório (para criar use create_campaign).
+    kind: merge_data
+    require: marketing
+    table: campaigns
+    args:
+      id: { optional: true, description: Id para atualizar. }
+      title: { optional: true, description: Título. }
+      subtitle: { optional: true, description: Subtítulo. }
+      owner: { optional: true, description: Responsável. }
+      due_date: { optional: true, description: Prazo. }
+      amount_minor: { optional: true, description: Valor em centavos. }
+      progress: { optional: true, description: Avanço de 0 a 100. }
+      flag: { optional: true, description: Prioridade. }
+      custom: { optional: true, description: Campos personalizados. }
+    rate_limit: 120/min
+
+  - id: save_stage
+    description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
+    kind: merge_data
+    upsert: true
+    require: marketing-manager
+    table: stages
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      entity: { description: Entidade do quadro. }
+      key: { description: Chave estável da etapa. }
+      label: { description: Nome exibido. }
+      color: { optional: true, description: Cor em hexadecimal. }
+      wip_limit: { optional: true, description: Limite de itens em andamento. }
+      position: { optional: true, description: Ordem. }
+      is_done: { optional: true, description: Etapa final. }
+    rate_limit: 60/min
+
+  - id: save_custom_field
+    description: Cria ou edita um campo personalizado.
+    kind: merge_data
+    upsert: true
+    require: marketing-manager
+    table: custom_fields
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      entity: { description: Entidade. }
+      key: { description: Chave estável. }
+      label: { description: Nome exibido. }
+      field_type: { optional: true, description: "text, number ou date."  }
+      position: { optional: true, description: Ordem. }
+    rate_limit: 60/min
+
+  - id: save_layout
+    description: Salva painéis visíveis e densidade da pessoa atual.
+    kind: merge_data
+    upsert: true
+    require: marketing
+    table: layouts
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      widgets: { optional: true, description: Mapa painel para visível. }
+      density: { optional: true, description: comfortable ou compact. }
+    rate_limit: 60/min
+
+  - id: record_channel_metrics
+    description: Registra o resultado diário de um canal (investimento, cliques, leads e pedidos).
+    kind: insert_data
+    require: marketing
+    table: channel_metrics
+    args:
+      day: { description: Dia do resultado. }
+      channel: { description: Canal. }
+      campaign_id: { optional: true, description: Campanha relacionada. }
+      spend_minor: { optional: true, description: Investimento em centavos. }
+      impressions: { optional: true, description: Impressões. }
+      clicks: { optional: true, description: Cliques. }
+      leads: { optional: true, description: Leads. }
+      orders: { optional: true, description: Pedidos. }
+    rate_limit: 120/min
+
+exports:
+  - name: health_v1
+    description: Sinais de saúde da área para o Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select count(*) filter (where s.is_done is not true) as active,
+             count(*) filter (where s.is_done is not true and t.due_date < current_date) as overdue,
+             count(*) filter (where s.is_done is not true and t.due_date between current_date and current_date + 3) as due_soon,
+             max(t.updated_at) as updated_at
+      from campaigns t left join stages s on s.entity = 'campaigns' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null
+    columns:
+      active: int
+      overdue: int
+      due_soon: int
+      updated_at: timestamp

@@ -1,0 +1,418 @@
+manifest: 1
+name: RH
+slug: people
+version: 0.1.0
+description: Seleção de candidatos, pessoas, férias e cobertura da equipe.
+category: People
+color: "#5B4BDB"
+toolchain: "2026.10"
+owners: [group:people-manager, group:ops-admin]
+agent: all
+
+tables:
+  settings:
+    columns:
+      singleton: { type: text, required: true, unique: true, default: main, max_length: 16 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      locale: { type: text, default: "pt-BR", max_length: 16 }
+      timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
+      demo_mode: { type: boolean, default: true }
+
+    rls:
+      select: "has_group('people') or has_group('ops-admin')"
+      insert: "has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+      delete: "false"
+
+  stages:
+    columns:
+      entity: { type: text, required: true, max_length: 32 }
+      key: { type: text, required: true, max_length: 48 }
+      label: { type: text, required: true, max_length: 48 }
+      color: { type: text, default: "#8B95A5", max_length: 9 }
+      wip_limit: { type: int, min: 0, max: 99 }
+      position: { type: int, default: 0 }
+      is_done: { type: boolean, default: false }
+    indexes: [[entity, position]]
+    hooks:
+      - "create unique index if not exists stages_entity_key_uq on {schema}.stages (entity, key) where deleted_at is null"
+    rls:
+      select: "has_group('people') or has_group('ops-admin')"
+      insert: "has_group('ops-admin') or has_group('people-manager')"
+      update: "has_group('ops-admin') or has_group('people-manager')"
+      delete: "has_group('ops-admin') or has_group('people-manager')"
+
+  custom_fields:
+    columns:
+      entity: { type: text, required: true, max_length: 32 }
+      key: { type: text, required: true, max_length: 48 }
+      label: { type: text, required: true, max_length: 64 }
+      field_type: { type: enum, values: [text, number, date], default: text }
+      position: { type: int, default: 0 }
+    hooks:
+      - "create unique index if not exists custom_fields_entity_key_uq on {schema}.custom_fields (entity, key) where deleted_at is null"
+    rls:
+      select: "has_group('people') or has_group('ops-admin')"
+      insert: "has_group('ops-admin') or has_group('people-manager')"
+      update: "has_group('ops-admin') or has_group('people-manager')"
+      delete: "has_group('ops-admin') or has_group('people-manager')"
+
+  layouts:
+    columns:
+      owner: { type: user, required: true, default: $user_id }
+      widgets: { type: json }
+      density: { type: enum, values: [comfortable, compact], default: comfortable }
+    hooks:
+      - "create unique index if not exists layouts_owner_uq on {schema}.layouts (owner) where deleted_at is null"
+    rls:
+      select: "has_group('people') or has_group('ops-admin')"
+      insert: "has_group('people') or has_group('ops-admin')"
+      update: "has_group('people') or has_group('ops-admin')"
+      delete: "has_group('people') or has_group('ops-admin')"
+
+  candidates:
+    columns:
+      title: { type: text, required: true, max_length: 240 }
+      subtitle: { type: text, max_length: 400 }
+      stage: { type: text, required: true, default: triagem, max_length: 48 }
+      owner: { type: user, default: $user_id }
+      due_date: { type: date }
+      amount_minor: { type: bigint, default: 0, min: 0 }
+      progress: { type: int, default: 0, min: 0, max: 100 }
+      flag: { type: enum, values: [high, normal, low], default: normal }
+      tags: { type: json }
+      custom: { type: json }
+      client_ref: { type: uuid, unique: true }
+      job_title: { type: text, max_length: 160 }
+      source: { type: enum, values: [site, linkedin, referral, agency, other], default: other }
+      email: { type: text, max_length: 200 }
+      phone: { type: text, max_length: 40 }
+      rejected_reason: { type: text, max_length: 400 }
+
+    indexes: [[stage, owner], [due_date]]
+    rls:
+      select: "has_group('people') or has_group('ops-admin')"
+      insert: "has_group('people') or has_group('ops-admin')"
+      update: "has_group('people') or has_group('ops-admin')"
+      delete: "has_group('people') or has_group('ops-admin')"
+
+  candidates_events:
+    columns:
+      candidate_id: { type: ref, table: candidates, required: true, on_delete: cascade }
+      kind: { type: enum, values: [created, moved, updated, note], required: true }
+      text: { type: text, max_length: 400 }
+      at: { type: timestamp, default: $now }
+      by: { type: user, default: $user_id }
+    indexes: [[candidate_id, at]]
+    rls:
+      select: "has_group('people') or has_group('ops-admin')"
+      insert: "has_group('people') or has_group('ops-admin')"
+      update: "has_group('people') or has_group('ops-admin')"
+      delete: "has_group('people') or has_group('ops-admin')"
+
+  people:
+    columns:
+      full_name: { type: text, required: true, max_length: 240 }
+      role: { type: text, max_length: 160 }
+      department: { type: text, max_length: 64 }
+      status: { type: enum, values: [probation, active, vacation, leave, offboarded], default: active }
+      hired_on: { type: date }
+      manager: { type: user }
+      user_id: { type: user }
+      email: { type: text, max_length: 200 }
+      custom: { type: json }
+    indexes: [[department, status]]
+    rls:
+      select: "has_group('people') or has_group('ops-admin')"
+      insert: "has_group('people') or has_group('ops-admin')"
+      update: "has_group('people') or has_group('ops-admin')"
+      delete: "has_group('people-manager') or has_group('ops-admin')"
+
+  time_off:
+    columns:
+      person_id: { type: ref, table: people, required: true, on_delete: cascade }
+      kind: { type: enum, values: [vacation, sick, parental, unpaid, other], default: vacation }
+      start_date: { type: date, required: true }
+      end_date: { type: date, required: true }
+      status: { type: enum, values: [requested, approved, rejected], default: requested }
+      decided_by: { type: user }
+    indexes: [[start_date, end_date]]
+    rls:
+      select: "has_group('people') or has_group('ops-admin')"
+      insert: "has_group('people') or has_group('ops-admin')"
+      update: "has_group('people') or has_group('ops-admin')"
+      delete: "has_group('people-manager') or has_group('ops-admin')"
+
+queries:
+  - id: stages_list
+    description: Etapas configuradas do quadro, em ordem.
+    sql: |
+      select key, label, color, wip_limit, position, is_done from stages
+      where entity = 'candidates' and deleted_at is null order by position, key
+    rate_limit: 120/min
+
+  - id: custom_fields_list
+    description: Campos personalizados definidos para candidatos.
+    sql: |
+      select key, label, field_type, position from custom_fields
+      where entity = 'candidates' and deleted_at is null order by position, key
+    rate_limit: 120/min
+
+  - id: my_layout
+    description: Preferências de layout (painéis visíveis e densidade) da pessoa atual.
+    sql: |
+      select widgets, density from layouts
+      where owner = flutics_rt.current_user_id() and deleted_at is null order by id limit 1
+    rate_limit: 120/min
+
+  - id: candidates_list
+    description: Lista candidatos com filtros por etapa, responsável, atraso e texto.
+    sql: |
+      select t.id, t.title, t.subtitle, t.stage, t.owner, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.job_title, t.source, t.email, t.phone,
+             (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
+      from candidates t
+      left join stages s on s.entity = 'candidates' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null
+        and (:stage is null or t.stage = :stage)
+        and (:owner is null or t.owner = :owner)
+        and (:overdue is null or :overdue = false or (t.due_date < current_date and coalesce(s.is_done, false) = false))
+        and (:q is null or t.title ilike '%'||:q||'%' or coalesce(t.subtitle,'') ilike '%'||:q||'%')
+      order by t.due_date nulls last, t.title, t.id
+      limit coalesce(:limit, 100) offset coalesce(:offset, 0)
+    args:
+      stage: { type: text, optional: true, max_length: 48, description: Filtrar por etapa (chave). }
+      owner: { type: uuid, optional: true, description: Filtrar por responsável. }
+      overdue: { type: boolean, optional: true, description: Somente itens atrasados. }
+      q: { type: text, optional: true, max_length: 120, description: Busca por título ou subtítulo. }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 500, description: Tamanho da página. }
+      offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
+    rate_limit: 120/min
+
+  - id: candidate_detail
+    description: Detalhe completo de um candidato.
+    sql: |
+      select * from candidates where id = :candidate_id and deleted_at is null order by id
+    args:
+      candidate_id: { type: uuid, required: true, description: Id. }
+    rate_limit: 120/min
+
+  - id: candidates_events_list
+    description: Histórico de um candidato, do mais recente ao mais antigo.
+    sql: |
+      select e.id, e.kind, e.text, e.at, e.by, u.name as by_name
+      from candidates_events e left join flutics_users u on u.id = e.by
+      where e.candidate_id = :candidate_id and e.deleted_at is null order by e.at desc, e.id
+    args:
+      candidate_id: { type: uuid, required: true, description: Id. }
+    rate_limit: 120/min
+
+  - id: stage_summary
+    description: Quantidade, valor e atrasos por etapa, base do quadro e dos painéis.
+    sql: |
+      select t.stage, count(*) as n, coalesce(sum(t.amount_minor), 0) as amount_minor,
+             count(*) filter (where t.due_date < current_date) as overdue
+      from candidates t where t.deleted_at is null group by t.stage order by t.stage
+    rate_limit: 120/min
+
+  - id: people_list
+    description: Lista pessoas com filtros por departamento, situação e texto.
+    sql: |
+      select id, full_name, role, department, status, hired_on, manager, email, custom
+      from people
+      where deleted_at is null
+        and (:department is null or department = :department)
+        and (:status is null or status = :status)
+        and (:q is null or full_name ilike '%'||:q||'%' or coalesce(role,'') ilike '%'||:q||'%')
+      order by full_name, id
+      limit coalesce(:limit, 100) offset coalesce(:offset, 0)
+    args:
+      department: { type: text, optional: true, max_length: 64, description: Filtrar por departamento. }
+      status: { type: enum, ref: people.status, optional: true, description: Filtrar por situação. }
+      q: { type: text, optional: true, max_length: 120, description: Busca por nome ou cargo. }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 500, description: Tamanho da página. }
+      offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
+    rate_limit: 120/min
+
+  - id: coverage_forecast
+    description: Pessoas ausentes por departamento e semana, base do mapa de cobertura.
+    sql: |
+      select p.department, date_trunc('week', d)::date as week, count(distinct t.person_id) as absent,
+             (select count(*) from people x where x.department = p.department and x.deleted_at is null and x.status <> 'offboarded') as headcount
+      from time_off t join people p on p.id = t.person_id and p.deleted_at is null
+      cross join generate_series(t.start_date, t.end_date, interval '1 day') d
+      where t.deleted_at is null and t.status = 'approved'
+        and d >= current_date - 14 and d <= current_date + (coalesce(:weeks, 24) * 7)::int
+      group by p.department, 2 order by 2, p.department
+    args:
+      weeks: { type: int, optional: true, default: 24, min: 1, max: 52, description: Semanas à frente. }
+    rate_limit: 60/min
+
+  - id: time_off_list
+    description: Pedidos de férias e afastamentos, filtráveis por situação.
+    sql: |
+      select t.id, t.person_id, p.full_name, p.department, t.kind, t.start_date, t.end_date, t.status
+      from time_off t join people p on p.id = t.person_id
+      where t.deleted_at is null and (:status is null or t.status = :status)
+      order by t.start_date, t.id
+    args:
+      status: { type: enum, ref: time_off.status, optional: true, description: Filtrar por situação. }
+    rate_limit: 120/min
+
+actions:
+  - id: create_candidate
+    description: Cria um candidato.
+    kind: insert_data
+    require: people
+    table: candidates
+    args:
+      title: { description: Título. }
+      subtitle: { optional: true, description: Subtítulo ou resumo. }
+      stage: { optional: true, description: Chave da etapa inicial. }
+      owner: { optional: true, description: Responsável. }
+      due_date: { optional: true, description: Prazo. }
+      amount_minor: { optional: true, description: Valor em centavos. }
+      flag: { optional: true, description: "Prioridade: high, normal ou low."  }
+      tags: { optional: true, description: Lista de etiquetas. }
+      custom: { optional: true, description: Valores dos campos personalizados. }
+      client_ref: { optional: true, description: Chave idempotente do cliente. }
+      job_title: { optional: true, description: Vaga. }
+      source: { optional: true, description: Origem do candidato. }
+      email: { optional: true, description: E-mail. }
+      phone: { optional: true, description: Telefone. }
+    rate_limit: 60/min
+
+  - id: move_candidate
+    description: Move um candidato para outra etapa e registra no histórico.
+    kind: transaction
+    require: people
+    args:
+      id: { type: uuid, required: true, description: Id. }
+      stage: { type: text, required: true, max_length: 48, description: Chave da nova etapa. }
+    mutations:
+      - kind: update
+        table: candidates
+        where: "id = :id"
+        set:
+          stage: ":stage"
+      - kind: insert
+        table: candidates_events
+        args:
+          candidate_id: ":id"
+          kind: moved
+          text: ":stage"
+    rate_limit: 120/min
+
+  - id: update_candidate
+    description: Atualiza campos de um candidato; o id é obrigatório (para criar use create_candidate).
+    kind: merge_data
+    require: people
+    table: candidates
+    args:
+      id: { optional: true, description: Id para atualizar. }
+      title: { optional: true, description: Título. }
+      subtitle: { optional: true, description: Subtítulo. }
+      owner: { optional: true, description: Responsável. }
+      due_date: { optional: true, description: Prazo. }
+      amount_minor: { optional: true, description: Valor em centavos. }
+      progress: { optional: true, description: Avanço de 0 a 100. }
+      flag: { optional: true, description: Prioridade. }
+      custom: { optional: true, description: Campos personalizados. }
+    rate_limit: 120/min
+
+  - id: save_stage
+    description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
+    kind: merge_data
+    upsert: true
+    require: people-manager
+    table: stages
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      entity: { description: Entidade do quadro. }
+      key: { description: Chave estável da etapa. }
+      label: { description: Nome exibido. }
+      color: { optional: true, description: Cor em hexadecimal. }
+      wip_limit: { optional: true, description: Limite de itens em andamento. }
+      position: { optional: true, description: Ordem. }
+      is_done: { optional: true, description: Etapa final. }
+    rate_limit: 60/min
+
+  - id: save_custom_field
+    description: Cria ou edita um campo personalizado.
+    kind: merge_data
+    upsert: true
+    require: people-manager
+    table: custom_fields
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      entity: { description: Entidade. }
+      key: { description: Chave estável. }
+      label: { description: Nome exibido. }
+      field_type: { optional: true, description: "text, number ou date."  }
+      position: { optional: true, description: Ordem. }
+    rate_limit: 60/min
+
+  - id: save_layout
+    description: Salva painéis visíveis e densidade da pessoa atual.
+    kind: merge_data
+    upsert: true
+    require: people
+    table: layouts
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      widgets: { optional: true, description: Mapa painel para visível. }
+      density: { optional: true, description: comfortable ou compact. }
+    rate_limit: 60/min
+
+  - id: create_person
+    description: Cadastra uma pessoa na equipe.
+    kind: insert_data
+    require: people
+    table: people
+    args:
+      full_name: { description: Nome completo. }
+      role: { optional: true, description: Cargo. }
+      department: { optional: true, description: Departamento. }
+      status: { optional: true, description: Situação inicial. }
+      hired_on: { optional: true, description: Data de admissão. }
+      email: { optional: true, description: E-mail. }
+    rate_limit: 60/min
+
+  - id: request_time_off
+    description: Registra um pedido de férias ou afastamento.
+    kind: insert_data
+    require: people
+    table: time_off
+    args:
+      person_id: { description: Pessoa. }
+      kind: { optional: true, description: Tipo. }
+      start_date: { description: Primeiro dia. }
+      end_date: { description: Último dia. }
+    rate_limit: 60/min
+
+  - id: decide_time_off
+    description: Aprova ou recusa um pedido de férias ou afastamento.
+    kind: merge_data
+    require: people-manager
+    table: time_off
+    args:
+      id: { description: Id do pedido. }
+      status: { description: approved ou rejected. }
+    rate_limit: 60/min
+
+exports:
+  - name: health_v1
+    description: Sinais de saúde da área para o Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select count(*) filter (where s.is_done is not true) as active,
+             count(*) filter (where s.is_done is not true and t.due_date < current_date) as overdue,
+             count(*) filter (where s.is_done is not true and t.due_date between current_date and current_date + 3) as due_soon,
+             max(t.updated_at) as updated_at
+      from candidates t left join stages s on s.entity = 'candidates' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null
+    columns:
+      active: int
+      overdue: int
+      due_soon: int
+      updated_at: timestamp
