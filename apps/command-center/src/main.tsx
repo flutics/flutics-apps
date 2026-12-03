@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { ConfigProvider, theme } from 'antd';
-import ptBR from 'antd/locale/pt_BR';
 import { AlertOutlined, BarChartOutlined, DashboardOutlined, DeploymentUnitOutlined, NodeIndexOutlined, SlidersOutlined } from '@ant-design/icons';
 import { Link, useAppRoute } from '@flutics/sdk';
 import { getOverview } from './data';
@@ -10,6 +9,7 @@ import { Orders } from './Orders';
 import { Overview } from './Overview';
 import { css } from './styles';
 import { flowCss } from './flow-styles';
+import { ptBR } from './locale';
 
 const TABS = [
   { path: '/overview', label: 'Visão geral', short: 'Visão geral', icon: <DashboardOutlined /> },

@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { App, ConfigProvider, theme } from 'antd';
-import ptBR from 'antd/locale/pt_BR';
 import { BarChartOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined, SlidersOutlined } from '@ant-design/icons';
 import { navigateApp, useAppRoute } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Heat, Metric, num } from './kit/charts';
@@ -9,6 +8,7 @@ import { Collection, Panel, Personalize, Shell, fmtDate, useCollection, useConfi
 import { CARRIERS, COST_KG, DAYS, DEFAULT_CONFIG, DELIVERED, DISPATCHED, DOCK_COLS, DOCK_HEAT, FUNNEL, KPIS, OWNERS, items } from './data';
 import { Board } from './Hero';
 import { CarrierFields, Deliveries, TrackingTimeline, isOwnFleet, useTracking } from './tracking';
+import { ptBR } from './kit/locale';
 
 const NOUN: Noun = { one: 'remessa', many: 'remessas', add: 'Nova remessa', amount: 'Valor da carga' };
 const WIDGETS = [

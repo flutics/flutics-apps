@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { App, ConfigProvider, theme } from 'antd';
-import ptBR from 'antd/locale/pt_BR';
 import { AppstoreOutlined, BarChartOutlined, DashboardOutlined, SlidersOutlined } from '@ant-design/icons';
 import { navigateApp, useAppRoute } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Heat, Metric, brl, num, pct } from './kit/charts';
@@ -8,6 +7,7 @@ import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, fmtDate, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
 import { CHANNELS, CPL, DEFAULT_CONFIG, FUNNEL, HEAT, HEAT_COLS, KPIS, LEADS_BY_CHANNEL, OWNERS, WEEKLY_LEADS, WEEKS, items, total } from './data';
 import { FlightDeck } from './Hero';
+import { ptBR } from './kit/locale';
 
 const NOUN: Noun = { one: 'campanha', many: 'campanhas', add: 'Nova campanha', amount: 'Orçamento' };
 const WIDGETS = [
