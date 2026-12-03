@@ -30,6 +30,16 @@ describe('catalog stays in sync with the UI', () => {
     expect(SUBS.map((s) => `${s.event} ${slug(s.consumer)} ${s.action}`).sort()).toEqual(declared.sort());
   });
 
+  it('matches what the app manifests publish and subscribe', () => {
+    const apps = path.join(catalog, '../../apps');
+    const manifest = (slug: string) => fs.readFileSync(path.join(apps, slug, 'flutics.yaml'), 'utf8');
+    const live = [...asyncapi.matchAll(/\{ on: ([\w.]+),\s+consumer: ([\w-]+),\s+action: (\w+)(.*)\}/g)].filter((m) => !m[4].includes('status: planned'));
+    const declared = fs.readdirSync(apps).filter((a) => fs.existsSync(path.join(apps, a, 'flutics.yaml')))
+      .flatMap((slug) => [...(manifest(slug).split('\nsubscribes:\n')[1] ?? '').matchAll(/- on: ([\w.]+)\n    action: (\w+)/g)].map((m) => `${m[1]} ${slug} ${m[2]}`));
+    expect(declared.sort()).toEqual(live.map((m) => `${m[1]} ${m[2]} ${m[3]}`).sort());
+    for (const [, event] of live) expect(manifest(event.split('.')[0])).toContain(`- type: ${event}\n`);
+  });
+
   it('only leaves a stage through a published event', () => {
     for (const s of STAGES) if (s.key !== 'closed') expect(asyncapi).toContain(`  ${LEAVE_EVENT[s.key]}:`);
   });

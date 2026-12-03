@@ -2086,3 +2086,12 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:sales, app:billing]
+
+subscribes:
+  - on: sales.order_cancelled.v1
+    action: release_order_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{event.correlationid}}"
+      revision: "{{data.revision}}"
+      source_key: "{{event.id}}:inventory"

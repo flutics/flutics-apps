@@ -185,6 +185,7 @@ tables:
       delivered_at: { type: timestamp }
       issue: { type: text, max_length: 400 }
       tracking_at: { type: timestamp }
+      sales_order_id: { type: uuid }
 
     indexes: [[stage, owner], [due_date]]
     rls:
@@ -411,6 +412,23 @@ actions:
           shipment_id: ":id"
           kind: moved
           text: ":stage"
+    emits:
+      - type: shipping.shipment_dispatched.v1
+        required: [shipment_id, order_id]
+        sql: |
+          select t.id::text as subject, t.sales_order_id::text as correlation_id, 'dispatched:' || t.id::text as dedupe_key,
+                 jsonb_build_object('shipment_id', t.id, 'order_id', t.sales_order_id,
+                                    'carrier', c.name, 'tracking', t.tracking_code) as data
+          from shipments t left join carriers c on c.id = t.carrier_id
+          where t.id = :id and t.sales_order_id is not null and (t.shipped_at is not null or t.stage in ('transito', 'entregue'))
+      - type: shipping.shipment_delivered.v1
+        required: [shipment_id, order_id]
+        sql: |
+          select t.id::text as subject, t.sales_order_id::text as correlation_id, 'delivered:' || t.id::text as dedupe_key,
+                 jsonb_build_object('shipment_id', t.id, 'order_id', t.sales_order_id,
+                                    'carrier', c.name, 'tracking', t.tracking_code) as data
+          from shipments t left join carriers c on c.id = t.carrier_id
+          where t.id = :id and t.sales_order_id is not null and t.stage = 'entregue'
     rate_limit: 120/min
 
   - id: update_shipment
@@ -540,6 +558,15 @@ actions:
           shipment_id: ":id"
           kind: moved
           text: transito
+    emits:
+      - type: shipping.shipment_dispatched.v1
+        required: [shipment_id, order_id]
+        sql: |
+          select t.id::text as subject, t.sales_order_id::text as correlation_id, 'dispatched:' || t.id::text as dedupe_key,
+                 jsonb_build_object('shipment_id', t.id, 'order_id', t.sales_order_id,
+                                    'carrier', c.name, 'tracking', t.tracking_code) as data
+          from shipments t left join carriers c on c.id = t.carrier_id
+          where t.id = :id and t.sales_order_id is not null and t.shipped_at is not null
     rate_limit: 120/min
 
   - id: report_issue
@@ -633,6 +660,23 @@ actions:
           stage: entregue
           delivered_at: ":occurred_at"
           tracking_at: ":occurred_at"
+    emits:
+      - type: shipping.shipment_dispatched.v1
+        required: [shipment_id, order_id]
+        sql: |
+          select t.id::text as subject, t.sales_order_id::text as correlation_id, 'dispatched:' || t.id::text as dedupe_key,
+                 jsonb_build_object('shipment_id', t.id, 'order_id', t.sales_order_id,
+                                    'carrier', c.name, 'tracking', t.tracking_code) as data
+          from shipments t left join carriers c on c.id = t.carrier_id
+          where t.id = :shipment_id and t.sales_order_id is not null and (t.shipped_at is not null or t.stage in ('transito', 'entregue'))
+      - type: shipping.shipment_delivered.v1
+        required: [shipment_id, order_id]
+        sql: |
+          select t.id::text as subject, t.sales_order_id::text as correlation_id, 'delivered:' || t.id::text as dedupe_key,
+                 jsonb_build_object('shipment_id', t.id, 'order_id', t.sales_order_id,
+                                    'carrier', c.name, 'tracking', t.tracking_code) as data
+          from shipments t left join carriers c on c.id = t.carrier_id
+          where t.id = :shipment_id and t.sales_order_id is not null and t.stage = 'entregue'
     rate_limit: 600/min
 
   - id: intake_shipment_v1
@@ -646,6 +690,7 @@ actions:
       due_date: { optional: true, description: Prazo prometido. }
       destination_city: { optional: true, description: Cidade de destino. }
       destination_uf: { optional: true, description: UF de destino. }
+      sales_order_id: { optional: true, description: Id do pedido de venda. }
       client_ref: { description: Chave idempotente derivada do evento. }
     rate_limit: 120/min
 
@@ -708,3 +753,13 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:production]
+
+subscribes:
+  - on: production.work_order_completed.v1
+    action: intake_shipment_v1
+    groups: [shipping]
+    args:
+      title: "{{data.title}}"
+      sales_order_ref: "{{data.number}}"
+      sales_order_id: "{{event.correlationid}}"
+      client_ref: "{{event.id}}"

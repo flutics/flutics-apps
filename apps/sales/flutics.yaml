@@ -1452,6 +1452,26 @@ actions:
         set:
           revision: "1"
           reservation_state: pending
+    emits:
+      - type: sales.order_confirmed.v1
+        required: [order_id, number, account_id, total_minor, currency, revision]
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id, 'confirmed:' || o.id::text as dedupe_key,
+                 jsonb_build_object(
+                   'order_id', o.id, 'number', o.number, 'account_id', o.account_id,
+                   'customer', coalesce(a.trade_name, a.legal_name),
+                   'total_minor', o.total_minor, 'currency', o.currency, 'revision', o.revision,
+                   'lines', (select coalesce(jsonb_agg(jsonb_build_object(
+                               'line_id', l.id, 'item_id', p.inventory_item_id, 'product', p.name,
+                               'title', left(o.number || ' · ' || p.name, 240),
+                               'qty', ceil(l.qty)::int, 'due_date', coalesce(l.promised_date, o.promised_date),
+                               'produced', p.make_policy = 'make' and p.inventory_item_id is null
+                             ) order by l.line_no), '[]'::jsonb)
+                             from sales_order_lines l join products p on p.id = l.product_id
+                             where l.order_id = o.id and l.deleted_at is null and not coalesce(l.cancelled, false))
+                 ) as data
+          from sales_orders o join accounts a on a.id = o.account_id
+          where o.id = :order_id
     rate_limit: 30/min
 
   - id: revise_order
@@ -1494,6 +1514,26 @@ actions:
         args:
           order_id: ":order_id"
           kind: cancelled
+    emits:
+      - type: sales.order_cancelled.v1
+        required: [order_id, number, account_id, total_minor, currency, revision]
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id, 'cancelled:' || o.id::text as dedupe_key,
+                 jsonb_build_object(
+                   'order_id', o.id, 'number', o.number, 'account_id', o.account_id,
+                   'customer', coalesce(a.trade_name, a.legal_name),
+                   'total_minor', o.total_minor, 'currency', o.currency, 'revision', o.revision,
+                   'lines', (select coalesce(jsonb_agg(jsonb_build_object(
+                               'line_id', l.id, 'item_id', p.inventory_item_id, 'product', p.name,
+                               'title', left(o.number || ' · ' || p.name, 240),
+                               'qty', ceil(l.qty)::int, 'due_date', coalesce(l.promised_date, o.promised_date),
+                               'produced', p.make_policy = 'make' and p.inventory_item_id is null
+                             ) order by l.line_no), '[]'::jsonb)
+                             from sales_order_lines l join products p on p.id = l.product_id
+                             where l.order_id = o.id and l.deleted_at is null and not coalesce(l.cancelled, false))
+                 ) as data
+          from sales_orders o join accounts a on a.id = o.account_id
+          where o.id = :order_id and o.confirmed_at is not null
     rate_limit: 30/min
 
   - id: set_reservation_result
@@ -2169,3 +2209,17 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:billing]
+
+subscribes:
+  - on: shipping.shipment_dispatched.v1
+    action: mark_shipped_v1
+    groups: [sales]
+    args: { order_id: "{{event.correlationid}}" }
+  - on: shipping.shipment_delivered.v1
+    action: mark_delivered_v1
+    groups: [sales]
+    args: { order_id: "{{event.correlationid}}" }
+  - on: billing.invoice_paid.v1
+    action: close_order_v1
+    groups: [sales]
+    args: { order_id: "{{event.correlationid}}" }

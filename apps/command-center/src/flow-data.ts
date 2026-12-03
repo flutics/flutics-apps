@@ -27,7 +27,7 @@ const s = (id: string, event: string, publisher: string, consumer: string, actio
   ({ id, event, publisher, consumer, action, note, on: true, ok, failed, retrying, last, ...extra });
 
 export const SUBS: Sub[] = [
-  s('s1', 'sales.order_confirmed.v1', 'Vendas', 'Estoque', 'reserve_for_order_v1', 'Reserva o estoque das linhas.', 128, 0, 0, 'há 2 min'),
+  s('s1', 'sales.order_confirmed.v1', 'Vendas', 'Estoque', 'reserve_for_order_v1', 'Vendas já reserva o estoque ao confirmar.', 0, 0, 0, 'nunca', { on: false, planned: true }),
   s('s2', 'sales.order_confirmed.v1', 'Vendas', 'Produção', 'intake_order_v1', 'Cria uma ordem por linha produzida.', 128, 1, 0, 'há 2 min'),
   s('s3', 'sales.order_confirmed.v1', 'Vendas', 'Faturamento', 'open_receivable_v1', 'Abre o recebível do pedido.', 128, 0, 2, 'há 2 min'),
   s('s4', 'sales.order_confirmed.v1', 'Vendas', 'Centro de comando', 'record_order_event_v1', 'Alimenta o funil de pedidos.', 0, 0, 0, 'nunca', { on: false, planned: true }),

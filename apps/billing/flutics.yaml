@@ -827,10 +827,27 @@ actions:
       pix_e2e: { type: text, optional: true, default: "", max_length: 64 }
       boleto_nosso_numero: { type: text, optional: true, default: "", max_length: 32 }
     assertions:
+      - id: lock_receivable
+        sql: "select count(*) >= 0 from (select r.id from receivables r where r.sales_order_id = (select sales_order_id from invoices where id = :invoice_id) for update) locked"
+        error: { code: LOCK_FAILED, message: Não foi possível registrar o pagamento. }
       - id: pay_ok
         sql: |
           select billing_record_payment(:invoice_id, nullif(:installment_id, '')::uuid, :amount_minor, :method, nullif(:paid_at, '')::timestamptz, nullif(:client_ref, '')::uuid, nullif(:pix_e2e, '')::text, nullif(:boleto_nosso_numero, '')::text) is not null
         error: { code: PAYMENT_FAILED, message: Falha ao registrar pagamento. }
+    emits:
+      - type: billing.invoice_paid.v1
+        required: [invoice_id, order_id, paid_minor]
+        sql: |
+          select r.sales_order_id::text as subject, r.sales_order_id::text as correlation_id,
+                 'settled:' || r.sales_order_id::text as dedupe_key,
+                 jsonb_build_object('invoice_id', i.id, 'order_id', r.sales_order_id, 'paid_minor', t.paid_minor) as data
+          from invoices i
+          join receivables r on r.sales_order_id = i.sales_order_id and r.deleted_at is null and r.status <> 'void'
+          cross join lateral (
+            select coalesce(sum(x.total_minor) filter (where x.status = 'paid'), 0)::bigint as paid_minor,
+                   bool_and(x.status = 'paid') as all_paid
+            from invoices x where x.sales_order_id = i.sales_order_id and x.status <> 'void' and x.deleted_at is null) t
+          where i.id = :invoice_id and t.all_paid and t.paid_minor >= r.total_minor
     rate_limit: 60/min
 
   - id: reverse_payment
@@ -1009,3 +1026,23 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:sales]
+
+subscribes:
+  - on: sales.order_confirmed.v1
+    action: open_receivable_v1
+    groups: [finance]
+    args:
+      sales_order_id: "{{event.correlationid}}"
+      sales_order_number: "{{data.number}}"
+      account_id: "{{data.account_id}}"
+      total_minor: "{{data.total_minor}}"
+      currency: "{{data.currency}}"
+      client_ref: "{{event.id}}"
+  - on: sales.order_cancelled.v1
+    action: void_receivable_v1
+    groups: [finance]
+    args: { sales_order_id: "{{event.correlationid}}" }
+  - on: shipping.shipment_delivered.v1
+    action: release_invoice_v1
+    groups: [finance]
+    args: { sales_order_id: "{{event.correlationid}}" }

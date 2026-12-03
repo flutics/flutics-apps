@@ -164,6 +164,7 @@ tables:
       produced_qty: { type: int, default: 0, min: 0 }
       scrap_qty: { type: int, default: 0, min: 0 }
       sales_order_ref: { type: text, max_length: 64 }
+      sales_order_id: { type: uuid }
 
     indexes: [[stage, owner], [due_date]]
     rls:
@@ -345,6 +346,10 @@ actions:
     args:
       id: { type: uuid, required: true, description: Id. }
       stage: { type: text, required: true, max_length: 48, description: Chave da nova etapa. }
+    assertions:
+      - id: lock_order
+        sql: "select count(*) >= 0 from (select w.id from work_orders w where w.sales_order_id = (select sales_order_id from work_orders where id = :id) order by w.id for update) locked"
+        error: { code: LOCK_FAILED, message: Não foi possível mover a ordem. }
     mutations:
       - kind: update
         table: work_orders
@@ -357,6 +362,24 @@ actions:
           work_order_id: ":id"
           kind: moved
           text: ":stage"
+    emits:
+      - type: production.work_order_completed.v1
+        required: [work_order_id, order_id, number]
+        sql: |
+          select w.sales_order_id::text as subject, w.sales_order_id::text as correlation_id,
+                 'completed:' || w.sales_order_id::text as dedupe_key,
+                 jsonb_build_object('work_order_id', w.id, 'order_id', w.sales_order_id, 'number', w.sales_order_ref,
+                                    'title', 'Remessa ' || w.sales_order_ref, 'all_lines_done', true) as data
+          from work_orders w
+          where w.id = :id and w.sales_order_id is not null
+            and not exists (
+              select 1 from work_orders o left join stages s on s.entity = 'work_orders' and s.key = o.stage and s.deleted_at is null
+              where o.sales_order_id = w.sales_order_id and o.deleted_at is null
+                and o.stage not in ('concluida', 'cancelada') and coalesce(s.is_done, false) = false)
+            and exists (
+              select 1 from work_orders o left join stages s on s.entity = 'work_orders' and s.key = o.stage and s.deleted_at is null
+              where o.sales_order_id = w.sales_order_id and o.deleted_at is null
+                and o.stage <> 'cancelada' and (o.stage = 'concluida' or s.is_done))
     rate_limit: 120/min
 
   - id: update_work_order
@@ -511,6 +534,7 @@ actions:
       qty: { optional: true, description: Quantidade planejada. }
       due_date: { optional: true, description: Prazo prometido no pedido. }
       sales_order_ref: { description: Número do pedido de venda. }
+      sales_order_id: { optional: true, description: Id do pedido de venda. }
       client_ref: { description: Chave idempotente derivada do evento e da linha. }
     rate_limit: 120/min
 
@@ -589,3 +613,22 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:sales]
+
+subscribes:
+  - on: sales.order_confirmed.v1
+    action: intake_order_v1
+    for_each: lines
+    only: produced
+    groups: [production]
+    args:
+      title: "{{item.title}}"
+      product: "{{item.product}}"
+      qty: "{{item.qty}}"
+      due_date: "{{item.due_date}}"
+      sales_order_ref: "{{data.number}}"
+      sales_order_id: "{{event.correlationid}}"
+      client_ref: "{{uuid:event.id,item.line_id}}"
+  - on: sales.order_cancelled.v1
+    action: cancel_for_order_v1
+    groups: [production]
+    args: { order_number: "{{data.number}}" }

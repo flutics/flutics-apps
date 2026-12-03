@@ -29,7 +29,7 @@ flowchart LR
 |---|---|
 | Call an external API from an app | Yes: `call_webhook` actions (host allowlist, secrets vault) |
 | External script pushes data in | Yes: call an app action with an API token |
-| Event queue | Yes for platform events: transactional outbox and dispatcher (`internal/events`). Not yet for app business events |
+| Business events between apps | Merged in `flutics/flutics` (`emits`, `subscribes`, dispatcher); needs a server that includes it |
 | Scheduled app actions (poll every N min) | Not found |
 | Receive third-party webhooks | Not found |
 | Per-account OAuth to ad/social platforms | Not found (user OAuth exists for Snowflake) |
@@ -54,7 +54,7 @@ flowchart LR
 - **External carriers:** only a carrier name and tracking number. No connectors now.
 - **Later:** automatic tracking of external carriers, sold as a managed service. Not designed or priced. A quick search found no ratified cross-carrier standard, so it would need one adapter per carrier.
 
-Not yet wired: publishing `shipping.shipment_delivered.v1` from `report_tracking_v1` (needs the dispatcher).
+`report_tracking_v1` publishes `shipping.shipment_delivered.v1` for shipments that came from a sales order.
 
 ## Order of work
 

@@ -4,7 +4,7 @@ asyncapi: 3.1.0
 info:
   title: Flutics business events
   version: 0.1.0
-  description: Draft. Published by apps through a transactional outbox; delivered at least once, so consumers must be idempotent on the event id.
+  description: Declared in the app manifests (`emits`, `subscribes`). Published by apps through a transactional outbox; delivered at least once, so consumers must be idempotent on the event id.
 defaultContentType: application/cloudevents+json
 
 channels:
@@ -37,7 +37,7 @@ operations:
   publishInvoicePaid:      { action: send, channel: { $ref: '#/channels/billing.invoice_paid.v1' }, x-publisher: billing }
 
 x-subscriptions:
-  - { on: sales.order_confirmed.v1,            consumer: inventory, action: reserve_for_order_v1,  note: Reserve stock for the lines. }
+  - { on: sales.order_confirmed.v1,            consumer: inventory, action: reserve_for_order_v1,  note: "Not subscribed: Sales reserves stock itself when the order is confirmed.", status: planned }
   - { on: sales.order_confirmed.v1,            consumer: production, action: intake_order_v1,       note: Create one work order per produced line. }
   - { on: sales.order_confirmed.v1,            consumer: billing,    action: open_receivable_v1,    note: Open the receivable for the order total. }
   - { on: sales.order_cancelled.v1,            consumer: inventory, action: release_order_v1,      note: Release reservations. }
@@ -74,22 +74,24 @@ components:
         data: { type: object }
     OrderRef:
       type: object
-      required: [order_id, number, account_id, total_minor, currency]
+      required: [order_id, number, account_id, total_minor, currency, revision]
       properties:
+        revision: { type: integer }
+        customer: { type: string }
         order_id: { type: string, format: uuid }
         number: { type: string }
         account_id: { type: string, format: uuid }
         total_minor: { type: integer, description: Total in minor units. }
         currency: { type: string }
-        lines: { type: array, items: { type: object, required: [line_id, item_id, qty], properties: { line_id: { type: string }, item_id: { type: string }, qty: { type: number }, produced: { type: boolean } } } }
+        lines: { type: array, items: { type: object, required: [line_id, qty, produced], properties: { line_id: { type: string }, item_id: { type: [string, 'null'] }, product: { type: string }, title: { type: string }, qty: { type: integer }, due_date: { type: [string, 'null'], format: date }, produced: { type: boolean } } } }
     WorkOrderRef:
       type: object
-      required: [work_order_id, order_id, line_id]
-      properties: { work_order_id: { type: string }, order_id: { type: string, format: uuid }, line_id: { type: string }, qty: { type: number }, all_lines_done: { type: boolean } }
+      required: [work_order_id, order_id, number]
+      properties: { work_order_id: { type: string }, order_id: { type: string, format: uuid }, number: { type: string }, title: { type: string }, all_lines_done: { type: boolean } }
     ShipmentRef:
       type: object
       required: [shipment_id, order_id]
-      properties: { shipment_id: { type: string }, order_id: { type: string, format: uuid }, carrier: { type: string }, tracking: { type: string } }
+      properties: { shipment_id: { type: string }, order_id: { type: string, format: uuid }, carrier: { type: [string, 'null'] }, tracking: { type: [string, 'null'] } }
     InvoiceRef:
       type: object
       required: [invoice_id, order_id, paid_minor]
