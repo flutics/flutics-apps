@@ -1,8 +1,9 @@
 import { Button, Form, InputNumber, Space, Switch, Typography } from 'antd';
-import { toast, useAction, useQuery } from '@flutics/sdk';
+import { useQuery } from '@flutics/sdk';
 import { SampleDataBar } from '../components/SampleDataBar';
 import { tabularNums } from '../utils/formatMoney';
 import { PageHeader, Panel, queryFallback } from '../components/ui';
+import { useRun } from '../flutics-ui';
 
 type SettingsRow = {
   currency: string;
@@ -14,13 +15,11 @@ type SettingsRow = {
 
 export function SettingsPage() {
   const settings = useQuery<SettingsRow>('get_settings');
-  const save = useAction('save_settings');
+  const { run, busy } = useRun();
   const row = settings.rows[0];
 
   const saveSettings = async (vals: Partial<SettingsRow>) => {
-    await save.run(vals);
-    toast('Configurações salvas');
-    settings.refetch();
+    if (await run('save_settings', vals, 'Configurações salvas')) settings.refetch();
   };
 
   const fallback = queryFallback(settings, 'Ajustes');
@@ -57,7 +56,7 @@ export function SettingsPage() {
             <Form.Item name="quote_validity_days" label="Validade padrão de orçamento (dias)">
               <InputNumber min={1} max={365} style={tabularNums} />
             </Form.Item>
-            <Button type="primary" htmlType="submit" loading={save.loading}>
+            <Button type="primary" htmlType="submit" loading={busy === 'save_settings'}>
               Salvar
             </Button>
           </Form>

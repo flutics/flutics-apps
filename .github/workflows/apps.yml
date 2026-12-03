@@ -62,6 +62,21 @@ jobs:
       - uses: actions/checkout@v4
       - run: python3 -m unittest discover -s .github/scripts -p 'test_*.py' -v
 
+  app-tests:
+    name: App unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npx vitest run
+      - run: |
+          for app in sales billing inbox roadmap; do
+            npx vitest run -c "apps/$app/vitest.config.ts"
+          done
+
   export-sql-pg16:
     name: Billing export SQL (PG16)
     runs-on: ubuntu-latest
