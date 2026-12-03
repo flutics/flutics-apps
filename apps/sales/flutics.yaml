@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.1.1
+version: 0.1.2
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -1581,11 +1581,14 @@ actions:
     rate_limit: 5/min
 
   - id: mark_shipped_v1
-    description: Move o pedido para enviado quando a expedição despacha (contrato v1). Estado inválido devolve INVALID_STATE; o despachante trata como já aplicado.
+    description: Move o pedido para enviado quando a expedição despacha (contrato v1). Já aplicado devolve ALREADY_APPLIED; estado inalcançável devolve INVALID_STATE.
     kind: transaction
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
     assertions:
+      - id: not_done
+        sql: "select status not in ('shipped', 'delivered', 'closed') from sales_orders where id = :order_id for update"
+        error: { code: ALREADY_APPLIED, message: Esta etapa já foi aplicada ao pedido. }
       - id: valid_state
         sql: "select status in ('confirmed', 'in_fulfillment') from sales_orders where id = :order_id for update"
         error: { code: INVALID_STATE, message: Pedido não está em um estado que aceite esta etapa. }
@@ -1607,6 +1610,9 @@ actions:
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
     assertions:
+      - id: not_done
+        sql: "select status not in ('delivered', 'closed') from sales_orders where id = :order_id for update"
+        error: { code: ALREADY_APPLIED, message: Esta etapa já foi aplicada ao pedido. }
       - id: valid_state
         sql: "select status in ('confirmed', 'in_fulfillment', 'shipped') from sales_orders where id = :order_id for update"
         error: { code: INVALID_STATE, message: Pedido não está em um estado que aceite esta etapa. }
@@ -1628,6 +1634,9 @@ actions:
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
     assertions:
+      - id: not_done
+        sql: "select status not in ('closed') from sales_orders where id = :order_id for update"
+        error: { code: ALREADY_APPLIED, message: Esta etapa já foi aplicada ao pedido. }
       - id: valid_state
         sql: "select status in ('shipped', 'delivered') from sales_orders where id = :order_id for update"
         error: { code: INVALID_STATE, message: Pedido não está em um estado que aceite esta etapa. }

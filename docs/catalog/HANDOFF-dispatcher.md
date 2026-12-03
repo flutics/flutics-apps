@@ -28,9 +28,13 @@ Not built: `command-center.record_order_event_v1` (marked `status: planned`), an
 Idempotency conventions already in the actions:
 - `intake_order_v1`, `intake_shipment_v1`, `open_receivable_v1` take a required `client_ref` (uuid, unique). Pass a UUID v5 derived from `event.id` (plus `line_id` for production, one call per produced line).
 - `reserve_for_order_v1` and `release_order_v1` take a `source_key`; pass `event.id` plus the consumer name. A repeat fails with code `DUPLICATE`.
-- `cancel_for_order_v1`, `void_receivable_v1`, `release_invoice_v1` are naturally repeatable (no-op on second run).
+- `cancel_for_order_v1` is repeatable (no-op on second run). `void_receivable_v1` and `release_invoice_v1` are repeatable once the receivable exists, and return `NOT_READY` before that.
+- Rules the publishers must enforce, because the actions do not: `work_order_completed` is published only when all produced lines of the order are done (`intake_shipment_v1` creates a shipment unconditionally); `invoice_paid` is published only when the order's receivable is fully settled (`close_order_v1` closes unconditionally).
+- `release_invoice_v1` currently only marks the receivable `released`; it does not block invoice issuing yet.
 - `mark_shipped_v1`, `mark_delivered_v1`, `close_order_v1` return `INVALID_STATE` when the order is already past that step.
-- The dispatcher must treat `DUPLICATE` and `INVALID_STATE` as "already applied" (success, flagged `deduplicated`). Every other error is a failure to retry.
+- Error codes the dispatcher must understand: `DUPLICATE` and `ALREADY_APPLIED` mean already applied (success, flagged `deduplicated`). `NOT_READY` (billing release/void before the receivable exists) is retryable. `INVALID_STATE` means the order cannot take this step (for example never confirmed or cancelled): retry, then dead-letter; never treat it as success. Every other error is a failure to retry.
+- `mark_shipped_v1`, `mark_delivered_v1` and `close_order_v1` return `ALREADY_APPLIED` when the order is at or past the target state.
+- `open_receivable_v1` returns `DUPLICATE` if a receivable for the order exists.
 
 ## Build order
 
@@ -46,10 +50,10 @@ Do these in order; each step is shippable on its own.
    - Execute the consumer action as a service identity, passing the idempotency args described above, plus the CloudEvents envelope fields it needs.
    - Mark `dispatched_at` on the outbox row once every delivery row exists, not once they succeed.
 6. **Delivery state machine.** `pending` to `running` to `done`; `running` to `retrying` (exponential backoff with jitter, for example 10s, 1m, 5m, 30m, 2h) to `dead` after the cap (suggest 6 attempts). `dead` rows are never retried automatically. Order guarantee: per `correlation_id` (the order), deliver in `created_at` order; across orders no ordering.
-7. **Permissions.** The dispatcher runs as a service identity. It may call only an action that is exported to the publisher via `share_with` and named in an enabled subscription. Add the dispatcher's identity to the consumer-side authorization if `share_with: [app:publisher]` alone does not cover a platform caller (open question 2). Never let it call unexported actions.
+7. **Permissions.** The dispatcher runs as a service identity. It may call only an action that is exported to the publisher via `share_with` and named in an enabled subscription. Add the dispatcher's identity to the consumer-side authorization if `share_with: [app:publisher]` alone does not cover a platform caller (open question 2). Never let it call unexported actions. The new exported actions have no `require:`; the target tables' RLS still applies, so the service identity must belong to the groups those tables require (for example `finance` for `receivables`, `production` for `work_orders`) or the platform must run actions with a system role. Decide this in open question 2.
 8. **Control API.** Endpoints for the Automations tab: list event types and subscriptions with counters; pause/resume a subscription; list `dead` deliveries; retry one delivery; replay an event (creates new delivery rows with the same idempotency keys, so consumers dedupe). Gate by group `ops-admin`.
 9. **Observability.** Per-subscription counters (ok, retrying, dead), age of the oldest pending outbox row, and an alert when the outbox age or the dead count crosses a threshold; feed these into the command-center health export.
-10. **Wire the apps.** In each publisher add the `emits:` declarations: sales (`confirm_order` to `order_confirmed`, `cancel_order` to `order_cancelled`), production (when a work order reaches `concluida` and all lines of the order are done, `work_order_completed`), shipping (stage `transito` to `shipment_dispatched`, `entregue` to `shipment_delivered`), billing (payment that settles the invoice to `invoice_paid`). Patch-bump each app.
+10. **Wire the apps.** In each publisher add the `emits:` declarations: sales (`confirm_order` to `order_confirmed`, `cancel_order` to `order_cancelled`), production (when a work order reaches `concluida` and all lines of the order are done, `work_order_completed`), shipping (stage `transito` to `shipment_dispatched`, `entregue` to `shipment_delivered`), billing (payment that fully settles the order's receivable to `invoice_paid`). Patch-bump each app.
 11. **Replace the placeholders in command-center.** Back `Orders.tsx` and `Automations.tsx` with real queries/actions over step 8; the "Avançar" button should call the producing app's action, not edit local state.
 12. **End-to-end test.** Confirm an order in a test tenant and assert: outbox row written once, three deliveries on `order_confirmed`, work orders created once per produced line, receivable open, stock reserved. Then: kill the worker mid-batch and restart (no duplicates, no loss); make one consumer fail (retry, then `dead`, then manual retry succeeds); pause a subscription (no delivery, backlog preserved, resume drains it); replay an event (no duplicate side effects).
 
@@ -65,7 +69,7 @@ Do these in order; each step is shippable on its own.
 ## Definition of done
 
 - Events are written only inside the publisher's transaction.
-- Every subscription in `events.asyncapi.yaml` is delivered at least once and applied once.
+- Every non-`planned` subscription in `events.asyncapi.yaml` (11 of 12) is delivered at least once and applied once.
 - A failed delivery retries, then lands in `dead`, and can be retried or replayed from the Automations tab.
 - Pausing, resuming and replaying work without duplicates.
 - The end-to-end test in step 12 passes in CI.

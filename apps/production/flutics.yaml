@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.1.1
+version: 0.1.2
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -406,7 +406,7 @@ exports:
              count(*) filter (where s.is_done is not true and t.due_date between current_date and current_date + 3) as due_soon,
              max(t.updated_at) as updated_at
       from work_orders t left join stages s on s.entity = 'work_orders' and s.key = t.stage and s.deleted_at is null
-      where t.deleted_at is null
+      where t.deleted_at is null and t.stage <> 'cancelada'
     columns:
       active: int
       overdue: int

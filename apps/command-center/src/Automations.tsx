@@ -52,8 +52,8 @@ export function Automations() {
             {failures.map((f) => (
               <li key={f.id}>
                 <StatusGlyph status="critical" />
-                <div><b>{f.order}</b>, {name(f.sub).consumer}<br /><span className="cc-note">{f.reason} <span className="cc-mono">{name(f.sub).action}</span>, {f.at}</span></div>
-                <Button size="small" onClick={() => retry(f)}>Tentar de novo</Button>
+                <div><b>{f.order}</b>, {name(f.sub).consumer}<br /><span className="cc-note">{f.reason} <span className="cc-mono">{name(f.sub).action}</span>, {f.at}{!name(f.sub).on && '. Assinatura pausada: retome para tentar de novo.'}</span></div>
+                <Button size="small" disabled={!name(f.sub).on} title={name(f.sub).on ? undefined : 'Retome a assinatura para tentar de novo'} onClick={() => retry(f)}>Tentar de novo</Button>
               </li>
             ))}
           </ul>

@@ -5,35 +5,46 @@ export interface PNode { id: string; kind: NodeKind; name: string; app?: string;
 export interface PEdge { from: string; to: string; event?: string }
 export interface Process { nodes: PNode[]; edges: PEdge[]; lanes: string[]; cols: number }
 
-const attr = (s: string, k: string) => new RegExp(`${k}="([^"]*)"`).exec(s)?.[1];
+const attr = (s: string, k: string) => new RegExp(`${k}=["']([^"']*)["']`).exec(s)?.[1];
 
 /** Reads the BPMN subset used by the catalog and lays it out as swimlanes by app. Message events become labels on the edge they sit on. */
 export function parseProcess(xml: string = ORDER_TO_CASH_BPMN): Process {
-  const messages = new Map([...xml.matchAll(/<message\b([^>]*)\/>/g)].map((m) => [attr(m[1], 'id')!, attr(m[1], 'name')!]));
+  xml = xml.replace(/<!--[\s\S]*?-->/g, '');
+  const messages = new Map([...xml.matchAll(/<(?:\w+:)?message\b([^>]*)\/>/g)].map((m) => [attr(m[1], 'id')!, attr(m[1], 'name')!]));
   const raw = new Map<string, { kind: NodeKind | 'event'; name: string; app?: string; message?: string }>();
-  for (const m of xml.matchAll(/<(startEvent|endEvent|task|parallelGateway|intermediateThrowEvent)\b([^>]*?)(\/>|>([\s\S]*?)<\/\1>)/g)) {
+  for (const m of xml.matchAll(/<(?:\w+:)?(startEvent|endEvent|task|parallelGateway|intermediateThrowEvent)\b([^>]*?)(\/>|>([\s\S]*?)<\/(?:\w+:)?\1>)/g)) {
     const [, tag, a, , body] = m;
     const kind = tag === 'startEvent' ? 'start' : tag === 'endEvent' ? 'end' : tag === 'task' ? 'task' : tag === 'parallelGateway' ? 'gateway' : 'event';
     raw.set(attr(a, 'id')!, { kind, name: attr(a, 'name') ?? '', app: attr(a, 'f:app'), message: messages.get(attr(body ?? '', 'messageRef') ?? '') });
   }
-  const flows = [...xml.matchAll(/<sequenceFlow\b([^>]*)\/>/g)].map((m) => ({ from: attr(m[1], 'sourceRef')!, to: attr(m[1], 'targetRef')! }));
+  const flows = [...xml.matchAll(/<(?:\w+:)?sequenceFlow\b([^>]*)\/>/g)].map((m) => ({ from: attr(m[1], 'sourceRef')!, to: attr(m[1], 'targetRef')! }));
 
   // Collapse events: a -> event -> b becomes a -> b labelled with the event.
   const edges: PEdge[] = [];
   for (const f of flows) {
     if (raw.get(f.from)?.kind === 'event') continue;
     let to = f.to; let event: string | undefined;
-    while (raw.get(to)?.kind === 'event') {
+    const seen = new Set<string>();
+    while (raw.get(to)?.kind === 'event' && !seen.has(to)) {
+      seen.add(to);
       event = raw.get(to)!.message;
-      to = flows.find((x) => x.from === to)!.to;
+      const next = flows.find((x) => x.from === to);
+      if (!next) { to = ''; break; }
+      to = next.to;
     }
-    edges.push({ from: f.from, to, event });
+    if (raw.has(to)) edges.push({ from: f.from, to, event });
   }
 
   const ids = [...raw.keys()].filter((id) => raw.get(id)!.kind !== 'event');
   const col = new Map<string, number>();
+  // Rework loops are cut: a node already being visited counts as depth -1.
+  const visiting = new Set<string>();
   const depth = (id: string): number => {
-    if (!col.has(id)) col.set(id, Math.max(-1, ...edges.filter((e) => e.to === id).map((e) => depth(e.from))) + 1);
+    if (col.has(id)) return col.get(id)!;
+    if (visiting.has(id)) return -1;
+    visiting.add(id);
+    col.set(id, Math.max(-1, ...edges.filter((e) => e.to === id).map((e) => depth(e.from))) + 1);
+    visiting.delete(id);
     return col.get(id)!;
   };
   ids.forEach(depth);
@@ -56,5 +67,5 @@ export function parseProcess(xml: string = ORDER_TO_CASH_BPMN): Process {
     const r = raw.get(id)!;
     return { id, kind: r.kind as NodeKind, name: r.name, app: r.app, lane: lane.get(id)!, col: col.get(id)!, row: lanes.indexOf(lane.get(id)!) };
   });
-  return { nodes, edges, lanes, cols: Math.max(...nodes.map((n) => n.col)) + 1 };
+  return { nodes, edges, lanes, cols: Math.max(0, ...nodes.map((n) => n.col)) + 1 };
 }

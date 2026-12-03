@@ -43,10 +43,10 @@ x-subscriptions:
   - { on: sales.order_cancelled.v1,            consumer: inventory, action: release_order_v1,      note: Release reservations. }
   - { on: sales.order_cancelled.v1,            consumer: production, action: cancel_for_order_v1,   note: Cancel open work orders. }
   - { on: sales.order_cancelled.v1,            consumer: billing,    action: void_receivable_v1,    note: Void the receivable. }
-  - { on: production.work_order_completed.v1,  consumer: shipping,   action: intake_shipment_v1,    note: Create the shipment when all lines of the order are done. }
+  - { on: production.work_order_completed.v1,  consumer: shipping,   action: intake_shipment_v1,    note: Create the shipment; the publisher emits only when all lines of the order are done. }
   - { on: shipping.shipment_dispatched.v1,     consumer: sales,      action: mark_shipped_v1,       note: Move the order to shipped. }
   - { on: shipping.shipment_delivered.v1,      consumer: sales,      action: mark_delivered_v1,     note: Move the order to delivered. }
-  - { on: shipping.shipment_delivered.v1,      consumer: billing,    action: release_invoice_v1,    note: Allow invoicing. }
+  - { on: shipping.shipment_delivered.v1,      consumer: billing,    action: release_invoice_v1,    note: Mark the receivable released (does not block invoice issuing yet). }
   - { on: billing.invoice_paid.v1,             consumer: sales,      action: close_order_v1,        note: Close the order. }
   - { on: sales.order_confirmed.v1,            consumer: command-center, action: record_order_event_v1, note: "Feed the order pipeline. Planned: the action does not exist yet.", status: planned }
 
@@ -57,7 +57,7 @@ components:
     WorkOrderCompleted:   { name: production.work_order_completed.v1, payload: { $ref: '#/components/schemas/WorkOrderRef' } }
     ShipmentDispatched:   { name: shipping.shipment_dispatched.v1,    payload: { $ref: '#/components/schemas/ShipmentRef' } }
     ShipmentDelivered:    { name: shipping.shipment_delivered.v1,     payload: { $ref: '#/components/schemas/ShipmentRef' } }
-    InvoicePaid:          { name: billing.invoice_paid.v1,            payload: { $ref: '#/components/schemas/InvoiceRef' } }
+    InvoicePaid:          { description: Published only when the order's receivable is fully settled., name: billing.invoice_paid.v1,            payload: { $ref: '#/components/schemas/InvoiceRef' } }
   schemas:
     # Envelope (CloudEvents 1.0 attributes) wrapped around every payload below.
     Envelope:
