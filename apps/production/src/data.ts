@@ -10,6 +10,7 @@ export const STAGES: Stage[] = [
   { key: 'producao', label: 'Em produção', color: '#F2A33A', wip: 5 },
   { key: 'inspecao', label: 'Inspeção', color: '#A78BFA', wip: 3 },
   { key: 'concluida', label: 'Concluída', color: '#2FBF71' },
+  { key: 'cancelada', label: 'Cancelada', color: '#98A2B3' }, // target of cancel_for_order_v1
 ];
 export const DEFAULT_CONFIG: Config = { widgets: {}, density: 'comfortable', stages: STAGES, fields: [{ key: 'f_lote', label: 'Lote da matéria-prima', type: 'text' }] };
 

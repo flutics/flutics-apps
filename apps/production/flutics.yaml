@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.1.0
+version: 0.1.1
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -369,6 +369,32 @@ actions:
       progress: { optional: true, description: Avanço de 0 a 100. }
     rate_limit: 120/min
 
+  - id: intake_order_v1
+    description: Cria uma ordem de produção para uma linha de pedido confirmado (contrato v1). Chame uma vez por linha produzida; client_ref é a chave idempotente.
+    kind: insert_data
+    table: work_orders
+    args:
+      title: { description: Título da ordem. }
+      product: { optional: true, description: Produto a fabricar. }
+      qty: { optional: true, description: Quantidade planejada. }
+      due_date: { optional: true, description: Prazo prometido no pedido. }
+      sales_order_ref: { description: Número do pedido de venda. }
+      client_ref: { description: Chave idempotente derivada do evento e da linha. }
+    rate_limit: 120/min
+
+  - id: cancel_for_order_v1
+    description: Cancela as ordens de produção abertas de um pedido cancelado (contrato v1). Repetir a chamada não tem efeito adicional.
+    kind: transaction
+    args:
+      order_number: { type: text, required: true, max_length: 64, description: Número do pedido de venda. }
+    mutations:
+      - kind: update
+        table: work_orders
+        where: "sales_order_ref = :order_number and stage not in ('concluida', 'cancelada')"
+        set:
+          stage: cancelada
+    rate_limit: 120/min
+
 exports:
   - name: health_v1
     description: Sinais de saúde da área para o Centro de comando.
@@ -386,3 +412,13 @@ exports:
       overdue: int
       due_soon: int
       updated_at: timestamp
+
+  - name: intake_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: cancel_for_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
