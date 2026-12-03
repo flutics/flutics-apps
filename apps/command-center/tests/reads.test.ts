@@ -35,4 +35,12 @@ describe('access guards match the exporters', () => {
     const guard = own.match(new RegExp(`([^\\n]*) as ${alias}[,)]`))![1]!;
     expect([...groups(guard)].sort()).toEqual(readers(name));
   });
+
+  it('shows pipeline orders to everyone who sees sales health, even without account access', () => {
+    expect(manifest('sales')).toContain('from sales_orders o left join accounts a');
+    const sales = groups(health.find((m) => m[1] === 'sales')![2]!);
+    const src = manifest('sales');
+    const orders = groups(src.slice(src.indexOf('\n  sales_orders:\n')).match(/\n      select: "(.*)"/)![1]!);
+    expect([...sales].sort()).toEqual([...orders].sort());
+  });
 });

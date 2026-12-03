@@ -91,9 +91,9 @@ queries:
                          has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as shipping) v
       left join order_progress_v1 p on v.production and p.order_number = o.number
       left join (
-        select order_number, count(*) as total, count(*) filter (where delivered_at is not null) as delivered,
+        select order_number, count(*) as total, count(*) filter (where delivered) as delivered,
                (array_agg(stage order by updated_at desc, id))[1] as stage,
-               (array_agg(issue order by updated_at desc, id) filter (where issue is not null and delivered_at is null))[1] as issue
+               (array_agg(issue order by updated_at desc, id) filter (where issue is not null and not delivered))[1] as issue
         from order_shipments_v1 group by order_number
       ) s on v.shipping and s.order_number = o.number
       where (:status is null or o.status = :status)
