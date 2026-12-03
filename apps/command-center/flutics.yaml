@@ -73,6 +73,7 @@ queries:
       select 'legal' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('legal') or has_group('ops-admin') as ok) v
       left join legal_health_v1 h on v.ok
+      order by slug
     rate_limit: 60/min
 
   - id: order_pipeline
