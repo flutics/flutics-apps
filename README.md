@@ -40,7 +40,7 @@ flutics validate apps/<slug>
 
 The pre-commit hook runs [`scripts/check.sh`](scripts/check.sh): TypeScript, manifest validation for touched apps, and a scan for disallowed product/host strings.
 
-Modal check against a running Flutics server (apps published, a user in every app group, one roadmap board):
+Modal check against a running Flutics server (apps published; a user in every app group who can see a roadmap board; run `npm ci` and `npx playwright install chromium` first):
 
 ```bash
 E2E_URL=... E2E_WORKSPACE=... E2E_EMAIL=... E2E_PASSWORD=... npx playwright test -c e2e/playwright.config.ts
