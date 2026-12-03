@@ -1,0 +1,21 @@
+manifest: 1
+name: Centro de comando
+slug: command-center
+version: 0.1.0
+description: Visão geral da saúde da empresa por área.
+category: Platform
+color: "#234A3A"
+toolchain: "2026.10"
+owners: [group:ops-admin]
+agent: all
+
+tables:
+  settings:
+    columns:
+      singleton: { type: text, required: true, unique: true, default: "main", max_length: 16 }
+      demo_mode: { type: boolean, default: true }
+    rls:
+      select: "has_group('viewer') or has_group('exec') or has_group('ops-admin')"
+      insert: "has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+      delete: "false"
