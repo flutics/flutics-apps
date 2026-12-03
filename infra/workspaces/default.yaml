@@ -31,6 +31,26 @@ groups:
     description: Operations administration
   - name: viewer
     description: Read-only access to app data
+  - name: marketing
+    description: Campaigns and content
+  - name: marketing-manager
+    description: Marketing approvals
+  - name: production
+    description: Shop floor and work orders
+  - name: production-manager
+    description: Production planning and stations
+  - name: shipping
+    description: Dispatch and deliveries
+  - name: shipping-manager
+    description: Shipping approvals and carriers
+  - name: people
+    description: HR records and requests
+  - name: people-manager
+    description: HR approvals
+  - name: legal
+    description: Contracts and deadlines
+  - name: legal-manager
+    description: Legal approvals
 
 settings:
   sharing_enabled: false

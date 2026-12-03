@@ -1,0 +1,445 @@
+manifest: 1
+name: Produção
+slug: production
+version: 0.1.3
+description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
+category: Operations
+color: "#C46A0E"
+toolchain: "2026.10"
+owners: [group:production-manager, group:ops-admin]
+agent: all
+
+tables:
+  settings:
+    columns:
+      singleton: { type: text, required: true, unique: true, default: main, max_length: 16 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      locale: { type: text, default: "pt-BR", max_length: 16 }
+      timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
+      demo_mode: { type: boolean, default: true }
+
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+      delete: "false"
+
+  stages:
+    columns:
+      entity: { type: text, required: true, max_length: 32 }
+      key: { type: text, required: true, max_length: 48 }
+      label: { type: text, required: true, max_length: 48 }
+      color: { type: text, default: "#8B95A5", max_length: 9 }
+      wip_limit: { type: int, min: 0, max: 99 }
+      position: { type: int, default: 0 }
+      is_done: { type: boolean, default: false }
+    indexes: [[entity, position]]
+    hooks:
+      - "create unique index if not exists stages_entity_key_uq on {schema}.stages (entity, key) where deleted_at is null"
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('ops-admin') or has_group('production-manager')"
+      update: "has_group('ops-admin') or has_group('production-manager')"
+      delete: "has_group('ops-admin') or has_group('production-manager')"
+
+  custom_fields:
+    columns:
+      entity: { type: text, required: true, max_length: 32 }
+      key: { type: text, required: true, max_length: 48 }
+      label: { type: text, required: true, max_length: 64 }
+      field_type: { type: enum, values: [text, number, date], default: text }
+      position: { type: int, default: 0 }
+    hooks:
+      - "create unique index if not exists custom_fields_entity_key_uq on {schema}.custom_fields (entity, key) where deleted_at is null"
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('ops-admin') or has_group('production-manager')"
+      update: "has_group('ops-admin') or has_group('production-manager')"
+      delete: "has_group('ops-admin') or has_group('production-manager')"
+
+  layouts:
+    columns:
+      owner: { type: user, required: true, default: $user_id }
+      widgets: { type: json }
+      density: { type: enum, values: [comfortable, compact], default: comfortable }
+    hooks:
+      - "create unique index if not exists layouts_owner_uq on {schema}.layouts (owner) where deleted_at is null"
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('production') or has_group('ops-admin')"
+      update: "has_group('production') or has_group('ops-admin')"
+      delete: "has_group('production') or has_group('ops-admin')"
+
+  work_orders:
+    columns:
+      title: { type: text, required: true, max_length: 240 }
+      subtitle: { type: text, max_length: 400 }
+      stage: { type: text, required: true, default: planejada, max_length: 48 }
+      owner: { type: user, default: $user_id }
+      due_date: { type: date }
+      amount_minor: { type: bigint, default: 0, min: 0 }
+      progress: { type: int, default: 0, min: 0, max: 100 }
+      flag: { type: enum, values: [high, normal, low], default: normal }
+      tags: { type: json }
+      custom: { type: json }
+      client_ref: { type: uuid, unique: true }
+      product: { type: text, max_length: 240 }
+      station: { type: text, max_length: 64 }
+      qty: { type: int, default: 0, min: 0 }
+      produced_qty: { type: int, default: 0, min: 0 }
+      scrap_qty: { type: int, default: 0, min: 0 }
+      sales_order_ref: { type: text, max_length: 64 }
+
+    indexes: [[stage, owner], [due_date]]
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('production') or has_group('ops-admin')"
+      update: "has_group('production') or has_group('ops-admin')"
+      delete: "has_group('production') or has_group('ops-admin')"
+
+  work_orders_events:
+    columns:
+      work_order_id: { type: ref, table: work_orders, required: true, on_delete: cascade }
+      kind: { type: enum, values: [created, moved, updated, note], required: true }
+      text: { type: text, max_length: 400 }
+      at: { type: timestamp, default: $now }
+      by: { type: user, default: $user_id }
+    indexes: [[work_order_id, at]]
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('production') or has_group('ops-admin')"
+      update: "has_group('production') or has_group('ops-admin')"
+      delete: "has_group('production') or has_group('ops-admin')"
+
+  stations:
+    columns:
+      name: { type: text, required: true, unique: true, max_length: 64 }
+      kind: { type: text, max_length: 48 }
+      status: { type: enum, values: [running, setup, down, idle], default: idle }
+      capacity_per_hour: { type: int, default: 0, min: 0 }
+      current_order_id: { type: ref, table: work_orders, on_delete: "set null" }
+      status_note: { type: text, max_length: 200 }
+      position: { type: int, default: 0 }
+      active: { type: boolean, default: true }
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('production-manager') or has_group('ops-admin')"
+      update: "has_group('production') or has_group('ops-admin')"
+      delete: "has_group('production-manager') or has_group('ops-admin')"
+
+  downtime_events:
+    columns:
+      station_id: { type: ref, table: stations, required: true, on_delete: cascade }
+      cause: { type: enum, values: [tool_change, material_shortage, corrective_maintenance, setup, quality_adjustment, other], default: other }
+      started_at: { type: timestamp, default: $now }
+      ended_at: { type: timestamp }
+      note: { type: text, max_length: 400 }
+    indexes: [[station_id, started_at]]
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('production') or has_group('ops-admin')"
+      update: "has_group('production') or has_group('ops-admin')"
+      delete: "has_group('production-manager') or has_group('ops-admin')"
+
+queries:
+  - id: stages_list
+    description: Etapas configuradas do quadro, em ordem.
+    sql: |
+      select key, label, color, wip_limit, position, is_done from stages
+      where entity = 'work_orders' and deleted_at is null order by position, key
+    rate_limit: 120/min
+
+  - id: custom_fields_list
+    description: Campos personalizados definidos para ordens de produção.
+    sql: |
+      select key, label, field_type, position from custom_fields
+      where entity = 'work_orders' and deleted_at is null order by position, key
+    rate_limit: 120/min
+
+  - id: my_layout
+    description: Preferências de layout (painéis visíveis e densidade) da pessoa atual.
+    sql: |
+      select widgets, density from layouts
+      where owner = flutics_rt.current_user_id() and deleted_at is null order by id limit 1
+    rate_limit: 120/min
+
+  - id: work_orders_list
+    description: Lista ordens de produção com filtros por etapa, responsável, atraso e texto.
+    sql: |
+      select t.id, t.title, t.subtitle, t.stage, t.owner, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.product, t.station, t.qty, t.produced_qty, t.scrap_qty, t.sales_order_ref,
+             (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
+      from work_orders t
+      left join stages s on s.entity = 'work_orders' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null
+        and (:stage is null or t.stage = :stage)
+        and (:owner is null or t.owner = :owner)
+        and (:overdue is null or :overdue = false or (t.due_date < current_date and coalesce(s.is_done, false) = false))
+        and (:q is null or t.title ilike '%'||:q||'%' or coalesce(t.subtitle,'') ilike '%'||:q||'%')
+      order by t.due_date nulls last, t.title, t.id
+      limit coalesce(:limit, 100) offset coalesce(:offset, 0)
+    args:
+      stage: { type: text, optional: true, max_length: 48, description: Filtrar por etapa (chave). }
+      owner: { type: uuid, optional: true, description: Filtrar por responsável. }
+      overdue: { type: boolean, optional: true, description: Somente itens atrasados. }
+      q: { type: text, optional: true, max_length: 120, description: Busca por título ou subtítulo. }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 500, description: Tamanho da página. }
+      offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
+    rate_limit: 120/min
+
+  - id: work_order_detail
+    description: Detalhe completo de uma ordem de produção.
+    sql: |
+      select * from work_orders where id = :work_order_id and deleted_at is null order by id
+    args:
+      work_order_id: { type: uuid, required: true, description: Id. }
+    rate_limit: 120/min
+
+  - id: work_orders_events_list
+    description: Histórico de uma ordem de produção, do mais recente ao mais antigo.
+    sql: |
+      select e.id, e.kind, e.text, e.at, e.by, u.name as by_name
+      from work_orders_events e left join flutics_users u on u.id = e.by
+      where e.work_order_id = :work_order_id and e.deleted_at is null order by e.at desc, e.id
+    args:
+      work_order_id: { type: uuid, required: true, description: Id. }
+    rate_limit: 120/min
+
+  - id: stage_summary
+    description: Quantidade, valor e atrasos por etapa, base do quadro e dos painéis.
+    sql: |
+      select t.stage, count(*) as n, coalesce(sum(t.amount_minor), 0) as amount_minor,
+             count(*) filter (where t.due_date < current_date) as overdue
+      from work_orders t where t.deleted_at is null group by t.stage order by t.stage
+    rate_limit: 120/min
+
+  - id: stations_status
+    description: Estado atual de cada estação e da ordem em curso.
+    sql: |
+      select s.id, s.name, s.kind, s.status, s.capacity_per_hour, s.status_note,
+             w.title as order_title, w.qty, w.produced_qty
+      from stations s left join work_orders w on w.id = s.current_order_id and w.deleted_at is null
+      where s.deleted_at is null and s.active is not false order by s.position, s.name, s.id
+    rate_limit: 120/min
+
+  - id: downtime_by_cause
+    description: Minutos parados por causa em um período.
+    sql: |
+      select cause, round(sum(extract(epoch from (coalesce(ended_at, now()) - started_at)) / 60))::int as minutes
+      from downtime_events
+      where deleted_at is null and started_at >= coalesce(:from, now() - interval '7 days')
+      group by cause order by minutes desc
+    args:
+      from: { type: timestamp, optional: true, description: Início do período. }
+    rate_limit: 120/min
+
+actions:
+  - id: create_work_order
+    description: Cria uma ordem de produção.
+    kind: insert_data
+    require: production
+    table: work_orders
+    args:
+      title: { description: Título. }
+      subtitle: { optional: true, description: Subtítulo ou resumo. }
+      stage: { optional: true, description: Chave da etapa inicial. }
+      owner: { optional: true, description: Responsável. }
+      due_date: { optional: true, description: Prazo. }
+      amount_minor: { optional: true, description: Valor em centavos. }
+      flag: { optional: true, description: "Prioridade: high, normal ou low."  }
+      tags: { optional: true, description: Lista de etiquetas. }
+      custom: { optional: true, description: Valores dos campos personalizados. }
+      client_ref: { optional: true, description: Chave idempotente do cliente. }
+      product: { optional: true, description: Produto. }
+      station: { optional: true, description: Estação principal. }
+      qty: { optional: true, description: Quantidade planejada. }
+      sales_order_ref: { optional: true, description: Número do pedido de venda. }
+    rate_limit: 60/min
+
+  - id: move_work_order
+    description: Move uma ordem de produção para outra etapa e registra no histórico.
+    kind: transaction
+    require: production
+    args:
+      id: { type: uuid, required: true, description: Id. }
+      stage: { type: text, required: true, max_length: 48, description: Chave da nova etapa. }
+    mutations:
+      - kind: update
+        table: work_orders
+        where: "id = :id"
+        set:
+          stage: ":stage"
+      - kind: insert
+        table: work_orders_events
+        args:
+          work_order_id: ":id"
+          kind: moved
+          text: ":stage"
+    rate_limit: 120/min
+
+  - id: update_work_order
+    description: Atualiza campos de uma ordem de produção; o id é obrigatório (para criar use create_work_order).
+    kind: merge_data
+    require: production
+    table: work_orders
+    args:
+      id: { optional: true, description: Id para atualizar. }
+      title: { optional: true, description: Título. }
+      subtitle: { optional: true, description: Subtítulo. }
+      owner: { optional: true, description: Responsável. }
+      due_date: { optional: true, description: Prazo. }
+      amount_minor: { optional: true, description: Valor em centavos. }
+      progress: { optional: true, description: Avanço de 0 a 100. }
+      flag: { optional: true, description: Prioridade. }
+      custom: { optional: true, description: Campos personalizados. }
+    rate_limit: 120/min
+
+  - id: save_stage
+    description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
+    kind: merge_data
+    upsert: true
+    require: production-manager
+    table: stages
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      entity: { description: Entidade do quadro. }
+      key: { description: Chave estável da etapa. }
+      label: { description: Nome exibido. }
+      color: { optional: true, description: Cor em hexadecimal. }
+      wip_limit: { optional: true, description: Limite de itens em andamento. }
+      position: { optional: true, description: Ordem. }
+      is_done: { optional: true, description: Etapa final. }
+    rate_limit: 60/min
+
+  - id: save_custom_field
+    description: Cria ou edita um campo personalizado.
+    kind: merge_data
+    upsert: true
+    require: production-manager
+    table: custom_fields
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      entity: { description: Entidade. }
+      key: { description: Chave estável. }
+      label: { description: Nome exibido. }
+      field_type: { optional: true, description: "text, number ou date."  }
+      position: { optional: true, description: Ordem. }
+    rate_limit: 60/min
+
+  - id: save_layout
+    description: Salva painéis visíveis e densidade da pessoa atual.
+    kind: merge_data
+    upsert: true
+    require: production
+    table: layouts
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      widgets: { optional: true, description: Mapa painel para visível. }
+      density: { optional: true, description: comfortable ou compact. }
+    rate_limit: 60/min
+
+  - id: save_station
+    description: Cria ou edita uma estação do chão de fábrica (nome, tipo, capacidade, ordem). Use active=false para retirar uma estação sem apagar o histórico de paradas.
+    kind: merge_data
+    upsert: true
+    require: production-manager
+    table: stations
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      name: { optional: true, description: Nome exibido; obrigatório ao criar. }
+      kind: { optional: true, description: Tipo da estação. }
+      capacity_per_hour: { optional: true, description: Capacidade por hora. }
+      position: { optional: true, description: Ordem no chão de fábrica. }
+      active: { optional: true, description: Falso retira a estação. }
+    rate_limit: 60/min
+
+  - id: set_station_status
+    description: Altera o estado de uma estação (produzindo, setup, parada ou ociosa).
+    kind: merge_data
+    require: production
+    table: stations
+    args:
+      id: { description: Id da estação. }
+      status: { description: Novo estado. }
+      status_note: { optional: true, description: Observação. }
+      current_order_id: { optional: true, description: Ordem em curso. }
+    rate_limit: 120/min
+
+  - id: log_downtime
+    description: Registra uma parada de estação com a causa.
+    kind: insert_data
+    require: production
+    table: downtime_events
+    args:
+      station_id: { description: Estação parada. }
+      cause: { description: Causa da parada. }
+      started_at: { optional: true, description: Início; padrão agora. }
+      ended_at: { optional: true, description: Fim da parada se houver. }
+      note: { optional: true, description: Observação. }
+    rate_limit: 120/min
+
+  - id: report_output
+    description: Apura quantidade produzida e refugo de uma ordem.
+    kind: merge_data
+    require: production
+    table: work_orders
+    args:
+      id: { description: Id da ordem. }
+      produced_qty: { description: Total produzido até agora. }
+      scrap_qty: { optional: true, description: Total refugado. }
+      progress: { optional: true, description: Avanço de 0 a 100. }
+    rate_limit: 120/min
+
+  - id: intake_order_v1
+    description: Cria uma ordem de produção para uma linha de pedido confirmado (contrato v1). Chame uma vez por linha produzida; client_ref é a chave idempotente.
+    kind: insert_data
+    table: work_orders
+    args:
+      title: { description: Título da ordem. }
+      product: { optional: true, description: Produto a fabricar. }
+      qty: { optional: true, description: Quantidade planejada. }
+      due_date: { optional: true, description: Prazo prometido no pedido. }
+      sales_order_ref: { description: Número do pedido de venda. }
+      client_ref: { description: Chave idempotente derivada do evento e da linha. }
+    rate_limit: 120/min
+
+  - id: cancel_for_order_v1
+    description: Cancela as ordens de produção abertas de um pedido cancelado (contrato v1). Repetir a chamada não tem efeito adicional.
+    kind: transaction
+    args:
+      order_number: { type: text, required: true, max_length: 64, description: Número do pedido de venda. }
+    mutations:
+      - kind: update
+        optional: true
+        table: work_orders
+        where: "sales_order_ref = :order_number and stage not in ('concluida', 'cancelada')"
+        set:
+          stage: cancelada
+    rate_limit: 120/min
+
+exports:
+  - name: health_v1
+    description: Sinais de saúde da área para o Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select count(*) filter (where s.is_done is not true) as active,
+             count(*) filter (where s.is_done is not true and t.due_date < current_date) as overdue,
+             count(*) filter (where s.is_done is not true and t.due_date between current_date and current_date + 3) as due_soon,
+             max(t.updated_at) as updated_at
+      from work_orders t left join stages s on s.entity = 'work_orders' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null and t.stage <> 'cancelada'
+    columns:
+      active: int
+      overdue: int
+      due_soon: int
+      updated_at: timestamp
+
+  - name: intake_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: cancel_for_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]

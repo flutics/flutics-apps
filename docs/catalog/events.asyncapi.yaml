@@ -1,0 +1,96 @@
+# Event contracts between Flutics apps. AsyncAPI 3.1; envelope follows CloudEvents 1.0.
+# Rule: an app may only publish events under its own slug. Names are versioned; breaking changes get a new .vN.
+asyncapi: 3.1.0
+info:
+  title: Flutics business events
+  version: 0.1.0
+  description: Draft. Published by apps through a transactional outbox; delivered at least once, so consumers must be idempotent on the event id.
+defaultContentType: application/cloudevents+json
+
+channels:
+  sales.order_confirmed.v1:
+    address: sales.order_confirmed.v1
+    messages: { m: { $ref: '#/components/messages/OrderConfirmed' } }
+  sales.order_cancelled.v1:
+    address: sales.order_cancelled.v1
+    messages: { m: { $ref: '#/components/messages/OrderCancelled' } }
+  production.work_order_completed.v1:
+    address: production.work_order_completed.v1
+    messages: { m: { $ref: '#/components/messages/WorkOrderCompleted' } }
+  shipping.shipment_dispatched.v1:
+    address: shipping.shipment_dispatched.v1
+    messages: { m: { $ref: '#/components/messages/ShipmentDispatched' } }
+  shipping.shipment_delivered.v1:
+    address: shipping.shipment_delivered.v1
+    messages: { m: { $ref: '#/components/messages/ShipmentDelivered' } }
+  billing.invoice_paid.v1:
+    address: billing.invoice_paid.v1
+    messages: { m: { $ref: '#/components/messages/InvoicePaid' } }
+
+# Who publishes and who reacts. `action` is an exported action of the consumer app (protected, share_with the publisher).
+operations:
+  publishOrderConfirmed:   { action: send, channel: { $ref: '#/channels/sales.order_confirmed.v1' }, x-publisher: sales }
+  publishOrderCancelled:   { action: send, channel: { $ref: '#/channels/sales.order_cancelled.v1' }, x-publisher: sales }
+  publishWorkOrderDone:    { action: send, channel: { $ref: '#/channels/production.work_order_completed.v1' }, x-publisher: production }
+  publishDispatched:       { action: send, channel: { $ref: '#/channels/shipping.shipment_dispatched.v1' }, x-publisher: shipping }
+  publishDelivered:        { action: send, channel: { $ref: '#/channels/shipping.shipment_delivered.v1' }, x-publisher: shipping }
+  publishInvoicePaid:      { action: send, channel: { $ref: '#/channels/billing.invoice_paid.v1' }, x-publisher: billing }
+
+x-subscriptions:
+  - { on: sales.order_confirmed.v1,            consumer: inventory, action: reserve_for_order_v1,  note: Reserve stock for the lines. }
+  - { on: sales.order_confirmed.v1,            consumer: production, action: intake_order_v1,       note: Create one work order per produced line. }
+  - { on: sales.order_confirmed.v1,            consumer: billing,    action: open_receivable_v1,    note: Open the receivable for the order total. }
+  - { on: sales.order_cancelled.v1,            consumer: inventory, action: release_order_v1,      note: Release reservations. }
+  - { on: sales.order_cancelled.v1,            consumer: production, action: cancel_for_order_v1,   note: Cancel open work orders. }
+  - { on: sales.order_cancelled.v1,            consumer: billing,    action: void_receivable_v1,    note: Void the receivable. }
+  - { on: production.work_order_completed.v1,  consumer: shipping,   action: intake_shipment_v1,    note: Create the shipment; the publisher emits only when all lines of the order are done. }
+  - { on: shipping.shipment_dispatched.v1,     consumer: sales,      action: mark_shipped_v1,       note: Move the order to shipped. }
+  - { on: shipping.shipment_delivered.v1,      consumer: sales,      action: mark_delivered_v1,     note: Move the order to delivered. }
+  - { on: shipping.shipment_delivered.v1,      consumer: billing,    action: release_invoice_v1,    note: Mark the receivable released (does not block invoice issuing yet). }
+  - { on: billing.invoice_paid.v1,             consumer: sales,      action: close_order_v1,        note: Close the order. }
+  - { on: sales.order_confirmed.v1,            consumer: command-center, action: record_order_event_v1, note: "Feed the order pipeline. Planned: the action does not exist yet.", status: planned }
+
+components:
+  messages:
+    OrderConfirmed:       { name: sales.order_confirmed.v1,           payload: { $ref: '#/components/schemas/OrderRef' } }
+    OrderCancelled:       { name: sales.order_cancelled.v1,           payload: { $ref: '#/components/schemas/OrderRef' } }
+    WorkOrderCompleted:   { name: production.work_order_completed.v1, payload: { $ref: '#/components/schemas/WorkOrderRef' } }
+    ShipmentDispatched:   { name: shipping.shipment_dispatched.v1,    payload: { $ref: '#/components/schemas/ShipmentRef' } }
+    ShipmentDelivered:    { name: shipping.shipment_delivered.v1,     payload: { $ref: '#/components/schemas/ShipmentRef' } }
+    InvoicePaid:          { description: Published only when the order's receivable is fully settled., name: billing.invoice_paid.v1,            payload: { $ref: '#/components/schemas/InvoiceRef' } }
+  schemas:
+    # Envelope (CloudEvents 1.0 attributes) wrapped around every payload below.
+    Envelope:
+      type: object
+      required: [specversion, id, source, type, time, data]
+      properties:
+        specversion: { const: '1.0' }
+        id: { type: string, description: Unique per event; the idempotency key for consumers. }
+        source: { type: string, description: 'Publisher app slug, e.g. app:sales.' }
+        type: { type: string, description: Channel name with version. }
+        time: { type: string, format: date-time }
+        subject: { type: string, description: Entity id the event is about. }
+        correlationid: { type: string, description: Order id; ties the whole order-to-cash chain together. }
+        data: { type: object }
+    OrderRef:
+      type: object
+      required: [order_id, number, account_id, total_minor, currency]
+      properties:
+        order_id: { type: string, format: uuid }
+        number: { type: string }
+        account_id: { type: string, format: uuid }
+        total_minor: { type: integer, description: Total in minor units. }
+        currency: { type: string }
+        lines: { type: array, items: { type: object, required: [line_id, item_id, qty], properties: { line_id: { type: string }, item_id: { type: string }, qty: { type: number }, produced: { type: boolean } } } }
+    WorkOrderRef:
+      type: object
+      required: [work_order_id, order_id, line_id]
+      properties: { work_order_id: { type: string }, order_id: { type: string, format: uuid }, line_id: { type: string }, qty: { type: number }, all_lines_done: { type: boolean } }
+    ShipmentRef:
+      type: object
+      required: [shipment_id, order_id]
+      properties: { shipment_id: { type: string }, order_id: { type: string, format: uuid }, carrier: { type: string }, tracking: { type: string } }
+    InvoiceRef:
+      type: object
+      required: [invoice_id, order_id, paid_minor]
+      properties: { invoice_id: { type: string }, order_id: { type: string, format: uuid }, paid_minor: { type: integer } }
