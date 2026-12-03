@@ -132,7 +132,7 @@ const ERROR_PT: [RegExp, string][] = [
   [/locations required/i, 'Informe os locais de saída e de entrada.'],
   [/location required/i, 'Informe o local.'],
   [/rate limit|too many/i, 'Muitas solicitações. Aguarde alguns segundos.'],
-  [/forbidden|permission|not allowed/i, 'Você não tem permissão para esta ação.'],
+  [/forbidden|permission|not allowed|not permitted|row-level security/i, 'Você não tem permissão para esta ação.'],
   [/^Request failed/i, 'Não foi possível concluir. Tente novamente.'],
 ];
 

@@ -8,6 +8,10 @@ describe('labels', () => {
     expect(friendlyError(new Error('Minuta já enviada'))).toBe('Minuta já enviada');
   });
 
+  it('translates a row-level security refusal', () => {
+    expect(friendlyError(new Error('not permitted by row-level security on replenishment_runs'))).toBe('Você não tem permissão para esta ação.');
+  });
+
   it('covers every stock_alert_events.kind', () => {
     for (const k of ['opened', 'retriggered', 'escalated', 'draft_line_added', 'acknowledged', 'resolved']) {
       expect(ALERT_EVENT_KIND[k]).toBeDefined();
