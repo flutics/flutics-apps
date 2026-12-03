@@ -1,74 +1,83 @@
-import { Button, Card, Descriptions, Space, Table, Tag, Typography } from 'antd';
-import { ArrowLeftOutlined } from '@ant-design/icons';
+import { useState } from 'react';
+import { Button, Table } from 'antd';
+import { EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { navigateApp, useQuery } from '@flutics/sdk';
-import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { PRODUCT_STATUS_LABEL } from '../utils/labels';
+import { useRefetchOnChange } from '../flutics-ui';
+import { BomForm, ProductForm } from '../components/orderForms';
+import { EmptyState, Field, PageHeader, Panel, Pill, Sku, StatGrid, queryFallback, tabular } from '../components/ui';
+import { formatMinor } from '../utils/formatMoney';
+import { MAKE_POLICY_LABEL, PRODUCT_STATUS_LABEL, formatQty } from '../utils/labels';
+
+type BomRow = { id: string; component_item_id: string; sku: string | null; item_name: string | null; qty_per: number; uom: string; scrap_pct: number; available: number };
 
 export function ProductDetailPage({ productId }: { productId: string }) {
   const detail = useQuery<Record<string, unknown>>('product_detail', { product_id: productId });
-  const bom = useQuery<{
-    component_item_id: string;
-    qty_per: number;
-    uom: string;
-    scrap_pct: number;
-    available: number;
-  }>('product_bom_list', { product_id: productId });
+  const bom = useQuery<BomRow>('product_bom_list', { product_id: productId });
+  useRefetchOnChange(detail, bom);
+  const [form, setForm] = useState<'edit' | 'bom' | null>(null);
   const row = detail.rows[0];
 
-  if (!row && detail.loading) return <Typography.Text>Carregando…</Typography.Text>;
-  if (!row) return <Typography.Text type="danger">Produto não encontrado</Typography.Text>;
+  const fallback = queryFallback(detail, 'Produto');
+  if (fallback) return fallback;
+  if (!row) return <EmptyState title="Produto não encontrado" description="Ele pode ter sido removido." action={{ label: 'Ver produtos', onClick: () => navigateApp('/produtos') }} />;
 
+  const status = String(row.status);
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <Space wrap>
-        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigateApp('/produtos')}>
-          Voltar
-        </Button>
-        <Typography.Title level={4} style={{ margin: 0 }}>
-          {String(row.name)}
-        </Typography.Title>
-        <Tag>{PRODUCT_STATUS_LABEL[String(row.status)] ?? String(row.status)}</Tag>
-      </Space>
-
-      <Card>
-        <Descriptions column={{ xs: 1, sm: 2 }} size="small">
-          <Descriptions.Item label="Código">{String(row.code)}</Descriptions.Item>
-          <Descriptions.Item label="Família">{String(row.family ?? '—')}</Descriptions.Item>
-          <Descriptions.Item label="Acabamento">{String(row.finish ?? '—')}</Descriptions.Item>
-          <Descriptions.Item label="Política de fabricação">{String(row.make_policy)}</Descriptions.Item>
-          <Descriptions.Item label="Revisão BOM">
-            <span style={tabularNums}>{String(row.bom_revision ?? '—')}</span>
-          </Descriptions.Item>
-          <Descriptions.Item label="Preço de lista">
-            <span style={tabularNums}>{formatMinor(Number(row.list_price_minor), String(row.currency ?? 'BRL'))}</span>
-          </Descriptions.Item>
-        </Descriptions>
-      </Card>
-
-      <Card title="Lista de materiais (BOM)">
-        <Table
-          rowKey="component_item_id"
-          size="small"
-          pagination={false}
-          loading={bom.loading}
-          dataSource={bom.rows as { id?: string; component_item_id: string }[]}
-          columns={[
-            { title: 'Componente', dataIndex: 'component_item_id', ellipsis: true },
-            { title: 'Qtd/un', dataIndex: 'qty_per', render: (q) => <span style={tabularNums}>{q}</span> },
-            { title: 'U.M.', dataIndex: 'uom', width: 56 },
-            {
-              title: 'Sucata %',
-              dataIndex: 'scrap_pct',
-              render: (p) => <span style={tabularNums}>{p}</span>,
-            },
-            {
-              title: 'Disponível',
-              dataIndex: 'available',
-              render: (a) => <span style={tabularNums}>{a}</span>,
-            },
-          ]}
-        />
-      </Card>
-    </Space>
+    <>
+      <PageHeader
+        back={{ to: '/produtos', label: 'Produtos' }}
+        title={String(row.name)}
+        subtitle={
+          <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Sku>{String(row.code)}</Sku>
+            <Pill tone={status === 'active' ? 'success' : 'neutral'}>{PRODUCT_STATUS_LABEL[status] ?? status}</Pill>
+          </span>
+        }
+        extra={
+          <Button icon={<EditOutlined />} onClick={() => setForm('edit')}>
+            Editar
+          </Button>
+        }
+      />
+      <div style={{ display: 'grid', gap: 16 }}>
+        <Panel>
+          <StatGrid min={150}>
+            <Field label="Preço de lista">{formatMinor(Number(row.list_price_minor), String(row.currency ?? 'BRL'))}</Field>
+            <Field label="Obtenção">{MAKE_POLICY_LABEL[String(row.make_policy)] ?? String(row.make_policy)}</Field>
+            <Field label="Família">{String(row.family ?? '—')}</Field>
+            <Field label="Acabamento">{String(row.finish ?? '—')}</Field>
+            <Field label="Prazo">{Number(row.lead_time_days)} dias</Field>
+            <Field label="Item no Estoque">{row.inventory_item_id ? 'Vinculado' : 'Sem vínculo'}</Field>
+          </StatGrid>
+        </Panel>
+        <Panel
+          title={`Lista de materiais, revisão ${Number(row.bom_revision ?? 1)}`}
+          padded={false}
+          style={{ overflow: 'hidden' }}
+          extra={
+            <Button size="small" icon={<PlusOutlined />} onClick={() => setForm('bom')}>
+              Adicionar componente
+            </Button>
+          }
+        >
+          <Table<BomRow>
+            rowKey="id"
+            pagination={false}
+            loading={bom.loading}
+            dataSource={bom.rows}
+            scroll={{ x: 560 }}
+            locale={{ emptyText: 'Nenhum componente cadastrado.' }}
+            columns={[
+              { title: 'Componente', key: 'item', render: (_, r) => (r.item_name ? `${r.sku} ${r.item_name}` : r.component_item_id) },
+              { title: 'Por unidade', dataIndex: 'qty_per', align: 'right', render: (v, r) => <span style={tabular}>{formatQty(Number(v), r.uom)}</span> },
+              { title: 'Perda', dataIndex: 'scrap_pct', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}%</span> },
+              { title: 'Disponível', dataIndex: 'available', align: 'right', render: (v, r) => <span style={tabular}>{formatQty(Number(v), r.uom)}</span> },
+            ]}
+          />
+        </Panel>
+      </div>
+      <ProductForm open={form === 'edit'} record={row} onClose={() => setForm(null)} />
+      <BomForm open={form === 'bom'} productId={productId} revision={Number(row.bom_revision ?? 1)} onClose={() => setForm(null)} />
+    </>
   );
 }

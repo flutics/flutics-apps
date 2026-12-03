@@ -7,12 +7,14 @@ on:
   pull_request:
     paths:
       - "infra/**"
+      - "apps/*/flutics.yaml"
       - ".github/workflows/infra.yml"
       - ".github/scripts/**"
   push:
     branches: [main]
     paths:
       - "infra/**"
+      - "apps/*/flutics.yaml"
       - ".github/workflows/infra.yml"
       - ".github/scripts/**"
   workflow_dispatch:
@@ -22,6 +24,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate:
+    name: Validate groups
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -r infra/requirements.txt
+      - run: python3 infra/validate.py
+      - run: python3 -m unittest discover -s infra -p 'test_*.py' -v
+
   config:
     name: Check settings
     runs-on: ubuntu-latest
@@ -52,7 +63,7 @@ jobs:
 
   plan:
     name: Plan
-    needs: config
+    needs: [config, validate]
     if: needs.config.outputs.ready == 'true' && github.event_name != 'push'
     runs-on: ubuntu-latest
     steps:
@@ -191,7 +202,7 @@ jobs:
 
   apply:
     name: Apply
-    needs: config
+    needs: [config, validate]
     if: needs.config.outputs.ready == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
@@ -233,9 +244,16 @@ jobs:
           GITHUB_TOKEN: ${{ steps.core-app-token.outputs.token }}
         run: bash "${{ steps.ciscripts.outputs.dir }}/install-cli.sh"
 
+      - name: Fill memberships
+        env:
+          FLUTICS_MEMBERS: ${{ secrets.FLUTICS_MEMBERS }}
+        run: |
+          pip install -r infra/requirements.txt
+          python3 infra/validate.py --render "$RUNNER_TEMP/infra"
+
       - name: Apply
         env:
           FLUTICS_URL: ${{ vars.FLUTICS_URL }}
           FLUTICS_TOKEN: ${{ secrets.FLUTICS_DEPLOY_TOKEN }}
           FLUTICS_WORKSPACE: default
-        run: flutics infra apply infra --auto-approve
+        run: flutics infra apply "$RUNNER_TEMP/infra" --auto-approve

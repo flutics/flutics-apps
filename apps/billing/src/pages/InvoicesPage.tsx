@@ -1,99 +1,51 @@
-import { useMemo, useState } from 'react';
-import { Button, Input, Select, Space, Table, Typography } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
-import { Link, useQuery } from '@flutics/sdk';
-import { salesOrderHref } from '../utils/salesLinks';
-import { EmptyState, PageHeader, PageSkeleton } from '../components/ui';
-import { InvoiceStatusChip } from '../components/InvoiceStatusChip';
-import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { formatDatePt } from '../utils/labels';
-
-type InvoiceRow = {
-  id: string;
-  number: string;
-  status: string;
-  currency: string;
-  total_minor: number;
-  issued_at: string | null;
-  client_name: string;
-  sales_order_id: string | null;
-  sales_order_number: string | null;
-};
+import { useState } from 'react';
+import { Button, Input, Select, Space } from 'antd';
+import { PlusOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { navigateApp, useQuery } from '@flutics/sdk';
+import { queryFallback, useDebounced, useRefetchOnChange } from '../flutics-ui';
+import { InvoiceForm } from '../components/forms';
+import { InvoiceTable, type InvoiceRow } from '../components/InvoiceTable';
+import { EmptyState, PageHeader, Panel } from '../components/ui';
+import { invoiceStatusOptions } from '../utils/labels';
 
 export function InvoicesPage() {
-  const [status, setStatus] = useState<string | undefined>();
+  const [status, setStatus] = useState<string>();
   const [q, setQ] = useState('');
-  const settings = useQuery<{ locale: string }>('get_settings');
-  const list = useQuery<InvoiceRow>('invoices_list', { status, q: q || undefined, limit: 100 });
-  const locale = settings.rows[0]?.locale ?? 'pt-BR';
+  const [creating, setCreating] = useState(false);
+  const term = useDebounced(q.trim());
+  const list = useQuery<InvoiceRow>('invoices_list', { status, q: term || undefined, limit: 200 });
+  useRefetchOnChange(list);
 
-  const filtered = useMemo(() => list.rows, [list.rows]);
-
-  if (list.loading && !list.rows.length) return <PageSkeleton />;
+  const fallback = queryFallback(list, 'Faturas');
+  if (fallback) return fallback;
 
   return (
-    <Space direction="vertical" size="large" style={{ width: '100%' }}>
+    <>
       <PageHeader
         title="Faturas"
         extra={
-          <Link to="/importar">
-            <Button type="primary" icon={<PlusOutlined />}>
+          <>
+            <Button icon={<ShoppingOutlined />} onClick={() => navigateApp('/importar')}>
               Gerar do pedido
             </Button>
-          </Link>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+              Nova fatura
+            </Button>
+          </>
         }
       />
-      <Space wrap>
-        <Input.Search allowClear placeholder="Buscar número ou cliente" onSearch={setQ} style={{ width: 280 }} />
-        <Select
-          allowClear
-          placeholder="Status"
-          style={{ width: 160 }}
-          onChange={setStatus}
-          options={[
-            { value: 'issued', label: 'Emitida' },
-            { value: 'partial', label: 'Parcial' },
-            { value: 'paid', label: 'Paga' },
-            { value: 'void', label: 'Anulada' },
-          ]}
-        />
+      <Space wrap style={{ marginBottom: 16 }}>
+        <Input allowClear placeholder="Buscar número, cliente ou pedido" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
+        <Select allowClear placeholder="Status: todos" aria-label="Status" style={{ width: 180 }} value={status} onChange={setStatus} options={invoiceStatusOptions} />
       </Space>
-      <Table<InvoiceRow>
-        sticky
-        dataSource={filtered}
-        rowKey="id"
-        locale={{ emptyText: <EmptyState title="Nenhuma fatura" description="Gere faturas a partir de pedidos ou manualmente." /> }}
-        columns={[
-          {
-            title: 'Número',
-            dataIndex: 'number',
-            render: (n: string, r) => <Link to={`/faturas/${r.id}`}>{n}</Link>,
-          },
-          { title: 'Cliente', dataIndex: 'client_name' },
-          {
-            title: 'Pedido',
-            render: (_, r) =>
-              r.sales_order_number && r.sales_order_id ? (
-                <Typography.Link href={salesOrderHref(r.sales_order_id)}>{r.sales_order_number}</Typography.Link>
-              ) : (
-                (r.sales_order_number ?? '—')
-              ),
-          },
-          { title: 'Status', dataIndex: 'status', render: (s: string) => <InvoiceStatusChip status={s} /> },
-          {
-            title: 'Emitida',
-            dataIndex: 'issued_at',
-            render: (d: string | null) => formatDatePt(d, locale),
-          },
-          {
-            title: 'Total',
-            dataIndex: 'total_minor',
-            align: 'right',
-            onCell: () => ({ style: tabularNums }),
-            render: (v: number, r) => formatMinor(v, r.currency, locale),
-          },
-        ]}
-      />
-    </Space>
+      <Panel padded={false} style={{ overflow: 'hidden' }}>
+        {!list.rows.length && !list.loading && !term && !status ? (
+          <EmptyState title="Nenhuma fatura" description="Emita uma fatura avulsa ou a partir de um pedido de Vendas." action={{ label: 'Nova fatura', onClick: () => setCreating(true) }} />
+        ) : (
+          <InvoiceTable rows={list.rows} loading={list.loading} />
+        )}
+      </Panel>
+      <InvoiceForm open={creating} onClose={() => setCreating(false)} />
+    </>
   );
 }
