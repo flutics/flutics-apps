@@ -1,0 +1,413 @@
+manifest: 1
+name: Jurídico
+slug: legal
+version: 0.1.0
+description: Contratos, vencimentos, processos e obrigações legais.
+category: Legal
+color: "#8A2B43"
+toolchain: "2026.10"
+owners: [group:legal-manager, group:ops-admin]
+agent: all
+
+tables:
+  settings:
+    columns:
+      singleton: { type: text, required: true, unique: true, default: main, max_length: 16 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      locale: { type: text, default: "pt-BR", max_length: 16 }
+      timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
+      demo_mode: { type: boolean, default: true }
+
+    rls:
+      select: "has_group('legal') or has_group('ops-admin')"
+      insert: "has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+      delete: "false"
+
+  stages:
+    columns:
+      entity: { type: text, required: true, max_length: 32 }
+      key: { type: text, required: true, max_length: 48 }
+      label: { type: text, required: true, max_length: 48 }
+      color: { type: text, default: "#8B95A5", max_length: 9 }
+      wip_limit: { type: int, min: 0, max: 99 }
+      position: { type: int, default: 0 }
+      is_done: { type: boolean, default: false }
+    indexes: [[entity, position]]
+    hooks:
+      - "create unique index if not exists stages_entity_key_uq on {schema}.stages (entity, key) where deleted_at is null"
+    rls:
+      select: "has_group('legal') or has_group('ops-admin')"
+      insert: "has_group('ops-admin') or has_group('legal-manager')"
+      update: "has_group('ops-admin') or has_group('legal-manager')"
+      delete: "has_group('ops-admin') or has_group('legal-manager')"
+
+  custom_fields:
+    columns:
+      entity: { type: text, required: true, max_length: 32 }
+      key: { type: text, required: true, max_length: 48 }
+      label: { type: text, required: true, max_length: 64 }
+      field_type: { type: enum, values: [text, number, date], default: text }
+      position: { type: int, default: 0 }
+    hooks:
+      - "create unique index if not exists custom_fields_entity_key_uq on {schema}.custom_fields (entity, key) where deleted_at is null"
+    rls:
+      select: "has_group('legal') or has_group('ops-admin')"
+      insert: "has_group('ops-admin') or has_group('legal-manager')"
+      update: "has_group('ops-admin') or has_group('legal-manager')"
+      delete: "has_group('ops-admin') or has_group('legal-manager')"
+
+  layouts:
+    columns:
+      owner: { type: user, required: true, default: $user_id }
+      widgets: { type: json }
+      density: { type: enum, values: [comfortable, compact], default: comfortable }
+    hooks:
+      - "create unique index if not exists layouts_owner_uq on {schema}.layouts (owner) where deleted_at is null"
+    rls:
+      select: "has_group('legal') or has_group('ops-admin')"
+      insert: "has_group('legal') or has_group('ops-admin')"
+      update: "has_group('legal') or has_group('ops-admin')"
+      delete: "has_group('legal') or has_group('ops-admin')"
+
+  contracts:
+    columns:
+      title: { type: text, required: true, max_length: 240 }
+      subtitle: { type: text, max_length: 400 }
+      stage: { type: text, required: true, default: rascunho, max_length: 48 }
+      owner: { type: user, default: $user_id }
+      due_date: { type: date }
+      amount_minor: { type: bigint, default: 0, min: 0 }
+      progress: { type: int, default: 0, min: 0, max: 100 }
+      flag: { type: enum, values: [high, normal, low], default: normal }
+      tags: { type: json }
+      custom: { type: json }
+      client_ref: { type: uuid, unique: true }
+      counterparty: { type: text, max_length: 240 }
+      kind: { type: enum, values: [supply, service, lease, nda, other], default: other }
+      start_date: { type: date }
+      end_date: { type: date }
+      auto_renew: { type: boolean, default: false }
+      notice_days: { type: int, default: 0, min: 0 }
+      risk: { type: enum, values: [low, medium, high], default: low }
+      document_ref: { type: text, max_length: 400 }
+
+    indexes: [[stage, owner], [due_date]]
+    rls:
+      select: "has_group('legal') or has_group('ops-admin')"
+      insert: "has_group('legal') or has_group('ops-admin')"
+      update: "has_group('legal') or has_group('ops-admin')"
+      delete: "has_group('legal') or has_group('ops-admin')"
+
+  contracts_events:
+    columns:
+      contract_id: { type: ref, table: contracts, required: true, on_delete: cascade }
+      kind: { type: enum, values: [created, moved, updated, note], required: true }
+      text: { type: text, max_length: 400 }
+      at: { type: timestamp, default: $now }
+      by: { type: user, default: $user_id }
+    indexes: [[contract_id, at]]
+    rls:
+      select: "has_group('legal') or has_group('ops-admin')"
+      insert: "has_group('legal') or has_group('ops-admin')"
+      update: "has_group('legal') or has_group('ops-admin')"
+      delete: "has_group('legal') or has_group('ops-admin')"
+
+  matters:
+    columns:
+      number: { type: text, max_length: 64 }
+      title: { type: text, required: true, max_length: 240 }
+      court: { type: text, max_length: 160 }
+      status: { type: enum, values: [ongoing, hearing, settlement, closed], default: ongoing }
+      next_hearing: { type: date }
+      exposure_minor: { type: bigint, default: 0, min: 0 }
+      owner: { type: user, default: $user_id }
+      notes: { type: text, max_length: 2000 }
+    indexes: [[status, next_hearing]]
+    rls:
+      select: "has_group('legal') or has_group('ops-admin')"
+      insert: "has_group('legal') or has_group('ops-admin')"
+      update: "has_group('legal') or has_group('ops-admin')"
+      delete: "has_group('legal-manager') or has_group('ops-admin')"
+
+  obligations:
+    columns:
+      title: { type: text, required: true, max_length: 240 }
+      due_date: { type: date, required: true }
+      contract_id: { type: ref, table: contracts, on_delete: "set null" }
+      matter_id: { type: ref, table: matters, on_delete: "set null" }
+      owner: { type: user, default: $user_id }
+      done: { type: boolean, default: false }
+    indexes: [[done, due_date]]
+    rls:
+      select: "has_group('legal') or has_group('ops-admin')"
+      insert: "has_group('legal') or has_group('ops-admin')"
+      update: "has_group('legal') or has_group('ops-admin')"
+      delete: "has_group('legal-manager') or has_group('ops-admin')"
+
+queries:
+  - id: stages_list
+    description: Etapas configuradas do quadro, em ordem.
+    sql: |
+      select key, label, color, wip_limit, position, is_done from stages
+      where entity = 'contracts' and deleted_at is null order by position, key
+    rate_limit: 120/min
+
+  - id: custom_fields_list
+    description: Campos personalizados definidos para contratos.
+    sql: |
+      select key, label, field_type, position from custom_fields
+      where entity = 'contracts' and deleted_at is null order by position, key
+    rate_limit: 120/min
+
+  - id: my_layout
+    description: Preferências de layout (painéis visíveis e densidade) da pessoa atual.
+    sql: |
+      select widgets, density from layouts
+      where owner = flutics_rt.current_user_id() and deleted_at is null order by id limit 1
+    rate_limit: 120/min
+
+  - id: contracts_list
+    description: Lista contratos com filtros por etapa, responsável, atraso e texto.
+    sql: |
+      select t.id, t.title, t.subtitle, t.stage, t.owner, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.counterparty, t.kind, t.start_date, t.end_date, t.auto_renew, t.notice_days, t.risk,
+             (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
+      from contracts t
+      left join stages s on s.entity = 'contracts' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null
+        and (:stage is null or t.stage = :stage)
+        and (:owner is null or t.owner = :owner)
+        and (:overdue is null or :overdue = false or (t.due_date < current_date and coalesce(s.is_done, false) = false))
+        and (:q is null or t.title ilike '%'||:q||'%' or coalesce(t.subtitle,'') ilike '%'||:q||'%')
+      order by t.due_date nulls last, t.title, t.id
+      limit coalesce(:limit, 100) offset coalesce(:offset, 0)
+    args:
+      stage: { type: text, optional: true, max_length: 48, description: Filtrar por etapa (chave). }
+      owner: { type: uuid, optional: true, description: Filtrar por responsável. }
+      overdue: { type: boolean, optional: true, description: Somente itens atrasados. }
+      q: { type: text, optional: true, max_length: 120, description: Busca por título ou subtítulo. }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 500, description: Tamanho da página. }
+      offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
+    rate_limit: 120/min
+
+  - id: contract_detail
+    description: Detalhe completo de um contrato.
+    sql: |
+      select * from contracts where id = :contract_id and deleted_at is null order by id
+    args:
+      contract_id: { type: uuid, required: true, description: Id. }
+    rate_limit: 120/min
+
+  - id: contracts_events_list
+    description: Histórico de um contrato, do mais recente ao mais antigo.
+    sql: |
+      select e.id, e.kind, e.text, e.at, e.by, u.name as by_name
+      from contracts_events e left join flutics_users u on u.id = e.by
+      where e.contract_id = :contract_id and e.deleted_at is null order by e.at desc, e.id
+    args:
+      contract_id: { type: uuid, required: true, description: Id. }
+    rate_limit: 120/min
+
+  - id: stage_summary
+    description: Quantidade, valor e atrasos por etapa, base do quadro e dos painéis.
+    sql: |
+      select t.stage, count(*) as n, coalesce(sum(t.amount_minor), 0) as amount_minor,
+             count(*) filter (where t.due_date < current_date) as overdue
+      from contracts t where t.deleted_at is null group by t.stage order by t.stage
+    rate_limit: 120/min
+
+  - id: expiry_radar
+    description: Contratos vigentes que vencem no horizonte informado, com prazo de aviso.
+    sql: |
+      select id, title, counterparty, kind, end_date, (end_date - current_date) as days_left,
+             notice_days, (end_date - notice_days - current_date) as notice_in_days, auto_renew, risk, amount_minor
+      from contracts
+      where deleted_at is null and stage = 'vigente' and end_date is not null
+        and end_date <= current_date + coalesce(:horizon_days, 180)
+      order by end_date, id
+    args:
+      horizon_days: { type: int, optional: true, default: 180, min: 1, max: 730, description: Horizonte em dias. }
+    rate_limit: 120/min
+
+  - id: matters_list
+    description: Lista processos com filtros por situação e texto.
+    sql: |
+      select id, number, title, court, status, next_hearing, exposure_minor, owner
+      from matters
+      where deleted_at is null and (:status is null or status = :status)
+        and (:q is null or title ilike '%'||:q||'%' or coalesce(number,'') ilike '%'||:q||'%')
+      order by next_hearing nulls last, title, id
+    args:
+      status: { type: enum, ref: matters.status, optional: true, description: Filtrar por situação. }
+      q: { type: text, optional: true, max_length: 120, description: Busca por título ou número. }
+    rate_limit: 120/min
+
+  - id: obligations_due
+    description: Obrigações pendentes com prazo até a data limite.
+    sql: |
+      select id, title, due_date, contract_id, matter_id, owner
+      from obligations
+      where deleted_at is null and done = false and due_date <= coalesce(:until, current_date + 14)
+      order by due_date, id
+    args:
+      until: { type: date, optional: true, description: Data limite; padrão 14 dias. }
+    rate_limit: 120/min
+
+actions:
+  - id: create_contract
+    description: Cria um contrato.
+    kind: insert_data
+    require: legal
+    table: contracts
+    args:
+      title: { description: Título. }
+      subtitle: { optional: true, description: Subtítulo ou resumo. }
+      stage: { optional: true, description: Chave da etapa inicial. }
+      owner: { optional: true, description: Responsável. }
+      due_date: { optional: true, description: Prazo. }
+      amount_minor: { optional: true, description: Valor em centavos. }
+      flag: { optional: true, description: "Prioridade: high, normal ou low."  }
+      tags: { optional: true, description: Lista de etiquetas. }
+      custom: { optional: true, description: Valores dos campos personalizados. }
+      client_ref: { optional: true, description: Chave idempotente do cliente. }
+      counterparty: { optional: true, description: Contraparte. }
+      kind: { optional: true, description: "Tipo: supply, service, lease, nda ou other." }
+      start_date: { optional: true, description: Início da vigência. }
+      end_date: { optional: true, description: Fim da vigência. }
+      auto_renew: { optional: true, description: Renovação automática. }
+      notice_days: { optional: true, description: Dias de aviso prévio. }
+      risk: { optional: true, description: Risco avaliado. }
+    rate_limit: 60/min
+
+  - id: move_contract
+    description: Move um contrato para outra etapa e registra no histórico.
+    kind: transaction
+    require: legal
+    args:
+      id: { type: uuid, required: true, description: Id. }
+      stage: { type: text, required: true, max_length: 48, description: Chave da nova etapa. }
+    mutations:
+      - kind: update
+        table: contracts
+        where: "id = :id"
+        set:
+          stage: ":stage"
+      - kind: insert
+        table: contracts_events
+        args:
+          contract_id: ":id"
+          kind: moved
+          text: ":stage"
+    rate_limit: 120/min
+
+  - id: update_contract
+    description: Atualiza campos de um contrato; omitir o id cria um novo.
+    kind: merge_data
+    require: legal
+    table: contracts
+    args:
+      id: { optional: true, description: Id para atualizar. }
+      title: { optional: true, description: Título. }
+      subtitle: { optional: true, description: Subtítulo. }
+      owner: { optional: true, description: Responsável. }
+      due_date: { optional: true, description: Prazo. }
+      amount_minor: { optional: true, description: Valor em centavos. }
+      progress: { optional: true, description: Avanço de 0 a 100. }
+      flag: { optional: true, description: Prioridade. }
+      custom: { optional: true, description: Campos personalizados. }
+    rate_limit: 120/min
+
+  - id: save_stage
+    description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
+    kind: merge_data
+    require: legal-manager
+    table: stages
+    args:
+      id: { optional: true, description: Id para editar. }
+      entity: { description: Entidade do quadro. }
+      key: { description: Chave estável da etapa. }
+      label: { description: Nome exibido. }
+      color: { optional: true, description: Cor em hexadecimal. }
+      wip_limit: { optional: true, description: Limite de itens em andamento. }
+      position: { optional: true, description: Ordem. }
+      is_done: { optional: true, description: Etapa final. }
+    rate_limit: 60/min
+
+  - id: save_custom_field
+    description: Cria ou edita um campo personalizado.
+    kind: merge_data
+    require: legal-manager
+    table: custom_fields
+    args:
+      id: { optional: true, description: Id para editar. }
+      entity: { description: Entidade. }
+      key: { description: Chave estável. }
+      label: { description: Nome exibido. }
+      field_type: { optional: true, description: "text, number ou date."  }
+      position: { optional: true, description: Ordem. }
+    rate_limit: 60/min
+
+  - id: save_layout
+    description: Salva painéis visíveis e densidade da pessoa atual.
+    kind: merge_data
+    require: legal
+    table: layouts
+    args:
+      id: { optional: true, description: Id do layout existente. }
+      widgets: { optional: true, description: Mapa painel para visível. }
+      density: { optional: true, description: comfortable ou compact. }
+    rate_limit: 60/min
+
+  - id: create_matter
+    description: Registra um processo.
+    kind: insert_data
+    require: legal
+    table: matters
+    args:
+      title: { description: Título. }
+      number: { optional: true, description: Número do processo. }
+      court: { optional: true, description: Vara ou órgão. }
+      status: { optional: true, description: Situação. }
+      next_hearing: { optional: true, description: Próxima audiência. }
+      exposure_minor: { optional: true, description: Exposição em centavos. }
+    rate_limit: 60/min
+
+  - id: add_obligation
+    description: Cria uma obrigação com prazo, ligada a um contrato ou processo.
+    kind: insert_data
+    require: legal
+    table: obligations
+    args:
+      title: { description: O que precisa ser feito. }
+      due_date: { description: Prazo. }
+      contract_id: { optional: true, description: Contrato relacionado. }
+      matter_id: { optional: true, description: Processo relacionado. }
+    rate_limit: 60/min
+
+  - id: complete_obligation
+    description: Marca uma obrigação como cumprida.
+    kind: merge_data
+    require: legal
+    table: obligations
+    args:
+      id: { description: Id da obrigação. }
+      done: { description: true para cumprida. }
+    rate_limit: 120/min
+
+exports:
+  - name: health_v1
+    description: Sinais de saúde da área para o Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select count(*) filter (where s.is_done is not true) as active,
+             count(*) filter (where s.is_done is not true and t.due_date < current_date) as overdue,
+             count(*) filter (where s.is_done is not true and t.due_date between current_date and current_date + 3) as due_soon,
+             max(t.updated_at) as updated_at
+      from contracts t left join stages s on s.entity = 'contracts' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null
+    columns:
+      active: int
+      overdue: int
+      due_soon: int
+      updated_at: timestamp
