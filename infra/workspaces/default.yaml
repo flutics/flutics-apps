@@ -8,8 +8,8 @@ workspace: default
 roles: []
 
 groups:
+  # No description: this group already exists in the cloud org, keep what it has.
   - name: sales
-    description: Sales team
   - name: sales-manager
     description: Sales approvals and pipeline management
   - name: warehouse

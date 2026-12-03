@@ -16,10 +16,10 @@ class ValidateTest(unittest.TestCase):
             "owners": ["group:a", "user:x@example.com"],
             "tables": {"t": {"policies": {"select": "has_group('b') or has_group(\"c\")"}}},
             "actions": [{"id": "approve_thing", "require": "d"}],
-            "queries": [{"sql": "select 1 from flutics_groups g where g.slug in ('e', 'f')"},
+            "queries": [{"id": "q", "require": "i", "sql": "select 1 from flutics_groups g where g.slug in ('e', 'f')"},
                         {"sql": "join flutics_groups g on g.slug = 'h'"}],
         }
-        self.assertEqual(validate.manifest_groups(manifest), (set("abcdefh"), {"d"}))
+        self.assertEqual(validate.manifest_groups(manifest), (set("abcdefhi"), {"d"}))
 
     def test_undeclared_group_and_agent_approver_fail(self):
         with tempfile.TemporaryDirectory() as tmp:

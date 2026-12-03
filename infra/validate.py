@@ -31,11 +31,11 @@ def manifest_groups(manifest):
     """Return (referenced groups, groups that gate an approve_* action)."""
     refs = {o[len("group:"):] for o in manifest.get("owners") or [] if o.startswith("group:")}
     approvers = set()
-    for action in manifest.get("actions") or []:
-        if action.get("require"):
-            refs.add(action["require"])
-            if action["id"].startswith("approve"):
-                approvers.add(action["require"])
+    for entry in (manifest.get("queries") or []) + (manifest.get("actions") or []):
+        if entry.get("require"):
+            refs.add(entry["require"])
+            if entry["id"].startswith("approve"):
+                approvers.add(entry["require"])
     for text in strings(manifest):
         refs.update(HAS_GROUP.findall(text))
         if "flutics_groups" in text:
@@ -85,9 +85,10 @@ def render(documents, memberships, approval, emails, out):
     """Fill members only where every placeholder resolves; a partial list would remove people."""
     emails = {k: v.strip().lower() for k, v in emails.items()}
     known = {p for ps in memberships.values() for p in ps}
-    bad = sorted(k for k, v in emails.items() if k not in known or "@" not in v)
+    bad = sum(k not in known or "@" not in v for k, v in emails.items())
     if bad:
-        raise SystemExit(f"FLUTICS_MEMBERS: unknown placeholder or not an email: {', '.join(bad)}")
+        # Names no entry: a swapped key and value would print an email.
+        raise SystemExit(f"FLUTICS_MEMBERS: {bad} entries have an unknown placeholder or a value that is not an email")
     agents = {v for k, v in emails.items() if k.startswith("agent-")}
     if len(agents) != sum(k.startswith("agent-") for k in emails):
         raise SystemExit("FLUTICS_MEMBERS: every agent needs its own user")
