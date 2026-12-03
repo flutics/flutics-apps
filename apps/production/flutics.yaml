@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.1.3
+version: 0.1.4
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -417,6 +417,40 @@ actions:
     rate_limit: 120/min
 
 exports:
+  - name: order_progress_v1
+    description: Andamento das ordens de produção por número de pedido de venda.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select t.sales_order_ref as order_number, count(*) as total,
+             count(*) filter (where t.stage = 'concluida' or s.is_done) as done,
+             max(t.updated_at) as updated_at
+      from work_orders t left join stages s on s.entity = 'work_orders' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null and t.sales_order_ref is not null and t.stage <> 'cancelada'
+      group by t.sales_order_ref
+    columns:
+      order_number: text
+      total: int
+      done: int
+      updated_at: timestamp
+
+  - name: production_health_v1
+    description: Sinais de saúde da área para o Centro de comando, com nome único para importação.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select count(*) filter (where s.is_done is not true) as active,
+             count(*) filter (where s.is_done is not true and t.due_date < current_date) as overdue,
+             count(*) filter (where s.is_done is not true and t.due_date between current_date and current_date + 3) as due_soon,
+             max(t.updated_at) as updated_at
+      from work_orders t left join stages s on s.entity = 'work_orders' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null and t.stage <> 'cancelada'
+    columns:
+      active: int
+      overdue: int
+      due_soon: int
+      updated_at: timestamp
+
   - name: health_v1
     description: Sinais de saúde da área para o Centro de comando.
     visibility: protected
