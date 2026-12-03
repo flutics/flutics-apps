@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.1.2
+version: 0.1.3
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -393,6 +393,24 @@ tables:
       update: "has_group('finance') or has_group('ops-admin')"
       delete: "has_group('finance')"
 
+  receivables:
+    columns:
+      sales_order_id: { type: uuid, required: true }
+      sales_order_number: { type: text, max_length: 32 }
+      account_id: { type: uuid }
+      total_minor: { type: bigint, default: 0, min: 0 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      status: { type: enum, values: [open, released, void], default: open }
+      client_ref: { type: uuid, unique: true }
+    indexes: [[status]]
+    hooks:
+      - "create unique index if not exists receivables_order_uq on {schema}.receivables (sales_order_id) where deleted_at is null"
+    rls:
+      select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('finance') or has_group('ops-admin')"
+      update: "has_group('finance') or has_group('ops-admin')"
+      delete: "has_group('finance')"
+
 queries:
   - id: get_settings
     description: Configuração da empresa emissora (singleton).
@@ -764,6 +782,45 @@ actions:
         error: { code: CLEAR_FAILED, message: Falha ao limpar amostra. }
     rate_limit: 5/min
 
+  - id: open_receivable_v1
+    description: Abre o recebível de um pedido confirmado (contrato v1); fica em aberto até a entrega liberar o faturamento. client_ref é a chave idempotente.
+    kind: insert_data
+    table: receivables
+    args:
+      sales_order_id: { description: Id do pedido de venda. }
+      sales_order_number: { optional: true, description: Número do pedido. }
+      account_id: { optional: true, description: Id da conta comercial. }
+      total_minor: { description: Total do pedido em centavos. }
+      currency: { optional: true, description: Moeda. }
+      client_ref: { description: Chave idempotente derivada do evento. }
+    rate_limit: 120/min
+
+  - id: release_invoice_v1
+    description: Libera o recebível de um pedido entregue para faturamento (contrato v1). Repetir a chamada não tem efeito adicional.
+    kind: transaction
+    args:
+      sales_order_id: { type: uuid, required: true, description: Id do pedido de venda. }
+    mutations:
+      - kind: update
+        table: receivables
+        where: "sales_order_id = :sales_order_id and status = 'open'"
+        set:
+          status: released
+    rate_limit: 120/min
+
+  - id: void_receivable_v1
+    description: Anula o recebível de um pedido cancelado (contrato v1). Faturas já emitidas seguem o fluxo void_invoice.
+    kind: transaction
+    args:
+      sales_order_id: { type: uuid, required: true, description: Id do pedido de venda. }
+    mutations:
+      - kind: update
+        table: receivables
+        where: "sales_order_id = :sales_order_id and status <> 'void'"
+        set:
+          status: void
+    rate_limit: 120/min
+
 exports:
   - name: order_billing_v1
     description: Situação de faturamento por linha de pedido (billed/open/paid) para o app Vendas.
@@ -801,3 +858,18 @@ exports:
       billed_minor: bigint
       paid_minor: bigint
       billing_status: text
+
+  - name: open_receivable_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: release_invoice_v1
+    kind: action
+    visibility: protected
+    share_with: [app:shipping]
+
+  - name: void_receivable_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
