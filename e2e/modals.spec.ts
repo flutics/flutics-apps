@@ -1,11 +1,11 @@
 // Opens modals in the real shell. Needs a running Flutics server with all apps published,
-// a user in every app group and at least one roadmap board.
+// a user in every app group who can see at least one roadmap board.
 import { expect, test } from '@playwright/test';
 
 const { E2E_URL, E2E_WORKSPACE, E2E_EMAIL, E2E_PASSWORD } = process.env;
 
 const cases: { app: string; path: string; clicks: string[]; title: string }[] = [
-  { app: 'sales', path: '', clicks: ['Novo pedido'], title: 'Novo pedido' },
+  { app: 'sales', path: '/empresas', clicks: ['Importar CSV'], title: 'Importar empresas de CSV' },
   { app: 'billing', path: '/clientes', clicks: ['Novo cliente'], title: 'Novo cliente' },
   { app: 'inventory', path: '', clicks: ['Novo item'], title: 'Novo item' },
   { app: 'inventory', path: '', clicks: ['Mais ações', 'Remover dados de exemplo'], title: 'Remover dados de exemplo?' },
@@ -31,9 +31,15 @@ test('modals open in every app', async ({ page }) => {
       await page.goto(`/w/${E2E_WORKSPACE}/apps/${c.app}${c.path}`);
       const app = page.frameLocator('iframe');
       for (const name of c.clicks) {
-        await app.getByRole('button', { name }).or(app.getByRole('menuitem', { name })).first().click();
+        // End-anchored: icon text prefixes the name, and "Nova issue em <status>" must not match.
+        const exact = new RegExp(`${name}$`);
+        await app.getByRole('button', { name: exact }).or(app.getByRole('menuitem', { name: exact })).first().click();
       }
-      await expect(app.getByRole('dialog').filter({ hasText: c.title })).toBeInViewport({ ratio: 0.9 });
+      const dialog = app.getByRole('dialog').filter({ hasText: c.title });
+      await expect(dialog).toBeInViewport({ ratio: 0.9 });
+      await expect(dialog).toHaveCSS('opacity', '1');
+      // Trial click: fails if something covers the dialog, without pressing anything.
+      await dialog.getByRole('button', { name: /close|cancelar|voltar/i }).first().click({ trial: true });
     });
   }
 });
