@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Button, Input, Select, Space, Table, Tag, Typography, theme } from 'antd';
+import { Button, Input, Select, Space, Table, Typography, theme } from 'antd';
 import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, queryFallback } from '../components/ui';
+import { useDebounced, useRefetchOnChange } from '../flutics-ui';
+import { AccountForm, AccountImport } from '../components/crmForms';
+import { EmptyState, PageHeader, Panel, Pill, queryFallback } from '../components/ui';
 import { EntityAvatar } from '../components/EntityAvatar';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -17,15 +19,10 @@ type AccountRow = {
   status: string;
   country: string;
   kind?: string;
-  city?: string | null;
-  region?: string | null;
   owner_name?: string | null;
   contacts_count?: number;
   pipeline_open_minor?: number;
   open_orders_count?: number;
-  open_orders_minor?: number;
-  receivable_minor?: number | null;
-  last_interaction?: string | null;
 };
 
 const TABS = [
@@ -41,8 +38,12 @@ export function AccountsPage() {
   const [tab, setTab] = useState('all');
   const [segment, setSegment] = useState<string | undefined>();
   const [q, setQ] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const term = useDebounced(q.trim());
   const status = tab === 'all' ? undefined : tab;
-  const list = useQuery<AccountRow>('accounts_list', { status, q: q || undefined, limit: 100 });
+  const list = useQuery<AccountRow>('accounts_list', { status, q: term || undefined, limit: 200 });
+  useRefetchOnChange(list);
 
   const rows = useMemo(() => {
     let data = list.rows;
@@ -59,8 +60,10 @@ export function AccountsPage() {
         title="Empresas"
         extra={
           <>
-            <Button icon={<UploadOutlined />}>Importar CSV</Button>
-            <Button type="primary" icon={<PlusOutlined />}>
+            <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
+              Importar CSV
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
               Nova empresa
             </Button>
           </>
@@ -70,7 +73,7 @@ export function AccountsPage() {
       <ListSegmentTabs
         tabs={TABS.map((t) => ({
           ...t,
-          label: t.key === 'all' ? `Todas · ${list.rows.length}` : t.label,
+          label: t.label,
         }))}
         active={tab}
         onChange={setTab}
@@ -78,7 +81,7 @@ export function AccountsPage() {
 
       <Space wrap style={{ width: '100%' }}>
         <Input
-          placeholder="Nome, cidade ou segmento"
+          placeholder="Buscar por nome"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           style={{ width: mobile ? '100%' : 280 }}
@@ -95,21 +98,24 @@ export function AccountsPage() {
       </Space>
 
       {!rows.length && !list.loading ? (
-        <EmptyState title="Nenhuma empresa" description="Cadastre uma empresa ou importe um CSV." />
+        <Panel>
+          <EmptyState title="Nenhuma empresa" description="Cadastre uma empresa ou importe um CSV." action={{ label: 'Nova empresa', onClick: () => setCreating(true) }} />
+        </Panel>
       ) : (
         <Table<AccountRow>
           rowKey="id"
           loading={list.loading}
           dataSource={rows}
           pagination={{ pageSize: 10, showTotal: (t) => `${t} empresas` }}
-          scroll={{ x: mobile ? 1100 : undefined }}
+          scroll={{ x: mobile ? 800 : undefined }}
           sticky
           columns={[
             {
               title: 'Empresa',
+              width: 260,
               render: (_, r) => {
                 const name = r.trade_name ?? r.legal_name;
-                const sub = [SEGMENT_LABEL[r.segment] ?? r.segment, r.city, r.region].filter(Boolean).join(' · ');
+                const sub = SEGMENT_LABEL[r.segment] ?? r.segment;
                 return (
                   <Space align="start">
                     <EntityAvatar label={name} id={r.id} />
@@ -130,24 +136,11 @@ export function AccountsPage() {
               },
             },
             {
-              title: 'Tipo',
+              title: 'Situação',
               dataIndex: 'status',
-              render: (s: string) => {
-                const label = ACCOUNT_STATUS_LABEL[s] ?? s;
-                const client = s === 'active';
-                return (
-                  <Tag
-                    bordered={false}
-                    style={{
-                      background: client ? '#D1FAE5' : '#DBEAFE',
-                      color: client ? '#047857' : '#1D4ED8',
-                      fontWeight: 500,
-                    }}
-                  >
-                    {client ? 'Cliente' : label}
-                  </Tag>
-                );
-              },
+              render: (s: string) => (
+                <Pill tone={s === 'active' ? 'success' : s === 'prospect' ? 'info' : 'neutral'}>{ACCOUNT_STATUS_LABEL[s] ?? s}</Pill>
+              ),
             },
             {
               title: 'Responsável',
@@ -183,29 +176,16 @@ export function AccountsPage() {
                 r.open_orders_count != null ? (
                   <span style={tabularNums}>
                     {r.open_orders_count}
-                    {r.open_orders_minor != null ? ` · ${formatMinor(r.open_orders_minor)}` : ''}
                   </span>
                 ) : (
                   '—'
                 ),
             },
-            {
-              title: 'A receber',
-              align: 'right',
-              render: (_, r) =>
-                r.receivable_minor != null ? (
-                  <span style={tabularNums}>{formatMinor(r.receivable_minor)}</span>
-                ) : (
-                  '—'
-                ),
-            },
-            {
-              title: 'Última interação',
-              render: (_, r) => r.last_interaction ?? '—',
-            },
           ]}
         />
       )}
+      <AccountForm open={creating} onClose={() => setCreating(false)} />
+      <AccountImport open={importing} onClose={() => setImporting(false)} />
     </Space>
   );
 }

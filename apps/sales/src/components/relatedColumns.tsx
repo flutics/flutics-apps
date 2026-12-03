@@ -1,24 +1,19 @@
-import { Typography, theme } from 'antd';
+import { Checkbox, theme } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { Link } from '@flutics/sdk';
-import type { InboxConversationRow, SalesAccountContactRow, SalesActivityRow, SalesPipelineOppRow } from '../flutics-ui';
+import { useRun } from '../flutics-ui';
+import type { SalesAccountContactRow, SalesActivityRow, SalesPipelineOppRow } from '../flutics-ui';
 import { Pill, tabular } from './ui';
 import { ActivityKind } from './ActivityKind';
-import { ChannelIcon } from './ChannelIcon';
 import { isOverdue } from '../domain/activities';
 import { formatMinor } from '../utils/formatMoney';
 import {
   CONTACT_ROLE_LABEL,
-  CONVERSATION_STATUS_LABEL,
   PIPELINE_STAGE_LABEL,
   PIPELINE_STAGE_TONE,
-  SLA_LABEL,
   formatDatePt,
   formatDateTimeShort,
 } from '../utils/labels';
-
-/** Inbox lives in its own app; shell URL convention as in billing salesLinks. */
-export const inboxConversationHref = (id: string) => `/inbox#/conversas/${id}`;
 
 export const opportunityColumns = (withAccount: boolean): ColumnsType<SalesPipelineOppRow> => [
   { title: 'Oportunidade', dataIndex: 'title', ellipsis: true, render: (v: string) => <strong style={{ fontWeight: 550 }}>{v}</strong> },
@@ -35,7 +30,24 @@ export const opportunityColumns = (withAccount: boolean): ColumnsType<SalesPipel
 
 export function useActivityColumns(withAccount: boolean): ColumnsType<SalesActivityRow> {
   const { token } = theme.useToken();
+  const { run, busy } = useRun();
   return [
+    {
+      title: 'Feita',
+      key: 'done',
+      width: 64,
+      render: (_, r) => (
+        <Checkbox
+          aria-label={r.done_at ? `Reabrir ${r.subject}` : `Concluir ${r.subject}`}
+          checked={!!r.done_at}
+          disabled={!!busy}
+          onClick={(e) => e.stopPropagation()}
+          onChange={(e) =>
+            run('set_activity_done', { id: r.id, done_at: e.target.checked ? new Date().toISOString() : null }, e.target.checked ? 'Atividade concluída' : 'Atividade reaberta')
+          }
+        />
+      ),
+    },
     { title: 'Tipo', dataIndex: 'kind', render: (v: string) => <ActivityKind kind={v} /> },
     { title: 'Assunto', dataIndex: 'subject', ellipsis: true },
     ...(withAccount ? [{ title: 'Empresa', dataIndex: 'account_name', render: (v: string | null) => v ?? '—' }] : []),
@@ -52,26 +64,6 @@ export function useActivityColumns(withAccount: boolean): ColumnsType<SalesActiv
     { title: 'Responsável', dataIndex: 'owner_name', render: (v: string | null) => v ?? '—' },
   ];
 }
-
-export const conversationColumns: ColumnsType<InboxConversationRow> = [
-  {
-    title: 'Conversa',
-    dataIndex: 'participant_name',
-    render: (v: string, r) => (
-      <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
-        <ChannelIcon kind={r.channel_kind} />
-        <Typography.Link href={inboxConversationHref(r.id)}>{r.participant_handle ?? v}</Typography.Link>
-      </span>
-    ),
-  },
-  { title: 'Última mensagem', dataIndex: 'preview', ellipsis: true, render: (v: string | null) => v ?? '—' },
-  { title: 'Status', dataIndex: 'status', render: (v: string) => CONVERSATION_STATUS_LABEL[v] ?? v },
-  {
-    title: 'Prazo',
-    dataIndex: 'sla_state',
-    render: (v: string, r) => (r.first_unanswered_at ? <Pill tone={SLA_LABEL[v]?.tone}>{SLA_LABEL[v]?.label ?? v}</Pill> : '—'),
-  },
-];
 
 export const accountContactKey = (r: SalesAccountContactRow) => `${r.account_id}:${r.contact_id}`;
 

@@ -1,17 +1,18 @@
-import { useMemo } from 'react';
-import { Badge, Button, Card, Col, Row, Select, Space, Table, Tag, Typography, theme } from 'antd';
-import { DownloadOutlined, PlusOutlined, ProjectOutlined } from '@ant-design/icons';
-import { navigateApp, toast, useAction, useQuery } from '@flutics/sdk';
+import { useMemo, useState } from 'react';
+import { Badge, Button, Card, Col, Form, Input, Row, Select, Space, Table, Tag, Typography, theme } from 'antd';
+import { DownloadOutlined, MessageOutlined, PlusOutlined, ProjectOutlined } from '@ant-design/icons';
+import { action, navigateApp, useQuery } from '@flutics/sdk';
+import { FormDrawer, notifyChanged, useRefetchOnChange, useRun } from '../flutics-ui';
+import { OpportunityForm } from '../components/crmForms';
+import { exportCsv } from '../utils/exportCsv';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { MetricStrip } from '../components/MetricStrip';
 import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
 import { EntityAvatar } from '../components/EntityAvatar';
-import { ChannelIcon } from '../components/ChannelIcon';
 import type { SalesPipelineOppRow } from '../flutics-ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { PIPELINE_STAGE_LABEL, PIPELINE_STAGES, formatDatePt } from '../utils/labels';
+import { PIPELINE_STAGE_LABEL, PIPELINE_STAGES, SOURCE_LABEL, formatDatePt, options } from '../utils/labels';
 
-// Columns of the `pipeline` query plus Inbox-derived display fields (see SalesPipelineOppRow).
 type OppRow = SalesPipelineOppRow;
 
 const TZ = 'America/Sao_Paulo';
@@ -26,18 +27,23 @@ const VIEW_TABS = [
 export function PipelinePage({ view }: { view: 'board' | 'list' }) {
   const { token } = theme.useToken();
   const pipeline = useQuery<OppRow>('pipeline', {});
-  const move = useAction('move_opportunity');
+  const { run, busy } = useRun();
+  useRefetchOnChange(pipeline);
+  const [source, setSource] = useState<string>();
+  const [editing, setEditing] = useState<{ record?: OppRow } | null>(null);
+  const [losing, setLosing] = useState<OppRow | null>(null);
+  const visible = source ? pipeline.rows.filter((r) => r.source === source) : pipeline.rows;
 
   const byStage = useMemo(() => {
     const map = new Map<string, OppRow[]>();
     for (const s of PIPELINE_STAGES) map.set(s, []);
-    for (const row of pipeline.rows) {
+    for (const row of visible) {
       const list = map.get(row.stage) ?? [];
       list.push(row);
       map.set(row.stage, list);
     }
     return map;
-  }, [pipeline.rows]);
+  }, [pipeline.rows, source]);
 
   const metrics = useMemo(() => {
     const active = pipeline.rows.filter((r) => !['won', 'lost'].includes(r.stage));
@@ -53,11 +59,16 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
     return { openValue, weighted, wonMonth, expiring, conversion };
   }, [pipeline.rows]);
 
-  const onMove = async (id: string, stage: string) => {
-    await move.run({ id, stage });
-    toast('Estágio atualizado');
-    pipeline.refetch();
+  const onMove = (row: OppRow, stage: string) => {
+    if (stage === 'lost') setLosing(row);
+    else void run('move_opportunity', { id: row.id, stage, lost_reason: null }, 'Etapa atualizada', row.id);
   };
+  const onExport = () =>
+    exportCsv(
+      'pipeline.csv',
+      ['Oportunidade', 'Empresa', 'Etapa', 'Valor', 'Probabilidade', 'Fechamento previsto', 'Responsável'],
+      visible.map((r) => [r.title, r.account_name, PIPELINE_STAGE_LABEL[r.stage], Number(r.value_minor) / 100, r.probability, r.expected_close, r.owner_name]),
+    );
 
   const fallback = queryFallback(pipeline, 'Pipeline');
   if (fallback) return fallback;
@@ -68,8 +79,10 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
         title="Pipeline"
         extra={
           <>
-            <Button icon={<DownloadOutlined />}>Exportar</Button>
-            <Button type="primary" icon={<PlusOutlined />}>
+            <Button icon={<DownloadOutlined />} onClick={onExport} disabled={!visible.length}>
+              Exportar CSV
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({})}>
               Nova oportunidade
             </Button>
           </>
@@ -81,22 +94,22 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
           { label: 'Pipeline aberto', value: formatMinor(metrics.openValue) },
           { label: 'Ponderado', value: formatMinor(Math.round(metrics.weighted)) },
           { label: `Ganho em ${new Date().toLocaleDateString('pt-BR', { month: 'long', timeZone: TZ })}`, value: formatMinor(metrics.wonMonth), emphasize: 'success' },
-          { label: 'Taxa de conversão (90 dias)', value: `${metrics.conversion}%` },
-          { label: 'Propostas vencendo em 7 dias', value: metrics.expiring, emphasize: metrics.expiring ? 'warning' : 'default' },
+          { label: 'Taxa de conversão', value: `${metrics.conversion}%` },
+          { label: 'Propostas vencidas', value: metrics.expiring, emphasize: metrics.expiring ? 'warning' : 'default' },
         ]}
       />
 
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <Select allowClear placeholder="Origem: todas" style={{ minWidth: 160 }} options={[{ value: 'web', label: 'Web' }, { value: 'referral', label: 'Indicação' }]} />
+        <Select allowClear placeholder="Origem: todas" aria-label="Origem" style={{ minWidth: 160 }} value={source} onChange={setSource} options={options(SOURCE_LABEL)} />
         <ListSegmentTabs tabs={VIEW_TABS} active={view} onChange={(k) => navigateApp(k === 'list' ? '/pipeline/lista' : '/pipeline')} />
       </div>
 
       {!pipeline.rows.length ? (
         <Panel>
-          <EmptyState icon={<ProjectOutlined />} title="Nenhuma oportunidade" description="Crie uma oportunidade ou converta uma conversa do Inbox para começar o pipeline." />
+          <EmptyState icon={<ProjectOutlined />} title="Nenhuma oportunidade" description="Crie uma oportunidade para começar o pipeline." action={{ label: 'Nova oportunidade', onClick: () => setEditing({}) }} />
         </Panel>
       ) : view === 'list' ? (
-        <StageList byStage={byStage} />
+        <StageList byStage={byStage} onOpen={(record) => setEditing({ record })} />
       ) : (
       <Row gutter={[12, 12]} style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
           {BOARD_STAGES.map((stage) => {
@@ -120,10 +133,10 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
                       style={{ borderColor: token.colorBorderSecondary, boxShadow: token.boxShadow }}
                     >
                       <div style={{ display: 'flex', gap: 8, justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                        <Typography.Text strong style={{ lineHeight: 1.3 }}>
+                        <Typography.Link strong style={{ lineHeight: 1.3, color: token.colorText }} onClick={() => setEditing({ record: o })}>
                           {o.title}
-                        </Typography.Text>
-                        {o.source === 'inbox' && <ChannelIcon kind={o.inbox_channel_kind} />}
+                        </Typography.Link>
+                        {o.source === 'inbox' && <MessageOutlined aria-label="Veio do Inbox" />}
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
                         {o.account_name ?? '—'}
@@ -146,19 +159,16 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
                           Fechamento: {formatDatePt(o.expected_close)}
                         </Typography.Text>
                       )}
-                      {o.awaiting_reply && (
-                        <Tag bordered={false} color="error" style={{ marginTop: 6 }}>
-                          Aguardando resposta
-                        </Tag>
-                      )}
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
                         {o.owner_name ? <span title={`Responsável: ${o.owner_name}`}><EntityAvatar label={o.owner_name} id={o.owner_name} size={26} /></span> : <span />}
                         <Select
                           size="small"
                           style={{ width: 130 }}
                           value={o.stage}
-                          loading={move.loading}
-                          onChange={(v) => onMove(o.id, v)}
+                          aria-label={`Etapa de ${o.title}`}
+                          loading={busy === o.id}
+                          disabled={!!busy}
+                          onChange={(v) => onMove(o, v)}
                           options={PIPELINE_STAGES.map((s) => ({ value: s, label: PIPELINE_STAGE_LABEL[s] }))}
                         />
                       </div>
@@ -170,11 +180,26 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
           })}
         </Row>
       )}
+      <OpportunityForm open={!!editing} record={editing?.record} onClose={() => setEditing(null)} />
+      <FormDrawer<{ lost_reason: string }>
+        open={!!losing}
+        title={losing ? `Perdida: ${losing.title}` : ''}
+        submitLabel="Marcar como perdida"
+        onClose={() => setLosing(null)}
+        onSubmit={async ({ lost_reason }) => {
+          await action('move_opportunity', { id: losing!.id, stage: 'lost', lost_reason });
+          notifyChanged();
+        }}
+      >
+        <Form.Item name="lost_reason" label="Motivo da perda" rules={[{ required: true, whitespace: true, message: 'Informe o motivo' }]}>
+          <Input.TextArea rows={3} maxLength={400} autoFocus />
+        </Form.Item>
+      </FormDrawer>
     </Space>
   );
 }
 const LIST_COLUMNS = [
-  { title: 'Oportunidade', dataIndex: 'title', width: '30%' },
+  { title: 'Oportunidade', dataIndex: 'title', width: '30%', render: (v: string) => <Typography.Link>{v}</Typography.Link> },
   { title: 'Empresa', dataIndex: 'account_name', render: (v: string | null) => v ?? '—' },
   {
     title: 'Valor',
@@ -204,7 +229,7 @@ const LIST_COLUMNS = [
 ];
 
 /** List view grouped by stage (includes Perdido, which the board hides). */
-function StageList({ byStage }: { byStage: Map<string, OppRow[]> }) {
+function StageList({ byStage, onOpen }: { byStage: Map<string, OppRow[]>; onOpen: (row: OppRow) => void }) {
   const { token } = theme.useToken();
   return (
     <Space direction="vertical" size="middle" style={{ width: '100%' }}>
@@ -228,6 +253,7 @@ function StageList({ byStage }: { byStage: Map<string, OppRow[]> }) {
               size="small"
               rowKey="id"
               columns={LIST_COLUMNS}
+              onRow={(r) => ({ onClick: () => onOpen(r), style: { cursor: 'pointer' } })}
               dataSource={rows}
               pagination={false}
               scroll={{ x: 760 }}

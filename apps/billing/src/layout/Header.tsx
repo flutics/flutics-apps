@@ -2,7 +2,7 @@ import { Button, theme } from 'antd';
 import { FileAddOutlined, SearchOutlined } from '@ant-design/icons';
 import { Brand } from './Sidebar';
 
-export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; mobile: boolean }) {
+export function HeaderBar({ onSearchOpen, onNewInvoice, mobile }: { onSearchOpen: () => void; onNewInvoice: () => void; mobile: boolean }) {
   const { token } = theme.useToken();
   return (
     <header
@@ -58,7 +58,7 @@ export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; 
             </kbd>
           </button>
           <div style={{ flex: 1 }} />
-          <Button type="primary" icon={<FileAddOutlined />}>
+          <Button type="primary" icon={<FileAddOutlined />} onClick={onNewInvoice}>
             Nova fatura
           </Button>
         </>
