@@ -17,7 +17,8 @@ describe('embedded apps', () => {
 
   it('never import an antd subpath at runtime', () => {
     expect(files.length).toBeGreaterThan(50);
-    const bad = files.filter((f) => /^(?:import|export)(?!\s+type\b)[^;]*?['"]antd\//m.test(fs.readFileSync(f, 'utf8')));
+    const runtime = /^\s*(?:import|export)(?!\s+type\b)[^;]*?['"]antd\/|\b(?:import|require)\(\s*['"]antd\//m;
+    const bad = files.filter((f) => runtime.test(fs.readFileSync(f, 'utf8')));
     expect(bad.map((f) => path.relative(apps, f))).toEqual([]);
   });
 });
