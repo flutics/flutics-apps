@@ -1,7 +1,7 @@
 manifest: 1
 name: RH
 slug: people
-version: 0.1.0
+version: 0.1.1
 description: Seleção de candidatos, pessoas, férias e cobertura da equipe.
 category: People
 color: "#5B4BDB"
@@ -400,6 +400,23 @@ actions:
     rate_limit: 60/min
 
 exports:
+  - name: people_health_v1
+    description: Sinais de saúde da área para o Centro de comando, com nome único para importação.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select count(*) filter (where s.is_done is not true) as active,
+             count(*) filter (where s.is_done is not true and t.due_date < current_date) as overdue,
+             count(*) filter (where s.is_done is not true and t.due_date between current_date and current_date + 3) as due_soon,
+             max(t.updated_at) as updated_at
+      from candidates t left join stages s on s.entity = 'candidates' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null
+    columns:
+      active: int
+      overdue: int
+      due_soon: int
+      updated_at: timestamp
+
   - name: health_v1
     description: Sinais de saúde da área para o Centro de comando.
     visibility: protected
