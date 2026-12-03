@@ -48,7 +48,7 @@ x-subscriptions:
   - { on: shipping.shipment_delivered.v1,      consumer: sales,      action: mark_delivered_v1,     note: Move the order to delivered. }
   - { on: shipping.shipment_delivered.v1,      consumer: billing,    action: release_invoice_v1,    note: Allow invoicing. }
   - { on: billing.invoice_paid.v1,             consumer: sales,      action: close_order_v1,        note: Close the order. }
-  - { on: sales.order_confirmed.v1,            consumer: command-center, action: record_order_event_v1, note: Feed the order pipeline. }
+  - { on: sales.order_confirmed.v1,            consumer: command-center, action: record_order_event_v1, note: "Feed the order pipeline. Planned: the action does not exist yet.", status: planned }
 
 components:
   messages:
