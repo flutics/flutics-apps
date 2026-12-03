@@ -312,7 +312,7 @@ actions:
     rate_limit: 120/min
 
   - id: update_shipment
-    description: Atualiza campos de uma remessa; omitir o id cria um novo.
+    description: Atualiza campos de uma remessa; o id é obrigatório (para criar use create_shipment).
     kind: merge_data
     require: shipping
     table: shipments
@@ -333,10 +333,11 @@ actions:
   - id: save_stage
     description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
     kind: merge_data
+    upsert: true
     require: shipping-manager
     table: stages
     args:
-      id: { optional: true, description: Id para editar. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       entity: { description: Entidade do quadro. }
       key: { description: Chave estável da etapa. }
       label: { description: Nome exibido. }
@@ -349,10 +350,11 @@ actions:
   - id: save_carrier
     description: Cria ou edita uma transportadora externa ou a frota própria.
     kind: merge_data
+    upsert: true
     require: shipping-manager
     table: carriers
     args:
-      id: { optional: true, description: Id para editar. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       name: { optional: true, description: Nome; obrigatório ao criar. }
       mode: { optional: true, description: "road, parcel, own_fleet ou pickup." }
       tracking_url: { optional: true, description: Página de rastreio da transportadora. }
@@ -362,10 +364,11 @@ actions:
   - id: save_custom_field
     description: Cria ou edita um campo personalizado.
     kind: merge_data
+    upsert: true
     require: shipping-manager
     table: custom_fields
     args:
-      id: { optional: true, description: Id para editar. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       entity: { description: Entidade. }
       key: { description: Chave estável. }
       label: { description: Nome exibido. }
@@ -376,10 +379,11 @@ actions:
   - id: save_layout
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
+    upsert: true
     require: shipping
     table: layouts
     args:
-      id: { optional: true, description: Id do layout existente. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       widgets: { optional: true, description: Mapa painel para visível. }
       density: { optional: true, description: comfortable ou compact. }
     rate_limit: 60/min

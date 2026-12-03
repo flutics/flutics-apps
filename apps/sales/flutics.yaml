@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.1.2
+version: 0.2.1
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -77,6 +77,7 @@ tables:
         $fn$;
         create sequence if not exists {schema}.seq_or;
         create sequence if not exists {schema}.seq_pv;
+        insert into {schema}.settings (singleton) values ('main') on conflict do nothing;
         create or replace view {schema}.v_line_status_v1 as
         with base as (
           select l.id as line_id, l.order_id, l.line_no, l.qty, l.uom, l.delivered_qty, l.cancelled,
@@ -218,11 +219,11 @@ tables:
           select id into v_opp2 from {schema}.opportunities where title = 'Escritório 3º andar Vereda' and deleted_at is null limit 1;
           v_qnum := 'OR-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_or')::text, 4, '0');
           insert into {schema}.quotes (number, account_id, contact_id, opportunity_id, status, valid_until, currency, subtotal_minor, total_minor)
-          select v_qnum, v_hotel, v_renata, v_opp1, 'sent', current_date + 15, 'BRL', 16092000, 16092000
+          select v_qnum, v_hotel, v_renata, v_opp1, 'draft', current_date + 15, 'BRL', 16092000, 16092000
           where v_hotel is not null
           returning id into v_quote;
           if v_quote is null then
-            select id into v_quote from {schema}.quotes where account_id = v_hotel and status = 'sent' and deleted_at is null order by created_at desc limit 1;
+            select id into v_quote from {schema}.quotes where account_id = v_hotel and status in ('sent','accepted') and deleted_at is null order by created_at desc limit 1;
           end if;
           insert into {schema}.quote_lines (quote_id, line_no, product_id, description, qty, unit_price_minor, line_total_minor)
           select v_quote, 1, v_pd_aur, 'Bronze escovado', 24, 289000, 6936000 where v_quote is not null and v_pd_aur is not null
@@ -230,6 +231,7 @@ tables:
           insert into {schema}.quote_lines (quote_id, line_no, product_id, qty, unit_price_minor, line_total_minor)
           select v_quote, 2, v_ar_lis, 36, 124000, 4464000 where v_quote is not null and v_ar_lis is not null
           on conflict do nothing;
+          update {schema}.quotes set status = 'sent' where id = v_quote and status = 'draft';
           v_pv_draft := 'PV-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_pv')::text, 4, '0');
           insert into {schema}.sales_orders (number, account_id, quote_id, status, currency, subtotal_minor, total_minor, promised_date, reservation_state)
           select v_pv_draft, v_studio, null, 'draft', 'BRL', 4420000, 4420000, current_date + 60, 'none'
@@ -393,6 +395,14 @@ tables:
         create trigger trg_trg_opportunity_stage before update of stage on {schema}.opportunities for each row execute function {schema}.trg_opportunity_stage();
 
       - "create unique index if not exists opportunities_source_key_uq on {schema}.opportunities (source_key) where source_key is not null and deleted_at is null"
+      - |
+        create or replace function {schema}.trg_opportunity_stage() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if new.stage is distinct from old.stage then new.stage_changed_at := now(); end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_opportunity_stage on {schema}.opportunities;
+        create trigger trg_opportunity_stage before update on {schema}.opportunities for each row execute function {schema}.trg_opportunity_stage();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -455,6 +465,17 @@ tables:
       owner: { type: user, default: $user_id }
       client_ref: { type: uuid, unique: true }
     indexes: [[status, account_id]]
+    hooks:
+      - |
+        create or replace function {schema}.trg_quote_number() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if new.number is null or new.number = '' then
+          new.number := 'OR-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_or')::text, 4, '0');
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_quote_number on {schema}.quotes;
+        create trigger trg_quote_number before insert on {schema}.quotes for each row execute function {schema}.trg_quote_number();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -498,6 +519,16 @@ tables:
         drop trigger if exists trg_trg_quote_retotal on {schema}.quote_lines;
         create trigger trg_trg_quote_retotal after insert or update or delete on {schema}.quote_lines for each row execute function {schema}.trg_quote_retotal();
         create unique index if not exists quote_lines_uq on {schema}.quote_lines (quote_id, line_no) where deleted_at is null;
+      - |
+        create or replace function {schema}.trg_quote_line_draft() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if not exists (select 1 from {schema}.quotes where id = new.quote_id and status = 'draft' and deleted_at is null) then
+          raise exception 'Só orçamentos em rascunho recebem itens.';
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_quote_line_draft on {schema}.quote_lines;
+        create trigger trg_quote_line_draft before insert on {schema}.quote_lines for each row execute function {schema}.trg_quote_line_draft();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -568,6 +599,16 @@ tables:
         end; $$;
         drop trigger if exists trg_trg_order_confirm_bom on {schema}.sales_orders;
         create trigger trg_trg_order_confirm_bom after update of status, revision on {schema}.sales_orders for each row execute function {schema}.trg_order_confirm_bom();
+      - |
+        create or replace function {schema}.trg_order_number() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if new.number is null or new.number = '' then
+          new.number := 'PV-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_pv')::text, 4, '0');
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_order_number on {schema}.sales_orders;
+        create trigger trg_order_number before insert on {schema}.sales_orders for each row execute function {schema}.trg_order_number();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -616,6 +657,16 @@ tables:
         drop trigger if exists trg_trg_order_retotal on {schema}.sales_order_lines;
         create trigger trg_trg_order_retotal after insert or update or delete on {schema}.sales_order_lines for each row execute function {schema}.trg_order_retotal();
         create unique index if not exists sales_order_lines_uq on {schema}.sales_order_lines (order_id, line_no) where deleted_at is null;
+      - |
+        create or replace function {schema}.trg_order_line_draft() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if not exists (select 1 from {schema}.sales_orders where id = new.order_id and status = 'draft' and deleted_at is null) then
+          raise exception 'Só pedidos em rascunho recebem itens.';
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_order_line_draft on {schema}.sales_order_lines;
+        create trigger trg_order_line_draft before insert on {schema}.sales_order_lines for each row execute function {schema}.trg_order_line_draft();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -665,6 +716,23 @@ tables:
     hooks:
       - "create unique index if not exists deliveries_source_key_uq on {schema}.deliveries (source_key) where source_key is not null and deleted_at is null"
       - |
+        create or replace function {schema}.trg_delivery_guard() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_qty numeric; v_status text; v_done numeric;
+        begin
+        select l.qty, o.status into v_qty, v_status from {schema}.sales_order_lines l
+          join {schema}.sales_orders o on o.id = l.order_id where l.id = new.order_line_id and l.deleted_at is null for update of l;
+        if v_status is null or v_status in ('draft','cancelled','closed') then
+          raise exception 'Este pedido não aceita entregas.';
+        end if;
+        select coalesce(sum(qty), 0) into v_done from {schema}.deliveries where order_line_id = new.order_line_id and deleted_at is null;
+        if new.qty <= 0 or v_done + new.qty > v_qty then
+          raise exception 'Quantidade maior que o saldo do item.';
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_delivery_guard on {schema}.deliveries;
+        create trigger trg_delivery_guard before insert on {schema}.deliveries for each row execute function {schema}.trg_delivery_guard();
+      - |
         create or replace function {schema}.trg_delivery_rollup() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         declare v_order uuid; v_line uuid; v_qty numeric; v_delivered numeric; v_needed numeric; v_active int; v_all_delivered int;
         begin
@@ -708,12 +776,13 @@ queries:
   - id: orders_list
     description: Lista pedidos de venda com filtros opcionais de status, reserva e texto.
     sql: |
-      select o.id, o.number, o.status, o.reservation_state, o.promised_date, o.total_minor, o.currency,
-             o.confirmed_at, o.owner, a.trade_name, a.legal_name, a.id as account_id
+      select o.id, o.number, o.status, o.reservation_state, o.revision, o.promised_date, o.total_minor, o.currency,
+             o.confirmed_at, o.owner, o.quote_id, a.trade_name, a.legal_name, a.id as account_id
       from sales_orders o
       join accounts a on a.id = o.account_id and a.deleted_at is null
       where o.deleted_at is null
         and (:status is null or o.status = :status)
+        and (:account_id is null or o.account_id = :account_id)
         and (:reservation_state is null or o.reservation_state = :reservation_state)
         and (:q is null or o.number ilike '%'||:q||'%' or a.legal_name ilike '%'||:q||'%' or coalesce(a.trade_name,'') ilike '%'||:q||'%')
       order by o.promised_date nulls last, o.number desc, o.id
@@ -722,6 +791,7 @@ queries:
       status: { type: enum, ref: sales_orders.status, optional: true, description: Filtrar por status do pedido. }
       reservation_state: { type: enum, ref: sales_orders.reservation_state, optional: true, description: Filtrar por estado de reserva. }
       q: { type: text, optional: true, max_length: 120, description: Busca por número ou cliente. }
+      account_id: { type: uuid, optional: true, description: Filtrar por empresa. }
       limit: { type: int, optional: true, default: 50, min: 1, max: 200, description: Tamanho da página. }
       offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
     rate_limit: 120/min
@@ -770,16 +840,16 @@ queries:
     description: Necessidade de materiais por pedido com saldo e reservas do estoque.
     sql: |
       select r.order_line_id, r.item_id, i.sku, i.name as item_name, r.qty_required, r.uom,
-             coalesce(sum(s.available), 0) as available,
-             coalesce(sum(case when res.status = 'active' then res.qty else 0 end), 0) as reserved,
-             greatest(r.qty_required - coalesce(sum(case when res.status = 'active' then res.qty else 0 end), 0), 0) as short_qty
+             coalesce(s.available, 0) as available,
+             coalesce(res.reserved, 0) as reserved,
+             greatest(r.qty_required - coalesce(res.reserved, 0), 0) as short_qty
       from order_line_requirements r
       join sales_orders o on o.id = r.order_id and o.id = :order_id
       left join items_v1 i on i.id = r.item_id
-      left join stock_v1 s on s.item_id = r.item_id
-      left join reservations_v1 res on res.sales_order_line_id = r.order_line_id and res.item_id = r.item_id
+      left join (select item_id, sum(available) as available from stock_v1 group by item_id) s on s.item_id = r.item_id
+      left join (select sales_order_line_id, item_id, sum(qty) as reserved from reservations_v1 where status = 'active' group by sales_order_line_id, item_id) res
+        on res.sales_order_line_id = r.order_line_id and res.item_id = r.item_id
       where r.deleted_at is null
-      group by r.order_line_id, r.item_id, i.sku, i.name, r.qty_required, r.uom
       order by i.sku, r.item_id
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
@@ -848,18 +918,21 @@ queries:
     description: Requisitos de material e reserva de uma linha de pedido.
     sql: |
       select r.order_line_id, r.item_id, i.sku, i.name as item_name, r.qty_required, r.uom,
-             coalesce(sum(s.available), 0) as available,
-             coalesce(sum(case when res.status = 'active' then res.qty else 0 end), 0) as reserved,
-             coalesce(sum(case when res.status = 'consumed' then res.qty else 0 end), 0) as consumed_reserved,
+             coalesce(s.available, 0) as available,
+             coalesce(res.reserved, 0) as reserved,
+             coalesce(res.consumed, 0) as consumed_reserved,
              coalesce((select sum(m.qty) from stock_movements_v1 m
                where m.sales_order_line_id = r.order_line_id and m.item_id = r.item_id and m.kind = 'assembly_consume'), 0) as consumed_movement,
-             greatest(r.qty_required - coalesce(sum(case when res.status = 'active' then res.qty else 0 end), 0), 0) as short_qty
+             greatest(r.qty_required - coalesce(res.reserved, 0), 0) as short_qty
       from order_line_requirements r
       join items_v1 i on i.id = r.item_id
-      left join stock_v1 s on s.item_id = r.item_id
-      left join reservations_v1 res on res.sales_order_line_id = r.order_line_id and res.item_id = r.item_id
+      left join (select item_id, sum(available) as available from stock_v1 group by item_id) s on s.item_id = r.item_id
+      left join (select sales_order_line_id, item_id,
+                   sum(qty) filter (where status = 'active') as reserved,
+                   sum(qty) filter (where status = 'consumed') as consumed
+                 from reservations_v1 group by sales_order_line_id, item_id) res
+        on res.sales_order_line_id = r.order_line_id and res.item_id = r.item_id
       where r.deleted_at is null and r.order_line_id = :line_id
-      group by r.order_line_id, r.item_id, i.sku, i.name, r.qty_required, r.uom
       order by i.sku, r.item_id
     args:
       line_id: { type: uuid, required: true, description: Id da linha. }
@@ -898,10 +971,12 @@ queries:
     sql: |
       select o.id, o.title, o.stage, o.value_minor, o.currency, o.expected_close, o.probability, o.source,
              o.owner, o.stage_changed_at, a.legal_name as account_name, c.full_name as contact_name,
+             o.account_id, o.contact_id, o.lost_reason, u.name as owner_name,
              q.number as quote_number, q.valid_until, (q.valid_until is not null and q.valid_until < current_date) as quote_expired
       from opportunities o
       left join accounts a on a.id = o.account_id
       left join contacts c on c.id = o.contact_id
+      left join flutics_users u on u.id = o.owner
       left join lateral (
         select q2.number, q2.valid_until from quotes q2
         where q2.opportunity_id = o.id and q2.deleted_at is null
@@ -910,10 +985,14 @@ queries:
       where o.deleted_at is null
         and (:owner is null or o.owner = :owner)
         and (:stage is null or o.stage = :stage)
+        and (:account_id is null or o.account_id = :account_id)
+        and (:contact_id is null or o.contact_id = :contact_id)
       order by o.stage_changed_at desc, o.id
     args:
       owner: { type: uuid, optional: true, description: Filtrar por dono. }
       stage: { type: enum, ref: opportunities.stage, optional: true, description: Filtrar por estágio. }
+      account_id: { type: uuid, optional: true, description: Filtrar por empresa. }
+      contact_id: { type: uuid, optional: true, description: Filtrar por contato. }
     rate_limit: 120/min
 
   - id: products_list
@@ -938,8 +1017,8 @@ queries:
   - id: product_detail
     description: Detalhe de produto do catálogo comercial (BOM em product_bom_list).
     sql: |
-      select p.id, p.code, p.name, p.family, p.finish, p.make_policy, p.bom_revision, p.inventory_item_id,
-             p.list_price_minor, p.currency, p.status
+      select p.id, p.code, p.name, p.family, p.finish, p.uom, p.make_policy, p.bom_revision, p.inventory_item_id,
+             p.list_price_minor, p.currency, p.lead_time_days, p.status
       from products p where p.id = :product_id and p.deleted_at is null
       order by p.code, p.id
     args:
@@ -949,8 +1028,16 @@ queries:
   - id: accounts_list
     description: Lista empresas e contas comerciais.
     sql: |
-      select a.id, a.kind, a.legal_name, a.trade_name, a.segment, a.status, a.owner, a.country, a.currency
+      select a.id, a.kind, a.legal_name, a.trade_name, a.segment, a.status, a.owner, a.country, a.currency,
+             u.name as owner_name,
+             (select count(*)::int from account_contacts ac join contacts c on c.id = ac.contact_id and c.deleted_at is null
+               where ac.account_id = a.id and ac.deleted_at is null) as contacts_count,
+             (select coalesce(sum(o.value_minor), 0)::bigint from opportunities o
+               where o.account_id = a.id and o.deleted_at is null and o.stage not in ('won','lost')) as pipeline_open_minor,
+             (select count(*)::int from sales_orders so
+               where so.account_id = a.id and so.deleted_at is null and so.status not in ('draft','cancelled','closed','delivered')) as open_orders_count
       from accounts a
+      left join flutics_users u on u.id = a.owner
       where a.deleted_at is null
         and (:segment is null or a.segment = :segment)
         and (:status is null or a.status = :status)
@@ -967,7 +1054,8 @@ queries:
   - id: account_detail
     description: Detalhe de uma conta comercial.
     sql: |
-      select a.* from accounts a where a.id = :account_id and a.deleted_at is null
+      select a.*, u.name as owner_name from accounts a left join flutics_users u on u.id = a.owner
+      where a.id = :account_id and a.deleted_at is null
       order by a.legal_name, a.id
     args:
       account_id: { type: uuid, required: true, description: Id da conta. }
@@ -976,8 +1064,12 @@ queries:
   - id: contacts_list
     description: Lista de contatos comerciais.
     sql: |
-      select c.id, c.full_name, c.email, c.phone, c.job_title, c.owner, c.instagram_handle, c.whatsapp
+      select c.id, c.full_name, c.email, c.phone, c.job_title, c.owner, c.instagram_handle, c.whatsapp,
+             u.name as owner_name,
+             (select count(*)::int from account_contacts ac join accounts a on a.id = ac.account_id and a.deleted_at is null
+               where ac.contact_id = c.id and ac.deleted_at is null) as companies_count
       from contacts c
+      left join flutics_users u on u.id = c.owner
       where c.deleted_at is null
         and (:q is null or c.full_name ilike '%'||:q||'%' or coalesce(c.email,'') ilike '%'||:q||'%')
       order by c.full_name, c.id
@@ -990,7 +1082,8 @@ queries:
   - id: contact_detail
     description: Detalhe de um contato.
     sql: |
-      select c.* from contacts c where c.id = :contact_id and c.deleted_at is null
+      select c.*, u.name as owner_name from contacts c left join flutics_users u on u.id = c.owner
+      where c.id = :contact_id and c.deleted_at is null
       order by c.full_name, c.id
     args:
       contact_id: { type: uuid, required: true, description: Id do contato. }
@@ -1043,17 +1136,72 @@ queries:
   - id: product_bom_list
     description: Linhas de BOM de um produto na revisão atual.
     sql: |
-      select b.id, b.component_item_id, b.qty_per, b.uom, b.scrap_pct, b.revision, b.notes,
+      select b.id, b.component_item_id, i.sku, i.name as item_name, b.qty_per, b.uom, b.scrap_pct, b.revision, b.notes,
              coalesce(sum(s.available), 0) as available
       from bom_lines b
       join products p on p.id = b.product_id and p.deleted_at is null and p.id = :product_id
+      left join items_v1 i on i.id = b.component_item_id
       left join stock_v1 s on s.item_id = b.component_item_id
       where b.deleted_at is null and b.revision = p.bom_revision
-      group by b.id, b.component_item_id, b.qty_per, b.uom, b.scrap_pct, b.revision, b.notes
+      group by b.id, b.component_item_id, i.sku, i.name, b.qty_per, b.uom, b.scrap_pct, b.revision, b.notes
       order by b.component_item_id, b.id
     args:
       product_id: { type: uuid, required: true, description: Id do produto. }
     rate_limit: 120/min
+
+  - id: account_contacts
+    description: Vínculos entre empresas e contatos, filtrados por empresa ou contato.
+    sql: |
+      select ac.id, ac.account_id, ac.contact_id, ac.role, ac.is_primary,
+             coalesce(a.trade_name, a.legal_name) as account_name, c.full_name as contact_name
+      from account_contacts ac
+      join accounts a on a.id = ac.account_id and a.deleted_at is null
+      join contacts c on c.id = ac.contact_id and c.deleted_at is null
+      where ac.deleted_at is null
+        and (:account_id is null or ac.account_id = :account_id)
+        and (:contact_id is null or ac.contact_id = :contact_id)
+      order by ac.is_primary desc, account_name, contact_name, ac.id
+      limit 200
+    args:
+      account_id: { type: uuid, optional: true, description: Empresa. }
+      contact_id: { type: uuid, optional: true, description: Contato. }
+    rate_limit: 120/min
+
+  - id: addresses_list
+    description: Endereços de uma empresa.
+    sql: |
+      select id, account_id, kind, line1, line2, city, region, postal_code, country, is_default
+      from addresses where account_id = :account_id and deleted_at is null
+      order by is_default desc, kind, id
+    args:
+      account_id: { type: uuid, required: true, description: Empresa. }
+    rate_limit: 120/min
+
+  - id: activities_list
+    description: Atividades comerciais, filtradas por empresa ou contato.
+    sql: |
+      select t.id, t.account_id, t.contact_id, t.opportunity_id, t.kind, t.subject, t.notes, t.due_at, t.done_at,
+             coalesce(a.trade_name, a.legal_name) as account_name, c.full_name as contact_name, u.name as owner_name
+      from activities t
+      left join accounts a on a.id = t.account_id and a.deleted_at is null
+      left join contacts c on c.id = t.contact_id and c.deleted_at is null
+      left join flutics_users u on u.id = t.owner
+      where t.deleted_at is null
+        and (:account_id is null or t.account_id = :account_id)
+        and (:contact_id is null or t.contact_id = :contact_id)
+      order by (t.done_at is not null), t.due_at nulls last, t.created_at desc, t.id
+      limit 500
+    args:
+      account_id: { type: uuid, optional: true, description: Empresa. }
+      contact_id: { type: uuid, optional: true, description: Contato. }
+    rate_limit: 120/min
+
+  - id: stock_items
+    description: Itens do Estoque que podem ser ligados a produtos e listas de materiais.
+    sql: |
+      select id, sku, name, uom from items_v1 order by sku, id limit 500
+    args: {}
+    rate_limit: 60/min
 
   - id: get_settings
     description: Configurações singleton do app Vendas.
@@ -1140,6 +1288,7 @@ actions:
   - id: save_quote
     description: Cria ou atualiza cabeçalho de orçamento.
     kind: merge_data
+    upsert: true
     require: sales
     table: quotes
     args:
@@ -1148,7 +1297,6 @@ actions:
       account_id: { description: Conta do orçamento. }
       contact_id: { optional: true, description: Contato. }
       opportunity_id: { optional: true, description: Oportunidade vinculada. }
-      status: { optional: true, description: Status. }
       valid_until: { optional: true, description: Validade. }
       currency: { optional: true, description: Moeda. }
       notes: { optional: true, description: Observações. }
@@ -1158,6 +1306,7 @@ actions:
   - id: save_quote_line
     description: Insere ou atualiza linha de orçamento.
     kind: merge_data
+    upsert: true
     require: sales
     table: quote_lines
     args:
@@ -1180,6 +1329,10 @@ actions:
     args:
       quote_id: { type: uuid, required: true, description: Id do orçamento. }
       valid_until: { type: date, optional: true, description: Data de validade. }
+    assertions:
+      - id: sendable
+        sql: "select status = 'draft' and exists (select 1 from quote_lines where quote_id = :quote_id and deleted_at is null) from quotes where id = :quote_id for update"
+        error: { code: NOT_SENDABLE, message: Adicione itens a um orçamento em rascunho antes de enviar. }
     mutations:
       - kind: update
         table: quotes
@@ -1205,6 +1358,7 @@ actions:
   - id: save_order
     description: Cria ou atualiza cabeçalho de pedido de venda.
     kind: merge_data
+    upsert: true
     require: sales
     table: sales_orders
     args:
@@ -1212,7 +1366,6 @@ actions:
       number: { optional: true, description: Número. }
       account_id: { description: Conta. }
       quote_id: { optional: true, description: Orçamento de origem. }
-      status: { optional: true, description: Status. }
       promised_date: { optional: true, description: Data prometida. }
       ship_to: { optional: true, description: Endereço de entrega JSON. }
       payment_terms: { optional: true, description: Condições de pagamento. }
@@ -1223,6 +1376,7 @@ actions:
   - id: save_order_line
     description: Insere ou atualiza linha de pedido.
     kind: merge_data
+    upsert: true
     require: sales
     table: sales_order_lines
     args:
@@ -1383,6 +1537,7 @@ actions:
   - id: save_account
     description: Cria ou atualiza conta comercial.
     kind: merge_data
+    upsert: true
     require: sales
     table: accounts
     args:
@@ -1396,11 +1551,12 @@ actions:
       status: { optional: true, description: Status. }
       payment_terms: { optional: true, description: Condições de pagamento. }
       notes: { optional: true, description: Observações. }
-    rate_limit: 60/min
+    rate_limit: 300/min
 
   - id: save_contact
     description: Cria ou atualiza contato.
     kind: merge_data
+    upsert: true
     require: sales
     table: contacts
     args:
@@ -1417,6 +1573,7 @@ actions:
   - id: link_contact
     description: Vincula contato a conta com papel.
     kind: merge_data
+    upsert: true
     require: sales
     table: account_contacts
     args:
@@ -1430,6 +1587,7 @@ actions:
   - id: save_address
     description: Salva endereço de conta.
     kind: merge_data
+    upsert: true
     require: sales
     table: addresses
     args:
@@ -1441,6 +1599,7 @@ actions:
       city: { optional: true, description: Cidade. }
       region: { optional: true, description: Estado. }
       postal_code: { optional: true, description: CEP. }
+      country: { optional: true, description: País. }
       is_default: { optional: true, description: Padrão. }
     rate_limit: 60/min
 
@@ -1462,6 +1621,7 @@ actions:
   - id: save_product
     description: Cria ou atualiza produto do catálogo.
     kind: merge_data
+    upsert: true
     require: sales-manager
     table: products
     args:
@@ -1472,6 +1632,7 @@ actions:
       finish: { optional: true, description: Acabamento. }
       make_policy: { optional: true, description: Política de fabricação. }
       inventory_item_id: { optional: true, description: Item de estoque acabado. }
+      uom: { optional: true, description: Unidade. }
       list_price_minor: { optional: true, description: Preço de lista. }
       lead_time_days: { optional: true, description: Prazo de entrega. }
       bom_revision: { optional: true, description: Revisão de BOM. }
@@ -1481,6 +1642,7 @@ actions:
   - id: save_bom_line
     description: Adiciona ou atualiza linha de BOM de produto.
     kind: merge_data
+    upsert: true
     require: ops-admin
     table: bom_lines
     args:
@@ -1496,24 +1658,17 @@ actions:
 
   - id: save_settings
     description: Atualiza configurações singleton do app.
-    kind: transaction
+    kind: merge_data
     require: ops-admin
+    table: settings
+    key: [singleton]
     args:
-      currency: { type: text, optional: true, max_length: 3, description: Moeda padrão. }
-      locale: { type: text, optional: true, max_length: 16, description: Locale. }
-      timezone: { type: text, optional: true, max_length: 48, description: Fuso horário. }
-      require_full_reservation: { type: boolean, optional: true, description: Exigir reserva completa. }
-      quote_validity_days: { type: int, optional: true, min: 1, max: 365, description: Dias de validade de orçamento. }
-    mutations:
-      - kind: update
-        table: settings
-        where: "singleton = 'main'"
-        set:
-          currency: ":currency"
-          locale: ":locale"
-          timezone: ":timezone"
-          require_full_reservation: ":require_full_reservation"
-          quote_validity_days: ":quote_validity_days"
+      singleton: { default: main }
+      currency: { optional: true, description: Moeda padrão. }
+      locale: { optional: true, description: Locale. }
+      timezone: { optional: true, description: Fuso horário. }
+      require_full_reservation: { optional: true, description: Exigir reserva completa. }
+      quote_validity_days: { optional: true, description: Dias de validade de orçamento. }
     rate_limit: 20/min
 
   - id: create_contact_v1
@@ -1545,6 +1700,8 @@ actions:
       title: { type: text, required: true, max_length: 240, description: Título. }
       source_key: { type: text, required: true, max_length: 200, description: Chave idempotente. }
       source: { type: enum, ref: opportunities.source, optional: true, description: Origem. }
+      account_id: { type: uuid, optional: true, description: Empresa. }
+      contact_id: { type: uuid, optional: true, description: Contato. }
     assertions:
       - id: fresh
         sql: "select not exists (select 1 from opportunities where source_key = :source_key)"
@@ -1556,6 +1713,86 @@ actions:
           title: ":title"
           source_key: ":source_key"
           source: ":source"
+          account_id: ":account_id"
+          contact_id: ":contact_id"
+    rate_limit: 60/min
+
+  - id: save_opportunity
+    description: Cria ou edita uma oportunidade do pipeline.
+    kind: merge_data
+    upsert: true
+    require: sales
+    table: opportunities
+    args:
+      id: { optional: true, description: Id da oportunidade. }
+      title: { description: Título. }
+      account_id: { optional: true, description: Empresa. }
+      contact_id: { optional: true, description: Contato. }
+      stage: { optional: true, description: Etapa. }
+      value_minor: { optional: true, description: Valor estimado em centavos. }
+      expected_close: { optional: true, description: Data prevista de fechamento. }
+      probability: { optional: true, description: Probabilidade 0-100. }
+      source: { optional: true, description: Origem. }
+    rate_limit: 60/min
+
+  - id: set_activity_done
+    description: Conclui ou reabre uma atividade (done_at vazio reabre).
+    kind: merge_data
+    require: sales
+    table: activities
+    args:
+      id: { description: Atividade. }
+      done_at: { optional: true, description: Momento da conclusão. }
+    rate_limit: 120/min
+
+  - id: delete_quote_line
+    description: Remove uma linha de orçamento em rascunho.
+    kind: transaction
+    require: sales
+    args:
+      line_id: { type: uuid, required: true, description: Linha. }
+    assertions:
+      - id: draft
+        sql: "select exists (select 1 from quote_lines l join quotes q on q.id = l.quote_id where l.id = :line_id and q.status = 'draft')"
+        error: { code: NOT_DRAFT, message: Só orçamentos em rascunho podem ser editados. }
+    mutations:
+      - kind: delete
+        table: quote_lines
+        where: "id = :line_id"
+    rate_limit: 120/min
+
+  - id: delete_order_line
+    description: Remove uma linha de pedido em rascunho.
+    kind: transaction
+    require: sales
+    args:
+      line_id: { type: uuid, required: true, description: Linha. }
+    assertions:
+      - id: draft
+        sql: "select exists (select 1 from sales_order_lines l join sales_orders o on o.id = l.order_id where l.id = :line_id and o.status = 'draft')"
+        error: { code: NOT_DRAFT, message: Só pedidos em rascunho podem ser editados. }
+    mutations:
+      - kind: delete
+        table: sales_order_lines
+        where: "id = :line_id"
+    rate_limit: 120/min
+
+  - id: decline_quote
+    description: Marca um orçamento enviado como recusado.
+    kind: transaction
+    require: sales
+    args:
+      quote_id: { type: uuid, required: true, description: Orçamento. }
+    assertions:
+      - id: sent
+        sql: "select status = 'sent' from quotes where id = :quote_id for update"
+        error: { code: NOT_SENT, message: Só orçamentos enviados podem ser recusados. }
+    mutations:
+      - kind: update
+        table: quotes
+        where: "id = :quote_id"
+        set:
+          status: declined
     rate_limit: 60/min
 
   - id: seed_sample_data

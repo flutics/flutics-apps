@@ -1,0 +1,310 @@
+import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
+import { action, navigateApp, query, toast } from '@flutics/sdk';
+import { FormDrawer, MoneyInput, blankToNull, notifyChanged, tabular, useOptions } from '../flutics-ui';
+import { useAccountOptions, useContactOptions } from './crmForms';
+import { formatMinor } from '../utils/formatMoney';
+import { MAKE_POLICY_LABEL, PRODUCT_STATUS_LABEL, options } from '../utils/labels';
+
+const done = (message: string) => {
+  toast(message);
+  notifyChanged();
+};
+const day = (v: unknown) => (v ? dayjs(String(v)) : null);
+
+type QuoteValues = { account_id: string; contact_id?: string | null; opportunity_id?: string | null; valid_until?: Dayjs | null; notes?: string | null };
+
+export function QuoteForm({ open, onClose, record, accountId }: { open: boolean; onClose: () => void; record?: Record<string, unknown>; accountId?: string }) {
+  const accounts = useAccountOptions(open);
+  const contacts = useContactOptions(open);
+  const opps = useOptions<{ id: string; title: string; account_name: string | null }>('pipeline', open ? {} : null, (o) => ({
+    value: o.id,
+    label: o.account_name ? `${o.title} (${o.account_name})` : o.title,
+  }));
+  const settings = useOptions<{ quote_validity_days: number }>('get_settings', open && !record ? {} : null, () => ({ value: '', label: '' }));
+  const days = settings.rows[0]?.quote_validity_days ?? 15;
+  return (
+    <FormDrawer<QuoteValues>
+      open={open}
+      onClose={onClose}
+      recordId={record?.id as string | undefined}
+      title={record ? 'Editar orçamento' : 'Novo orçamento'}
+      submitLabel={record ? 'Salvar alterações' : 'Criar orçamento'}
+      initialValues={
+        record
+          ? {
+              account_id: record.account_id as string,
+              contact_id: record.contact_id as string,
+              opportunity_id: record.opportunity_id as string,
+              valid_until: day(record.valid_until),
+              notes: record.notes as string,
+            }
+          : { account_id: accountId }
+      }
+      onSubmit={async (v, id) => {
+        const validUntil = v.valid_until ?? (record ? null : dayjs().add(days, 'day'));
+        await action('save_quote', { id, ...blankToNull({ ...v, valid_until: validUntil?.format('YYYY-MM-DD') }) });
+        done(record ? 'Orçamento atualizado' : 'Orçamento criado');
+        if (!record) navigateApp(`/orcamentos/${id}`);
+      }}
+    >
+      <Form.Item name="account_id" label="Empresa" rules={[{ required: true, message: 'Escolha a empresa' }]}>
+        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
+      </Form.Item>
+      <Form.Item name="contact_id" label="Contato">
+        <Select allowClear showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} />
+      </Form.Item>
+      <Form.Item name="opportunity_id" label="Oportunidade">
+        <Select allowClear showSearch optionFilterProp="label" loading={opps.loading} options={opps.options} />
+      </Form.Item>
+      <Form.Item name="valid_until" label="Válido até" extra={record ? undefined : `Em branco: ${days} dias a partir de hoje.`}>
+        <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="notes" label="Observações">
+        <Input.TextArea rows={4} maxLength={4000} />
+      </Form.Item>
+    </FormDrawer>
+  );
+}
+
+type OrderValues = { account_id: string; promised_date?: Dayjs | null; payment_terms?: string | null; notes?: string | null };
+
+export function OrderForm({ open, onClose, record }: { open: boolean; onClose: () => void; record?: Record<string, unknown> }) {
+  const accounts = useAccountOptions(open);
+  return (
+    <FormDrawer<OrderValues>
+      open={open}
+      onClose={onClose}
+      recordId={record?.id as string | undefined}
+      title={record ? 'Editar pedido' : 'Novo pedido'}
+      submitLabel={record ? 'Salvar alterações' : 'Criar pedido'}
+      initialValues={
+        record
+          ? {
+              account_id: record.account_id as string,
+              promised_date: day(record.promised_date),
+              payment_terms: record.payment_terms as string,
+              notes: record.notes as string,
+            }
+          : {}
+      }
+      onSubmit={async (v, id) => {
+        await action('save_order', { id, ...blankToNull({ ...v, promised_date: v.promised_date?.format('YYYY-MM-DD') }) });
+        done(record ? 'Pedido atualizado' : 'Rascunho criado. Adicione os itens.');
+        if (!record) navigateApp(`/pedidos/${id}`);
+      }}
+    >
+      <Form.Item name="account_id" label="Cliente" rules={[{ required: true, message: 'Escolha o cliente' }]}>
+        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
+      </Form.Item>
+      <Form.Item name="promised_date" label="Entrega prometida">
+        <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="payment_terms" label="Condições de pagamento">
+        <Input maxLength={120} placeholder="30/60/90" />
+      </Form.Item>
+      <Form.Item name="notes" label="Observações">
+        <Input.TextArea rows={4} maxLength={4000} />
+      </Form.Item>
+    </FormDrawer>
+  );
+}
+
+export type EditableLine = {
+  id: string;
+  line_no: number;
+  product_id?: string;
+  description?: string | null;
+  qty: number;
+  uom: string;
+  unit_price_minor?: number;
+  discount_bp?: number;
+};
+type ProductOpt = { id: string; code: string; name: string; uom: string; list_price_minor: number };
+type LineValues = { product_id: string; description?: string | null; qty: number; unit_price_minor: number; discount_pct?: number };
+
+/** Add or edit one item of a draft quote or order. */
+export function LineForm({
+  open,
+  onClose,
+  kind,
+  parentId,
+  lines,
+  record,
+}: {
+  open: boolean;
+  onClose: () => void;
+  kind: 'quote' | 'order';
+  parentId: string;
+  lines: EditableLine[];
+  record?: EditableLine;
+}) {
+  const [form] = Form.useForm<LineValues>();
+  const products = useOptions<ProductOpt>('products_list', open ? { limit: 200 } : null, (p) => ({ value: p.id, label: `${p.code} ${p.name}` }));
+  const qty = Form.useWatch('qty', form) ?? 0;
+  const price = Form.useWatch('unit_price_minor', form) ?? 0;
+  const discount = Form.useWatch('discount_pct', form) ?? 0;
+  return (
+    <FormDrawer<LineValues>
+      form={form}
+      open={open}
+      onClose={onClose}
+      recordId={record?.id}
+      title={record ? `Editar item ${record.line_no}` : 'Adicionar item'}
+      submitLabel={record ? 'Salvar item' : 'Adicionar item'}
+      initialValues={
+        record
+          ? {
+              product_id: record.product_id,
+              description: record.description,
+              qty: Number(record.qty),
+              unit_price_minor: Number(record.unit_price_minor ?? 0),
+              discount_pct: Number(record.discount_bp ?? 0) / 100,
+            }
+          : { qty: 1, discount_pct: 0 }
+      }
+      onSubmit={async ({ discount_pct, ...v }, id) => {
+        const product = products.rows.find((p) => p.id === v.product_id);
+        // Re-read numbers at save time: another user may have added a line meanwhile.
+        const current = await query<{ line_no: number }>(kind === 'quote' ? 'quote_lines_list' : 'order_lines', { [`${kind}_id`]: parentId });
+        const lineNo = record?.line_no ?? Math.max(0, ...lines.map((l) => l.line_no), ...current.rows.map((l) => l.line_no)) + 1;
+        await action(kind === 'quote' ? 'save_quote_line' : 'save_order_line', {
+          id,
+          [`${kind}_id`]: parentId,
+          line_no: lineNo,
+          ...blankToNull(v),
+          uom: product?.uom ?? record?.uom ?? 'un',
+          discount_bp: Math.round((discount_pct ?? 0) * 100),
+        });
+        done(record ? 'Item salvo' : 'Item adicionado');
+      }}
+    >
+      <Form.Item name="product_id" label="Produto" rules={[{ required: true, message: 'Escolha o produto' }]}>
+        <Select
+          showSearch
+          optionFilterProp="label"
+          loading={products.loading}
+          options={products.options}
+          onChange={(id) => form.setFieldValue('unit_price_minor', Number(products.rows.find((p) => p.id === id)?.list_price_minor ?? 0))}
+        />
+      </Form.Item>
+      <Form.Item name="description" label="Descrição ou acabamento">
+        <Input maxLength={400} />
+      </Form.Item>
+      <Form.Item name="qty" label="Quantidade" rules={[{ required: true, message: 'Informe a quantidade' }]}>
+        <InputNumber min={0.0001} decimalSeparator="," style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="unit_price_minor" label="Preço unitário" rules={[{ required: true, message: 'Informe o preço' }]}>
+        <MoneyInput />
+      </Form.Item>
+      <Form.Item name="discount_pct" label="Desconto">
+        <InputNumber min={0} max={100} precision={2} decimalSeparator="," addonAfter="%" style={{ width: '100%' }} />
+      </Form.Item>
+      <div style={{ ...tabular, display: 'flex', justifyContent: 'space-between', fontWeight: 600, fontSize: 15 }}>
+        <span>Total do item</span>
+        <span>{formatMinor(Math.round(qty * price * (1 - discount / 100)))}</span>
+      </div>
+    </FormDrawer>
+  );
+}
+
+type ProductValues = Record<string, unknown>;
+const PRODUCT_FIELDS = ['code', 'name', 'family', 'finish', 'uom', 'make_policy', 'inventory_item_id', 'list_price_minor', 'lead_time_days', 'status'];
+type StockItem = { id: string; sku: string; name: string; uom: string };
+export const useStockItems = (on: boolean) => useOptions<StockItem>('stock_items', on ? {} : null, (i) => ({ value: i.id, label: `${i.sku} ${i.name}` }));
+
+export function ProductForm({ open, onClose, record }: { open: boolean; onClose: () => void; record?: ProductValues }) {
+  const items = useStockItems(open);
+  return (
+    <FormDrawer<ProductValues>
+      open={open}
+      onClose={onClose}
+      recordId={record?.id as string | undefined}
+      title={record ? 'Editar produto' : 'Novo produto'}
+      submitLabel={record ? 'Salvar alterações' : 'Criar produto'}
+      initialValues={
+        record
+          ? { ...Object.fromEntries(PRODUCT_FIELDS.map((k) => [k, record[k]])), list_price_minor: Number(record.list_price_minor ?? 0) }
+          : { make_policy: 'make', status: 'active', uom: 'un', lead_time_days: 7, list_price_minor: 0 }
+      }
+      onSubmit={async (v, id) => {
+        await action('save_product', { id, ...blankToNull(v) });
+        done(record ? 'Produto atualizado' : 'Produto criado');
+        if (!record) navigateApp(`/produtos/${id}`);
+      }}
+    >
+      <Form.Item name="code" label="Código" rules={[{ required: true, whitespace: true }]}>
+        <Input maxLength={64} />
+      </Form.Item>
+      <Form.Item name="name" label="Nome" rules={[{ required: true, whitespace: true }]}>
+        <Input maxLength={240} />
+      </Form.Item>
+      <Form.Item name="family" label="Família">
+        <Input maxLength={64} />
+      </Form.Item>
+      <Form.Item name="finish" label="Acabamento">
+        <Input maxLength={64} />
+      </Form.Item>
+      <Form.Item name="list_price_minor" label="Preço de lista">
+        <MoneyInput />
+      </Form.Item>
+      <Form.Item name="uom" label="Unidade">
+        <Input maxLength={16} />
+      </Form.Item>
+      <Form.Item name="make_policy" label="Como é obtido">
+        <Select options={options(MAKE_POLICY_LABEL)} />
+      </Form.Item>
+      <Form.Item
+        name="inventory_item_id"
+        label="Item no Estoque"
+        extra="Para confirmar pedidos, o produto precisa de um item no Estoque ou de uma lista de materiais."
+      >
+        <Select allowClear showSearch optionFilterProp="label" loading={items.loading} options={items.options} />
+      </Form.Item>
+      <Form.Item name="lead_time_days" label="Prazo de produção">
+        <InputNumber min={0} precision={0} addonAfter="dias" style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="status" label="Situação">
+        <Select options={options(PRODUCT_STATUS_LABEL)} />
+      </Form.Item>
+    </FormDrawer>
+  );
+}
+
+type BomValues = { component_item_id: string; qty_per: number; scrap_pct?: number; notes?: string };
+
+export function BomForm({ open, onClose, productId, revision }: { open: boolean; onClose: () => void; productId: string; revision: number }) {
+  const items = useStockItems(open);
+  return (
+    <FormDrawer<BomValues>
+      open={open}
+      onClose={onClose}
+      title="Adicionar componente"
+      submitLabel="Adicionar componente"
+      initialValues={{ qty_per: 1, scrap_pct: 0 }}
+      onSubmit={async (v, id) => {
+        await action('save_bom_line', {
+          id,
+          product_id: productId,
+          revision,
+          uom: items.rows.find((i) => i.id === v.component_item_id)?.uom ?? 'un',
+          ...blankToNull(v),
+        });
+        done('Componente adicionado');
+      }}
+    >
+      <Form.Item name="component_item_id" label="Item do Estoque" rules={[{ required: true, message: 'Escolha o componente' }]}>
+        <Select showSearch optionFilterProp="label" loading={items.loading} options={items.options} />
+      </Form.Item>
+      <Form.Item name="qty_per" label="Quantidade por unidade" rules={[{ required: true }]}>
+        <InputNumber min={0.0001} decimalSeparator="," style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="scrap_pct" label="Perda esperada">
+        <InputNumber min={0} max={100} decimalSeparator="," addonAfter="%" style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="notes" label="Notas">
+        <Input maxLength={400} />
+      </Form.Item>
+    </FormDrawer>
+  );
+}

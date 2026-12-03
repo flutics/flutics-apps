@@ -31,7 +31,7 @@ export function SettingsPage() {
       <PageHeader title="Ajustes" />
 
       <Panel title="Dados de demonstração">
-        <SampleDataBar onDone={() => settings.refetch()} />
+        <SampleDataBar />
       </Panel>
 
       <Panel title="Preferências">
@@ -64,7 +64,7 @@ export function SettingsPage() {
         )}
         {!row && !settings.loading && (
           <Typography.Text type="secondary">
-            Nenhuma configuração encontrada. Carregue os dados de exemplo acima.
+            Nenhuma configuração encontrada.
           </Typography.Text>
         )}
       </Panel>

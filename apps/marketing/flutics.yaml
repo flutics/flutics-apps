@@ -217,7 +217,7 @@ queries:
     sql: |
       select date_trunc('week', day)::date as week, channel, sum(leads) as leads
       from channel_metrics
-      where deleted_at is null and day >= current_date - (coalesce(:weeks, 12) * 7)
+      where deleted_at is null and day >= current_date - (coalesce(:weeks, 12) * 7)::int
       group by 1, 2 order by 1, 2
     args:
       weeks: { type: int, optional: true, default: 12, min: 1, max: 52, description: Quantidade de semanas. }
@@ -267,7 +267,7 @@ actions:
     rate_limit: 120/min
 
   - id: update_campaign
-    description: Atualiza campos de uma campanha; omitir o id cria um novo.
+    description: Atualiza campos de uma campanha; o id é obrigatório (para criar use create_campaign).
     kind: merge_data
     require: marketing
     table: campaigns
@@ -286,10 +286,11 @@ actions:
   - id: save_stage
     description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
     kind: merge_data
+    upsert: true
     require: marketing-manager
     table: stages
     args:
-      id: { optional: true, description: Id para editar. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       entity: { description: Entidade do quadro. }
       key: { description: Chave estável da etapa. }
       label: { description: Nome exibido. }
@@ -302,10 +303,11 @@ actions:
   - id: save_custom_field
     description: Cria ou edita um campo personalizado.
     kind: merge_data
+    upsert: true
     require: marketing-manager
     table: custom_fields
     args:
-      id: { optional: true, description: Id para editar. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       entity: { description: Entidade. }
       key: { description: Chave estável. }
       label: { description: Nome exibido. }
@@ -316,10 +318,11 @@ actions:
   - id: save_layout
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
+    upsert: true
     require: marketing
     table: layouts
     args:
-      id: { optional: true, description: Id do layout existente. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       widgets: { optional: true, description: Mapa painel para visível. }
       density: { optional: true, description: comfortable ou compact. }
     rate_limit: 60/min

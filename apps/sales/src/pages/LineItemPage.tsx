@@ -1,11 +1,12 @@
-import { Button, Card, Col, Empty, Progress, Row, Space, Table, Typography, theme } from 'antd';
+import { useState } from 'react';
+import { Button, Card, Col, DatePicker, Empty, Form, Input, InputNumber, Progress, Row, Space, Table, Typography, theme } from 'antd';
 import {
   ArrowLeftOutlined,
-  CopyOutlined,
   LinkOutlined,
 } from '@ant-design/icons';
-import dayjs from 'dayjs';
-import { Link, navigateApp, toast, useAction, useQuery } from '@flutics/sdk';
+import dayjs, { type Dayjs } from 'dayjs';
+import { Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
+import { FormDrawer, blankToNull, notifyChanged, useRefetchOnChange } from '../flutics-ui';
 import { EntityAvatar } from '../components/EntityAvatar';
 import { LineTimeline } from '../components/LineTimeline';
 import { PageHeader } from '../components/ui';
@@ -16,6 +17,7 @@ import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { MOVEMENT_KIND_LABEL, formatDatePt, formatDateShort, formatDateTimeShort, formatQty } from '../utils/labels';
 
 type LineStatusRow = {
+  order_status: string;
   line_id: string;
   order_id: string;
   order_number: string;
@@ -83,7 +85,7 @@ type SiblingStage = {
 export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: string }) {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);
-  const deliver = useAction('record_delivery');
+  const [delivering, setDelivering] = useState(false);
   const status = useQuery<LineStatusRow>('line_status', { order_id: orderId, line_id: lineId });
   const availability = useQuery<AvailRow>('line_availability', { line_id: lineId });
   const movements = useQuery<MovementRow>('line_movements', { line_id: lineId });
@@ -91,6 +93,7 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
   const siblingStages = useQuery<SiblingStage>('line_status', { order_id: orderId });
   const events = useQuery<{ kind: string; at: string; by_name: string | null }>('order_events_list', { order_id: orderId });
 
+  useRefetchOnChange(status, availability, movements, siblingStages, events);
   const row = status.rows[0];
   const confirmEvt = events.rows.find((e) => e.kind === 'confirmed');
 
@@ -106,26 +109,31 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
   );
   const finishedQty = Number(row.finished_qty ?? 0);
 
-  const recordDelivery = async () => {
-    if (remaining <= 0) return;
-    await deliver.run({
-      order_line_id: lineId,
-      qty: remaining,
-      delivered_on: dayjs().format('YYYY-MM-DD'),
-    });
-    toast('Entrega registrada');
-    await status.refetch();
-  };
-
-  const copyLink = async () => {
-    const href = `${window.location.origin}${window.location.pathname}${window.location.search}#/pedidos/${orderId}/itens/${lineId}`;
-    try {
-      await navigator.clipboard.writeText(href);
-      toast('Link copiado');
-    } catch {
-      toast('Não foi possível copiar o link', 'error');
-    }
-  };
+  const deliverable = remaining > 0 && !['draft', 'cancelled', 'closed'].includes(row.order_status);
+  const delivery = (
+    <FormDrawer<{ qty: number; delivered_on: Dayjs; received_by?: string }>
+      open={delivering}
+      title="Registrar entrega"
+      submitLabel="Registrar entrega"
+      onClose={() => setDelivering(false)}
+      initialValues={{ qty: remaining, delivered_on: dayjs() }}
+      onSubmit={async (v, clientRef) => {
+        await action('record_delivery', { order_line_id: lineId, client_ref: clientRef, ...blankToNull({ ...v, delivered_on: v.delivered_on.format('YYYY-MM-DD') }) });
+        toast('Entrega registrada');
+        notifyChanged();
+      }}
+    >
+      <Form.Item name="qty" label="Quantidade entregue" rules={[{ required: true, message: 'Informe a quantidade' }]} extra={`Saldo a entregar: ${formatQty(remaining, row.uom)}`}>
+        <InputNumber min={0.0001} max={remaining} decimalSeparator="," style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="delivered_on" label="Data" rules={[{ required: true }]}>
+        <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="received_by" label="Recebido por">
+        <Input maxLength={200} />
+      </Form.Item>
+    </FormDrawer>
+  );
 
   const timelineRow = {
     ...row,
@@ -191,14 +199,12 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
             </>
           )}
         </Card>
-        <Card title="Faturamento">
-          <Typography.Text type="secondary">O módulo Faturamento ainda não está instalado neste workspace.</Typography.Text>
-        </Card>
-        {remaining > 0 && (
-          <Button type="primary" block loading={deliver.loading} onClick={recordDelivery}>
+        {deliverable && (
+          <Button type="primary" block onClick={() => setDelivering(true)}>
             Registrar entrega
           </Button>
         )}
+        {delivery}
       </Space>
     );
   }
@@ -216,11 +222,8 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
         }
         extra={
           <>
-            <Button icon={<CopyOutlined />} onClick={copyLink}>
-              Copiar link
-            </Button>
-            {remaining > 0 && (
-              <Button type="primary" loading={deliver.loading} onClick={recordDelivery}>
+            {deliverable && (
+              <Button type="primary" onClick={() => setDelivering(true)}>
                 Registrar entrega
               </Button>
             )}
@@ -268,7 +271,7 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
       </Card>
 
       <Row gutter={[16, 16]}>
-        <Col xs={24} md={8}>
+        <Col xs={24} md={12}>
           <Card
             title="Componentes"
             extra={row.bom_revision != null ? <Typography.Text type="secondary">BOM rev. {row.bom_revision}</Typography.Text> : null}
@@ -298,7 +301,7 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
             )}
           </Card>
         </Col>
-        <Col xs={24} md={8}>
+        <Col xs={24} md={12}>
           <Card title="Movimentos" style={{ height: '100%' }}>
             {movementItems.length === 0 ? (
               <Empty description="Sem movimentos ainda" image={Empty.PRESENTED_IMAGE_SIMPLE} />
@@ -310,7 +313,7 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
                     <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
                       {m.meta}
                     </Typography.Text>
-                    <Typography.Link style={{ fontSize: 12 }}>{m.ref}</Typography.Link>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }}>{m.ref}</Typography.Text>
                   </div>
                 ))}
                 {row.stage === 'em_montagem' && (
@@ -332,14 +335,6 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
                 )}
               </Space>
             )}
-          </Card>
-        </Col>
-        <Col xs={24} md={8}>
-          <Card title="Faturamento" style={{ height: '100%' }}>
-            <Empty
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-              description="Faturamento não instalado. Quando o app Faturamento estiver ativo, notas e recebimentos aparecem aqui."
-            />
           </Card>
         </Col>
       </Row>
@@ -396,6 +391,7 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
           />
         </Card>
       )}
+      {delivery}
     </Space>
   );
 }

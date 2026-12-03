@@ -241,7 +241,7 @@ queries:
       from time_off t join people p on p.id = t.person_id and p.deleted_at is null
       cross join generate_series(t.start_date, t.end_date, interval '1 day') d
       where t.deleted_at is null and t.status = 'approved'
-        and d >= current_date - 14 and d <= current_date + (coalesce(:weeks, 24) * 7)
+        and d >= current_date - 14 and d <= current_date + (coalesce(:weeks, 24) * 7)::int
       group by p.department, 2 order by 2, p.department
     args:
       weeks: { type: int, optional: true, default: 24, min: 1, max: 52, description: Semanas à frente. }
@@ -303,7 +303,7 @@ actions:
     rate_limit: 120/min
 
   - id: update_candidate
-    description: Atualiza campos de um candidato; omitir o id cria um novo.
+    description: Atualiza campos de um candidato; o id é obrigatório (para criar use create_candidate).
     kind: merge_data
     require: people
     table: candidates
@@ -322,10 +322,11 @@ actions:
   - id: save_stage
     description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
     kind: merge_data
+    upsert: true
     require: people-manager
     table: stages
     args:
-      id: { optional: true, description: Id para editar. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       entity: { description: Entidade do quadro. }
       key: { description: Chave estável da etapa. }
       label: { description: Nome exibido. }
@@ -338,10 +339,11 @@ actions:
   - id: save_custom_field
     description: Cria ou edita um campo personalizado.
     kind: merge_data
+    upsert: true
     require: people-manager
     table: custom_fields
     args:
-      id: { optional: true, description: Id para editar. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       entity: { description: Entidade. }
       key: { description: Chave estável. }
       label: { description: Nome exibido. }
@@ -352,10 +354,11 @@ actions:
   - id: save_layout
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
+    upsert: true
     require: people
     table: layouts
     args:
-      id: { optional: true, description: Id do layout existente. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       widgets: { optional: true, description: Mapa painel para visível. }
       density: { optional: true, description: comfortable ou compact. }
     rate_limit: 60/min

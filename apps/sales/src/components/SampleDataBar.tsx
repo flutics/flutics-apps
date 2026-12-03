@@ -1,38 +1,26 @@
-import { Button, Space } from 'antd';
+import { Button, Popconfirm, Space } from 'antd';
 import { DatabaseOutlined, DeleteOutlined } from '@ant-design/icons';
-import { toast, useAction } from '@flutics/sdk';
+import { useRun } from '../flutics-ui';
 
-export function SampleDataBar({ onDone }: { onDone?: () => void }) {
-  const seed = useAction('seed_sample_data');
-  const clear = useAction('clear_sample_data');
+export function SampleDataBar() {
+  const { run, busy } = useRun();
   return (
     <Space size="small" wrap>
-      <Button
-        size="small"
-        icon={<DatabaseOutlined />}
-        loading={seed.loading}
-        onClick={async () => {
-          await seed.run({});
-          toast('Dados de exemplo carregados');
-          onDone?.();
-        }}
-      >
+      <Button icon={<DatabaseOutlined />} loading={busy === 'seed_sample_data'} onClick={() => run('seed_sample_data', {}, 'Dados de exemplo carregados')}>
         Carregar dados de exemplo
       </Button>
-      <Button
-        size="small"
-        danger
-        type="text"
-        icon={<DeleteOutlined />}
-        loading={clear.loading}
-        onClick={async () => {
-          await clear.run({});
-          toast('Dados de exemplo removidos');
-          onDone?.();
-        }}
+      <Popconfirm
+        title="Apagar todos os registros de Vendas?"
+        description="Isto remove também os cadastros e pedidos reais, não só os de exemplo."
+        okText="Apagar tudo"
+        okButtonProps={{ danger: true }}
+        cancelText="Cancelar"
+        onConfirm={() => run('clear_sample_data', {}, 'Registros apagados')}
       >
-        Limpar dados de exemplo
-      </Button>
+        <Button danger type="text" icon={<DeleteOutlined />} loading={busy === 'clear_sample_data'}>
+          Apagar dados
+        </Button>
+      </Popconfirm>
     </Space>
   );
 }

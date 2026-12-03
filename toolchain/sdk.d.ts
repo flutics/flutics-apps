@@ -20,6 +20,7 @@ declare module '@flutics/sdk' {
   export function ready(): Promise<void>;
   export function getUser(): User | null;
   export function getTheme(): Theme;
+  export function getShellOrigin(): string;
   export function useTheme(): Theme;
   export function useUser(): User | null;
   export function useQuery<T = any>(

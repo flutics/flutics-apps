@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Button, Select, Space, Table, theme } from 'antd';
+import { Button, Checkbox, Select, Space, Table, theme } from 'antd';
 import { PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import type { SalesActivityRow } from '../flutics-ui';
+import { useRefetchOnChange, useRun, type SalesActivityRow } from '../flutics-ui';
+import { ActivityForm } from '../components/crmForms';
 import { ActivityKind } from '../components/ActivityKind';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { useActivityColumns } from '../components/relatedColumns';
@@ -26,6 +27,9 @@ export function ActivitiesPage() {
   const [owner, setOwner] = useState<string>();
   const list = useQuery<SalesActivityRow>('activities_list', {});
   const columns = useActivityColumns(true);
+  const [creating, setCreating] = useState(false);
+  const { run, busy } = useRun();
+  useRefetchOnChange(list);
 
   const now = new Date();
   const counts = Object.fromEntries(TABS.map((t) => [t.key, list.rows.filter((r) => inActivityTab(r, t.key, now)).length]));
@@ -39,7 +43,8 @@ export function ActivitiesPage() {
     <EmptyState
       icon={<ScheduleOutlined />}
       title={list.rows.length ? 'Nada nesta lista' : 'Nenhuma atividade'}
-      description={list.rows.length ? 'Ajuste os filtros ou escolha outra aba.' : 'Ligações, visitas, e-mails e tarefas registrados em empresas e contatos aparecem aqui.'}
+      description={list.rows.length ? 'Ajuste os filtros ou escolha outra aba.' : 'Registre ligações, visitas, e-mails e tarefas.'}
+      action={list.rows.length ? undefined : { label: 'Nova atividade', onClick: () => setCreating(true) }}
     />
   );
 
@@ -48,7 +53,7 @@ export function ActivitiesPage() {
       <PageHeader
         title="Atividades"
         extra={
-          <Button type="primary" icon={<PlusOutlined />}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
             Nova atividade
           </Button>
         }
@@ -67,7 +72,15 @@ export function ActivitiesPage() {
                   <ActivityKind kind={r.kind} />
                   <span style={{ color: isOverdue(r, now) ? token.colorError : undefined }}>{r.done_at ? `Concluída ${formatDateTimeShort(r.done_at)}` : formatDateTimeShort(r.due_at)}</span>
                 </div>
-                <div style={{ fontWeight: 600, margin: '4px 0 2px' }}>{r.subject}</div>
+                <div style={{ fontWeight: 600, margin: '4px 0 2px' }}>
+                  <Checkbox
+                    checked={!!r.done_at}
+                    disabled={!!busy}
+                    onChange={(e) => run('set_activity_done', { id: r.id, done_at: e.target.checked ? new Date().toISOString() : null })}
+                  >
+                    {r.subject}
+                  </Checkbox>
+                </div>
                 <div style={{ fontSize: 13, color: token.colorTextSecondary }}>
                   {r.account_id ? <Link to={`/empresas/${r.account_id}`}>{r.account_name}</Link> : '—'}
                   {r.contact_name ? ` · ${r.contact_name}` : ''} · {r.owner_name ?? '—'}
@@ -82,13 +95,14 @@ export function ActivitiesPage() {
         <Panel padded={false} style={{ overflow: 'hidden' }}>
           <Table
             rowKey="id"
-            columns={[...columns.slice(0, 3), { title: 'Contato', dataIndex: 'contact_name', render: (v: string | null) => v ?? '—' }, ...columns.slice(3)]}
+            columns={[...columns.slice(0, 4), { title: 'Contato', dataIndex: 'contact_name', render: (v: string | null) => v ?? '—' }, ...columns.slice(4)]}
             dataSource={rows}
             pagination={false}
             locale={{ emptyText: <div style={{ color: token.colorText }}>{empty}</div> }}
           />
         </Panel>
       )}
+      <ActivityForm open={creating} onClose={() => setCreating(false)} />
     </Space>
   );
 }

@@ -4,6 +4,7 @@ import { Sidebar } from './Sidebar';
 import { HeaderBar } from './Header';
 import { MobileTabBar } from './MobileTabBar';
 import { GlobalSearchModal } from '../components/GlobalSearchModal';
+import { OrderForm } from '../components/orderForms';
 import {
   fluticsFormValidateMessages,
   fluticsPageMainStyle,
@@ -25,6 +26,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const dark = isDarkToken(token);
   const mobile = useBreakpoint(767);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [newOrder, setNewOrder] = useState(false);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,11 +57,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="sales-root" style={{ display: 'flex', minHeight: '100vh', background: token.colorBgLayout }}>
         {!mobile && <Sidebar />}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <HeaderBar mobile={mobile} onSearchOpen={() => setSearchOpen(true)} />
+          <HeaderBar mobile={mobile} onSearchOpen={() => setSearchOpen(true)} onNewOrder={() => setNewOrder(true)} />
           <main style={fluticsPageMainStyle(mobile)}>{children}</main>
         </div>
         {mobile && <MobileTabBar />}
         <GlobalSearchModal open={searchOpen} mobile={mobile} onClose={() => setSearchOpen(false)} />
+        <OrderForm open={newOrder} onClose={() => setNewOrder(false)} />
       </div>
     </ConfigProvider>
   );

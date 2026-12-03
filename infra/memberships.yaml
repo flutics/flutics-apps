@@ -1,0 +1,19 @@
+# Memberships by placeholder. Emails come from the FLUTICS_MEMBERS repo secret,
+# a JSON object {"PLACEHOLDER": "email"}. Placeholders starting with "agent-" are
+# agent users (one user per agent) and must stay out of approval groups.
+# Groups that gate an approve_* action are approval groups too, listed or not.
+approval_groups: [sales-manager, purchasing-lead, finance-admin, inbox-admin, exec, ops-admin]
+
+memberships:
+  sales: [sales-rep]
+  sales-manager: [sales-lead]
+  warehouse: [warehouse-operator, agent-warehouse]
+  purchasing: [buyer]
+  purchasing-lead: [purchasing-approver]
+  finance: [finance-analyst]
+  finance-admin: [finance-approver]
+  inbox: [inbox-operator, agent-inbox]
+  inbox-admin: [inbox-lead]
+  exec: [executive]
+  ops-admin: [operations-admin]
+  viewer: [auditor, agent-viewer]

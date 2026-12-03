@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Button } from 'antd';
-import { PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
+import { EditOutlined, PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
+import { useRefetchOnChange } from '../flutics-ui';
+import { ActivityForm, ContactForm, LinkContactForm } from '../components/crmForms';
 import { useQuery } from '@flutics/sdk';
-import type { InboxConversationRow, SalesAccountContactRow, SalesActivityRow, SalesContactRow, SalesPipelineOppRow } from '../flutics-ui';
+import type { SalesAccountContactRow, SalesActivityRow, SalesContactRow, SalesPipelineOppRow } from '../flutics-ui';
 import { RelatedPanel } from '../components/RelatedPanel';
-import { accountContactKey, conversationColumns, opportunityColumns, roleColumns, useActivityColumns } from '../components/relatedColumns';
+import { accountContactKey, opportunityColumns, roleColumns, useActivityColumns } from '../components/relatedColumns';
 import { EmptyState, Field, PageHeader, Panel, queryFallback } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatInstagram } from '../utils/labels';
@@ -16,7 +19,9 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
   const companies = useQuery<SalesAccountContactRow>('account_contacts', { contact_id: contactId });
   const opps = useQuery<SalesPipelineOppRow>('pipeline', { contact_id: contactId });
   const activities = useQuery<SalesActivityRow>('activities_list', { contact_id: contactId });
-  const conversations = useQuery<InboxConversationRow>('inbox_conversations', { contact_id: contactId });
+  useRefetchOnChange(detail, companies, opps, activities);
+  const [form, setForm] = useState<'edit' | 'activity' | 'company' | null>(null);
+  const close = () => setForm(null);
   const activityColumns = useActivityColumns(true);
   const row = detail.rows[0];
 
@@ -32,8 +37,13 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
         subtitle={row.job_title ?? undefined}
         extra={
           <>
-            <Button icon={<ScheduleOutlined />}>Nova atividade</Button>
-            <Button type="primary" icon={<PlusOutlined />}>
+            <Button icon={<EditOutlined />} onClick={() => setForm('edit')}>
+              Editar
+            </Button>
+            <Button icon={<ScheduleOutlined />} onClick={() => setForm('activity')}>
+              Nova atividade
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setForm('company')}>
               Vincular empresa
             </Button>
           </>
@@ -45,7 +55,6 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
           <RelatedPanel title="Empresas" query={companies} rowKey={accountContactKey} columns={roleColumns('account')} empty="Nenhuma empresa vinculada." />
           <RelatedPanel title="Oportunidades" query={opps} columns={opportunityColumns(true)} empty="Nenhuma oportunidade com este contato." />
           <RelatedPanel title="Atividades" query={activities} columns={activityColumns} empty="Nenhuma atividade registrada." />
-          <RelatedPanel title="Conversas no Inbox" query={conversations} columns={conversationColumns} empty="Nenhuma conversa vinculada." />
         </div>
         <Panel title="Dados" style={{ order: mobile ? -1 : 0 }}>
           <div style={{ display: 'grid', gap: 14 }}>
@@ -53,12 +62,14 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
             <Field label="Telefone">{text(row.phone)}</Field>
             <Field label="WhatsApp">{text(row.whatsapp)}</Field>
             <Field label="Instagram">{formatInstagram(row.instagram_handle)}</Field>
-            <Field label="Facebook">{text(row.facebook_id)}</Field>
             <Field label="Aceita marketing">{row.marketing_opt_in ? 'Sim' : 'Não'}</Field>
             <Field label="Responsável">{text(row.owner_name)}</Field>
           </div>
         </Panel>
       </div>
+      <ContactForm open={form === 'edit'} record={row} onClose={close} />
+      <ActivityForm open={form === 'activity'} contactId={contactId} onClose={close} />
+      <LinkContactForm open={form === 'company'} contactId={contactId} onClose={close} />
     </>
   );
 }

@@ -58,7 +58,7 @@ export const QUOTE_STATUS_LABEL: Record<string, string> = {
   draft: 'Rascunho',
   sent: 'Enviado',
   accepted: 'Aceito',
-  rejected: 'Recusado',
+  declined: 'Recusado',
   expired: 'Expirado',
 };
 
@@ -96,6 +96,42 @@ export const SLA_LABEL: Record<string, { label: string; tone: Tone }> = {
   warning: { label: 'Prazo perto do fim', tone: 'warning' },
   breached: { label: 'Prazo estourado', tone: 'danger' },
 };
+
+export const ORDER_STATUS_TONE: Record<string, Tone> = {
+  draft: 'neutral',
+  confirmed: 'info',
+  in_fulfillment: 'primary',
+  shipped: 'primary',
+  delivered: 'success',
+  closed: 'neutral',
+  cancelled: 'danger',
+};
+
+export const QUOTE_STATUS_TONE: Record<string, Tone> = { draft: 'neutral', sent: 'info', accepted: 'success', declined: 'danger' };
+
+export const SOURCE_LABEL: Record<string, string> = {
+  inbox: 'Inbox',
+  web: 'Site',
+  referral: 'Indicação',
+  visit: 'Visita',
+  trade_show: 'Feira',
+  other: 'Outra',
+};
+
+export const MAKE_POLICY_LABEL: Record<string, string> = { make: 'Fabricado', buy: 'Comprado', resell: 'Revenda' };
+
+export const EVENT_LABEL: Record<string, string> = {
+  created: 'Pedido criado',
+  confirmed: 'Pedido confirmado',
+  revised: 'Pedido revisado',
+  reservation_requested: 'Reserva solicitada',
+  reservation_result: 'Reserva atualizada',
+  delivered: 'Entrega registrada',
+  cancelled: 'Pedido cancelado',
+  note: 'Nota',
+};
+
+export const options = (labels: Record<string, string>) => Object.entries(labels).map(([value, label]) => ({ value, label }));
 
 export const ACTIVITY_KIND_LABEL: Record<string, string> = {
   call: 'Ligação',
