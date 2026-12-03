@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.1
+version: 0.2.2
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -921,6 +921,23 @@ actions:
     rate_limit: 120/min
 
 exports:
+  - name: billing_health_v1
+    description: Sinais de saúde da área para o Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select count(*) as active,
+             count(*) filter (where t.due_date < current_date) as overdue,
+             count(*) filter (where t.due_date between current_date and current_date + 3) as due_soon,
+             max(t.updated_at) as updated_at
+      from installments t join invoices i on i.id = t.invoice_id and i.deleted_at is null
+      where t.deleted_at is null and t.status in ('open', 'overdue') and i.status in ('issued', 'partial')
+    columns:
+      active: int
+      overdue: int
+      due_soon: int
+      updated_at: timestamp
+
   - name: order_billing_v1
     description: Situação de faturamento por linha de pedido (billed/open/paid) para o app Vendas.
     visibility: protected

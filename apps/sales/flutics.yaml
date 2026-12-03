@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.2.2
+version: 0.2.3
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -1890,6 +1890,42 @@ actions:
     rate_limit: 120/min
 
 exports:
+  - name: sales_health_v1
+    description: Sinais de saúde da área para o Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select count(*) filter (where status in ('confirmed', 'in_fulfillment')) as active,
+             count(*) filter (where status in ('confirmed', 'in_fulfillment') and promised_date < current_date) as overdue,
+             count(*) filter (where status in ('confirmed', 'in_fulfillment') and promised_date between current_date and current_date + 3) as due_soon,
+             max(updated_at) as updated_at
+      from sales_orders where deleted_at is null
+    columns:
+      active: int
+      overdue: int
+      due_soon: int
+      updated_at: timestamp
+
+  - name: orders_v1
+    description: Pedidos confirmados ou posteriores, para o funil do Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select o.id, o.number, coalesce(a.trade_name, a.legal_name) as customer, o.status, o.total_minor, o.currency,
+             o.promised_date, o.confirmed_at, o.updated_at
+      from sales_orders o join accounts a on a.id = o.account_id
+      where o.deleted_at is null and o.confirmed_at is not null
+    columns:
+      id: uuid
+      number: text
+      customer: text
+      status: text
+      total_minor: bigint
+      currency: text
+      promised_date: date
+      confirmed_at: timestamp
+      updated_at: timestamp
+
   - name: accounts_v1
     description: Contas comerciais exportáveis para apps consumidores.
     visibility: protected
