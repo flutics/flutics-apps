@@ -1,5 +1,5 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
-import { alertText, describe, FLOWS, STATUS_LABEL, type Slug, type getOverview } from './data';
+import { alertText, describe, FLOWS, stateText, type Overview, type Slug } from './data';
 import { StatusGlyph } from './status';
 
 const C = 500;
@@ -30,17 +30,15 @@ function segment(a: { x: number; y: number }, b: { x: number; y: number }, trimA
 }
 
 type Props = {
-  data: ReturnType<typeof getOverview>;
+  data: Overview;
   selected: Slug;
   onSelect: (slug: Slug) => void;
 };
 
 export function Orbit({ data, selected, onSelect }: Props) {
-  const { subsystems, links, summary } = data;
+  const { subsystems, summary } = data;
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
   const at = (slug: Slug) => point(subsystems.findIndex((s) => s.slug === slug) * STEP, RING);
-  const linked = (a: Slug, b: Slug) => links.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
-
   const onKey = (e: KeyboardEvent, i: number) => {
     const delta = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
     if (!delta) return;
@@ -79,15 +77,12 @@ export function Orbit({ data, selected, onSelect }: Props) {
             <line key={s.slug} {...segment({ x: C, y: C }, at(s.slug), 125, 70)} className={s.slug === selected ? 'cc-spoke cc-on' : 'cc-spoke'} />
           ))}
           {FLOWS.map((f) => {
-            const cls = ['cc-flow', linked(f.from, f.to) && 'cc-alerted', (f.from === selected || f.to === selected) && 'cc-on'];
+            const cls = ['cc-flow', (f.from === selected || f.to === selected) && 'cc-on'];
             const line = segment(at(f.from), at(f.to), 66, 66);
             return (
               <line key={`${f.from}-${f.to}`} {...line} className={cls.filter(Boolean).join(' ')} markerEnd="url(#cc-arrow)" markerStart={f.both ? 'url(#cc-arrow)' : undefined} />
             );
           })}
-          {links.map(([a, b]) => (
-            <circle key={`${a}-${b}`} cx={(at(a).x + at(b).x) / 2} cy={(at(a).y + at(b).y) / 2} r="9" className="cc-linkdot" />
-          ))}
           <circle cx={C} cy={C} r="108" className="cc-hubtrack" />
           {summary.index !== null && (
             <circle cx={C} cy={C} r="108" className={`cc-hubarc cc-${summary.band}`} pathLength={100} strokeDasharray={`${summary.index} 100`} transform={`rotate(-90 ${C} ${C})`} />
@@ -127,14 +122,14 @@ export function Orbit({ data, selected, onSelect }: Props) {
               </button>
               <div className="cc-caption" aria-hidden="true">
                 <b className={s.label === s.short ? 'cc-repeat' : undefined}>{s.label}</b>
-                <span>{s.score === null ? 'Não conectado' : STATUS_LABEL[s.status]}</span>
+                <span>{stateText(s)}</span>
               </div>
             </div>
           );
         })}
       </div>
       <p className="cc-coverage">
-        {summary.known} de {summary.total} fontes, atualizado há {data.updatedMin} min
+        {summary.known} de {summary.total} áreas com leitura
       </p>
     </div>
   );

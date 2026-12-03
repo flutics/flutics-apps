@@ -4,7 +4,17 @@ export type Slug =
   | 'marketing' | 'sales' | 'billing' | 'purchasing' | 'inventory'
   | 'production' | 'shipping' | 'hr' | 'legal';
 
-export type Health = { status: Status; score: number | null; alerts: number; critical: number; updatedMin: number | null };
+export type Counts = { active: number; overdue: number; dueSoon: number };
+
+export type Health = {
+  status: Status; score: number | null; alerts: number; critical: number; updatedMin: number | null;
+  counts: Counts | null; locked: boolean;
+};
+
+/** One row of the `area_health` query. visible=false means no access, never zero. */
+export type HealthRow = {
+  slug: Slug; visible: boolean; active: number | null; overdue: number | null; due_soon: number | null; updated_at: string | null;
+};
 
 export type Subsystem = Health & { slug: Slug; label: string; short: string; group: string; color: string; app: string };
 
@@ -42,23 +52,25 @@ export const FLOWS: { from: Slug; to: Slug; both?: boolean }[] = [
   { from: 'production', to: 'shipping' },
 ];
 
-const health = (status: Status, score: number | null, alerts = 0, critical = 0, updatedMin: number | null = 4): Health =>
-  ({ status, score, alerts, critical, updatedMin });
+const UNKNOWN: Health = { status: 'unknown', score: null, alerts: 0, critical: 0, updatedMin: null, counts: null, locked: false };
 
-const DEMO: Record<Slug, Health> = {
-  marketing: health('warning', 90, 1, 0, 26 * 60),
-  sales: health('critical', 40, 4, 1),
-  billing: health('warning', 80, 2),
-  purchasing: health('healthy', 100),
-  inventory: health('critical', 60, 2, 1),
-  production: health('healthy', 100),
-  shipping: health('healthy', 100),
-  hr: health('healthy', 100),
-  legal: health('unknown', null, 0, 0, null),
-};
-
-// Open alerts that link two areas.
-const DEMO_LINKS: [Slug, Slug][] = [['sales', 'inventory']];
+// Two rules per area: anything overdue is critical, anything due within three days is a warning.
+function health(row: HealthRow | undefined, now: number): Health {
+  if (!row) return UNKNOWN;
+  if (!row.visible || row.active === null) return { ...UNKNOWN, locked: !row.visible };
+  const counts = { active: row.active, overdue: row.overdue ?? 0, dueSoon: row.due_soon ?? 0 };
+  const critical = counts.overdue > 0 ? 1 : 0;
+  const warning = counts.dueSoon > 0 ? 1 : 0;
+  return {
+    status: critical ? 'critical' : warning ? 'warning' : 'healthy',
+    score: 100 - 30 * critical - 10 * warning,
+    alerts: critical + warning,
+    critical,
+    updatedMin: row.updated_at ? Math.max(0, Math.floor((now - Date.parse(row.updated_at)) / 60000)) : null,
+    counts,
+    locked: false,
+  };
+}
 
 export function summarize(items: Subsystem[]) {
   const scores = items.flatMap((s) => (s.score === null ? [] : [s.score]));
@@ -83,25 +95,34 @@ export function worstFirst(items: Subsystem[]) {
 }
 
 export function defaultSelection(items: Subsystem[]): Slug {
-  return worstFirst(items.filter((s) => s.critical > 0))[0]?.slug ?? 'marketing';
+  return worstFirst(items.filter((s) => s.critical > 0))[0]?.slug ?? items.find((s) => s.score !== null)?.slug ?? 'marketing';
 }
 
-export function updatedText(min: number | null) {
-  if (min === null) return 'Não conectado';
-  return min < 60 ? `Atualizado há ${min} min` : `Atualizado há ${Math.floor(min / 60)} h`;
+export function updatedText(s: Health) {
+  if (s.locked) return 'Sem acesso';
+  if (s.score === null) return 'Sem resposta';
+  const min = s.updatedMin;
+  if (min === null) return 'Nada em aberto';
+  if (min < 60) return `Última mudança há ${min} min`;
+  return min < 48 * 60 ? `Última mudança há ${Math.floor(min / 60)} h` : `Última mudança há ${Math.floor(min / 1440)} d`;
 }
 
 export function alertText(n: number) {
   return n === 0 ? 'Sem alertas' : n === 1 ? '1 alerta' : `${n} alertas`;
 }
 
+export function stateText(s: Health) {
+  return s.locked ? 'Sem acesso' : s.score === null ? 'Sem resposta' : STATUS_LABEL[s.status];
+}
+
 export function describe(s: Subsystem) {
-  if (s.score === null) return `${s.label}, ${STATUS_LABEL[s.status].toLowerCase()}, não conectado`;
+  if (s.score === null) return `${s.label}, ${stateText(s).toLowerCase()}`;
   return `${s.label}, ${STATUS_LABEL[s.status].toLowerCase()}, pontuação ${s.score}, ${alertText(s.alerts).toLowerCase()}`;
 }
 
-/** The only data entry point for screens; the live source replaces this body. */
-export function getOverview() {
-  const subsystems: Subsystem[] = NODES.map((n) => ({ ...n, ...DEMO[n.slug] }));
-  return { subsystems, links: DEMO_LINKS, summary: summarize(subsystems), updatedMin: 4, demo: true };
+export function toOverview(rows: HealthRow[], now = Date.now()) {
+  const subsystems: Subsystem[] = NODES.map((n) => ({ ...n, ...health(rows.find((r) => r.slug === n.slug), now) }));
+  return { subsystems, summary: summarize(subsystems) };
 }
+
+export type Overview = ReturnType<typeof toOverview>;

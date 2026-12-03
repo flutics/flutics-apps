@@ -9,7 +9,7 @@ Official Flutics v1 apps maintained in this repository:
 | Billing | `apps/billing` | Invoices, subscriptions, payments |
 | Inbox | `apps/inbox` | Instagram, Facebook and WhatsApp DMs and comments, linked to Sales |
 | Roadmap | `apps/roadmap` | Issue boards, list and sprints, visible to board members and `ops-admin` |
-| Command Center | `apps/command-center` | Company overview by area (mock data, UI skeleton) |
+| Command Center | `apps/command-center` | Company overview by area: Overview is live; other tabs are mock data |
 
 Each app is a Flutics package:
 

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { ConfigProvider, theme } from 'antd';
 import { AlertOutlined, BarChartOutlined, DashboardOutlined, DeploymentUnitOutlined, NodeIndexOutlined, SlidersOutlined } from '@ant-design/icons';
 import { Link, useAppRoute } from '@flutics/sdk';
-import { getOverview } from './data';
 import { Alerts, Analytics, Rules } from './frames';
 import { Automations } from './Automations';
 import { Orders } from './Orders';
@@ -36,7 +35,6 @@ export default function CommandCenterApp() {
   const { token } = theme.useToken();
   const { path } = useAppRoute();
   const phone = usePhone();
-  const { summary, demo } = getOverview();
   const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
 
   const nav = (
@@ -46,9 +44,6 @@ export default function CommandCenterApp() {
           <span aria-current={t.path === current ? 'page' : undefined}>
             {phone && <span className="cc-tabicon" aria-hidden="true">{t.icon}</span>}
             <span>{phone ? t.short : t.label}</span>
-            {t.path === '/alerts' && summary.alerts > 0 && (
-              <span className="cc-count" aria-label={`${summary.alerts} abertos`}>{summary.alerts}</span>
-            )}
           </span>
         </Link>
       ))}
@@ -62,7 +57,7 @@ export default function CommandCenterApp() {
         <header className="cc-header">
           <div className="cc-title">
             <h1>Centro de comando</h1>
-            {demo && <span className="cc-demo">Dados de demonstração</span>}
+            {current !== '/overview' && <span className="cc-demo">Dados de demonstração</span>}
           </div>
           {!phone && nav}
         </header>

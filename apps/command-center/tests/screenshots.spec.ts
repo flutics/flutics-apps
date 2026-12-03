@@ -59,6 +59,14 @@ test('orbit selection and keyboard', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Faturamento' })).toBeVisible();
 });
 
+test('overview says when the read fails or nothing is readable', async ({ page }) => {
+  await page.goto(`${base}?state=error#/overview`);
+  await expect(page.getByText('Não foi possível ler as áreas.')).toBeVisible();
+  await page.goto(`${base}?state=locked#/overview`);
+  await expect(page.getByText(/Você ainda não está nos grupos/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Atualizar' })).toBeVisible();
+});
+
 test('tabs navigate', async ({ page }) => {
   await open(page, 1440, 900, 'light', 'overview');
   await page.getByRole('link', { name: /Regras e políticas/ }).click();
