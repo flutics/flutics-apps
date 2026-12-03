@@ -73,7 +73,7 @@ jobs:
       - run: npm ci
       - run: npx vitest run
       - run: |
-          for app in sales billing inbox roadmap; do
+          for app in sales billing inbox roadmap command-center; do
             npx vitest run -c "apps/$app/vitest.config.ts"
           done
 
