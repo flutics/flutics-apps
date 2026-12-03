@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { App, ConfigProvider, theme } from 'antd';
-import ptBR from 'antd/locale/pt_BR';
 import { BarChartOutlined, DashboardOutlined, IdcardOutlined, SlidersOutlined, UserAddOutlined } from '@ant-design/icons';
 import { useAppRoute } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Metric, num } from './kit/charts';
@@ -8,6 +7,7 @@ import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
 import { DEFAULT_CONFIG, FUNNEL, HEADCOUNT, KPIS, MONTHS, OWNERS, PEOPLE, PEOPLE_STAGES, TENURE, TURNOVER, candidates, people } from './data';
 import { Coverage } from './Hero';
+import { ptBR } from './kit/locale';
 
 const NOUN: Noun = { one: 'candidato', many: 'candidatos', add: 'Novo candidato', amount: 'Pretensão salarial' };
 const PEOPLE_NOUN: Noun = { one: 'pessoa', many: 'pessoas', add: 'Nova pessoa' };

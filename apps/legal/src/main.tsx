@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { App, ConfigProvider, theme } from 'antd';
-import ptBR from 'antd/locale/pt_BR';
 import { AuditOutlined, BarChartOutlined, DashboardOutlined, FileProtectOutlined, SlidersOutlined } from '@ant-design/icons';
 import { navigateApp, useAppRoute } from '@flutics/sdk';
 import { AreaChart, HBars, Heat, Metric, brl, num } from './kit/charts';
@@ -8,6 +7,7 @@ import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, day, fmtDate, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
 import { BY_KIND, CONTRACTS, DEFAULT_CONFIG, EXPOSURE, KPIS, MATTER_STAGES, OBLIGATIONS, OWNERS, QUARTERS, RISK_COLS, RISK_HEAT, contracts, matters } from './data';
 import { Radar, Selected } from './Hero';
+import { ptBR } from './kit/locale';
 
 const NOUN: Noun = { one: 'contrato', many: 'contratos', add: 'Novo contrato', amount: 'Valor' };
 const MATTER_NOUN: Noun = { one: 'processo', many: 'processos', add: 'Novo processo', amount: 'Exposição' };
