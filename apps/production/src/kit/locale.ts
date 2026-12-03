@@ -1,0 +1,57 @@
+import type { ConfigProvider } from 'antd';
+
+type Locale = NonNullable<Parameters<typeof ConfigProvider>[0]['locale']>;
+
+/** Embedded apps cannot import `antd/locale/pt_BR` (only bare `antd` is external). */
+export const ptBR = {
+  locale: 'pt-br',
+  Empty: { description: 'Sem dados' },
+  Modal: { okText: 'OK', cancelText: 'Cancelar', justOkText: 'OK' },
+  Popconfirm: { okText: 'OK', cancelText: 'Cancelar' },
+  Table: {
+    filterConfirm: 'OK',
+    filterReset: 'Limpar',
+    emptyText: 'Sem dados',
+    sortTitle: 'Ordenar',
+    expand: 'Expandir',
+    collapse: 'Recolher',
+    triggerDesc: 'Ordenar do maior para o menor',
+    triggerAsc: 'Ordenar do menor para o maior',
+    cancelSort: 'Cancelar ordenação',
+  },
+  global: { placeholder: 'Selecione', close: 'Fechar' },
+  DatePicker: {
+    lang: {
+      locale: 'pt_BR',
+      placeholder: 'Selecionar data',
+      rangePlaceholder: ['Data inicial', 'Data final'],
+      today: 'Hoje',
+      now: 'Agora',
+      backToToday: 'Voltar para hoje',
+      ok: 'OK',
+      clear: 'Limpar',
+      week: 'Semana',
+      month: 'Mês',
+      year: 'Ano',
+      timeSelect: 'Selecionar hora',
+      dateSelect: 'Selecionar data',
+      monthSelect: 'Escolher mês',
+      yearSelect: 'Escolher ano',
+      decadeSelect: 'Escolher década',
+      yearFormat: 'YYYY',
+      dayFormat: 'D',
+      monthBeforeYear: false,
+      previousMonth: 'Mês anterior (PageUp)',
+      nextMonth: 'Próximo mês (PageDown)',
+      previousYear: 'Ano anterior (Control + esquerda)',
+      nextYear: 'Próximo ano (Control + direita)',
+      previousDecade: 'Década anterior',
+      nextDecade: 'Próxima década',
+      previousCentury: 'Século anterior',
+      nextCentury: 'Próximo século',
+      shortWeekDays: ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'],
+      shortMonths: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
+    },
+    timePickerLocale: { placeholder: 'Hora', rangePlaceholder: ['Hora de início', 'Hora de término'] },
+  },
+} as Locale;
