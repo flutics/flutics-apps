@@ -2,14 +2,24 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import yaml
+import jsonschema
 
 import validate
 
 
+def repo(tmp, workspace, manifest):
+    root = Path(tmp)
+    (root / "infra/workspaces").mkdir(parents=True)
+    (root / "apps/x").mkdir(parents=True)
+    (root / "infra/schema.json").write_text((validate.ROOT / "infra/schema.json").read_text())
+    (root / "infra/workspaces/default.yaml").write_text("apiVersion: flutics/v1\nworkspace: default\n" + workspace)
+    (root / "apps/x/flutics.yaml").write_text(manifest)
+    return root
+
+
 class ValidateTest(unittest.TestCase):
     def test_repo_is_valid(self):
-        self.assertEqual(validate.check(validate.ROOT)[0], [])
+        self.assertEqual(validate.check(validate.ROOT), [])
 
     def test_every_reference_form_is_found(self):
         manifest = {
@@ -19,34 +29,19 @@ class ValidateTest(unittest.TestCase):
             "queries": [{"id": "q", "require": "i", "sql": "select 1 from flutics_groups g where g.slug in ('e', 'f')"},
                         {"sql": "join flutics_groups g on g.slug = 'h'"}],
         }
-        self.assertEqual(validate.manifest_groups(manifest), (set("abcdefhi"), {"d"}))
+        self.assertEqual(validate.manifest_groups(manifest), set("abcdefhi"))
 
-    def test_undeclared_group_and_agent_approver_fail(self):
+    def test_undeclared_group_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "infra/workspaces").mkdir(parents=True)
-            (root / "apps/x").mkdir(parents=True)
-            (root / "infra/schema.json").write_text((validate.ROOT / "infra/schema.json").read_text())
-            (root / "infra/workspaces/default.yaml").write_text(
-                "apiVersion: flutics/v1\nworkspace: default\ngroups: [{name: a}]\n")
-            (root / "infra/memberships.yaml").write_text("approval_groups: []\nmemberships: {a: [agent-a]}\n")
-            (root / "apps/x/flutics.yaml").write_text(
-                "owners: [group:missing]\nactions: [{id: approve_x, require: a}]\n")
-            errors = "\n".join(validate.check(root)[0])
-        self.assertIn("group 'missing' is not declared", errors)
-        self.assertIn("agent 'agent-a' is in approval group 'a'", errors)
+            errors = validate.check(repo(tmp, "groups: [{name: a}]\n", "owners: [group:missing]\n"))
+        self.assertEqual(len(errors), 1)
+        self.assertIn("group 'missing' is not declared", errors[0])
 
-    def test_render_never_writes_a_partial_member_list(self):
-        docs = {Path("default.yaml"): {"groups": [{"name": "a"}, {"name": "b"}]}}
+    def test_members_are_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
-            validate.render(docs, {"a": ["one"], "b": ["one", "two"]}, set(), {"one": "One@example.com"}, Path(tmp))
-            out = yaml.safe_load((Path(tmp) / "workspaces/default.yaml").read_text())
-        self.assertEqual(out["groups"], [{"name": "a", "members": ["one@example.com"]}, {"name": "b"}])
-
-    def test_agent_cannot_share_a_user(self):
-        with self.assertRaises(SystemExit):
-            validate.render({}, {"a": ["one", "agent-a"]}, set(),
-                            {"one": "x@example.com", "agent-a": "x@example.com"}, Path("unused"))
+            root = repo(tmp, "groups: [{name: a, members: [x@example.com]}]\n", "owners: [group:a]\n")
+            with self.assertRaises(jsonschema.ValidationError):
+                validate.check(root)
 
 
 if __name__ == "__main__":
