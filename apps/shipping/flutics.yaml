@@ -249,7 +249,7 @@ queries:
     sql: |
       select s.id, s.title, s.customer, s.destination_city, s.destination_uf, s.volumes, s.stage, s.due_date
       from shipments s join carriers c on c.id = s.carrier_id
-      where s.deleted_at is null and s.delivered_at is null and c.mode = 'own_fleet' and s.owner = flutics_rt.current_user_id()
+      where s.deleted_at is null and s.delivered_at is null and s.stage <> 'entregue' and c.mode = 'own_fleet' and s.owner = flutics_rt.current_user_id()
       order by s.due_date nulls last, s.id
     rate_limit: 120/min
 
@@ -450,8 +450,11 @@ actions:
         sql: "select not exists (select 1 from tracking_events where external_id = :external_id)"
         error: { code: DUPLICATE, message: Evento de rastreio já registrado. }
       - id: shipment
-        sql: "select exists (select 1 from shipments where id = :shipment_id and deleted_at is null)"
-        error: { code: NOT_FOUND, message: Remessa não encontrada. }
+        sql: "select exists (select 1 from shipments s join carriers c on c.id = s.carrier_id where s.id = :shipment_id and s.deleted_at is null and c.mode = 'own_fleet')"
+        error: { code: NOT_FOUND, message: Remessa de frota própria não encontrada. }
+      - id: not_future
+        sql: "select :occurred_at <= now() + interval '10 minutes'"
+        error: { code: FUTURE_EVENT, message: Data do evento está no futuro. }
     mutations:
       - kind: insert
         table: tracking_events
@@ -481,13 +484,19 @@ actions:
         table: shipments
         where: "id = :shipment_id and :status = 'exception' and stage <> 'entregue' and (tracking_at is null or tracking_at <= :occurred_at)"
         set:
+          issue: Ocorrência sem descrição
+      - kind: update
+        optional: true
+        table: shipments
+        where: "id = :shipment_id and :status = 'exception' and stage <> 'entregue' and (tracking_at is null or tracking_at <= :occurred_at)"
+        set:
           stage: ocorrencia
           issue: ":description"
           tracking_at: ":occurred_at"
       - kind: update
         optional: true
         table: shipments
-        where: "id = :shipment_id and :status = 'delivered' and stage <> 'entregue'"
+        where: "id = :shipment_id and :status = 'delivered' and delivered_at is null"
         set:
           stage: entregue
           delivered_at: ":occurred_at"
