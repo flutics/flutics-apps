@@ -1,6 +1,5 @@
 import { useMemo } from 'react';
 import { App, ConfigProvider, theme } from 'antd';
-import ptBR from 'antd/locale/pt_BR';
 import { BarChartOutlined, DashboardOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
 import { useAppRoute } from '@flutics/sdk';
 import { AreaChart, HBars, Heat, Metric, num } from './kit/charts';
@@ -9,6 +8,7 @@ import { Collection, Panel, Personalize, Shell, day, fmtDate, useCollection, use
 import { ACTUAL, DAYS, DEFAULT_CONFIG, DOWNTIME, KPIS, OEE_COLS, OWNERS, PLAN, SCRAP, items, oeeHeat } from './data';
 import { Floor } from './Hero';
 import { StationEditor, useStations } from './Stations';
+import { ptBR } from './kit/locale';
 
 const NOUN: Noun = { one: 'ordem', many: 'ordens de produção', add: 'Nova ordem', amount: 'Valor da ordem' };
 const WIDGETS = [

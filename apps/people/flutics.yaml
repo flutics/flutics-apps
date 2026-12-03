@@ -1,7 +1,7 @@
 manifest: 1
 name: RH
 slug: people
-version: 0.1.1
+version: 0.1.2
 description: Seleção de candidatos, pessoas, férias e cobertura da equipe.
 category: People
 color: "#5B4BDB"
