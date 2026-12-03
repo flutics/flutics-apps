@@ -244,16 +244,9 @@ jobs:
           GITHUB_TOKEN: ${{ steps.core-app-token.outputs.token }}
         run: bash "${{ steps.ciscripts.outputs.dir }}/install-cli.sh"
 
-      - name: Fill memberships
-        env:
-          FLUTICS_MEMBERS: ${{ secrets.FLUTICS_MEMBERS }}
-        run: |
-          pip install -r infra/requirements.txt
-          python3 infra/validate.py --render "$RUNNER_TEMP/infra"
-
       - name: Apply
         env:
           FLUTICS_URL: ${{ vars.FLUTICS_URL }}
           FLUTICS_TOKEN: ${{ secrets.FLUTICS_DEPLOY_TOKEN }}
           FLUTICS_WORKSPACE: default
-        run: flutics infra apply "$RUNNER_TEMP/infra" --auto-approve
+        run: flutics infra apply infra --auto-approve
