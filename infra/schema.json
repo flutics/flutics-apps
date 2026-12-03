@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z][a-z0-9-]*$" },
+    "workspace": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["apiVersion", "workspace", "groups"],
+      "properties": {
+        "apiVersion": { "const": "flutics/v1" },
+        "workspace": { "$ref": "#/$defs/slug" },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "description": { "type": "string" },
+              "permissions": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "$ref": "#/$defs/slug" },
+              "description": { "type": "string" },
+              "roles": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        },
+        "settings": { "type": "object" },
+        "connections": { "type": "array" }
+      }
+    },
+    "memberships": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approval_groups", "memberships"],
+      "properties": {
+        "approval_groups": { "type": "array", "items": { "$ref": "#/$defs/slug" } },
+        "memberships": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/slug" },
+          "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/slug" } }
+        }
+      }
+    }
+  }
+}

@@ -1,7 +1,37 @@
-# Workspace config for the owner's default tenant. Extend with roles, groups,
-# and settings when ready; keep members out of git until placeholders are agreed.
+# Org config for the default workspace. Applied by .github/workflows/infra.yml.
+# `members` is not written here: see ../memberships.yaml. A group without members
+# keeps whatever the workspace already has.
 apiVersion: flutics/v1
 workspace: default
+
+# App manifests declare no custom roles; add them here when one does.
+roles: []
+
+groups:
+  - name: sales
+    description: Sales team
+  - name: sales-manager
+    description: Sales approvals and pipeline management
+  - name: warehouse
+    description: Stock and deliveries
+  - name: purchasing
+    description: Purchase drafts and suppliers
+  - name: purchasing-lead
+    description: Purchase approvals
+  - name: finance
+    description: Invoices and payments
+  - name: finance-admin
+    description: Finance approvals
+  - name: inbox
+    description: Customer conversations
+  - name: inbox-admin
+    description: Inbox administration
+  - name: exec
+    description: Executive approvals
+  - name: ops-admin
+    description: Operations administration
+  - name: viewer
+    description: Read-only access to app data
 
 settings:
   sharing_enabled: false
