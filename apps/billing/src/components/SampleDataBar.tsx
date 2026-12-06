@@ -1,9 +1,12 @@
 import { Button, Popconfirm, Space } from 'antd';
 import { DatabaseOutlined, DeleteOutlined } from '@ant-design/icons';
+import { useQuery } from '@flutics/sdk';
 import { useRun } from '../flutics-ui';
 
 export function SampleDataBar() {
   const { run, busy } = useRun();
+  const canSeed = useQuery<{ admin: boolean }>('can_seed', {}).rows[0]?.admin === true;
+  if (!canSeed) return <span>Somente administradores carregam ou apagam dados de demonstração.</span>;
   return (
     <Space size="small" wrap>
       <Button icon={<DatabaseOutlined />} loading={busy === 'seed_sample'} onClick={() => run('seed_sample', {}, 'Dados de exemplo carregados')}>

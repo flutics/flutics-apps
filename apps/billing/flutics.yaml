@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.2
+version: 0.2.3
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -254,6 +254,8 @@ tables:
           v_inv uuid;
           v_num text;
         begin
+          -- Idempotent: the demo company already exists, so a rerun adds nothing.
+          if exists (select 1 from {schema}.clients where legal_name = 'Hotel Serra Azul Ltda' and deleted_at is null) then return true; end if;
           insert into {schema}.settings (singleton, currency, locale, timezone, country, tax_id_label, legal_name, trade_name)
           values ('main', 'BRL', 'pt-BR', 'America/Sao_Paulo', 'BR', 'CNPJ', 'Lumina Bronze Iluminação Ltda', 'Lumina Bronze')
           on conflict (singleton) where deleted_at is null do update set legal_name = excluded.legal_name, trade_name = excluded.trade_name;
@@ -331,6 +333,14 @@ tables:
           return true;
         end;
         $clear$;
+      - |
+        create or replace function {schema}.billing_seed_if_empty() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $auto$
+        begin
+          -- First install: load the demo data once, only while the main table has never held a row.
+          if exists (select 1 from {schema}.clients) then return false; end if;
+          return {schema}.billing_seed_sample();
+        end; $auto$;
     rls:
       select: "true"
       insert: "has_group('ops-admin') or has_group('finance')"
@@ -459,6 +469,7 @@ tables:
     indexes: [[status]]
     hooks:
       - "create unique index if not exists receivables_order_uq on {schema}.receivables (sales_order_id) where deleted_at is null"
+      - "select {schema}.billing_seed_if_empty()"
     rls:
       select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
@@ -466,6 +477,11 @@ tables:
       delete: "has_group('finance')"
 
 queries:
+  - id: can_seed
+    description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
+    sql: select has_group('ops-admin') as admin
+    rate_limit: 60/min
+
   - id: get_settings
     description: Configuração da empresa emissora (singleton).
     sql: |

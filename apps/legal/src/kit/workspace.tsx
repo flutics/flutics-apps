@@ -11,7 +11,8 @@ import {
 import dayjs from 'dayjs';
 import { Link, useQuery } from '@flutics/sdk';
 import { brl } from './charts';
-import { seedDemo, type Board, type HistoryRow } from './backend';
+import { type Board, type HistoryRow } from './backend';
+import { SeedButton } from './seed';
 
 export interface Stage { id?: string; key: string; label: string; color: string; wip?: number; done?: boolean }
 export interface Item {
@@ -150,7 +151,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
   if (!stages.length) {
     return (
       <Empty description={store.loading ? 'Carregando…' : 'Nenhuma etapa configurada ainda.'}>
-        {!store.loading && <Button type="primary" onClick={() => seedDemo(store.refetch)}>Carregar dados de demonstração</Button>}
+        {!store.loading && <SeedButton type="primary" refetch={store.refetch} />}
       </Empty>
     );
   }
@@ -158,7 +159,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
     <div className={`k-coll k-${config.density}`}>
       {!store.loading && !items.length && (
         <Empty description={`Nenhum ${noun.one} cadastrado ainda.`}>
-          <Button onClick={() => seedDemo(store.refetch)}>Carregar dados de demonstração</Button>
+          <SeedButton refetch={store.refetch} />
         </Empty>
       )}
       <div className="k-bar">

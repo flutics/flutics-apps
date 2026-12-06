@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { App, Button, ConfigProvider, theme } from 'antd';
+import { App, ConfigProvider, theme } from 'antd';
 import { BarChartOutlined, DashboardOutlined, IdcardOutlined, SlidersOutlined, UserAddOutlined } from '@ant-design/icons';
 import { useAppRoute, useQuery } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, monthShort, usePhone, type Noun } from './kit/workspace';
-import { seedDemo, useBoard, useConfig } from './kit/backend';
+import { useBoard, useConfig } from './kit/backend';
+import { SeedButton } from './kit/seed';
 import { candidateApi, exitsByDept, funnel, headcountByMonth, personApi, PEOPLE_STAGES, tenure, toCoverage, type CoverageRow, type PersonRow, type StageSummaryRow } from './model';
 import { Coverage } from './Hero';
 import { ptBR } from './kit/locale';
@@ -57,7 +58,7 @@ export default function HrApp() {
         <style>{kitCss(token, LOOK)}{css}</style>
         <Shell title="RH" tabs={TABS} current={current} phone={phone}>
           {empty && current === '/overview' && (
-            <Panel title="Sem dados ainda"><p className="k-muted">Nenhum candidato ou pessoa cadastrados. <Button size="small" onClick={async () => { await seedDemo(reload); }}>Carregar dados de demonstração</Button></p></Panel>
+            <Panel title="Sem dados ainda"><p className="k-muted">Nenhum candidato ou pessoa cadastrados. <SeedButton size="small" refetch={reload} /></p></Panel>
           )}
           {current === '/overview' && (
             <>
