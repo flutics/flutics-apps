@@ -39,6 +39,7 @@ tables:
       tax_id_label: { type: text, default: CNPJ, max_length: 32 }
       legal_name: { type: text, max_length: 240 }
       trade_name: { type: text, max_length: 240 }
+      demo_mode: { type: boolean, default: true }
     hooks:
       - |
         create or replace function {schema}.fx_exponent(cur text) returns int
@@ -255,7 +256,7 @@ tables:
           v_num text;
         begin
           -- Idempotent: the demo company already exists, so a rerun adds nothing.
-          if exists (select 1 from {schema}.clients where legal_name = 'Hotel Serra Azul Ltda' and deleted_at is null) then return true; end if;
+          if exists (select 1 from {schema}.invoices where sales_order_number = 'PV-26-0142' and deleted_at is null) then return true; end if;
           insert into {schema}.settings (singleton, currency, locale, timezone, country, tax_id_label, legal_name, trade_name)
           values ('main', 'BRL', 'pt-BR', 'America/Sao_Paulo', 'BR', 'CNPJ', 'Lumina Bronze Iluminação Ltda', 'Lumina Bronze')
           on conflict (singleton) where deleted_at is null do update set legal_name = excluded.legal_name, trade_name = excluded.trade_name;
@@ -330,6 +331,8 @@ tables:
           delete from {schema}.invoice_lines where deleted_at is null;
           delete from {schema}.invoices where deleted_at is null;
           delete from {schema}.clients where deleted_at is null;
+          insert into {schema}.settings (singleton, demo_mode) values ('main', false)
+          on conflict (singleton) where deleted_at is null do update set demo_mode = false;
           return true;
         end;
         $clear$;
@@ -339,6 +342,7 @@ tables:
         begin
           -- First install: load the demo data once, only while the main table has never held a row.
           if exists (select 1 from {schema}.clients) then return false; end if;
+          if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.billing_seed_sample();
         end; $auto$;
     rls:
