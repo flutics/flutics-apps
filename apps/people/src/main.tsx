@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { App, ConfigProvider, theme } from 'antd';
+import { App, Button, ConfigProvider, theme } from 'antd';
 import { BarChartOutlined, DashboardOutlined, IdcardOutlined, SlidersOutlined, UserAddOutlined } from '@ant-design/icons';
-import { useAppRoute } from '@flutics/sdk';
+import { useAppRoute, useQuery } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
-import { Collection, Panel, Personalize, Shell, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
-import { DEFAULT_CONFIG, FUNNEL, HEADCOUNT, KPIS, MONTHS, OWNERS, PEOPLE, PEOPLE_STAGES, TENURE, TURNOVER, candidates, people } from './data';
+import { Collection, Panel, Personalize, Shell, monthShort, usePhone, type Noun } from './kit/workspace';
+import { seedDemo, useBoard, useConfig } from './kit/backend';
+import { candidateApi, exitsByDept, funnel, headcountByMonth, personApi, PEOPLE_STAGES, tenure, toCoverage, type CoverageRow, type PersonRow, type StageSummaryRow } from './model';
 import { Coverage } from './Hero';
 import { ptBR } from './kit/locale';
 
@@ -31,20 +32,33 @@ export default function HrApp() {
   const { token } = theme.useToken();
   const { path } = useAppRoute();
   const phone = usePhone();
-  const { config, update, reset } = useConfig('people', DEFAULT_CONFIG);
-  const hiring = useCollection(useMemo(candidates, []));
-  const staff = useCollection(useMemo(people, []));
+  const { config, update, reset, refetch: reloadConfig } = useConfig('candidates');
+  const hiring = useBoard(candidateApi);
+  const staff = useBoard(personApi);
+  const coverage = useQuery<CoverageRow>('coverage_forecast', {});
+  const summary = useQuery<StageSummaryRow>('stage_summary', {});
   const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
   const show = (k: string) => config.widgets[k] !== false;
   const counts = useMemo(() => hiring.items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.stage]: (a[i.stage] ?? 0) + 1 }), {}), [hiring.items]);
-  const away = staff.items.filter((i) => i.stage === 'ferias' || i.stage === 'afastado');
+  const away = staff.items.filter((i) => i.stage === 'vacation' || i.stage === 'leave');
   const peopleConfig = useMemo(() => ({ ...config, stages: PEOPLE_STAGES, fields: [] }), [config]);
+  const rows = staff.rows as PersonRow[];
+  const cov = useMemo(() => toCoverage(rows, coverage.rows), [rows, coverage.rows]);
+  const head = useMemo(() => headcountByMonth(rows), [rows]);
+  const steps = useMemo(() => funnel(config.stages, summary.rows), [config.stages, summary.rows]);
+  const onPayroll = rows.filter((p) => p.status !== 'offboarded').length;
+  const reload = () => { reloadConfig(); hiring.refetch(); staff.refetch(); coverage.refetch(); summary.refetch(); };
+  const empty = !hiring.loading && !staff.loading && !hiring.rows.length && !rows.length;
+  const funnelEl = steps[0]?.value ? <Funnel steps={steps} /> : <p className="k-muted">Sem candidatos em andamento.</p>;
 
   return (
     <ConfigProvider locale={ptBR}>
       <App>
         <style>{kitCss(token, LOOK)}{css}</style>
         <Shell title="RH" tabs={TABS} current={current} phone={phone}>
+          {empty && current === '/overview' && (
+            <Panel title="Sem dados ainda"><p className="k-muted">Nenhum candidato ou pessoa cadastrados. <Button size="small" onClick={async () => { await seedDemo(reload); }}>Carregar dados de demonstração</Button></p></Panel>
+          )}
           {current === '/overview' && (
             <>
               {show('coverage') && (
@@ -53,41 +67,42 @@ export default function HrApp() {
                     <div><h2>Cobertura da equipe nas próximas semanas</h2><p>Quanto mais forte a cor, mais gente fora. Uma exclamação marca semanas com 25% ou mais da equipe ausente.</p></div>
                     <span className="k-live">{away.length} pessoas fora agora</span>
                   </div>
-                  <Coverage />
+                  <Coverage rows={cov} />
                 </section>
               )}
               {show('kpis') && (
                 <div className="k-kpis">
-                  <Metric label="Colaboradores" value={KPIS.headcount.value} delta={KPIS.headcount.delta} spark={KPIS.headcount.spark} />
-                  <Metric label="Vagas abertas" value={KPIS.open.value} spark={KPIS.open.spark} />
-                  <Metric label="Dias para contratar" value={KPIS.hire.value} delta={KPIS.hire.delta} goodWhenUp={false} spark={KPIS.hire.spark} />
-                  <Metric label="Rotatividade em 12 meses" value={KPIS.turnover.value} format={(n) => `${num(n, 1)}%`} delta={KPIS.turnover.delta} goodWhenUp={false} spark={KPIS.turnover.spark} />
+                  <Metric label="Colaboradores" value={onPayroll} spark={head.values} />
+                  <Metric label="Em experiência" value={rows.filter((p) => p.status === 'probation').length} />
+                  <Metric label="Candidatos em andamento" value={hiring.items.filter((i) => !config.stages.find((s) => s.key === i.stage)?.done).length} />
+                  <Metric label="Pessoas fora agora" value={away.length} />
                 </div>
               )}
               {(show('headcount') || show('funnel')) && (
                 <div className="k-grid2">
-                  {show('headcount') && <Panel title="Evolução do quadro"><AreaChart label="Colaboradores por mês" labels={MONTHS} height={240} series={[{ name: 'Colaboradores', color: LOOK.accent, data: HEADCOUNT }]} /></Panel>}
-                  {show('funnel') && <Panel title="Funil de seleção"><Funnel steps={FUNNEL} /></Panel>}
+                  {show('headcount') && <Panel title="Evolução do quadro"><AreaChart label="Colaboradores por mês" labels={head.months.map(monthShort)} height={240} series={[{ name: 'Colaboradores', color: LOOK.accent, data: head.values }]} /></Panel>}
+                  {show('funnel') && <Panel title="Funil de seleção">{funnelEl}</Panel>}
                 </div>
               )}
               {show('away') && (
                 <Panel title="Quem está fora">
+                  {!away.length && <p className="k-muted">Ninguém fora agora.</p>}
                   <ul className="hr-away">
-                    {away.map((a) => <li key={a.id}><span><b>{a.title}</b><small>{a.sub}</small></span><em>{a.stage === 'ferias' ? 'De férias' : 'Afastado'}</em></li>)}
+                    {away.map((a) => <li key={a.id}><span><b>{a.title}</b><small>{a.sub}</small></span><em>{a.stage === 'vacation' ? 'De férias' : 'Afastado'}</em></li>)}
                   </ul>
                 </Panel>
               )}
             </>
           )}
-          {current === '/hiring' && <Collection store={hiring} config={config} noun={NOUN} owners={OWNERS} phone={phone} doneStage="contratado" />}
-          {current === '/people' && <Collection store={staff} config={peopleConfig} noun={PEOPLE_NOUN} owners={OWNERS} phone={phone} initialView="list" />}
+          {current === '/hiring' && <Collection store={hiring} config={config} noun={NOUN} phone={phone} doneStage="contratado" />}
+          {current === '/people' && <Collection store={staff} config={peopleConfig} noun={PEOPLE_NOUN} phone={phone} initialView="list" />}
           {current === '/analytics' && (
             <>
               <div className="k-grid2 k-even">
-                <Panel title="Rotatividade por departamento (12 meses)"><HBars rows={TURNOVER} format={(n) => `${num(n, 1)}%`} /></Panel>
-                <Panel title="Tempo de casa"><HBars rows={TENURE.map((t) => ({ ...t, note: `${Math.round((t.value / PEOPLE.length) * 4)}%` }))} /></Panel>
+                <Panel title="Desligamentos por departamento (% de quem já passou pela equipe)"><HBars rows={exitsByDept(rows)} format={(n) => `${num(n, 1)}%`} /></Panel>
+                <Panel title="Tempo de casa"><HBars rows={tenure(rows).map((t) => ({ ...t, note: `${Math.round((t.value / Math.max(1, onPayroll)) * 100)}%` }))} /></Panel>
               </div>
-              <Panel title="Do currículo à contratação"><Funnel steps={FUNNEL} /></Panel>
+              <Panel title="Do currículo à contratação">{funnelEl}</Panel>
             </>
           )}
           {current === '/customize' && <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />}
