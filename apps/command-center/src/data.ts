@@ -126,3 +126,17 @@ export function toOverview(rows: HealthRow[], now = Date.now()) {
 }
 
 export type Overview = ReturnType<typeof toOverview>;
+
+export interface AlertRow { key: string; status: Status; text: string; area: string; since: string }
+
+/** One alert per rule that fires in an area: overdue is critical, due within three days is a warning. */
+export function alertRows(subsystems: Subsystem[]): AlertRow[] {
+  return worstFirst(subsystems).flatMap((s) => {
+    const c = s.counts;
+    if (!c) return [];
+    const out: AlertRow[] = [];
+    if (c.overdue > 0) out.push({ key: `${s.slug}-overdue`, status: 'critical', text: `${c.overdue} em atraso`, area: s.label, since: updatedText(s) });
+    if (c.dueSoon > 0) out.push({ key: `${s.slug}-soon`, status: 'warning', text: `${c.dueSoon} vencem em até 3 dias`, area: s.label, since: updatedText(s) });
+    return out;
+  });
+}

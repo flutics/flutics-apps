@@ -14,21 +14,6 @@ function Frame({ title, columns, rows = 5 }: { title: string; columns?: string[]
   );
 }
 
-export function Alerts() {
-  return <Frame title="Alertas" columns={['Severidade', 'Alerta', 'Subsistema', 'Última ocorrência', 'Responsável']} rows={8} />;
-}
-
-export function Analytics() {
-  return (
-    <div className="cc-grid">
-      <Frame title="Indicadores" rows={3} />
-      <Frame title="Distribuição" rows={3} />
-      <Frame title="Fluxo do pedido" rows={2} />
-      <Frame title="Cobertura de dados" columns={['Fonte', 'Última leitura', 'Estado']} />
-    </div>
-  );
-}
-
 export function Rules() {
   return (
     <div className="cc-stack">
