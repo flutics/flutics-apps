@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { App, ConfigProvider, theme } from 'antd';
+import { App, Button, ConfigProvider, theme } from 'antd';
 import { AppstoreOutlined, BarChartOutlined, DashboardOutlined, SlidersOutlined } from '@ant-design/icons';
-import { navigateApp, useAppRoute } from '@flutics/sdk';
-import { AreaChart, Funnel, HBars, Heat, Metric, brl, num, pct } from './kit/charts';
+import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
+import { AreaChart, Funnel, HBars, Metric, brl, num, pct } from './kit/charts';
 import { kitCss } from './kit/css';
-import { Collection, Panel, Personalize, Shell, fmtDate, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
-import { CHANNELS, CPL, DEFAULT_CONFIG, FUNNEL, HEAT, HEAT_COLS, KPIS, LEADS_BY_CHANNEL, OWNERS, WEEKLY_LEADS, WEEKS, items, total } from './data';
+import { Collection, Panel, Personalize, Shell, fmtDate, usePhone, type Noun } from './kit/workspace';
+import { seedDemo, useBoard, useConfig } from './kit/backend';
+import { campaignApi, costPerLead, funnel, sum, toFlights, weeklyLeads, type PerfRow, type WeekRow } from './model';
 import { FlightDeck } from './Hero';
 import { ptBR } from './kit/locale';
 
@@ -31,13 +32,22 @@ export default function MarketingApp() {
   const { token } = theme.useToken();
   const { path } = useAppRoute();
   const phone = usePhone();
-  const { config, update, reset } = useConfig('marketing', DEFAULT_CONFIG);
-  const store = useCollection(useMemo(items, []));
+  const { config, update, reset } = useConfig('campaigns');
+  const store = useBoard(campaignApi);
+  const perfQ = useQuery<PerfRow>('channel_performance', {});
+  const weekQ = useQuery<WeekRow>('leads_by_week', { weeks: 12 });
+  const perf = perfQ.rows;
+  const weekly = useMemo(() => weeklyLeads(weekQ.rows), [weekQ.rows]);
+  const flights = useMemo(() => toFlights(store.rows), [store.rows]);
+  const steps = useMemo(() => funnel(perf), [perf]);
+  const leads4w = weekly.total.slice(-4).reduce((a, v) => a + v, 0);
+  const spend = sum(perf, 'spend_minor');
+  const reload = () => { store.refetch(); perfQ.refetch(); weekQ.refetch(); };
   const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
   const show = (k: string) => config.widgets[k] !== false;
   const counts = useMemo(() => store.items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.stage]: (a[i.stage] ?? 0) + 1 }), {}), [store.items]);
   const upcoming = [...store.items].filter((i) => i.stage !== 'no_ar').sort((a, b) => (a.due ?? '').localeCompare(b.due ?? '')).slice(0, 5);
-  const leadSeries = CHANNELS.filter((c) => c.key !== 'feira').map((c) => ({ name: c.label, color: c.color, data: LEADS_BY_CHANNEL[c.key] }));
+  const leadSeries = weekly.byChannel.map((c) => ({ name: c.label, color: c.color, data: c.data }));
 
   return (
     <ConfigProvider locale={ptBR}>
@@ -52,30 +62,32 @@ export default function MarketingApp() {
                     <div><h2>Campanhas no ar e a caminho</h2><p>Cada barra mostra o período da campanha; o preenchimento é o orçamento já gasto.</p></div>
                     <span className="k-live">{store.items.filter((i) => i.stage === 'no_ar').length} no ar agora</span>
                   </div>
-                  <div className="mk-scroll"><FlightDeck onPick={() => navigateApp('/campaigns')} /></div>
+                  <div className="mk-scroll">{flights.length ? <FlightDeck flights={flights} onPick={() => navigateApp('/campaigns')} /> : (
+                    <p>{store.loading ? 'Carregando…' : 'Nenhuma campanha com período definido.'} {!store.loading && !store.rows.length && <Button size="small" onClick={() => seedDemo(reload)}>Carregar dados de demonstração</Button>}</p>
+                  )}</div>
                 </section>
               )}
               {show('kpis') && (
                 <div className="k-kpis">
-                  <Metric label="Leads nas últimas 4 semanas" value={KPIS.leads.value} delta={KPIS.leads.delta} spark={KPIS.leads.spark} />
-                  <Metric label="Investimento no mês" value={KPIS.spend.value} format={compactBRL} delta={KPIS.spend.delta} goodWhenUp={false} spark={KPIS.spend.spark} />
-                  <Metric label="Custo por lead" value={KPIS.cpl.value} format={(n) => brl(n)} delta={KPIS.cpl.delta} goodWhenUp={false} spark={KPIS.cpl.spark} />
-                  <Metric label="Retorno sobre anúncio" value={KPIS.roas.value} format={(n) => `${num(n, 1)}×`} delta={KPIS.roas.delta} spark={KPIS.roas.spark} />
+                  <Metric label="Leads nas últimas 4 semanas" value={leads4w} spark={weekly.total} />
+                  <Metric label="Investimento em 28 dias" value={spend} format={compactBRL} />
+                  <Metric label="Custo por lead" value={sum(perf, 'leads') ? Math.round(spend / sum(perf, 'leads')) : 0} format={(n) => brl(n)} />
+                  <Metric label="Pedidos em 28 dias" value={sum(perf, 'orders')} format={(n) => num(n)} />
                 </div>
               )}
               {(show('leads') || show('funnel')) && (
                 <div className="k-grid2">
-                  {show('leads') && <Panel title="Leads por semana"><AreaChart label="Leads por semana e canal" labels={WEEKS} series={leadSeries} height={262} /></Panel>}
-                  {show('funnel') && <Panel title="Do alcance ao pedido"><Funnel steps={FUNNEL} /></Panel>}
+                  {show('leads') && <Panel title="Leads por semana"><AreaChart label="Leads por semana e canal" labels={weekly.labels} series={leadSeries} height={262} /></Panel>}
+                  {show('funnel') && <Panel title="Do alcance ao pedido"><Funnel steps={steps} /></Panel>}
                 </div>
               )}
               {(show('cpl') || show('next')) && (
                 <div className="k-grid2 k-even">
-                  {show('cpl') && <Panel title="Custo por lead"><HBars rows={CPL.map((r, i) => ({ ...r, color: CHANNELS[[3, 2, 0, 1, 4][i]].color }))} format={(n) => brl(n)} /></Panel>}
+                  {show('cpl') && <Panel title="Custo por lead"><HBars rows={costPerLead(perf)} format={(n) => brl(n)} /></Panel>}
                   {show('next') && (
                     <Panel title="Próximas entregas">
                       <ul className="mk-next">
-                        {upcoming.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{i.owner}</small></span><time>{fmtDate(i.due)}</time></li>)}
+                        {upcoming.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{i.owner ?? ''}</small></span><time>{fmtDate(i.due)}</time></li>)}
                       </ul>
                     </Panel>
                   )}
@@ -83,18 +95,17 @@ export default function MarketingApp() {
               )}
             </>
           )}
-          {current === '/campaigns' && <Collection store={store} config={config} noun={NOUN} owners={OWNERS} phone={phone} doneStage="no_ar" />}
+          {current === '/campaigns' && <Collection store={store} config={config} noun={NOUN} phone={phone} doneStage="no_ar" />}
           {current === '/analytics' && (
             <>
               <div className="k-grid2">
-                <Panel title="Leads e investimento"><AreaChart label="Leads por semana" labels={WEEKS} series={[{ name: 'Leads', color: LOOK.accent, data: WEEKLY_LEADS }]} /></Panel>
-                <Panel title="Funil de conversão"><Funnel steps={FUNNEL} /></Panel>
+                <Panel title="Leads e investimento"><AreaChart label="Leads por semana" labels={weekly.labels} series={[{ name: 'Leads', color: LOOK.accent, data: weekly.total }]} /></Panel>
+                <Panel title="Funil de conversão"><Funnel steps={steps} /></Panel>
               </div>
               <div className="k-grid2 k-even">
-                <Panel title="Leads por canal e dia da semana"><Heat rows={HEAT} cols={HEAT_COLS} /></Panel>
-                <Panel title="Total de leads por canal (12 semanas)"><HBars rows={CHANNELS.map((c) => ({ label: c.label, value: total(LEADS_BY_CHANNEL[c.key]), color: c.color }))} /></Panel>
+                <Panel title="Total de leads por canal (12 semanas)"><HBars rows={weekly.byChannel.map((c) => ({ label: c.label, value: c.data.reduce((a, v) => a + v, 0), color: c.color }))} /></Panel>
+                <Panel title="Conversão geral"><b className="mk-big">{pct(sum(perf, 'leads') ? (sum(perf, 'orders') / sum(perf, 'leads')) * 100 : 0, 1)}</b> dos leads viram pedido (últimos 28 dias).</Panel>
               </div>
-              <Panel title="Conversão geral"><b className="mk-big">{pct((FUNNEL[4].value / FUNNEL[2].value) * 100, 1)}</b> dos leads viram pedido, com ciclo médio de 19 dias.</Panel>
             </>
           )}
           {current === '/customize' && <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />}
