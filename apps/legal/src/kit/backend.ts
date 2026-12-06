@@ -123,16 +123,22 @@ export function useConfig(entity: string) {
   const latest = useRef({ remote, draft, layoutId: layout.rows[0]?.id });
   latest.current = { remote, draft, layoutId: layout.rows[0]?.id };
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  const newLayoutId = useRef(crypto.randomUUID());
+  const chain = useRef<Promise<void>>(Promise.resolve());
   const refetchAll = useCallback(() => Promise.all([stages.refetch(), fields.refetch(), layout.refetch()]), [stages.refetch, fields.refetch, layout.refetch]);
 
-  const flush = useCallback(async () => {
-    const { remote: prev, draft: next, layoutId } = latest.current;
-    if (!next) return;
-    const writes = diffConfig(prev, next, entity, layoutId ?? crypto.randomUUID());
-    const results = await Promise.all(writes.map((w) => run(w.id, w.args)));
-    await refetchAll();
-    if (results.every(Boolean)) toast('Salvo', 'success');
-    setDraft((d) => (d === next ? null : d));
+  // Flushes run one after another, so a second save never diffs against a stale `remote`.
+  const flush = useCallback(() => {
+    chain.current = chain.current.then(async () => {
+      const { remote: prev, draft: next, layoutId } = latest.current;
+      if (!next) return;
+      const writes = diffConfig(prev, next, entity, layoutId ?? newLayoutId.current);
+      const results = await Promise.all(writes.map((w) => run(w.id, w.args)));
+      await refetchAll();
+      if (results.every(Boolean)) toast('Salvo', 'success');
+      setDraft((d) => (d === next ? null : d));
+    });
+    return chain.current;
   }, [entity, refetchAll]);
 
   const update = useCallback((next: Config) => {
