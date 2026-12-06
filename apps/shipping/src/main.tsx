@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { App, Button, ConfigProvider, theme } from 'antd';
+import { App, ConfigProvider, theme } from 'antd';
 import { BarChartOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined, SlidersOutlined } from '@ant-design/icons';
 import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Heat, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, fmtDate, usePhone, type Noun } from './kit/workspace';
-import { seedDemo, useBoard, useConfig } from './kit/backend';
+import { useBoard, useConfig } from './kit/backend';
+import { SeedButton } from './kit/seed';
 import { DOCK_COLS, costByCarrier, dispatchedToday, dockHeat, flow, freightPerKg, funnel, onTimePct, shipmentApi, type DeliveryRow, type DepartureRow, type PerfRow, type ShipmentRow } from './model';
 import { Board } from './Hero';
 import { CarrierFields, Deliveries, TrackingTimeline, isOwnFleet } from './tracking';
@@ -57,7 +58,7 @@ export default function ShippingApp() {
         <style>{kitCss(token, LOOK)}{css}</style>
         <Shell title="Expedição" tabs={TABS.map((t) => (t.path === '/shipments' ? { ...t, badge: issues.length } : t))} current={current} phone={phone}>
           {empty && current === '/overview' && (
-            <Panel title="Sem dados ainda"><p className="k-muted">Nenhuma remessa cadastrada. <Button size="small" onClick={() => seedDemo(reload)}>Carregar dados de demonstração</Button></p></Panel>
+            <Panel title="Sem dados ainda"><p className="k-muted">Nenhuma remessa cadastrada. <SeedButton size="small" refetch={reload} /></p></Panel>
           )}
           {current === '/overview' && (
             <>

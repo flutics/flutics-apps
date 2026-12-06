@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.1.7
+version: 0.1.8
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -84,6 +84,15 @@ tables:
         end;
         $seed$;
 
+      - |
+        create or replace function {schema}.production_seed_if_empty() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $auto$
+        begin
+          -- First install: load the demo data once, only while the main table has never held a row.
+          if exists (select 1 from {schema}.work_orders) then return false; end if;
+          if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
+          return {schema}.production_seed_demo();
+        end; $auto$;
     rls:
       select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
       insert: "has_group('ops-admin')"
@@ -206,8 +215,15 @@ tables:
       insert: "has_group('production') or has_group('ops-admin')"
       update: "has_group('production') or has_group('ops-admin')"
       delete: "has_group('production-manager') or has_group('ops-admin')"
+    hooks:
+      - "select {schema}.production_seed_if_empty()"
 
 queries:
+  - id: can_seed
+    description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
+    sql: select has_group('ops-admin') as admin
+    rate_limit: 60/min
+
   - id: stages_list
     description: Etapas configuradas do quadro, em ordem.
     sql: |

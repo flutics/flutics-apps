@@ -1,7 +1,7 @@
 manifest: 1
 name: RH
 slug: people
-version: 0.1.3
+version: 0.1.4
 description: Seleção de candidatos, pessoas, férias e cobertura da equipe.
 category: People
 color: "#5B4BDB"
@@ -84,6 +84,15 @@ tables:
         end;
         $seed$;
 
+      - |
+        create or replace function {schema}.people_seed_if_empty() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $auto$
+        begin
+          -- First install: load the demo data once, only while the main table has never held a row.
+          if exists (select 1 from {schema}.candidates) then return false; end if;
+          if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
+          return {schema}.people_seed_demo();
+        end; $auto$;
     rls:
       select: "has_group('people') or has_group('ops-admin')"
       insert: "has_group('ops-admin')"
@@ -209,8 +218,15 @@ tables:
       insert: "has_group('people') or has_group('ops-admin')"
       update: "has_group('people') or has_group('ops-admin')"
       delete: "has_group('people-manager') or has_group('ops-admin')"
+    hooks:
+      - "select {schema}.people_seed_if_empty()"
 
 queries:
+  - id: can_seed
+    description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
+    sql: select has_group('ops-admin') as admin
+    rate_limit: 60/min
+
   - id: stages_list
     description: Etapas configuradas do quadro, em ordem.
     sql: |

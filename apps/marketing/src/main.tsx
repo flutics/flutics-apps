@@ -1,11 +1,12 @@
 import { useMemo } from 'react';
-import { App, Button, ConfigProvider, theme } from 'antd';
+import { App, ConfigProvider, theme } from 'antd';
 import { AppstoreOutlined, BarChartOutlined, DashboardOutlined, SlidersOutlined } from '@ant-design/icons';
 import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Metric, brl, num, pct } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, fmtDate, usePhone, type Noun } from './kit/workspace';
-import { seedDemo, useBoard, useConfig } from './kit/backend';
+import { useBoard, useConfig } from './kit/backend';
+import { SeedButton } from './kit/seed';
 import { campaignApi, costPerLead, funnel, sum, toFlights, weeklyLeads, type PerfRow, type WeekRow } from './model';
 import { FlightDeck } from './Hero';
 import { ptBR } from './kit/locale';
@@ -63,7 +64,7 @@ export default function MarketingApp() {
                     <span className="k-live">{store.items.filter((i) => i.stage === 'no_ar').length} no ar agora</span>
                   </div>
                   <div className="mk-scroll">{flights.length ? <FlightDeck flights={flights} onPick={() => navigateApp('/campaigns')} /> : (
-                    <p>{store.loading ? 'Carregando…' : 'Nenhuma campanha com período definido.'} {!store.loading && !store.rows.length && <Button size="small" onClick={() => seedDemo(reload)}>Carregar dados de demonstração</Button>}</p>
+                    <p>{store.loading ? 'Carregando…' : 'Nenhuma campanha com período definido.'} {!store.loading && !store.rows.length && <SeedButton size="small" refetch={reload} />}</p>
                   )}</div>
                 </section>
               )}
