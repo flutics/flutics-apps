@@ -57,7 +57,7 @@ export default function CommandCenterApp() {
         <header className="cc-header">
           <div className="cc-title">
             <h1>Centro de comando</h1>
-            {current !== '/overview' && <span className="cc-demo">Dados de demonstração</span>}
+            {!['/overview', '/orders'].includes(current) && <span className="cc-demo">Dados de demonstração</span>}
           </div>
           {!phone && nav}
         </header>

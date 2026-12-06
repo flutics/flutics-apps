@@ -1,7 +1,7 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.3.0
+version: 0.3.2
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"
@@ -97,8 +97,8 @@ queries:
                (array_agg(issue order by updated_at desc, id) filter (where issue is not null and not delivered))[1] as issue
         from order_shipments_v1 group by order_number
       ) s on v.shipping and s.order_number = o.number
-      where (:status is null or o.status = :status)
-      order by o.promised_date nulls last, o.number, o.id
+      where o.status not in ('cancelled', 'draft') and (:status is null or o.status = :status)
+      order by (o.status = 'closed'), o.promised_date nulls last, o.number, o.id
       limit coalesce(:limit, 50) offset coalesce(:offset, 0)
     args:
       status: { type: text, optional: true, max_length: 32, description: Filtrar pelo status do pedido de venda. }
