@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
+import dayjs from 'dayjs';
 import { App, ConfigProvider, theme } from 'antd';
 import { AuditOutlined, BarChartOutlined, DashboardOutlined, FileProtectOutlined, SlidersOutlined } from '@ant-design/icons';
-import { navigateApp, useAppRoute } from '@flutics/sdk';
+import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { AreaChart, HBars, Heat, Metric, brl, num } from './kit/charts';
 import { kitCss } from './kit/css';
-import { Collection, Panel, Personalize, Shell, day, fmtDate, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
-import { BY_KIND, CONTRACTS, DEFAULT_CONFIG, EXPOSURE, KPIS, MATTER_STAGES, OBLIGATIONS, OWNERS, QUARTERS, RISK_COLS, RISK_HEAT, contracts, matters } from './data';
+import { Collection, Panel, Personalize, Shell, fmtDate, usePhone, type Noun } from './kit/workspace';
+import { run, seedDemo, useBoard, useConfig } from './kit/backend';
+import { MATTER_STAGES, RISK_COLS, byKind, contractApi, exposureByQuarter, matterApi, riskHeat, toContracts, toDuty, type ObligationRow, type RadarRow } from './model';
 import { Radar, Selected } from './Hero';
 import { ptBR } from './kit/locale';
 
@@ -31,16 +33,25 @@ export default function LegalApp() {
   const { token } = theme.useToken();
   const { path } = useAppRoute();
   const phone = usePhone();
-  const { config, update, reset } = useConfig('legal', DEFAULT_CONFIG);
-  const store = useCollection(useMemo(contracts, []));
-  const lawsuits = useCollection(useMemo(matters, []));
-  const [sel, setSel] = useState('g1');
+  const { config, update, reset } = useConfig('contracts');
+  const store = useBoard(contractApi);
+  const lawsuits = useBoard(matterApi);
+  const radar = useQuery<RadarRow>('expiry_radar', { horizon_days: 180 });
+  const dutyQ = useQuery<ObligationRow>('obligations_due', {});
+  const [sel, setSel] = useState('');
   const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
   const show = (k: string) => config.widgets[k] !== false;
   const counts = useMemo(() => store.items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.stage]: (a[i.stage] ?? 0) + 1 }), {}), [store.items]);
   const matterConfig = useMemo(() => ({ ...config, stages: MATTER_STAGES, fields: [] }), [config]);
-  const chosen = CONTRACTS.find((c) => c.id === sel) ?? CONTRACTS[0];
-  const soon = CONTRACTS.filter((c) => c.endIn <= 90).length;
+  const upcoming = useMemo(() => toContracts(radar.rows), [radar.rows]);
+  const chosen = upcoming.find((c) => c.id === sel) ?? upcoming[0];
+  const soon = upcoming.filter((c) => c.endIn <= 90).length;
+  const live = store.rows.filter((r) => r.stage === 'vigente');
+  const kinds = useMemo(() => byKind(store.rows), [store.rows]);
+  const exposure = useMemo(() => exposureByQuarter(store.rows), [store.rows]);
+  const duties = dutyQ.rows.map(toDuty);
+  const completeDuty = async (id: string) => { if (await run('complete_obligation', { id, done: true }, 'Obrigação cumprida')) dutyQ.refetch(); };
+  const reload = () => { store.refetch(); lawsuits.refetch(); radar.refetch(); dutyQ.refetch(); };
 
   return (
     <ConfigProvider locale={ptBR}>
@@ -56,40 +67,51 @@ export default function LegalApp() {
                     <span className="k-live">{soon} vencem em até 90 dias</span>
                   </div>
                   <div className="lg-stage">
-                    <Radar selected={sel} onSelect={setSel} />
-                    <Selected c={chosen} onOpen={() => navigateApp('/contracts')} />
+                    <Radar contracts={upcoming} selected={chosen?.id ?? ''} onSelect={setSel} />
+                    {chosen ? <Selected c={chosen} onOpen={() => navigateApp('/contracts')} /> : (
+                      <div className="lg-sel"><p>{radar.loading ? 'Carregando…' : 'Nenhum contrato vigente vence nos próximos 180 dias.'}</p>
+                        {!radar.loading && !store.rows.length && <button className="lg-open" onClick={() => seedDemo(reload)}>Carregar dados de demonstração</button>}
+                      </div>
+                    )}
                   </div>
                 </section>
               )}
               {show('kpis') && (
                 <div className="k-kpis">
-                  <Metric label="Contratos vigentes" value={KPIS.active.value} delta={KPIS.active.delta} spark={KPIS.active.spark} />
-                  <Metric label="Vencem em 90 dias" value={KPIS.expiring.value} spark={KPIS.expiring.spark} />
-                  <Metric label="Valor sob contrato" value={KPIS.value.value} format={(n) => brl(n, true)} delta={KPIS.value.delta} spark={KPIS.value.spark} />
-                  <Metric label="Processos ativos" value={KPIS.matters.value} spark={KPIS.matters.spark} />
+                  <Metric label="Contratos vigentes" value={live.length} />
+                  <Metric label="Vencem em 90 dias" value={soon} />
+                  <Metric label="Valor sob contrato" value={Number(live.reduce((a, r) => a + Number(r.amount_minor), 0))} format={(n) => brl(n, true)} />
+                  <Metric label="Processos ativos" value={lawsuits.rows.filter((r) => r.status !== 'closed').length} />
                 </div>
               )}
               {(show('exposure') || show('kinds')) && (
                 <div className="k-grid2">
-                  {show('exposure') && <Panel title="Valor sob contrato"><AreaChart label="Valor sob contrato por trimestre" labels={QUARTERS.map((q, i) => `${q}/${i < 4 ? 25 : 26}`)} height={230} format={(n) => brl(n, true)} series={[{ name: 'Valor', color: LOOK.accent, data: EXPOSURE }]} /></Panel>}
-                  {show('kinds') && <Panel title="Valor por tipo de contrato"><HBars rows={BY_KIND} format={(n) => brl(n, true)} /></Panel>}
+                  {show('exposure') && <Panel title="Valor sob contrato"><AreaChart label="Valor sob contrato por trimestre" labels={exposure.map((q) => q.label)} height={230} format={(n) => brl(n, true)} series={[{ name: 'Valor', color: LOOK.accent, data: exposure.map((q) => q.value) }]} /></Panel>}
+                  {show('kinds') && <Panel title="Valor por tipo de contrato"><HBars rows={kinds} format={(n) => brl(n, true)} /></Panel>}
                 </div>
               )}
               {show('duties') && (
                 <Panel title="Obrigações da semana">
                   <ul className="lg-duties">
-                    {OBLIGATIONS.map((o) => <li key={o.id}><span><b>{o.title}</b><small>{o.owner}</small></span><time className={o.due < 0 ? 'k-late' : ''}>{fmtDate(day(o.due))}</time></li>)}
+                    {duties.map((o) => (
+                      <li key={o.id}>
+                        <span><b>{o.title}</b><small>{o.owner}</small></span>
+                        <time className={o.due < dayjs().format('YYYY-MM-DD') ? 'k-late' : ''}>{fmtDate(o.due)}</time>
+                        <button className="lg-open lg-done" onClick={() => completeDuty(o.id)}>Cumprida</button>
+                      </li>
+                    ))}
+                    {!duties.length && <li><span className="k-muted">{dutyQ.loading ? 'Carregando…' : 'Nenhuma obrigação pendente nas próximas duas semanas.'}</span></li>}
                   </ul>
                 </Panel>
               )}
             </>
           )}
-          {current === '/contracts' && <Collection store={store} config={config} noun={NOUN} owners={OWNERS} phone={phone} doneStage="encerrado" />}
-          {current === '/matters' && <Collection store={lawsuits} config={matterConfig} noun={MATTER_NOUN} owners={OWNERS} phone={phone} doneStage="encerrado" />}
+          {current === '/contracts' && <Collection store={store} config={config} noun={NOUN} phone={phone} doneStage="encerrado" />}
+          {current === '/matters' && <Collection store={lawsuits} config={matterConfig} noun={MATTER_NOUN} phone={phone} doneStage="closed" />}
           {current === '/analytics' && (
             <div className="k-grid2 k-even">
-              <Panel title="Contratos por tipo e risco"><Heat rows={RISK_HEAT} cols={RISK_COLS} /></Panel>
-              <Panel title="Valor por tipo"><HBars rows={BY_KIND.map((b) => ({ ...b, note: `${num((b.value / BY_KIND.reduce((a, x) => a + x.value, 0)) * 100)}% do total` }))} format={(n) => brl(n, true)} /></Panel>
+              <Panel title="Contratos por tipo e risco"><Heat rows={riskHeat(store.rows)} cols={RISK_COLS} /></Panel>
+              <Panel title="Valor por tipo"><HBars rows={kinds.map((b) => ({ ...b, note: `${num((b.value / (kinds.reduce((a, x) => a + x.value, 0) || 1)) * 100)}% do total` }))} format={(n) => brl(n, true)} /></Panel>
             </div>
           )}
           {current === '/customize' && <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />}
@@ -121,6 +143,8 @@ const css = `
 .lg-warn { color: #FF9EA3 !important; } .lg-ok { color: #8BE8BB !important; }
 .lg-open { all: unset; cursor: pointer; align-self: flex-start; margin-top: 6px; padding: 7px 14px; border-radius: 8px; background: #fff; color: #1E0D14; font-weight: 600; font-size: 14px; } .lg-open:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .lg-duties { list-style: none; margin: 0; padding: 0; } .lg-duties li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(128,128,128,.18); }
+
+.lg-done { margin: 0 0 0 12px; align-self: center; background: transparent; border: 1px solid currentColor; color: inherit; padding: 4px 10px; font-size: 13px; }
 .lg-duties li:last-child { border: 0; } .lg-duties small { display: block; opacity: .65; } .lg-duties time { font-weight: 600; white-space: nowrap; }
 @media (max-width: 900px) { .lg-stage { grid-template-columns: 1fr; } }
 @media (max-width: 767px) { .lg-kind, .lg-rl { font-size: 20px; } }
