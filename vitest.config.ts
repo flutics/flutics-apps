@@ -10,6 +10,6 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['apps/inventory/tests/**/*.test.ts', 'apps/legal/src/**/*.test.ts', 'apps/marketing/src/**/*.test.ts', 'apps/people/src/**/*.test.ts'],
+    include: ['apps/inventory/tests/**/*.test.ts', 'apps/legal/src/**/*.test.ts', 'apps/marketing/src/**/*.test.ts', 'apps/people/src/**/*.test.ts', 'apps/production/src/**/*.test.ts'],
   },
 });
