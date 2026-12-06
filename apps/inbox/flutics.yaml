@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.5.0
+version: 0.5.1
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -210,7 +210,8 @@ tables:
           delete from {schema}.conversations where source_key like 'demo:%';
           delete from {schema}.participants where source_key like 'demo:%';
           delete from {schema}.channels where external_account_id = 'demo-instagram';
-          delete from {schema}.canned_replies where title in ('Boas-vindas', 'Prazo de entrega', 'Orçamento enviado');
+          -- Seeded replies have no author; replies people wrote with the same title are kept.
+          delete from {schema}.canned_replies where created_by is null and title in ('Boas-vindas', 'Prazo de entrega', 'Orçamento enviado');
           update {schema}.settings set demo_mode = false where singleton = 'main' and deleted_at is null;
           return true;
         end; $clear$;
