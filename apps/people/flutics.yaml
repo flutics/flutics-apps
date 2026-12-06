@@ -79,7 +79,7 @@ tables:
             (9, 'vacation', 0, 7, 'approved'), (11, 'vacation', 35, 49, 'approved'), (4, 'vacation', 84, 98, 'requested'), (7, 'vacation', 112, 126, 'requested')
           ) as v(n, kind, s, e, status)
           join {schema}.people p on p.client_ref = ('5c2e0000-0000-4000-8000-0000000000' || lpad(v.n::text, 2, '0'))::uuid
-          where not exists (select 1 from {schema}.time_off t where t.person_id = p.id and t.start_date = current_date + v.s and t.deleted_at is null);
+          where not exists (select 1 from {schema}.time_off t where t.person_id = p.id and t.kind = v.kind and t.status = v.status and t.deleted_at is null);
           return true;
         end;
         $seed$;
@@ -278,8 +278,9 @@ queries:
     description: Quantidade, valor e atrasos por etapa, base do quadro e dos painéis.
     sql: |
       select t.stage, count(*) as n, coalesce(sum(t.amount_minor), 0) as amount_minor,
-             count(*) filter (where t.due_date < current_date) as overdue
-      from candidates t where t.deleted_at is null group by t.stage order by t.stage
+             count(*) filter (where t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
+      from candidates t left join stages s on s.entity = 'candidates' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null group by t.stage order by t.stage
     rate_limit: 120/min
 
   - id: people_list
