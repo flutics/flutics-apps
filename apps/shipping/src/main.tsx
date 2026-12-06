@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
-import { App, ConfigProvider, theme } from 'antd';
+import { App, Button, ConfigProvider, theme } from 'antd';
 import { BarChartOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined, SlidersOutlined } from '@ant-design/icons';
-import { navigateApp, useAppRoute } from '@flutics/sdk';
+import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Heat, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
-import { Collection, Panel, Personalize, Shell, fmtDate, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
-import { CARRIERS, COST_KG, DAYS, DEFAULT_CONFIG, DELIVERED, DISPATCHED, DOCK_COLS, DOCK_HEAT, FUNNEL, KPIS, OWNERS, items } from './data';
+import { Collection, Panel, Personalize, Shell, fmtDate, usePhone, type Noun } from './kit/workspace';
+import { seedDemo, useBoard, useConfig } from './kit/backend';
+import { DOCK_COLS, costByCarrier, dispatchedToday, dockHeat, flow, freightPerKg, funnel, onTimePct, shipmentApi, type DeliveryRow, type DepartureRow, type PerfRow, type ShipmentRow } from './model';
 import { Board } from './Hero';
-import { CarrierFields, Deliveries, TrackingTimeline, isOwnFleet, useTracking } from './tracking';
+import { CarrierFields, Deliveries, TrackingTimeline, isOwnFleet } from './tracking';
 import { ptBR } from './kit/locale';
 
 const NOUN: Noun = { one: 'remessa', many: 'remessas', add: 'Nova remessa', amount: 'Valor da carga' };
@@ -31,19 +32,33 @@ export default function ShippingApp() {
   const { token } = theme.useToken();
   const { path } = useAppRoute();
   const phone = usePhone();
-  const { config, update, reset } = useConfig('shipping', DEFAULT_CONFIG);
-  const store = useCollection(useMemo(items, []));
-  const { events, report } = useTracking(store.move);
+  const { config, update, reset, refetch: reloadConfig } = useConfig('shipments');
+  const store = useBoard(shipmentApi);
+  const departures = useQuery<DepartureRow>('departures_board', {});
+  const perf = useQuery<PerfRow>('carrier_performance', {});
+  const mine = useQuery<DeliveryRow>('my_deliveries', {});
+  const rows = store.rows as ShipmentRow[];
   const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
   const show = (k: string) => config.widgets[k] !== false;
   const counts = useMemo(() => store.items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.stage]: (a[i.stage] ?? 0) + 1 }), {}), [store.items]);
-  const issues = store.items.filter((i) => i.stage === 'ocorrencia');
+  const issues = rows.filter((r) => r.stage === 'ocorrencia');
+  const days = useMemo(() => flow(rows), [rows]);
+  const steps = useMemo(() => funnel(rows), [rows]);
+  const heat = useMemo(() => dockHeat(rows), [rows]);
+  const cost = useMemo(() => costByCarrier(rows), [rows]);
+  const carriers = perf.rows.map((p) => ({ label: p.name, value: Number(p.on_time_pct ?? 0), note: p.avg_days == null ? undefined : `${num(Number(p.avg_days), 1)} dias em média` }));
+  const reload = () => { reloadConfig(); store.refetch(); departures.refetch(); perf.refetch(); mine.refetch(); };
+  const empty = !store.loading && !rows.length;
+  const funnelEl = steps[0].value ? <Funnel steps={steps} /> : <p className="k-muted">Sem remessas.</p>;
 
   return (
     <ConfigProvider locale={ptBR}>
       <App>
         <style>{kitCss(token, LOOK)}{css}</style>
         <Shell title="Expedição" tabs={TABS.map((t) => (t.path === '/shipments' ? { ...t, badge: issues.length } : t))} current={current} phone={phone}>
+          {empty && current === '/overview' && (
+            <Panel title="Sem dados ainda"><p className="k-muted">Nenhuma remessa cadastrada. <Button size="small" onClick={() => seedDemo(reload)}>Carregar dados de demonstração</Button></p></Panel>
+          )}
           {current === '/overview' && (
             <>
               {show('board') && (
@@ -52,42 +67,42 @@ export default function ShippingApp() {
                     <div><h2>Saídas de hoje</h2><p>Horários de coleta por doca. Toque em uma linha para abrir as remessas.</p></div>
                     <span className="k-live">{store.items.filter((i) => i.stage === 'coleta').length} cargas aguardando coleta</span>
                   </div>
-                  <Board onPick={() => navigateApp('/shipments')} />
+                  <Board rows={departures.rows} onPick={() => navigateApp('/shipments')} />
                 </section>
               )}
               {show('kpis') && (
                 <div className="k-kpis">
-                  <Metric label="Despachados hoje" value={KPIS.today.value} delta={KPIS.today.delta} spark={KPIS.today.spark} />
-                  <Metric label="Em trânsito" value={KPIS.transit.value} delta={KPIS.transit.delta} spark={KPIS.transit.spark} />
-                  <Metric label="Entregas no prazo" value={KPIS.ontime.value} format={(n) => `${num(n, 1)}%`} delta={KPIS.ontime.delta} spark={KPIS.ontime.spark} />
-                  <Metric label="Frete por kg" value={KPIS.freight.value} format={(n) => `R$ ${num(n, 2)}`} delta={KPIS.freight.delta} goodWhenUp={false} spark={KPIS.freight.spark} />
+                  <Metric label="Despachados hoje" value={dispatchedToday(rows)} spark={days.dispatched} />
+                  <Metric label="Em trânsito" value={rows.filter((r) => r.stage === 'transito').length} />
+                  <Metric label="Entregas no prazo (30 dias)" value={onTimePct(perf.rows)} format={(n) => `${num(n, 1)}%`} />
+                  <Metric label="Frete por kg" value={freightPerKg(rows) / 100} format={(n) => `R$ ${num(n, 2)}`} goodWhenUp={false} />
                 </div>
               )}
               {(show('flow') || show('carriers')) && (
                 <div className="k-grid2">
-                  {show('flow') && <Panel title="Despachos e entregas"><AreaChart label="Despachos e entregas por dia" labels={DAYS} height={240} series={[{ name: 'Despachados', color: LOOK.accent, data: DISPATCHED }, { name: 'Entregues', color: '#2FBF71', data: DELIVERED }]} /></Panel>}
-                  {show('carriers') && <Panel title="Entrega no prazo"><HBars rows={CARRIERS} format={(n) => `${n}%`} /></Panel>}
+                  {show('flow') && <Panel title="Despachos e entregas"><AreaChart label="Despachos e entregas por dia" labels={days.labels} height={240} series={[{ name: 'Despachados', color: LOOK.accent, data: days.dispatched }, { name: 'Entregues', color: '#2FBF71', data: days.delivered }]} /></Panel>}
+                  {show('carriers') && <Panel title="Entrega no prazo">{carriers.length ? <HBars rows={carriers} format={(n) => `${n}%`} /> : <p className="k-muted">Nenhuma entrega nos últimos 30 dias.</p>}</Panel>}
                 </div>
               )}
               {show('issues') && (
                 <Panel title="Ocorrências abertas">
                   <ul className="sh-issues">
-                    {issues.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{i.sub} · {i.tags?.[0]}</small></span><time className="k-late">{fmtDate(i.due)}</time></li>)}
+                    {issues.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{[i.destination_city, i.destination_uf].filter(Boolean).join(', ')} · {i.issue ?? 'Sem descrição'}</small></span><time className="k-late">{fmtDate(i.due_date ?? undefined)}</time></li>)}
                     {!issues.length && <li className="k-muted">Nenhuma ocorrência aberta.</li>}
                   </ul>
                 </Panel>
               )}
             </>
           )}
-          {current === '/shipments' && <Collection store={store} config={config} noun={NOUN} owners={OWNERS} phone={phone} doneStage="entregue" extra={(i) => (isOwnFleet(i) ? <TrackingTimeline item={i} events={events} /> : <CarrierFields item={i} patch={store.patch} />)} />}
-          {current === '/deliveries' && <Deliveries items={store.items} events={events} report={report} />}
+          {current === '/shipments' && <Collection store={store} config={config} noun={NOUN} phone={phone} doneStage="entregue" extra={(i) => (isOwnFleet(i) ? <TrackingTimeline item={i} /> : <CarrierFields row={rows.find((r) => r.id === i.id)} refetch={store.refetch} />)} />}
+          {current === '/deliveries' && <Deliveries rows={mine.rows} reload={reload} />}
           {current === '/analytics' && (
             <>
               <div className="k-grid2 k-even">
-                <Panel title="Cargas por doca e dia"><Heat rows={DOCK_HEAT} cols={DOCK_COLS} /></Panel>
-                <Panel title="Frete por quilo (R$)"><HBars rows={COST_KG.map((r) => ({ ...r, value: r.value }))} format={(n) => `R$ ${num(n / 100, 2)}`} /></Panel>
+                <Panel title="Cargas por doca e dia da semana">{heat.length ? <Heat rows={heat} cols={DOCK_COLS} /> : <p className="k-muted">Nenhuma coleta com doca definida.</p>}</Panel>
+                <Panel title="Frete por quilo (R$)">{cost.length ? <HBars rows={cost} format={(n) => `R$ ${num(n / 100, 2)}`} /> : <p className="k-muted">Sem fretes registrados.</p>}</Panel>
               </div>
-              <Panel title="Do pedido liberado à entrega"><Funnel steps={FUNNEL} /></Panel>
+              <Panel title="Do pedido liberado à entrega">{funnelEl}</Panel>
             </>
           )}
           {current === '/customize' && <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />}

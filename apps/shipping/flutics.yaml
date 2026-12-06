@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.1.4
+version: 0.1.6
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -17,6 +17,84 @@ tables:
       locale: { type: text, default: "pt-BR", max_length: 16 }
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
       demo_mode: { type: boolean, default: true }
+    hooks:
+      - |
+        create or replace function {schema}.shipping_seed_demo() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
+        begin
+          insert into {schema}.stages (entity, key, label, color, wip_limit, position, is_done) values
+            ('shipments', 'separar', 'A separar', '#8B95A5', null, 0, false),
+            ('shipments', 'embalar', 'Embalando', '#4C8DF6', 6, 1, false),
+            ('shipments', 'coleta', 'Aguardando coleta', '#F4B740', null, 2, false),
+            ('shipments', 'transito', 'Em trânsito', '#22A6C9', null, 3, false),
+            ('shipments', 'ocorrencia', 'Com ocorrência', '#E5484D', null, 4, false),
+            ('shipments', 'entregue', 'Entregue', '#2FBF71', null, 5, true)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          insert into {schema}.custom_fields (entity, key, label, field_type, position) values
+            ('shipments', 'f_nf', 'Nota fiscal', 'text', 0)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          insert into {schema}.carriers (name, mode, sla_days) values
+            ('Jadlog', 'parcel', 3), ('Braspress', 'road', 4), ('Rodonaves', 'road', 5), ('Frota própria', 'own_fleet', 1), ('Retirada no balcão', 'pickup', 0)
+          on conflict (name) where deleted_at is null do nothing;
+
+          with ins as (
+            insert into {schema}.shipments (client_ref, title, sales_order_ref, customer, stage, due_date, amount_minor, flag, carrier_id, tracking_code, dock, pickup_at,
+                                            weight_g, volumes, freight_minor, destination_city, destination_uf, shipped_at, issue, tags, progress)
+            select v.ref::uuid, v.title, v.so, v.customer, v.stage, current_date + v.due, v.amount, v.flag,
+                   (select id from {schema}.carriers c where c.name = v.carrier and c.deleted_at is null), v.code, v.dock,
+                   case when v.hour is null then null else current_date + v.hour::time end,
+                   v.weight, v.vols, v.freight, v.city, v.uf,
+                   case when v.stage = 'transito' and v.due = 0 then now() - interval '3 hours' when v.stage in ('transito', 'ocorrencia') then now() - interval '1 day' else null end, i.issue, '[]'::jsonb, v.progress
+            from (values
+              ('7e4a0000-0000-4000-8000-000000000101', 'EX-2226 · Marcenaria Pinho', 'PV-9226', 'Marcenaria Pinho', 'transito', 0, 66000, 'normal', 'Frota própria', null, null, null, 42000, 3, 21000, 'Guarulhos', 'SP', null, 70),
+              ('7e4a0000-0000-4000-8000-000000000102', 'EX-2227 · Loja Farol', 'PV-9227', 'Loja Farol', 'coleta', 0, 143000, 'normal', 'Frota própria', null, 'Doca 1', '15:30', 96000, 8, 38000, 'Osasco', 'SP', null, 0),
+              ('7e4a0000-0000-4000-8000-000000000103', 'EX-2221 · Studio Lume', 'PV-9221', 'Studio Lume', 'separar', 0, 184000, 'high', 'Rodonaves', null, 'Doca 3', '16:00', 310000, 12, 142000, 'Porto Alegre', 'RS', null, 0),
+              ('7e4a0000-0000-4000-8000-000000000104', 'EX-2224 · Casa Brisa', 'PV-9224', 'Casa Brisa', 'separar', 1, 96000, 'normal', 'Jadlog', null, 'Doca 1', '17:00', 88000, 4, 52000, 'Florianópolis', 'SC', null, 0),
+              ('7e4a0000-0000-4000-8000-000000000105', 'EX-2219 · Decor Salvador', 'PV-9219', 'Decor Salvador', 'embalar', 0, 312000, 'normal', 'Braspress', null, 'Doca 3', '14:45', 520000, 31, 236000, 'Salvador', 'BA', null, 60),
+              ('7e4a0000-0000-4000-8000-000000000106', 'EX-2216 · Decor Norte', 'PV-9216', 'Decor Norte', 'embalar', 0, 88000, 'normal', 'Jadlog', null, 'Doca 1', '13:30', 64000, 7, 41000, 'Rio de Janeiro', 'RJ', null, 85),
+              ('7e4a0000-0000-4000-8000-000000000107', 'EX-2214 · Rede Habitat', 'PV-9214', 'Rede Habitat', 'coleta', 0, 241000, 'normal', 'Rodonaves', null, 'Doca 2', '11:00', 380000, 22, 168000, 'Curitiba', 'PR', null, 0),
+              ('7e4a0000-0000-4000-8000-000000000108', 'EX-2211 · Lumi Showroom', 'PV-9211', 'Lumi Showroom', 'coleta', 0, 129000, 'normal', 'Braspress', null, 'Doca 2', '10:15', 150000, 9, 84000, 'Belo Horizonte', 'MG', null, 0),
+              ('7e4a0000-0000-4000-8000-000000000109', 'EX-2210 · Villa Interiores', 'PV-9210', 'Villa Interiores', 'coleta', 0, 98000, 'normal', 'Jadlog', null, 'Doca 1', '09:30', 112000, 14, 66000, 'São Paulo', 'SP', null, 0),
+              ('7e4a0000-0000-4000-8000-000000000110', 'EX-2203 · Villa Interiores', 'PV-9203', 'Villa Interiores', 'transito', 1, 74000, 'normal', 'Jadlog', 'BR1832040', null, null, 52000, 5, 33000, 'Campinas', 'SP', null, 55),
+              ('7e4a0000-0000-4000-8000-000000000111', 'EX-2198 · Hotel Atlântico', 'PV-9198', 'Hotel Atlântico', 'transito', 3, 405000, 'normal', 'Braspress', 'BP8820112', null, null, 640000, 36, 312000, 'Recife', 'PE', null, 30),
+              ('7e4a0000-0000-4000-8000-000000000112', 'EX-2195 · Obra Torre Sul', 'PV-9195', 'Obra Torre Sul', 'ocorrencia', -2, 268000, 'high', 'Rodonaves', 'RD5530021', null, null, 410000, 18, 190000, 'Goiânia', 'GO', null, 0)
+            ) as v(ref, title, so, customer, stage, due, amount, flag, carrier, code, dock, hour, weight, vols, freight, city, uf, x, progress)
+            cross join lateral (select case when v.stage = 'ocorrencia' then 'Endereço não localizado' else null end as issue) i
+            on conflict (client_ref) where deleted_at is null do nothing
+            returning id
+          )
+          insert into {schema}.shipments_events (shipment_id, kind, text) select id, 'created', 'Criada' from ins;
+
+          with ins as (
+            insert into {schema}.shipments (client_ref, title, sales_order_ref, customer, stage, due_date, amount_minor, carrier_id, dock, weight_g, volumes, freight_minor,
+                                            destination_city, destination_uf, shipped_at, delivered_at, progress)
+            select ('7e4a0000-0000-4000-8000-' || lpad((200 + g)::text, 12, '0'))::uuid, 'EX-' || (2100 + g) || ' · ' || d.name, 'PV-' || (9100 + g), d.name, 'entregue',
+                   (x.shipped + interval '5 days')::date + case when g % 5 = 0 then -2 else 0 end, 50000 + g * 4100,
+                   (select id from {schema}.carriers c where c.name = k.carrier and c.deleted_at is null), 'Doca ' || (1 + g % 3),
+                   20000 + g * 900, 1 + g % 9, ((20000 + g * 900) / 1000) * (480 + k.n * 60),
+                   d.city, d.uf, x.shipped, least(x.shipped + make_interval(days => 2 + g % 3), now() - interval '2 hours'), 100
+            from generate_series(1, 30) g
+            cross join lateral (select date_trunc('day', now()) - make_interval(days => 3 + g % 12) + interval '10 hours' as shipped) x
+            cross join lateral (select (array['Jadlog', 'Braspress', 'Rodonaves', 'Frota própria'])[1 + g % 4] as carrier, g % 4 as n) k
+            cross join lateral (select (array['Santos', 'Vitória', 'Campinas', 'Recife', 'Goiânia', 'Curitiba'])[1 + g % 6] as city,
+                                       (array['SP', 'ES', 'SP', 'PE', 'GO', 'PR'])[1 + g % 6] as uf,
+                                       (array['Lar & Luz', 'Atelier Sol', 'Casa Aurora', 'Loja Horizonte', 'Móveis Serra', 'Estúdio Norte'])[1 + g % 6] as name) d
+            on conflict (client_ref) where deleted_at is null do nothing
+            returning id
+          )
+          insert into {schema}.shipments_events (shipment_id, kind, text) select id, 'created', 'Criada' from ins;
+
+          insert into {schema}.tracking_events (shipment_id, source, status, external_id, occurred_at, location, description)
+          select s.id, 'own_fleet', v.status, v.ext, now() - make_interval(hours => v.h), v.loc, v.descr
+          from (values
+            ('7e4a0000-0000-4000-8000-000000000101', 'posted', 'demo-own-101-1', 5, 'Expedição', 'Carga conferida e embarcada'),
+            ('7e4a0000-0000-4000-8000-000000000101', 'out_for_delivery', 'demo-own-101-2', 1, 'Guarulhos, SP', 'Motorista saiu para entrega')
+          ) as v(ref, status, ext, h, loc, descr)
+          join {schema}.shipments s on s.client_ref = v.ref::uuid and s.deleted_at is null
+          on conflict (external_id) where deleted_at is null do nothing;
+          return true;
+        end;
+        $seed$;
 
     rls:
       select: "has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
@@ -153,31 +231,33 @@ queries:
   - id: stages_list
     description: Etapas configuradas do quadro, em ordem.
     sql: |
-      select key, label, color, wip_limit, position, is_done from stages
+      select id, key, label, color, wip_limit, position, is_done from stages
       where entity = 'shipments' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: custom_fields_list
     description: Campos personalizados definidos para remessas.
     sql: |
-      select key, label, field_type, position from custom_fields
+      select id, key, label, field_type, position from custom_fields
       where entity = 'shipments' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: my_layout
     description: Preferências de layout (painéis visíveis e densidade) da pessoa atual.
     sql: |
-      select widgets, density from layouts
+      select id, widgets, density from layouts
       where owner = flutics_rt.current_user_id() and deleted_at is null order by id limit 1
     rate_limit: 120/min
 
   - id: shipments_list
     description: Lista remessas com filtros por etapa, responsável, atraso e texto.
     sql: |
-      select t.id, t.title, t.subtitle, t.stage, t.owner, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.sales_order_ref, t.customer, t.carrier_id, t.tracking_code, t.dock, t.pickup_at, t.weight_g, t.volumes, t.freight_minor, t.destination_city, t.destination_uf, t.shipped_at, t.delivered_at, t.issue,
+      select t.id, t.title, t.subtitle, t.stage, t.owner, u.name as owner_name, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.sales_order_ref, t.customer, t.carrier_id, cr.name as carrier_name, cr.mode as carrier_mode, t.tracking_code, t.dock, t.pickup_at, t.weight_g, t.volumes, t.freight_minor, t.destination_city, t.destination_uf, t.shipped_at, t.delivered_at, t.issue,
              (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
       from shipments t
       left join stages s on s.entity = 'shipments' and s.key = t.stage and s.deleted_at is null
+      left join flutics_users u on u.id = t.owner
+      left join carriers cr on cr.id = t.carrier_id and cr.deleted_at is null
       where t.deleted_at is null
         and (:stage is null or t.stage = :stage)
         and (:owner is null or t.owner = :owner)
@@ -192,6 +272,12 @@ queries:
       q: { type: text, optional: true, max_length: 120, description: Busca por título ou subtítulo. }
       limit: { type: int, optional: true, default: 100, min: 1, max: 500, description: Tamanho da página. }
       offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
+    rate_limit: 120/min
+
+  - id: carriers_list
+    description: Transportadoras ativas, para escolher na remessa.
+    sql: |
+      select id, name, mode from carriers where deleted_at is null and active is not false order by name, id
     rate_limit: 120/min
 
   - id: shipment_detail
@@ -376,6 +462,35 @@ actions:
       position: { optional: true, description: Ordem. }
     rate_limit: 60/min
 
+  - id: delete_stage
+    description: Remove uma etapa do quadro (sem itens nela).
+    kind: delete_data
+    require: shipping-manager
+    table: stages
+    args:
+      id: { description: Id da etapa. }
+    rate_limit: 60/min
+
+  - id: delete_custom_field
+    description: Remove um campo personalizado.
+    kind: delete_data
+    require: shipping-manager
+    table: custom_fields
+    args:
+      id: { description: Id do campo. }
+    rate_limit: 60/min
+
+  - id: seed_demo
+    description: Carrega dados de demonstração. Pode ser repetida sem duplicar.
+    kind: transaction
+    require: ops-admin
+    agent: true
+    assertions:
+      - id: seed_ok
+        sql: "select shipping_seed_demo()"
+        error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
+
   - id: save_layout
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
@@ -434,7 +549,7 @@ actions:
     rate_limit: 60/min
 
   - id: report_tracking_v1
-    description: Registra um evento de rastreio da frota própria e atualiza a situação da remessa. external_id é a chave idempotente (DUPLICATE se repetido). Eventos antigos são guardados sem voltar a situação; entregue é final.
+    description: Registra um evento de rastreio da frota própria e atualiza a situação da remessa. external_id é a chave idempotente (DUPLICATE se repetido). Só o motorista da remessa (ou gerente) registra eventos. Eventos antigos são guardados sem voltar a situação; entregue é final.
     kind: transaction
     require: shipping
     args:
@@ -450,8 +565,8 @@ actions:
         sql: "select not exists (select 1 from tracking_events where external_id = :external_id)"
         error: { code: DUPLICATE, message: Evento de rastreio já registrado. }
       - id: shipment
-        sql: "select exists (select 1 from shipments s join carriers c on c.id = s.carrier_id where s.id = :shipment_id and s.deleted_at is null and c.mode = 'own_fleet')"
-        error: { code: NOT_FOUND, message: Remessa de frota própria não encontrada. }
+        sql: "select exists (select 1 from shipments s join carriers c on c.id = s.carrier_id where s.id = :shipment_id and s.deleted_at is null and c.mode = 'own_fleet' and (s.owner is null or s.owner = flutics_rt.current_user_id() or has_group('ops-admin') or has_group('shipping-manager')))"
+        error: { code: NOT_FOUND, message: Remessa de frota própria não encontrada ou de outro motorista. }
       - id: not_future
         sql: "select :occurred_at <= now() + interval '10 minutes'"
         error: { code: FUTURE_EVENT, message: Data do evento está no futuro. }
@@ -478,6 +593,7 @@ actions:
         where: "id = :shipment_id and :status in ('posted', 'in_transit', 'out_for_delivery') and stage <> 'entregue' and (tracking_at is null or tracking_at <= :occurred_at)"
         set:
           stage: transito
+          issue: null
           tracking_at: ":occurred_at"
       - kind: update
         optional: true
