@@ -1,7 +1,7 @@
 manifest: 1
 name: Jurídico
 slug: legal
-version: 0.1.4
+version: 0.1.5
 description: Contratos, vencimentos, processos e obrigações legais.
 category: Legal
 color: "#8A2B43"
@@ -78,6 +78,15 @@ tables:
         end;
         $seed$;
 
+      - |
+        create or replace function {schema}.legal_seed_if_empty() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $auto$
+        begin
+          -- First install: load the demo data once, only while the main table has never held a row.
+          if exists (select 1 from {schema}.contracts) then return false; end if;
+          if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
+          return {schema}.legal_seed_demo();
+        end; $auto$;
     rls:
       select: "has_group('legal') or has_group('ops-admin')"
       insert: "has_group('ops-admin')"
@@ -204,8 +213,15 @@ tables:
       insert: "has_group('legal') or has_group('ops-admin')"
       update: "has_group('legal') or has_group('ops-admin')"
       delete: "has_group('legal-manager') or has_group('ops-admin')"
+    hooks:
+      - "select {schema}.legal_seed_if_empty()"
 
 queries:
+  - id: can_seed
+    description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
+    sql: select has_group('ops-admin') as admin
+    rate_limit: 60/min
+
   - id: stages_list
     description: Etapas configuradas do quadro, em ordem.
     sql: |

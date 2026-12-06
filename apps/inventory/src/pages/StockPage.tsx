@@ -58,6 +58,7 @@ export function StockPage() {
   const [modal, modalCtx] = Modal.useModal();
   const kpis = useQuery<KpiRow>('stock_kpis');
   const locations = useQuery<LocRow>('locations_list');
+  const canSeed = useQuery<{ admin: boolean }>('can_seed').rows[0]?.admin === true;
   // ponytail: one 200-row page (query max) with client paging; add offset paging past 200 items.
   const list = useQuery<StockRow>('stock_list', { filter, q: q || undefined, location_id: locationId, limit: 200, offset: 0 });
   const { run, busy } = useRun();
@@ -129,8 +130,10 @@ export function StockPage() {
               menu={{
                 items: [
                   ...(mobile ? [{ key: 'csv', icon: <DownloadOutlined />, label: 'Exportar CSV', onClick: exportCsv }] : []),
-                  { key: 'seed', icon: <DatabaseOutlined />, label: 'Carregar dados de exemplo', onClick: seed },
-                  { key: 'clear', icon: <DeleteOutlined />, label: 'Remover dados de exemplo', danger: true, onClick: clear },
+                  ...(canSeed ? [
+                    { key: 'seed', icon: <DatabaseOutlined />, label: 'Carregar dados de exemplo', onClick: seed },
+                    { key: 'clear', icon: <DeleteOutlined />, label: 'Remover dados de exemplo', danger: true, onClick: clear },
+                  ] : []),
                 ],
               }}
             >
@@ -187,8 +190,8 @@ export function StockPage() {
           ) : (
             <EmptyState
               title="Seu estoque está vazio"
-              description="Cadastre o primeiro item ou carregue dados de exemplo para conhecer o app."
-              action={{ label: 'Carregar dados de exemplo', onClick: seed, loading: busy === 'seed_sample_data' }}
+              description={canSeed ? 'Cadastre o primeiro item ou carregue dados de exemplo para conhecer o app.' : 'Cadastre o primeiro item.'}
+              action={canSeed ? { label: 'Carregar dados de exemplo', onClick: seed, loading: busy === 'seed_sample_data' } : undefined}
             />
           )
         ) : mobile ? (

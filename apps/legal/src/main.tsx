@@ -6,7 +6,8 @@ import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { AreaChart, HBars, Heat, Metric, brl, num } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, fmtDate, usePhone, type Noun } from './kit/workspace';
-import { run, seedDemo, useBoard, useConfig } from './kit/backend';
+import { run, useBoard, useConfig } from './kit/backend';
+import { SeedButton } from './kit/seed';
 import { MATTER_STAGES, RISK_COLS, byKind, contractApi, exposureByQuarter, matterApi, riskHeat, toContracts, toDuty, type ObligationRow, type RadarRow } from './model';
 import { Radar, Selected } from './Hero';
 import { ptBR } from './kit/locale';
@@ -70,7 +71,7 @@ export default function LegalApp() {
                     <Radar contracts={upcoming} selected={chosen?.id ?? ''} onSelect={setSel} />
                     {chosen ? <Selected c={chosen} onOpen={() => navigateApp('/contracts')} /> : (
                       <div className="lg-sel"><p>{radar.loading ? 'Carregando…' : 'Nenhum contrato vigente vence nos próximos 180 dias.'}</p>
-                        {!radar.loading && !store.rows.length && <button className="lg-open" onClick={() => seedDemo(reload)}>Carregar dados de demonstração</button>}
+                        {!radar.loading && !store.rows.length && <SeedButton className="lg-open" refetch={reload} />}
                       </div>
                     )}
                   </div>
