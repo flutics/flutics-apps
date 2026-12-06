@@ -192,8 +192,9 @@ tables:
             (v_c3, 'inbound', 'demo:m4', 'Chegou a encomenda, está tudo certo.', now() - interval '5 days' - interval '1 hour', 'received'),
             (v_c3, 'outbound', 'demo:m5', 'Obrigado, recebemos tudo certo!', now() - interval '5 days', 'sent')
           on conflict do nothing;
-          insert into {schema}.canned_replies (title, body, channel_kinds)
-          select v.title, v.body, '["instagram","facebook","whatsapp"]'::jsonb
+          -- created_by stays null even when an admin loads the demo, so clear can tell these from user-written replies.
+          insert into {schema}.canned_replies (title, body, channel_kinds, created_by)
+          select v.title, v.body, '["instagram","facebook","whatsapp"]'::jsonb, null
           from (values
             ('Boas-vindas', 'Olá! Obrigado pelo contato. Já vamos ajudar você.'),
             ('Prazo de entrega', 'O prazo depende do produto; confirmamos a data ao fechar o pedido.'),
