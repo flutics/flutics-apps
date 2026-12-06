@@ -1,15 +1,19 @@
 import { Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { monthShort } from './kit/workspace';
-import { COVERAGE, WEEKS, worst } from './data';
+import { weeksFrom, worstWeek, type Coverage as Row } from './model';
 
 /** Absence per department and week. Cell tint is the share of the team out; a mark flags 25% or more. */
-export function Coverage() {
+export function Coverage({ rows: COVERAGE }: { rows: Row[] }) {
   const thisWeek = dayjs().startOf('week');
+  const WEEKS = weeksFrom();
+  const worst = worstWeek(COVERAGE, WEEKS);
   return (
     <div>
       <p className="hr-insight">
-        Menor cobertura prevista: <b>{worst.dept}</b>, semana de <b>{worst.week.format('DD/MM')}</b>, com {worst.out} de {worst.total} pessoas fora ({100 - worst.pct}% presentes).
+        {worst
+          ? <>Menor cobertura prevista: <b>{worst.dept}</b>, semana de <b>{worst.week.format('DD/MM')}</b>, com {worst.out} de {worst.total} pessoas fora ({100 - worst.pct}% presentes).</>
+          : 'Nenhuma ausência aprovada nas próximas semanas.'}
       </p>
       <div className="hr-scroll">
         <div className="hr-cov" style={{ gridTemplateColumns: `100px repeat(${WEEKS.length}, minmax(0, 1fr))` }} role="table" aria-label="Ausências por departamento e semana">

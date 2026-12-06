@@ -1,6 +1,6 @@
 // Shared department workspace: shell, configurable board/list, detail drawer, personalization.
 // Copied into each department app (apps cannot import across app boundaries); keep copies identical.
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   App, Avatar, Button, ColorPicker, DatePicker, Descriptions, Drawer, Dropdown, Empty, Form, Input, InputNumber,
   Modal, Popconfirm, Progress, Segmented, Select, Steps, Switch, Table, Tag, Timeline, Tooltip,
@@ -9,16 +9,16 @@ import {
   AppstoreOutlined, ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined, SearchOutlined, SwapOutlined, UnorderedListOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { Link, toast } from '@flutics/sdk';
+import { Link, useQuery } from '@flutics/sdk';
 import { brl } from './charts';
+import { seedDemo, type Board, type HistoryRow } from './backend';
 
-export interface Stage { key: string; label: string; color: string; wip?: number }
-export interface LogEntry { at: string; text: string }
+export interface Stage { id?: string; key: string; label: string; color: string; wip?: number; done?: boolean }
 export interface Item {
-  id: string; title: string; sub?: string; stage: string; owner?: string; due?: string; amount?: number; progress?: number;
-  tags?: string[]; flag?: 'high' | 'low'; fields?: Record<string, string | number>; log?: LogEntry[]; custom?: Record<string, string>;
+  id: string; title: string; sub?: string; stage: string; owner?: string; ownerId?: string; due?: string; amount?: number; progress?: number;
+  tags?: string[]; flag?: 'high' | 'low'; fields?: Record<string, string | number>; custom?: Record<string, string>;
 }
-export interface CustomField { key: string; label: string; type: 'text' | 'number' | 'date' }
+export interface CustomField { id?: string; key: string; label: string; type: 'text' | 'number' | 'date' }
 export interface Config { widgets: Record<string, boolean>; density: 'comfortable' | 'compact'; stages: Stage[]; fields: CustomField[] }
 
 export const day = (offset: number) => dayjs().add(offset, 'day').format('YYYY-MM-DD');
@@ -39,44 +39,9 @@ export function usePhone() {
   return phone;
 }
 
-/** Layout preferences live in localStorage here; in production they map to the `layouts` table. */
-export function useConfig(slug: string, defaults: Config) {
-  const key = `flutics:${slug}:layout`;
-  const [config, setConfig] = useState<Config>(() => {
-    try {
-      const raw = localStorage.getItem(key);
-      return raw ? { ...defaults, ...JSON.parse(raw) } : defaults;
-    } catch { return defaults; }
-  });
-  const update = useCallback((next: Config) => {
-    setConfig(next);
-    try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* storage unavailable: keep in memory */ }
-  }, [key]);
-  const reset = useCallback(() => {
-    update(defaults);
-    try { localStorage.removeItem(key); } catch { /* ignore */ }
-  }, [defaults, key, update]);
-  return { config, update, reset };
-}
-
-export function useCollection(initial: Item[]) {
-  const [items, setItems] = useState(initial);
-  const move = useCallback((id: string, stage: string, label: string) => {
-    setItems((all) => all.map((i) => (i.id === id && i.stage !== stage
-      ? { ...i, stage, log: [{ at: dayjs().format('DD/MM HH:mm'), text: `Movido para ${label}` }, ...(i.log ?? [])] } : i)));
-    toast(`Movido para ${label}`, 'success');
-  }, []);
-  const add = useCallback((item: Item) => {
-    setItems((all) => [{ ...item, log: [{ at: dayjs().format('DD/MM HH:mm'), text: 'Criado' }] }, ...all]);
-    toast('Criado', 'success');
-  }, []);
-  const patch = useCallback((id: string, p: Partial<Item>) => setItems((all) => all.map((i) => (i.id === id ? { ...i, ...p } : i))), []);
-  return { items, move, add, patch };
-}
-
 export interface Tab { path: string; label: string; icon: ReactNode; badge?: number }
 
-export function Shell({ title, demo = true, tabs, current, phone, children }: {
+export function Shell({ title, demo = false, tabs, current, phone, children }: {
   title: string; demo?: boolean; tabs: Tab[]; current: string; phone: boolean; children: ReactNode;
 }) {
   const nav = (
@@ -125,11 +90,12 @@ function Due({ date, done }: { date?: string; done?: boolean }) {
 
 export interface Noun { one: string; many: string; add: string; amount?: string }
 
-export function Collection({ store, config, noun, owners, phone, doneStage, extra, onOpen, initialView = 'board' }: {
-  store: ReturnType<typeof useCollection>; config: Config; noun: Noun; owners: string[]; phone: boolean; doneStage?: string; initialView?: 'board' | 'list';
+export function Collection({ store, config, noun, phone, doneStage, extra, onOpen, initialView = 'board' }: {
+  store: Board; config: Config; noun: Noun; phone: boolean; doneStage?: string; initialView?: 'board' | 'list';
   extra?: (item: Item) => ReactNode; onOpen?: (item: Item | null) => void;
 }) {
-  const { items, move, add, patch } = store;
+  const { items, move, add, patch, people } = store;
+  const owners = useMemo(() => people.map((p) => p.name), [people]);
   const [view, setView] = useState<'board' | 'list'>(initialView);
   const [q, setQ] = useState('');
   const [owner, setOwner] = useState<string | undefined>();
@@ -180,8 +146,21 @@ export function Collection({ store, config, noun, owners, phone, doneStage, extr
     );
   };
 
+  if (store.error) return <Empty description="Não foi possível carregar os dados." />;
+  if (!stages.length) {
+    return (
+      <Empty description={store.loading ? 'Carregando…' : 'Nenhuma etapa configurada ainda.'}>
+        {!store.loading && <Button type="primary" onClick={() => seedDemo(store.refetch)}>Carregar dados de demonstração</Button>}
+      </Empty>
+    );
+  }
   return (
     <div className={`k-coll k-${config.density}`}>
+      {!store.loading && !items.length && (
+        <Empty description={`Nenhum ${noun.one} cadastrado ainda.`}>
+          <Button onClick={() => seedDemo(store.refetch)}>Carregar dados de demonstração</Button>
+        </Empty>
+      )}
       <div className="k-bar">
         <Input allowClear prefix={<SearchOutlined />} placeholder={`Buscar ${noun.many}`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Buscar ${noun.many}`} />
         <Select allowClear placeholder="Responsável" value={owner} onChange={setOwner} options={owners.map((o) => ({ value: o, label: o }))} style={{ minWidth: 160 }} aria-label="Filtrar por responsável" />
@@ -276,14 +255,28 @@ export function Collection({ store, config, noun, owners, phone, doneStage, extr
               })),
             ]} />
             {extra?.(open)}
-            <h4>Histórico</h4>
-            <Timeline items={(open.log ?? []).map((l) => ({ children: <><b>{l.text}</b><small className="k-muted"> · {l.at}</small></> }))} />
+            {store.api.events && <History query={store.api.events.query} idArg={store.api.events.idArg} id={open.id} stages={stages} />}
           </div>
         )}
       </Drawer>
 
       <NewModal open={creating} onClose={() => setCreating(false)} noun={noun} stages={stages} owners={owners} onCreate={add} />
     </div>
+  );
+}
+
+function History({ query, idArg, id, stages }: { query: string; idArg: string; id: string; stages: Stage[] }) {
+  const { rows, loading } = useQuery<HistoryRow>(query, { [idArg]: id });
+  const label = (k?: string | null) => stages.find((s) => s.key === k)?.label ?? k ?? '';
+  return (
+    <>
+      <h4>Histórico</h4>
+      {!loading && !rows.length && <span className="k-muted">Sem registros ainda.</span>}
+      <Timeline items={rows.map((r) => ({
+        children: <><b>{r.kind === 'moved' ? `Movido para ${label(r.text)}` : r.kind === 'created' ? 'Criado' : r.text}</b>
+          <small className="k-muted"> · {dayjs(r.at).format('DD/MM HH:mm')}{r.by_name ? ` · ${r.by_name}` : ''}</small></>,
+      }))} />
+    </>
   );
 }
 
@@ -335,7 +328,7 @@ export function Personalize({ config, update, reset, widgets, counts, noun }: {
           </li>
         </ul>
       </Panel>
-      <Panel title="Etapas do quadro" extra={<Button icon={<PlusOutlined />} onClick={() => update({ ...config, stages: [...config.stages, { key: `etapa_${Date.now().toString(36)}`, label: 'Nova etapa', color: '#8B95A5' }] })}>Adicionar etapa</Button>}>
+      <Panel title="Etapas do quadro" extra={<Button icon={<PlusOutlined />} onClick={() => update({ ...config, stages: [...config.stages, { id: crypto.randomUUID(), key: `etapa_${Date.now().toString(36)}`, label: 'Nova etapa', color: '#8B95A5' }] })}>Adicionar etapa</Button>}>
         <ol className="k-stage-list">
           {config.stages.map((s, i) => {
             const used = counts[s.key] ?? 0;
@@ -365,7 +358,7 @@ export function Personalize({ config, update, reset, widgets, counts, noun }: {
           ))}
           {!config.fields.length && <span className="k-muted">Nenhum campo extra. Os campos criados aparecem no detalhe de cada {noun.one}.</span>}
         </div>
-        <form className="k-addfield" onSubmit={(e) => { e.preventDefault(); const l = fl.trim(); if (!l) return; update({ ...config, fields: [...config.fields, { key: `f_${Date.now().toString(36)}`, label: l, type: ft }] }); setFl(''); }}>
+        <form className="k-addfield" onSubmit={(e) => { e.preventDefault(); const l = fl.trim(); if (!l) return; update({ ...config, fields: [...config.fields, { id: crypto.randomUUID(), key: `f_${Date.now().toString(36)}`, label: l, type: ft }] }); setFl(''); }}>
           <Input value={fl} onChange={(e) => setFl(e.target.value)} placeholder="Nome do campo" maxLength={40} aria-label="Nome do campo" />
           <Select value={ft} onChange={setFt} options={[{ value: 'text', label: 'Texto' }, { value: 'number', label: 'Número' }, { value: 'date', label: 'Data' }]} style={{ width: 120 }} aria-label="Tipo do campo" />
           <Button htmlType="submit" type="primary" icon={<PlusOutlined />}>Adicionar campo</Button>

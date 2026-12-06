@@ -1,7 +1,7 @@
 manifest: 1
 name: RH
 slug: people
-version: 0.1.2
+version: 0.1.3
 description: Seleção de candidatos, pessoas, férias e cobertura da equipe.
 category: People
 color: "#5B4BDB"
@@ -17,6 +17,72 @@ tables:
       locale: { type: text, default: "pt-BR", max_length: 16 }
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
       demo_mode: { type: boolean, default: true }
+    hooks:
+      - |
+        create or replace function {schema}.people_seed_demo() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
+        begin
+          insert into {schema}.stages (entity, key, label, color, wip_limit, position, is_done) values
+            ('candidates', 'triagem', 'Triagem', '#8B95A5', null, 0, false),
+            ('candidates', 'entrevista', 'Entrevista', '#6C5CE7', 6, 1, false),
+            ('candidates', 'teste', 'Teste prático', '#F4B740', 4, 2, false),
+            ('candidates', 'proposta', 'Proposta', '#E5879E', null, 3, false),
+            ('candidates', 'contratado', 'Contratado', '#2FBF71', null, 4, true)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          insert into {schema}.custom_fields (entity, key, label, field_type, position) values
+            ('candidates', 'f_indicacao', 'Indicado por', 'text', 0)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          with ins as (
+            insert into {schema}.candidates (client_ref, title, subtitle, stage, due_date, amount_minor, flag, tags, job_title, source)
+            select v.ref::uuid, 'Candidato ' || v.n || ' · ' || v.job, 'Fonte: ' || v.srcl, v.stage, current_date + v.due, v.salary * 100, v.flag,
+                   to_jsonb(array[v.srcl]), v.job, v.src
+            from (values
+              ('4b1d0000-0000-4000-8000-000000000001', '101', 'Operador de dobradeira', 'triagem', 3, 3200, 'normal', 'site', 'Site'),
+              ('4b1d0000-0000-4000-8000-000000000002', '102', 'Analista financeiro', 'triagem', 4, 5200, 'normal', 'linkedin', 'LinkedIn'),
+              ('4b1d0000-0000-4000-8000-000000000003', '103', 'Soldador MIG', 'entrevista', 1, 3800, 'high', 'referral', 'Indicação'),
+              ('4b1d0000-0000-4000-8000-000000000004', '104', 'Analista de marketing', 'entrevista', 2, 4600, 'normal', 'linkedin', 'LinkedIn'),
+              ('4b1d0000-0000-4000-8000-000000000005', '105', 'Vendedor interno', 'entrevista', 5, 3500, 'normal', 'site', 'Site'),
+              ('4b1d0000-0000-4000-8000-000000000006', '106', 'Conferente de expedição', 'teste', 2, 2900, 'normal', 'referral', 'Indicação'),
+              ('4b1d0000-0000-4000-8000-000000000007', '107', 'Soldador MIG', 'proposta', 1, 4000, 'high', 'agency', 'Agência'),
+              ('4b1d0000-0000-4000-8000-000000000008', '108', 'Auxiliar administrativo', 'contratado', -4, 2600, 'normal', 'site', 'Site')
+            ) as v(ref, n, job, stage, due, salary, flag, src, srcl)
+            on conflict (client_ref) where deleted_at is null do nothing
+            returning id
+          )
+          insert into {schema}.candidates_events (candidate_id, kind, text) select id, 'created', 'Currículo recebido' from ins;
+
+          insert into {schema}.people (client_ref, full_name, role, department, status, hired_on)
+          select v.ref::uuid, 'Colaborador ' || lpad(v.n::text, 2, '0'), v.role, v.dept, v.status, current_date - (v.months * 30)
+          from (values
+            ('5c2e0000-0000-4000-8000-000000000001', 1, 'Gerente de produção', 'Produção', 'active', 62),
+            ('5c2e0000-0000-4000-8000-000000000002', 2, 'Supervisor de dobra', 'Produção', 'active', 38),
+            ('5c2e0000-0000-4000-8000-000000000003', 3, 'Soldador', 'Produção', 'vacation', 27),
+            ('5c2e0000-0000-4000-8000-000000000004', 4, 'Operador de pintura', 'Produção', 'active', 15),
+            ('5c2e0000-0000-4000-8000-000000000005', 5, 'Coordenador de marketing', 'Marketing', 'active', 29),
+            ('5c2e0000-0000-4000-8000-000000000006', 6, 'Analista de mídia', 'Marketing', 'probation', 2),
+            ('5c2e0000-0000-4000-8000-000000000007', 7, 'Líder de expedição', 'Expedição', 'active', 44),
+            ('5c2e0000-0000-4000-8000-000000000008', 8, 'Conferente', 'Expedição', 'leave', 19),
+            ('5c2e0000-0000-4000-8000-000000000009', 9, 'Executivo de contas', 'Comercial', 'active', 11),
+            ('5c2e0000-0000-4000-8000-000000000010', 10, 'Vendedor interno', 'Comercial', 'probation', 1),
+            ('5c2e0000-0000-4000-8000-000000000011', 11, 'Analista financeiro', 'Financeiro', 'active', 33),
+            ('5c2e0000-0000-4000-8000-000000000012', 12, 'Inspetor de qualidade', 'Produção', 'active', 24),
+            ('5c2e0000-0000-4000-8000-000000000013', 13, 'Soldador', 'Produção', 'offboarded', 40),
+            ('5c2e0000-0000-4000-8000-000000000014', 14, 'Vendedor interno', 'Comercial', 'offboarded', 20)
+          ) as v(ref, n, role, dept, status, months)
+          on conflict (client_ref) where deleted_at is null do nothing;
+
+          insert into {schema}.time_off (person_id, kind, start_date, end_date, status)
+          select p.id, v.kind, current_date + v.s, current_date + v.e, v.status
+          from (values
+            (1, 'vacation', 14, 28, 'approved'), (2, 'vacation', 21, 28, 'approved'), (3, 'vacation', -5, 9, 'approved'), (4, 'vacation', 28, 49, 'approved'),
+            (12, 'vacation', 28, 42, 'approved'), (5, 'vacation', 21, 35, 'approved'), (7, 'vacation', 28, 42, 'approved'), (8, 'sick', -20, 40, 'approved'),
+            (9, 'vacation', 0, 7, 'approved'), (11, 'vacation', 35, 49, 'approved'), (4, 'vacation', 84, 98, 'requested'), (7, 'vacation', 112, 126, 'requested')
+          ) as v(n, kind, s, e, status)
+          join {schema}.people p on p.client_ref = ('5c2e0000-0000-4000-8000-0000000000' || lpad(v.n::text, 2, '0'))::uuid
+          where not exists (select 1 from {schema}.time_off t where t.person_id = p.id and t.kind = v.kind and t.status = v.status and t.deleted_at is null);
+          return true;
+        end;
+        $seed$;
 
     rls:
       select: "has_group('people') or has_group('ops-admin')"
@@ -121,6 +187,7 @@ tables:
       user_id: { type: user }
       email: { type: text, max_length: 200 }
       custom: { type: json }
+      client_ref: { type: uuid, unique: true }
     indexes: [[department, status]]
     rls:
       select: "has_group('people') or has_group('ops-admin')"
@@ -147,31 +214,32 @@ queries:
   - id: stages_list
     description: Etapas configuradas do quadro, em ordem.
     sql: |
-      select key, label, color, wip_limit, position, is_done from stages
+      select id, key, label, color, wip_limit, position, is_done from stages
       where entity = 'candidates' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: custom_fields_list
     description: Campos personalizados definidos para candidatos.
     sql: |
-      select key, label, field_type, position from custom_fields
+      select id, key, label, field_type, position from custom_fields
       where entity = 'candidates' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: my_layout
     description: Preferências de layout (painéis visíveis e densidade) da pessoa atual.
     sql: |
-      select widgets, density from layouts
+      select id, widgets, density from layouts
       where owner = flutics_rt.current_user_id() and deleted_at is null order by id limit 1
     rate_limit: 120/min
 
   - id: candidates_list
     description: Lista candidatos com filtros por etapa, responsável, atraso e texto.
     sql: |
-      select t.id, t.title, t.subtitle, t.stage, t.owner, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.job_title, t.source, t.email, t.phone,
+      select t.id, t.title, t.subtitle, t.stage, t.owner, u.name as owner_name, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.job_title, t.source, t.email, t.phone,
              (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
       from candidates t
       left join stages s on s.entity = 'candidates' and s.key = t.stage and s.deleted_at is null
+      left join flutics_users u on u.id = t.owner
       where t.deleted_at is null
         and (:stage is null or t.stage = :stage)
         and (:owner is null or t.owner = :owner)
@@ -210,8 +278,9 @@ queries:
     description: Quantidade, valor e atrasos por etapa, base do quadro e dos painéis.
     sql: |
       select t.stage, count(*) as n, coalesce(sum(t.amount_minor), 0) as amount_minor,
-             count(*) filter (where t.due_date < current_date) as overdue
-      from candidates t where t.deleted_at is null group by t.stage order by t.stage
+             count(*) filter (where t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
+      from candidates t left join stages s on s.entity = 'candidates' and s.key = t.stage and s.deleted_at is null
+      where t.deleted_at is null group by t.stage order by t.stage
     rate_limit: 120/min
 
   - id: people_list
@@ -351,6 +420,35 @@ actions:
       position: { optional: true, description: Ordem. }
     rate_limit: 60/min
 
+  - id: delete_stage
+    description: Remove uma etapa do quadro (sem itens nela).
+    kind: delete_data
+    require: people-manager
+    table: stages
+    args:
+      id: { description: Id da etapa. }
+    rate_limit: 60/min
+
+  - id: delete_custom_field
+    description: Remove um campo personalizado.
+    kind: delete_data
+    require: people-manager
+    table: custom_fields
+    args:
+      id: { description: Id do campo. }
+    rate_limit: 60/min
+
+  - id: seed_demo
+    description: Carrega dados de demonstração. Pode ser repetida sem duplicar.
+    kind: transaction
+    require: ops-admin
+    agent: true
+    assertions:
+      - id: seed_ok
+        sql: "select people_seed_demo()"
+        error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
+
   - id: save_layout
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
@@ -376,6 +474,18 @@ actions:
       hired_on: { optional: true, description: Data de admissão. }
       email: { optional: true, description: E-mail. }
     rate_limit: 60/min
+
+  - id: update_person
+    description: Atualiza situação, cargo ou departamento de uma pessoa; o id é obrigatório.
+    kind: merge_data
+    require: people
+    table: people
+    args:
+      id: { description: Id da pessoa. }
+      status: { optional: true, description: Situação. }
+      role: { optional: true, description: Cargo. }
+      department: { optional: true, description: Departamento. }
+    rate_limit: 120/min
 
   - id: request_time_off
     description: Registra um pedido de férias ou afastamento.
