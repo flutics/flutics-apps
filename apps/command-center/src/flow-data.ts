@@ -1,4 +1,4 @@
-// Placeholder data for the order pipeline and automations. Event and action names mirror docs/catalog/events.asyncapi.yaml.
+// Placeholder data for automations (no backend for subscription state yet). Event and action names mirror docs/catalog/events.asyncapi.yaml.
 import type { Status } from './data';
 
 export const STAGES = [
@@ -18,21 +18,6 @@ export const LEAVE_EVENT: Record<StageKey, string | null> = {
   billing: 'billing.invoice_paid.v1',
   closed: null,
 };
-
-export interface Order { id: string; number: string; customer: string; value: number; stage: StageKey; days: number; stuck?: string }
-export const ORDERS: Order[] = [
-  { id: 'o1', number: 'PV-26-0418', customer: 'Hotel Atlântico', value: 18420000, stage: 'confirmed', days: 0 },
-  { id: 'o2', number: 'PV-26-0417', customer: 'Obra Torre Sul', value: 9650000, stage: 'confirmed', days: 1 },
-  { id: 'o3', number: 'PV-26-0412', customer: 'Arq. Helena Prado', value: 2840000, stage: 'production', days: 3 },
-  { id: 'o4', number: 'PV-26-0409', customer: 'Rede Brisa', value: 12100000, stage: 'production', days: 6, stuck: 'Aguardando vidro temperado' },
-  { id: 'o5', number: 'PV-26-0407', customer: 'Studio Mármore', value: 4320000, stage: 'production', days: 2 },
-  { id: 'o6', number: 'PV-26-0401', customer: 'Loja Aurora', value: 1980000, stage: 'shipping', days: 1 },
-  { id: 'o7', number: 'PV-26-0398', customer: 'Construtora Vale', value: 22750000, stage: 'shipping', days: 4 },
-  { id: 'o8', number: 'PV-26-0392', customer: 'Hotel Atlântico', value: 7400000, stage: 'billing', days: 5, stuck: 'Entrega confirmada, fatura sem liberação' },
-  { id: 'o9', number: 'PV-26-0386', customer: 'Casa Vitral', value: 3150000, stage: 'billing', days: 2 },
-  { id: 'o10', number: 'PV-26-0377', customer: 'Obra Torre Sul', value: 5890000, stage: 'closed', days: 0 },
-  { id: 'o11', number: 'PV-26-0371', customer: 'Rede Brisa', value: 8800000, stage: 'closed', days: 0 },
-];
 
 export interface Sub {
   id: string; event: string; publisher: string; consumer: string; action: string; note: string;

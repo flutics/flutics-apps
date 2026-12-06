@@ -1,7 +1,9 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
-import { Button, Table, message } from 'antd';
+import { Alert, Button, Skeleton, Table } from 'antd';
+import { useQuery } from '@flutics/sdk';
 import { brl } from './format';
-import { LEAVE_EVENT, ORDERS, STAGES, SUBS, type Order, type StageKey } from './flow-data';
+import { STAGES, type StageKey } from './flow-data';
+import { toOrder, type Order, type PipelineRow } from './pipeline';
 import { parseProcess } from './process';
 import { StatusGlyph } from './status';
 
@@ -60,7 +62,8 @@ function ProcessMap({ counts, selected, onSelect }: { counts: Record<string, num
 }
 
 export function Orders() {
-  const [orders, setOrders] = useState<Order[]>(ORDERS);
+  const q = useQuery<PipelineRow>('order_pipeline', { limit: 200 });
+  const orders = useMemo(() => q.rows.map((r) => toOrder(r)), [q.rows]);
   const [sel, setSel] = useState<string | null>(null);
   const p = useMemo(() => parseProcess(), []);
   const nodeOf = (k: StageKey) => STAGES.find((s) => s.key === k)!.node;
@@ -69,15 +72,8 @@ export function Orders() {
   const shown = sel ? orders.filter((o) => nodeOf(o.stage) === sel) : orders;
   const stuck = orders.filter((o) => o.stuck).length;
 
-  const advance = (o: Order) => {
-    const i = STAGES.findIndex((s) => s.key === o.stage);
-    const next = STAGES[i + 1];
-    const event = LEAVE_EVENT[o.stage];
-    if (!next || !event) return;
-    setOrders((all) => all.map((x) => (x.id === o.id ? { ...x, stage: next.key, days: 0, stuck: undefined } : x)));
-    const reacts = SUBS.filter((x) => x.event === event && x.on).map((x) => x.consumer);
-    message.success(`${o.number} segue para ${next.label}. Evento ${event} publicado${reacts.length ? `; reage: ${reacts.join(', ')}` : ''}.`);
-  };
+  if (q.loading && !orders.length) return <Skeleton active />;
+  if (q.error) return <Alert type="error" showIcon message="Não foi possível carregar os pedidos." action={<Button size="small" onClick={() => q.refetch()}>Tentar de novo</Button>} />;
 
   return (
     <div className="cc-stack">
@@ -106,16 +102,13 @@ export function Orders() {
 
       <section className="cc-frame" aria-label="Pedidos">
         <div className="cc-fhead"><h2>{sel ? `Pedidos em ${STAGES.find((s) => s.node === sel)?.label.toLowerCase() ?? 'etapa'}` : 'Todos os pedidos'}</h2>{sel && <Button size="small" onClick={() => setSel(null)}>Limpar filtro</Button>}</div>
-        <Table<Order> size="middle" pagination={false} rowKey="id" dataSource={shown} scroll={{ x: 640 }} locale={{ emptyText: 'Nenhum pedido nesta etapa.' }}
+        <Table<Order> size="middle" pagination={false} rowKey="id" dataSource={shown} scroll={{ x: 640 }} locale={{ emptyText: sel ? 'Nenhum pedido nesta etapa.' : 'Nenhum pedido confirmado, ou sem acesso a Vendas.' }}
           columns={[
             { title: 'Pedido', dataIndex: 'number', render: (v, o) => <span><b>{v}</b><br /><span className="cc-note">{o.customer}</span></span> },
             { title: 'Valor', dataIndex: 'value', align: 'right', render: (v) => brl(v) },
             { title: 'Etapa', dataIndex: 'stage', render: (k: StageKey, o) => (
               <span className="cc-stagecell">{o.stuck ? <StatusGlyph status="warning" /> : <StatusGlyph status="healthy" />}<span>{STAGES.find((s) => s.key === k)!.label}<br /><span className="cc-note">{o.stuck ?? `${o.days === 0 ? 'hoje' : `há ${o.days} d`}`}</span></span></span>
             ) },
-            { title: '', key: 'go', align: 'right', render: (_, o) => (o.stage === 'closed' ? null : (
-              <Button size="small" type="primary" ghost onClick={() => advance(o)} aria-label={`Avançar ${o.number} para ${STAGES[STAGES.findIndex((s) => s.key === o.stage) + 1].label}`}>Avançar</Button>
-            )) },
           ]} />
       </section>
     </div>
