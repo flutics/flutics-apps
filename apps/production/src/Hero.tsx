@@ -1,5 +1,5 @@
 import { Ring, num, useMounted } from './kit/charts';
-import { type Station, type StationStatus } from './data';
+import type { Station, StationStatus } from './model';
 
 const STATUS: Record<StationStatus, { label: string; color: string; shape: string }> = {
   running: { label: 'Produzindo', color: '#3DDC97', shape: '●' },
@@ -16,13 +16,13 @@ export function Floor({ stations }: { stations: Station[] }) {
     <ul className="pr-floor" aria-label="Estações da fábrica">
       {stations.map((s, i) => {
         const st = STATUS[s.status];
-        const pct = s.plan ? Math.round(((s.done ?? 0) / s.plan) * 100) : 0;
+        const pct = s.plan ? Math.min(100, Math.round(((s.done ?? 0) / s.plan) * 100)) : 0;
         return (
           <li key={s.id} className={`pr-lane pr-${s.status}`} style={{ '--st': st.color } as React.CSSProperties}>
-            <Ring value={s.oee ?? 0} size={64} color={st.color} label={s.oee === undefined ? '—' : undefined} sub={s.oee === undefined ? `${s.name} sem OEE ainda` : `OEE de ${s.name}`} />
+            <Ring value={s.plan ? pct : 0} size={64} color={st.color} sub={`Avanço da ordem em ${s.name}`} />
             <div className="pr-body">
               <div className="pr-top"><b>{s.name}</b><span className="pr-st"><i aria-hidden="true">{st.shape}</i>{st.label}</span></div>
-              <div className="pr-op">{s.op ? `${s.op} · ${s.product}` : s.note}</div>
+              <div className="pr-op">{s.op ?? s.note}</div>
               {s.op && (
                 <div className="pr-belt" role="img" aria-label={`${pct}% da ordem`}>
                   <i style={{ width: on ? `${pct}%` : 0, transitionDelay: `${i * 90}ms` }} />
