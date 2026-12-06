@@ -1,13 +1,28 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.5.1
+version: 0.6.0
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
 toolchain: "2026.10"
 owners: [group:sales-manager, group:ops-admin]
 agent: all
+
+# WhatsApp goes through the Flutics messaging hub (see docs/meta-messaging-hub.md in
+# flutics-cloud). Set these in Settings → Secrets with the values `msghub connect` prints.
+# All three are optional: until they are set the hub integration is dormant (outbound
+# calls are skipped, the inbound hook answers 401).
+secrets:
+  - name: meta_hub_connection
+    optional: true
+    description: Id da conexão no hub de mensagens.
+  - name: meta_hub_in
+    optional: true
+    description: Segredo que assina os eventos enviados pelo hub ao Inbox.
+  - name: meta_hub_out
+    optional: true
+    description: Segredo que o Inbox usa para assinar as respostas enviadas ao hub.
 
 tables:
   settings:
@@ -26,16 +41,20 @@ tables:
     hooks:
       - |
         insert into {schema}.settings (singleton) values ('main') on conflict do nothing;
-        create or replace function {schema}.inbox_approve_draft(p_message_id uuid, p_body text) returns boolean
+        drop function if exists {schema}.inbox_meta_verify(text, text, text);
+        drop function if exists {schema}.inbox_meta_intake(uuid, jsonb, text);
+        drop function if exists {schema}.inbox_approve_draft(uuid, text);
+        create or replace function {schema}.inbox_approve_draft(p_message_id uuid, p_body text, p_client_ref uuid) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
         declare m record;
         begin
-          select msg.id, msg.conversation_id, c.kind, c.reply_window_ends_at into m
+          select msg.id, msg.conversation_id, msg.client_ref, c.kind, c.reply_window_ends_at into m
           from {schema}.messages msg join {schema}.conversations c on c.id = msg.conversation_id and c.deleted_at is null
           where msg.id = p_message_id and msg.deleted_at is null and msg.delivery_status = 'draft' for update of msg;
           if not found then raise exception 'Rascunho não encontrado ou já aprovado.'; end if;
           if m.kind = 'dm' and m.reply_window_ends_at < now() then raise exception 'A janela de 24 h está encerrada.'; end if;
-          update {schema}.messages set body = p_body, delivery_status = 'queued', sent_at = now(),
+          if p_client_ref is null or (m.client_ref is not null and m.client_ref <> p_client_ref) then raise exception 'Referência de envio inválida.'; end if;
+          update {schema}.messages set body = p_body, delivery_status = 'queued', sent_at = now(), client_ref = p_client_ref,
             approved_by = flutics_rt.current_user_id(), author = flutics_rt.current_user_id()
           where id = p_message_id;
           update {schema}.conversations set preview = left(p_body, 500), last_outbound_at = now(), first_unanswered_at = null, updated_at = now()
@@ -43,76 +62,78 @@ tables:
           return true;
         end;
         $fn$;
-        create or replace function {schema}.inbox_meta_verify(p_mode text, p_token text, p_challenge text) returns text
+        create or replace function {schema}.inbox_meta_event(p_type text, p_phone_number_id text, p_user_id text, p_phone text, p_username text, p_name text, p_message_id text, p_ref text, p_at text, p_kind text, p_text text, p_status text, p_error_code text) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
-        declare s record;
-        begin
-          select meta_webhook_enabled, meta_verify_token into s from {schema}.settings where singleton = 'main' and deleted_at is null limit 1;
-          if s is null or not coalesce(s.meta_webhook_enabled, false) or s.meta_verify_token is null or s.meta_verify_token = '' then
-            return null;
-          end if;
-          if p_mode = 'subscribe' and p_token = s.meta_verify_token then
-            return p_challenge;
-          end if;
-          return null;
-        end;
-        $fn$;
-        create or replace function {schema}.inbox_meta_intake(p_channel_id uuid, p_payload jsonb, p_signature text) returns boolean
-        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
-        declare s record;
-        declare ev jsonb;
-        declare sender text;
-        declare mid text;
-        declare body text;
+        declare ch_id uuid;
         declare part_id uuid;
         declare conv_id uuid;
-        declare now_ts timestamptz := now();
+        declare at_ts timestamptz;
+        declare body text;
+        declare msg record;
+        declare ranks text[] := array['queued', 'sent', 'delivered', 'read'];
         begin
-          select meta_webhook_enabled, meta_app_secret, meta_webhook_channel_id into s from {schema}.settings where singleton = 'main' and deleted_at is null limit 1;
-          if s is null or not coalesce(s.meta_webhook_enabled, false) or s.meta_webhook_channel_id is distinct from p_channel_id then
-            return true;
-          end if;
-          -- ponytail: HMAC-SHA256 not implemented in SQL; fail closed if a secret is configured.
-          if s.meta_app_secret is not null and s.meta_app_secret <> '' then
-            return false;
-          end if;
-          if p_payload is null then
-            return true;
-          end if;
-          for ev in
-            select jsonb_array_elements(coalesce(e.value->'messaging', '[]'::jsonb))
-            from jsonb_array_elements(coalesce(p_payload->'entry', '[]'::jsonb)) e(value)
-          loop
-            sender := ev->'sender'->>'id';
-            mid := coalesce(ev->'message'->>'mid', ev->'message'->>'id');
-            body := coalesce(ev->'message'->>'text', '');
-            if sender is null or mid is null then
-              continue;
-            end if;
-            if exists (select 1 from {schema}.messages where source_key = 'meta:' || mid and deleted_at is null) then
-              continue;
-            end if;
-            select id into part_id from {schema}.participants where channel_id = p_channel_id and external_id = sender and deleted_at is null;
+          -- Events come from the hub, already signed. Unknown channel: reject so the hub keeps retrying until one is set up.
+          select id into ch_id from {schema}.channels
+          where kind = 'whatsapp' and external_account_id = p_phone_number_id and deleted_at is null order by id limit 1;
+          if ch_id is null then return false; end if;
+          at_ts := least(coalesce(nullif(p_at, '')::timestamptz, now()), now());
+          if p_type = 'message' then
+            if coalesce(p_message_id, '') = '' or coalesce(p_user_id, '') = '' then return false; end if;
+            if exists (select 1 from {schema}.messages where source_key = 'wa:' || p_message_id and deleted_at is null) then return true; end if;
+            body := case when p_kind = 'text' and btrim(coalesce(p_text, '')) <> '' then p_text
+              else '[Mensagem do tipo ' || coalesce(nullif(p_kind, ''), 'desconhecido') || ' recebida: ainda não suportada no Inbox]' end;
+            select id into part_id from {schema}.participants where channel_id = ch_id and external_id = p_user_id and deleted_at is null;
             if part_id is null then
-              insert into {schema}.participants (channel_id, external_id, display_name, source_key)
-              values (p_channel_id, sender, sender, 'participant:' || p_channel_id::text || ':' || sender)
-              returning id into part_id;
+              insert into {schema}.participants (channel_id, external_id, handle, phone, display_name, source_key)
+              values (ch_id, p_user_id, nullif(p_username, ''), nullif(p_phone, ''),
+                coalesce(nullif(p_name, ''), nullif(p_username, ''), nullif(p_phone, ''), p_user_id), 'participant:' || ch_id::text || ':' || p_user_id)
+              on conflict do nothing returning id into part_id;
+              if part_id is null then
+                select id into part_id from {schema}.participants where channel_id = ch_id and external_id = p_user_id and deleted_at is null;
+              end if;
+            else
+              update {schema}.participants set display_name = coalesce(nullif(p_name, ''), display_name),
+                handle = coalesce(nullif(p_username, ''), handle), phone = coalesce(nullif(p_phone, ''), phone)
+              where id = part_id;
             end if;
             select id into conv_id from {schema}.conversations where participant_id = part_id and kind = 'dm' and deleted_at is null order by id limit 1;
             if conv_id is null then
               insert into {schema}.conversations (channel_id, participant_id, kind, status, preview, source_key, last_inbound_at, first_unanswered_at)
-              values (p_channel_id, part_id, 'dm', 'open', left(body, 500), 'dm:' || part_id::text, now_ts, now_ts)
+              values (ch_id, part_id, 'dm', 'open', left(body, 500), 'dm:' || part_id::text, at_ts, at_ts)
               returning id into conv_id;
             else
-              update {schema}.conversations set preview = left(body, 500), last_inbound_at = now_ts,
-                first_unanswered_at = coalesce(first_unanswered_at, now_ts), status = case when status = 'closed' then 'open' else status end,
-                updated_at = now_ts
+              -- Events can arrive out of order: the clock and preview only move forward.
+              update {schema}.conversations set
+                preview = case when last_inbound_at is null or at_ts >= last_inbound_at then left(body, 500) else preview end,
+                last_inbound_at = greatest(coalesce(last_inbound_at, at_ts), at_ts),
+                first_unanswered_at = case when last_outbound_at is not null and last_outbound_at >= at_ts then first_unanswered_at
+                  else coalesce(first_unanswered_at, at_ts) end,
+                status = case when status = 'closed' then 'open' else status end,
+                updated_at = now()
               where id = conv_id;
             end if;
-            insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, delivery_status)
-            values (conv_id, 'inbound', 'meta:' || mid, body, now_ts, 'received');
-          end loop;
-          update {schema}.channels set last_event_at = now_ts, status = 'active', updated_at = now_ts where id = p_channel_id and deleted_at is null;
+            insert into {schema}.messages (conversation_id, direction, source_key, external_id, body, sent_at, delivery_status)
+            values (conv_id, 'inbound', 'wa:' || p_message_id, p_message_id, left(body, 8000), at_ts, 'received');
+          elsif p_type = 'status' then
+            -- Only replies we sent carry our reference; anything else (sent from the phone, old) is ignored.
+            if coalesce(p_ref, '') !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then return true; end if;
+            select id, delivery_status into msg from {schema}.messages
+            where client_ref = p_ref::uuid and direction = 'outbound' and deleted_at is null for update;
+            if not found then return true; end if;
+            if p_status = 'failed' then
+              -- A failure never overrides delivery.
+              if msg.delivery_status in ('queued', 'sent') then
+                update {schema}.messages set delivery_status = 'failed', error_code = left(nullif(p_error_code, ''), 40),
+                  external_id = coalesce(external_id, nullif(p_message_id, '')) where id = msg.id;
+              end if;
+            elsif p_status = any (ranks) and msg.delivery_status = any (ranks)
+              and array_position(ranks, p_status) > array_position(ranks, msg.delivery_status) then
+              update {schema}.messages set delivery_status = p_status, external_id = coalesce(external_id, nullif(p_message_id, '')) where id = msg.id;
+            end if;
+          else
+            return true; -- event types added later are ignored by older Inbox versions
+          end if;
+          update {schema}.channels set last_event_at = now() where id = ch_id;
           return true;
         end;
         $fn$;
@@ -252,6 +273,7 @@ tables:
       channel_id: { type: ref, table: channels, on_delete: cascade, required: true }
       external_id: { type: text, required: true, max_length: 128 }
       handle: { type: text, max_length: 64 }
+      phone: { type: text, max_length: 32 }
       display_name: { type: text, required: true, max_length: 200 }
       avatar_url: { type: text, max_length: 400 }
       sales_contact_id: { type: uuid }
@@ -326,10 +348,12 @@ tables:
       attachments: { type: json }
       sent_at: { type: timestamp, required: true }
       author: { type: user }
-      delivery_status: { type: enum, values: [received, draft, queued, sent, failed], default: received }
+      delivery_status: { type: enum, values: [received, draft, queued, sent, delivered, read, failed], default: received }
       drafted_by_agent: { type: boolean, default: false }
       approved_by: { type: user }
       client_ref: { type: uuid }
+      external_id: { type: text, max_length: 200 }
+      error_code: { type: text, max_length: 40 }
     indexes: [[conversation_id, sent_at]]
     hooks:
       - "create unique index if not exists messages_source_key_uq on {schema}.messages (source_key) where deleted_at is null"
@@ -435,7 +459,8 @@ queries:
              coalesce(c.tags::jsonb, '[]'::jsonb)::json as tags, c.post_ref, c.preview,
              ct.full_name as sales_contact_name,
              coalesce(ac.trade_name, ac.legal_name) as sales_account_name,
-             op.title as sales_opportunity_title
+             op.title as sales_opportunity_title,
+             p.external_id as recipient_id, ch.external_account_id as channel_account_id
       from conversations c
       join channels ch on ch.id = c.channel_id and ch.deleted_at is null
       join participants p on p.id = c.participant_id and p.deleted_at is null
@@ -522,7 +547,7 @@ queries:
              coalesce(m.attachments::jsonb, '[]'::jsonb)::json as attachments,
              m.sent_at, m.author,
              case when m.direction = 'inbound' then p.display_name else u.name end as author_name,
-             m.delivery_status, m.drafted_by_agent, m.approved_by
+             m.delivery_status, m.error_code, m.drafted_by_agent, m.approved_by
       from messages m
       join conversations c on c.id = m.conversation_id and c.deleted_at is null
       join participants p on p.id = c.participant_id and p.deleted_at is null
@@ -560,21 +585,6 @@ queries:
     args: {}
     rate_limit: 60/min
 
-  - id: meta_webhook_verify
-    description: Verificação Meta (hub.challenge) quando intake está configurado.
-    sql: |
-      select v.challenge
-      from (select inbox_meta_verify(:hub_mode, :hub_verify_token, :hub_challenge) as challenge) v
-      where v.challenge is not null
-      order by v.challenge
-    args:
-      hub_mode: { type: text, required: true, max_length: 32, description: hub.mode }
-      hub_verify_token: { type: text, required: true, max_length: 200, description: hub.verify_token }
-      hub_challenge: { type: text, required: true, max_length: 500, description: hub.challenge }
-    allow_anonymous: true
-    allow_external: true
-    rate_limit: 60/min
-
 actions:
   - id: seed_demo
     description: Carrega dados de demonstração. Pode ser repetida sem duplicar.
@@ -607,10 +617,6 @@ actions:
       business_hours: { type: text, optional: true, max_length: 240, description: Horário comercial. }
       notify_group: { type: text, optional: true, max_length: 64, description: Grupo notificado. }
       auto_assign: { type: enum, ref: settings.auto_assign, optional: true, description: Atribuição automática. }
-      meta_webhook_enabled: { type: boolean, optional: true, description: Habilita intake Meta (stub). }
-      meta_verify_token: { type: text, optional: true, max_length: 200, description: Token de verificação Meta. }
-      meta_app_secret: { type: text, optional: true, max_length: 200, description: App secret para assinatura (stub). }
-      meta_webhook_channel_id: { type: uuid, optional: true, description: Canal que recebe eventos Meta. }
     mutations:
       - kind: update
         table: settings
@@ -621,24 +627,29 @@ actions:
           business_hours: ":business_hours"
           notify_group: ":notify_group"
           auto_assign: ":auto_assign"
-          meta_webhook_enabled: ":meta_webhook_enabled"
-          meta_verify_token: ":meta_verify_token"
-          meta_app_secret: ":meta_app_secret"
-          meta_webhook_channel_id: ":meta_webhook_channel_id"
     rate_limit: 30/min
 
   - id: send_reply
-    description: Enfileira resposta de saída (sem chamada Graph).
+    description: Enfileira a resposta e a entrega ao hub de mensagens, que a envia pelo WhatsApp.
     kind: transaction
     require: sales
     args:
       conversation_id: { type: uuid, required: true, description: Conversa. }
-      body: { type: text, required: true, max_length: 8000, description: Texto. }
-      client_ref: { type: uuid, required: true, description: Idempotência. }
+      body: { type: text, required: true, max_length: 4096, description: Texto. }
+      client_ref: { type: uuid, required: true, description: Idempotência e referência do envio. }
+      recipient_id: { type: text, required: true, max_length: 128, description: Destinatário (participante da conversa). }
+      channel_account_id: { type: text, required: true, max_length: 128, description: Número do canal (phone_number_id). }
     assertions:
       - id: conv
         sql: "select exists (select 1 from conversations where id = :conversation_id and deleted_at is null)"
         error: { code: NOT_FOUND, message: Conversa não encontrada. }
+      - id: channel
+        sql: "select exists (select 1 from conversations c join channels ch on ch.id = c.channel_id and ch.deleted_at is null where c.id = :conversation_id and ch.kind = 'whatsapp' and ch.status = 'active')"
+        error: { code: CHANNEL_UNAVAILABLE, message: O envio só está disponível em canais WhatsApp ativos. }
+      # The hub sends to whatever it is told, so the recipient is checked against the conversation here.
+      - id: target
+        sql: "select exists (select 1 from conversations c join participants p on p.id = c.participant_id and p.deleted_at is null join channels ch on ch.id = c.channel_id where c.id = :conversation_id and p.external_id = :recipient_id and ch.external_account_id = :channel_account_id)"
+        error: { code: BAD_TARGET, message: Destinatário não confere com a conversa. }
       - id: window
         sql: "select exists (select 1 from conversations where id = :conversation_id and (kind <> 'dm' or reply_window_ends_at is null or reply_window_ends_at > now()))"
         error: { code: WINDOW_CLOSED, message: A janela de 24 h está encerrada. }
@@ -649,6 +660,17 @@ actions:
         sql: "select inbox_send_reply(:conversation_id, :body, :client_ref)"
         error: { code: FAILED, message: Não foi possível enfileirar a resposta. }
     mutations: []
+    after_commit:
+      - webhook:
+          method: POST
+          url: "https://hub.flutics.com/v1/c/{{secret:meta_hub_connection}}/messages"
+          sign: meta_hub_out
+          optional: true
+          body:
+            ref: "{{args.client_ref}}"
+            phone_number_id: "{{args.channel_account_id}}"
+            to_id: "{{args.recipient_id}}"
+            text: "{{args.body}}"
     rate_limit: 120/min
 
 
@@ -754,12 +776,29 @@ actions:
     require: sales
     args:
       message_id: { type: uuid, required: true, description: Rascunho. }
-      body: { type: text, required: true, max_length: 8000, description: Texto final. }
+      body: { type: text, required: true, max_length: 4096, description: Texto final. }
+      client_ref: { type: uuid, required: true, description: Referência do envio. }
+      recipient_id: { type: text, required: true, max_length: 128, description: Destinatário (participante da conversa). }
+      channel_account_id: { type: text, required: true, max_length: 128, description: Número do canal (phone_number_id). }
     assertions:
+      - id: target
+        sql: "select exists (select 1 from messages m join conversations c on c.id = m.conversation_id and c.deleted_at is null join participants p on p.id = c.participant_id and p.deleted_at is null join channels ch on ch.id = c.channel_id and ch.deleted_at is null where m.id = :message_id and ch.kind = 'whatsapp' and ch.status = 'active' and p.external_id = :recipient_id and ch.external_account_id = :channel_account_id)"
+        error: { code: BAD_TARGET, message: Destinatário não confere com a conversa. }
       - id: ok
-        sql: "select inbox_approve_draft(:message_id, :body)"
+        sql: "select inbox_approve_draft(:message_id, :body, :client_ref)"
         error: { code: FAILED, message: Não foi possível aprovar o rascunho. }
     mutations: []
+    after_commit:
+      - webhook:
+          method: POST
+          url: "https://hub.flutics.com/v1/c/{{secret:meta_hub_connection}}/messages"
+          sign: meta_hub_out
+          optional: true
+          body:
+            ref: "{{args.client_ref}}"
+            phone_number_id: "{{args.channel_account_id}}"
+            to_id: "{{args.recipient_id}}"
+            text: "{{args.body}}"
     rate_limit: 120/min
 
   - id: unassign_conversation
@@ -859,19 +898,32 @@ actions:
           sales_opportunity_id: ":sales_opportunity_id"
     rate_limit: 60/min
 
-  - id: meta_webhook_intake
-    description: Persiste eventos Meta (stub; no-op sem configuração).
+  - id: meta_hub_event
+    description: Evento do hub de mensagens (mensagem recebida ou status de envio). Só aceita chamadas assinadas com meta_hub_in.
     kind: transaction
-    allow_anonymous: true
-    allow_external: true
+    agent: false
+    hook:
+      secret: meta_hub_in
     args:
-      channel_id: { type: uuid, required: true, description: Canal de destino. }
-      payload: { type: json, required: true, description: Corpo JSON do webhook Meta. }
-      signature: { type: text, optional: true, default: "", max_length: 256, description: Cabeçalho X-Hub-Signature-256 (stub). }
+      event_id: { type: text, required: true, max_length: 200, description: Id do evento. }
+      type: { type: text, required: true, max_length: 32, description: message ou status. }
+      phone_number_id: { type: text, required: true, max_length: 128, description: Número do canal. }
+      contact_id: { type: text, optional: true, default: "", max_length: 128, description: Id do contato (BSUID da Meta ou telefone). }
+      phone: { type: text, optional: true, default: "", max_length: 32, description: Telefone do contato. }
+      username: { type: text, optional: true, default: "", max_length: 64, description: Nome de usuário. }
+      name: { type: text, optional: true, default: "", max_length: 200, description: Nome do perfil. }
+      message_id: { type: text, optional: true, default: "", max_length: 200, description: Id da mensagem na Meta. }
+      ref: { type: text, optional: true, default: "", max_length: 128, description: Referência do envio. }
+      at: { type: text, optional: true, default: "", max_length: 40, description: Horário do evento (RFC 3339). }
+      kind: { type: text, optional: true, default: "", max_length: 40, description: Tipo da mensagem. }
+      text: { type: text, optional: true, default: "", max_length: 8000, description: Texto. }
+      status: { type: text, optional: true, default: "", max_length: 32, description: Status do envio. }
+      error_code: { type: text, optional: true, default: "", max_length: 40, description: Código de erro da Meta. }
+      error_text: { type: text, optional: true, default: "", max_length: 400, description: Descrição do erro. }
     assertions:
-      - id: intake
-        sql: "select inbox_meta_intake(:channel_id, :payload::jsonb, :signature)"
-        error: { code: REJECTED, message: Webhook Meta rejeitado ou mal configurado. }
+      - id: event
+        sql: "select inbox_meta_event(:type, :phone_number_id, :contact_id, :phone, :username, :name, :message_id, :ref, :at, :kind, :text, :status, :error_code)"
+        error: { code: REJECTED, message: Evento não aplicado (canal WhatsApp não encontrado ou evento incompleto). }
     mutations: []
     rate_limit: 600/min
 
