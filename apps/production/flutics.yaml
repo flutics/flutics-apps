@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.1.5
+version: 0.1.7
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -17,6 +17,72 @@ tables:
       locale: { type: text, default: "pt-BR", max_length: 16 }
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
       demo_mode: { type: boolean, default: true }
+    hooks:
+      - |
+        create or replace function {schema}.production_seed_demo() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
+        begin
+          insert into {schema}.stages (entity, key, label, color, wip_limit, position, is_done) values
+            ('work_orders', 'planejada', 'Planejada', '#8B95A5', null, 0, false),
+            ('work_orders', 'separacao', 'Separação de material', '#4C8DF6', null, 1, false),
+            ('work_orders', 'producao', 'Em produção', '#F2A33A', 5, 2, false),
+            ('work_orders', 'inspecao', 'Inspeção', '#A78BFA', 3, 3, false),
+            ('work_orders', 'concluida', 'Concluída', '#2FBF71', null, 4, true),
+            ('work_orders', 'cancelada', 'Cancelada', '#98A2B3', null, 5, true)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          insert into {schema}.custom_fields (entity, key, label, field_type, position) values
+            ('work_orders', 'f_lote', 'Lote da matéria-prima', 'text', 0)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          with ins as (
+            insert into {schema}.work_orders (client_ref, title, subtitle, stage, due_date, amount_minor, progress, flag, tags, product, station, qty, produced_qty, scrap_qty)
+            select v.ref::uuid, v.title, v.sub, v.stage, current_date + v.due, v.amount, v.progress, v.flag, to_jsonb(array[v.station]), v.product, v.station, v.qty, v.done, v.scrap
+            from (values
+              ('6d3f0000-0000-4000-8000-000000000001', 'OP-0415 · Arandela Prisma', '320 un · linha 2', 'planejada', 9, 3840000, 0, 'normal', 'Arandela Prisma', 'Dobra', 320, 0, 0),
+              ('6d3f0000-0000-4000-8000-000000000002', 'OP-0416 · Plafon Lunar 30', '800 un · linha 1', 'planejada', 12, 6400000, 0, 'low', 'Plafon Lunar 30', 'Banho e pintura', 800, 0, 0),
+              ('6d3f0000-0000-4000-8000-000000000003', 'OP-0414 · Pendente Aurora 60', '180 un · bancada A', 'separacao', 4, 7200000, 0, 'high', 'Pendente Aurora 60', 'Montagem', 180, 0, 0),
+              ('6d3f0000-0000-4000-8000-000000000004', 'OP-0412 · Pendente Aurora 40', '400 un · linha 1', 'producao', 2, 9600000, 78, 'normal', 'Pendente Aurora 40', 'Corte a laser', 400, 312, 9),
+              ('6d3f0000-0000-4000-8000-000000000005', 'OP-0409 · Arandela Prisma', '240 un · linha 2', 'producao', 1, 2880000, 70, 'normal', 'Arandela Prisma', 'Dobra', 240, 168, 4),
+              ('6d3f0000-0000-4000-8000-000000000006', 'OP-0407 · Lustre Órbita 8L', '60 un · bancada B', 'producao', -1, 11400000, 37, 'high', 'Lustre Órbita 8L', 'Solda', 60, 22, 2),
+              ('6d3f0000-0000-4000-8000-000000000007', 'OP-0405 · Plafon Lunar', '600 un · linha 1', 'producao', 0, 7200000, 88, 'normal', 'Plafon Lunar', 'Banho e pintura', 600, 530, 11),
+              ('6d3f0000-0000-4000-8000-000000000008', 'OP-0402 · Spot Trilho 12W', '1.000 un', 'inspecao', 0, 5000000, 96, 'normal', 'Spot Trilho 12W', 'Qualidade', 1000, 960, 18),
+              ('6d3f0000-0000-4000-8000-000000000009', 'OP-0398 · Pendente Cúpula', '150 un', 'inspecao', -2, 4500000, 100, 'normal', 'Pendente Cúpula', 'Qualidade', 150, 150, 3),
+              ('6d3f0000-0000-4000-8000-000000000010', 'OP-0391 · Luminária de mesa Arco', '300 un', 'concluida', -3, 4200000, 100, 'normal', 'Luminária de mesa Arco', 'Montagem', 300, 300, 5),
+              ('6d3f0000-0000-4000-8000-000000000011', 'OP-0388 · Arandela Prisma', '200 un', 'concluida', -5, 2400000, 100, 'normal', 'Arandela Prisma', 'Dobra', 200, 200, 2)
+            ) as v(ref, title, sub, stage, due, amount, progress, flag, product, station, qty, done, scrap)
+            on conflict (client_ref) where deleted_at is null do nothing
+            returning id
+          )
+          insert into {schema}.work_orders_events (work_order_id, kind, text) select id, 'created', 'Criada' from ins;
+
+          insert into {schema}.stations (name, kind, status, capacity_per_hour, current_order_id, status_note, position)
+          select v.name, v.kind, v.status, v.cap, (select id from {schema}.work_orders w where w.client_ref = v.ord::uuid and w.deleted_at is null), v.note, v.pos
+          from (values
+            ('Corte a laser', 'corte', 'running', 80, '6d3f0000-0000-4000-8000-000000000004', null, 0),
+            ('Dobra', 'conformação', 'running', 60, '6d3f0000-0000-4000-8000-000000000005', null, 1),
+            ('Solda', 'solda', 'down', 20, '6d3f0000-0000-4000-8000-000000000006', 'Parada: troca de eletrodo', 2),
+            ('Banho e pintura', 'acabamento', 'running', 120, '6d3f0000-0000-4000-8000-000000000007', null, 3),
+            ('Montagem', 'montagem', 'setup', 40, '6d3f0000-0000-4000-8000-000000000003', 'Setup de gabarito', 4),
+            ('Embalagem', 'expedição', 'idle', 90, null, 'Aguardando peças da montagem', 5)
+          ) as v(name, kind, status, cap, ord, note, pos)
+          on conflict (name) where deleted_at is null do nothing;
+
+          insert into {schema}.downtime_events (station_id, cause, started_at, ended_at, note)
+          select s.id, v.cause, now() - make_interval(hours => v.h), case when v.mins is null then null else now() - make_interval(hours => v.h) + make_interval(mins => v.mins) end, v.note
+          from (values
+            ('Solda', 'tool_change', 1, null, 'Troca de eletrodo'),
+            ('Corte a laser', 'tool_change', 20, 60, 'Troca de bico de corte'),
+            ('Dobra', 'tool_change', 44, 90, 'Troca de matriz'),
+            ('Montagem', 'material_shortage', 30, 120, 'Falta de parafusos'),
+            ('Embalagem', 'material_shortage', 52, 48, 'Aguardando peças da montagem'),
+            ('Solda', 'corrective_maintenance', 72, 131, 'Reparo da tocha'),
+            ('Banho e pintura', 'setup', 96, 96, 'Troca de cor'),
+            ('Corte a laser', 'quality_adjustment', 120, 54, 'Ajuste de foco')
+          ) as v(station, cause, h, mins, note)
+          join {schema}.stations s on s.name = v.station and s.deleted_at is null
+          where not exists (select 1 from {schema}.downtime_events d where d.station_id = s.id and d.note = v.note and d.deleted_at is null);
+          return true;
+        end;
+        $seed$;
 
     rls:
       select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
@@ -145,31 +211,32 @@ queries:
   - id: stages_list
     description: Etapas configuradas do quadro, em ordem.
     sql: |
-      select key, label, color, wip_limit, position, is_done from stages
+      select id, key, label, color, wip_limit, position, is_done from stages
       where entity = 'work_orders' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: custom_fields_list
     description: Campos personalizados definidos para ordens de produção.
     sql: |
-      select key, label, field_type, position from custom_fields
+      select id, key, label, field_type, position from custom_fields
       where entity = 'work_orders' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: my_layout
     description: Preferências de layout (painéis visíveis e densidade) da pessoa atual.
     sql: |
-      select widgets, density from layouts
+      select id, widgets, density from layouts
       where owner = flutics_rt.current_user_id() and deleted_at is null order by id limit 1
     rate_limit: 120/min
 
   - id: work_orders_list
     description: Lista ordens de produção com filtros por etapa, responsável, atraso e texto.
     sql: |
-      select t.id, t.title, t.subtitle, t.stage, t.owner, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.product, t.station, t.qty, t.produced_qty, t.scrap_qty, t.sales_order_ref,
+      select t.id, t.title, t.subtitle, t.stage, t.owner, u.name as owner_name, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.product, t.station, t.qty, t.produced_qty, t.scrap_qty, t.sales_order_ref,
              (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
       from work_orders t
       left join stages s on s.entity = 'work_orders' and s.key = t.stage and s.deleted_at is null
+      left join flutics_users u on u.id = t.owner
       where t.deleted_at is null
         and (:stage is null or t.stage = :stage)
         and (:owner is null or t.owner = :owner)
@@ -215,7 +282,7 @@ queries:
   - id: stations_status
     description: Estado atual de cada estação e da ordem em curso.
     sql: |
-      select s.id, s.name, s.kind, s.status, s.capacity_per_hour, s.status_note,
+      select s.id, s.name, s.kind, s.status, s.capacity_per_hour, s.status_note, s.position,
              w.title as order_title, w.qty, w.produced_qty
       from stations s left join work_orders w on w.id = s.current_order_id and w.deleted_at is null
       where s.deleted_at is null and s.active is not false order by s.position, s.name, s.id
@@ -324,6 +391,35 @@ actions:
       field_type: { optional: true, description: "text, number ou date."  }
       position: { optional: true, description: Ordem. }
     rate_limit: 60/min
+
+  - id: delete_stage
+    description: Remove uma etapa do quadro (sem itens nela).
+    kind: delete_data
+    require: production-manager
+    table: stages
+    args:
+      id: { description: Id da etapa. }
+    rate_limit: 60/min
+
+  - id: delete_custom_field
+    description: Remove um campo personalizado.
+    kind: delete_data
+    require: production-manager
+    table: custom_fields
+    args:
+      id: { description: Id do campo. }
+    rate_limit: 60/min
+
+  - id: seed_demo
+    description: Carrega dados de demonstração. Pode ser repetida sem duplicar.
+    kind: transaction
+    require: ops-admin
+    agent: true
+    assertions:
+      - id: seed_ok
+        sql: "select production_seed_demo()"
+        error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
 
   - id: save_layout
     description: Salva painéis visíveis e densidade da pessoa atual.

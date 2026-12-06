@@ -1,20 +1,21 @@
 import { useMemo } from 'react';
-import { App, ConfigProvider, theme } from 'antd';
+import { App, Button, ConfigProvider, theme } from 'antd';
 import { BarChartOutlined, DashboardOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
-import { useAppRoute } from '@flutics/sdk';
-import { AreaChart, HBars, Heat, Metric, num } from './kit/charts';
+import { useAppRoute, useQuery } from '@flutics/sdk';
+import { HBars, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
-import { Collection, Panel, Personalize, Shell, day, fmtDate, useCollection, useConfig, usePhone, type Noun } from './kit/workspace';
-import { ACTUAL, DAYS, DEFAULT_CONFIG, DOWNTIME, KPIS, OEE_COLS, OWNERS, PLAN, SCRAP, items, oeeHeat } from './data';
+import { Collection, Panel, Personalize, Shell, day, fmtDate, usePhone, type Noun } from './kit/workspace';
+import { seedDemo, useBoard, useConfig } from './kit/backend';
+import { downtimeRows, lateOrders, orderApi, scrapByOrder, scrapPct, toStation, type DowntimeRow, type OrderRow, type StationRow } from './model';
 import { Floor } from './Hero';
-import { StationEditor, useStations } from './Stations';
+import { StationEditor } from './Stations';
 import { ptBR } from './kit/locale';
 
 const NOUN: Noun = { one: 'ordem', many: 'ordens de produção', add: 'Nova ordem', amount: 'Valor da ordem' };
 const WIDGETS = [
   { key: 'floor', label: 'Chão de fábrica', hint: 'Estações e ordens em andamento' },
-  { key: 'kpis', label: 'Indicadores', hint: 'Produção, OEE, refugo e atrasos' },
-  { key: 'output', label: 'Produção contra o plano', hint: 'Últimos 10 dias úteis' },
+  { key: 'kpis', label: 'Indicadores', hint: 'Em produção, refugo, atrasos e estações paradas' },
+  { key: 'output', label: 'Avanço das ordens', hint: 'Ordens em produção e inspeção' },
   { key: 'downtime', label: 'Paradas por causa', hint: 'Minutos na semana' },
   { key: 'risk', label: 'Ordens em risco', hint: 'Vencidas ou vencendo hoje' },
 ];
@@ -30,27 +31,43 @@ export default function ProductionApp() {
   const { token } = theme.useToken();
   const { path } = useAppRoute();
   const phone = usePhone();
-  const { config, update, reset } = useConfig('production', DEFAULT_CONFIG);
-  const store = useCollection(useMemo(items, []));
-  const [stations, saveStations] = useStations();
+  const { config, update, reset, refetch: reloadConfig } = useConfig('work_orders');
+  const store = useBoard(orderApi);
+  const stationsQ = useQuery<StationRow>('stations_status', {});
+  const downtimeQ = useQuery<DowntimeRow>('downtime_by_cause', {});
+  const stations = useMemo(() => stationsQ.rows.map(toStation), [stationsQ.rows]);
+  const downtime = useMemo(() => downtimeRows(downtimeQ.rows), [downtimeQ.rows]);
+  const rows = store.rows as OrderRow[];
+  const doneKeys = useMemo(() => config.stages.filter((s) => s.done).map((s) => s.key), [config.stages]);
   const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
   const show = (k: string) => config.widgets[k] !== false;
   const counts = useMemo(() => store.items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.stage]: (a[i.stage] ?? 0) + 1 }), {}), [store.items]);
-  const risk = store.items.filter((i) => i.stage !== 'concluida' && i.due && i.due <= day(0)).slice(0, 5);
-  const late = store.items.filter((i) => i.stage !== 'concluida' && i.due && i.due < day(0)).length;
+  const open = store.items.filter((i) => !doneKeys.includes(i.stage));
+  const risk = open.filter((i) => i.due && i.due <= day(0)).slice(0, 5);
+  const late = lateOrders(rows, doneKeys).length;
   const running = stations.filter((s) => s.status === 'running').length;
+  const active = rows.filter((r) => r.stage === 'producao' || r.stage === 'inspecao');
+  const downTotal = downtime.reduce((a, d) => a + d.value, 0);
+  const reload = () => { reloadConfig(); store.refetch(); stationsQ.refetch(); downtimeQ.refetch(); };
+  const empty = !store.loading && !stationsQ.loading && !store.error && !stationsQ.error && !rows.length && !stations.length;
 
   return (
     <ConfigProvider locale={ptBR}>
       <App>
         <style>{kitCss(token, LOOK)}{css}</style>
         <Shell title="Produção" tabs={TABS.map((t) => (t.path === '/orders' ? { ...t, badge: store.items.filter((i) => i.stage === 'inspecao').length } : t))} current={current} phone={phone}>
+          {(store.error || stationsQ.error || downtimeQ.error) && (
+            <Panel title="Erro ao carregar"><p className="k-muted">Não foi possível ler os dados. <Button size="small" onClick={reload}>Tentar de novo</Button></p></Panel>
+          )}
+          {empty && current === '/overview' && (
+            <Panel title="Sem dados ainda"><p className="k-muted">Nenhuma ordem ou estação cadastradas. <Button size="small" onClick={() => seedDemo(reload)}>Carregar dados de demonstração</Button></p></Panel>
+          )}
           {current === '/overview' && (
             <>
               {show('floor') && (
                 <section className="k-hero">
                   <div className="k-hero-head">
-                    <div><h2>Chão de fábrica</h2><p>O anel mostra o OEE de cada estação; a esteira, o avanço da ordem em curso.</p></div>
+                    <div><h2>Chão de fábrica</h2><p>O anel e a esteira mostram o avanço da ordem em curso em cada estação.</p></div>
                     <span className="k-live">{running} de {stations.length} estações produzindo</span>
                   </div>
                   <Floor stations={stations} />
@@ -58,41 +75,44 @@ export default function ProductionApp() {
               )}
               {show('kpis') && (
                 <div className="k-kpis">
-                  <Metric label="Produzido hoje" value={KPIS.today.value} format={(n) => `${num(n)} un`} delta={KPIS.today.delta} spark={KPIS.today.spark} />
-                  <Metric label="OEE geral" value={KPIS.oee.value} format={(n) => `${num(n, 1)}%`} delta={KPIS.oee.delta} spark={KPIS.oee.spark} />
-                  <Metric label="Refugo" value={KPIS.scrap.value} format={(n) => `${num(n, 1)}%`} delta={KPIS.scrap.delta} goodWhenUp={false} spark={KPIS.scrap.spark} />
-                  <Metric label="Ordens atrasadas" value={late} spark={KPIS.late.spark} />
+                  <Metric label="Ordens em andamento" value={open.length} />
+                  <Metric label="Refugo" value={scrapPct(rows)} format={(n) => `${num(n, 1)}%`} goodWhenUp={false} />
+                  <Metric label="Ordens atrasadas" value={late} />
+                  <Metric label="Estações paradas" value={stations.filter((s) => s.status === 'down').length} />
                 </div>
               )}
               {(show('output') || show('downtime')) && (
                 <div className="k-grid2">
-                  {show('output') && <Panel title="Produção contra o plano"><AreaChart label="Produção diária" labels={DAYS} height={250} series={[{ name: 'Plano', color: '#98A2B3', data: PLAN }, { name: 'Realizado', color: LOOK.accent, data: ACTUAL }]} /></Panel>}
-                  {show('downtime') && <Panel title="Paradas da semana (min)"><HBars rows={DOWNTIME} /><p className="pr-sum">{num(DOWNTIME.reduce((a, d) => a + d.value, 0))} min no total; {num((DOWNTIME[0].value / DOWNTIME.reduce((a, d) => a + d.value, 0)) * 100)}% por {DOWNTIME[0].label.toLowerCase()}.</p></Panel>}
+                  {show('output') && <Panel title="Avanço das ordens em produção e inspeção">{active.length ? <HBars rows={active.map((r) => ({ label: r.title, value: r.progress }))} format={(n) => `${n}%`} /> : <p className="k-muted">Nenhuma ordem em produção.</p>}</Panel>}
+                  {show('downtime') && (
+                    <Panel title="Paradas da semana (min)">
+                      {downTotal ? <><HBars rows={downtime} /><p className="pr-sum">{num(downTotal)} min no total; {downtime[0].label.toLowerCase()} é a maior causa ({num((downtime[0].value / downTotal) * 100)}%).</p></> : <p className="k-muted">Nenhuma parada registrada na semana.</p>}
+                    </Panel>
+                  )}
                 </div>
               )}
               {show('risk') && (
                 <Panel title="Ordens em risco">
                   <ul className="pr-risk">
-                    {risk.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{i.owner} · {i.sub}</small></span><time className="k-late">{fmtDate(i.due)}</time></li>)}
+                    {risk.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{i.owner ?? 'Sem responsável'} · {i.sub}</small></span><time className="k-late">{fmtDate(i.due)}</time></li>)}
                     {!risk.length && <li className="k-muted">Nenhuma ordem em risco.</li>}
                   </ul>
                 </Panel>
               )}
             </>
           )}
-          {current === '/orders' && <Collection store={store} config={config} noun={NOUN} owners={OWNERS} phone={phone} doneStage="concluida" />}
+          {current === '/orders' && <Collection store={store} config={config} noun={NOUN} phone={phone} doneStage="concluida" />}
           {current === '/analytics' && (
             <>
-              <div className="k-grid2 k-even">
-                <Panel title="OEE por estação e dia"><Heat rows={oeeHeat(stations)} cols={OEE_COLS} format={(n) => `${n}`} /></Panel>
-                <Panel title="Refugo diário (%)"><AreaChart label="Refugo diário" labels={DAYS} height={230} format={(n) => `${num(n, 1)}%`} series={[{ name: 'Refugo', color: '#D64545', data: SCRAP }]} /></Panel>
-              </div>
-              <Panel title="OEE médio por estação"><HBars rows={stations.filter((s) => s.oee !== undefined).map((s) => ({ label: s.name, value: s.oee! }))} format={(n) => `${n}%`} /></Panel>
+              <Panel title="Refugo por ordem (% do produzido)">
+                {scrapByOrder(rows).length ? <HBars rows={scrapByOrder(rows)} format={(n) => `${num(n, 1)}%`} /> : <p className="k-muted">Nenhuma ordem com produção apurada.</p>}
+              </Panel>
+              <Panel title="Minutos parados por causa (semana)">{downTotal ? <HBars rows={downtime} /> : <p className="k-muted">Nenhuma parada registrada na semana.</p>}</Panel>
             </>
           )}
           {current === '/customize' && (
             <>
-              <div className="k-pers pr-stations"><StationEditor stations={stations} save={saveStations} /></div>
+              <div className="k-pers pr-stations"><StationEditor stations={stations} refetch={stationsQ.refetch} /></div>
               <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />
             </>
           )}
