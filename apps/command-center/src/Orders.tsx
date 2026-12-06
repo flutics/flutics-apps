@@ -78,7 +78,7 @@ export function Orders() {
   return (
     <div className="cc-stack">
       <section className="cc-frame" aria-label="Funil de pedidos">
-        <div className="cc-fhead"><h2>Pedidos em andamento</h2><span className="cc-note">{orders.length} pedidos, {brl(total)}{stuck ? `, ${stuck} parados` : ''}</span></div>
+        <div className="cc-fhead"><h2>Pedidos em andamento</h2><span className="cc-note">{orders.length} pedidos{orders.length >= 200 ? ' (exibindo os 200 primeiros)' : ''}, {brl(total)}{stuck ? `, ${stuck} parados` : ''}</span></div>
         <ol className="cc-funnel">
           {STAGES.map((s) => {
             const list = orders.filter((o) => o.stage === s.key);

@@ -1,5 +1,5 @@
 // Order pipeline derived from the `order_pipeline` query (sales orders plus production and shipping progress).
-import { STAGES, type StageKey } from './flow-data';
+import type { StageKey } from './flow-data';
 
 export interface PipelineRow {
   id: string; number: string; customer: string; status: string; total_minor: number | string; currency: string;
@@ -17,6 +17,7 @@ export function stageOf(r: PipelineRow): StageKey {
   if (r.status === 'closed') return 'closed';
   if (r.status === 'delivered') return 'billing';
   if (r.status === 'shipped') return 'shipping';
+  // Heuristic: an order in fulfillment is in shipping once it has shipments still undelivered, otherwise in production.
   if (r.status === 'in_fulfillment') {
     const shipped = n(r.shipments);
     return shipped > 0 && n(r.shipments_delivered) < shipped ? 'shipping' : 'production';
@@ -32,5 +33,3 @@ export function toOrder(r: PipelineRow, now = Date.now()): Order {
     stuck: r.shipment_issue ?? undefined,
   };
 }
-
-export const stageLabel = (k: StageKey) => STAGES.find((s) => s.key === k)!.label;
