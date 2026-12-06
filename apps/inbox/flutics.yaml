@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.4.0
+version: 0.5.0
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -22,6 +22,7 @@ tables:
       meta_verify_token: { type: text, max_length: 200 }
       meta_app_secret: { type: text, max_length: 200 }
       meta_webhook_channel_id: { type: uuid }
+      demo_mode: { type: boolean, default: true }
     hooks:
       - |
         insert into {schema}.settings (singleton) values ('main') on conflict do nothing;
@@ -157,6 +158,70 @@ tables:
           return true;
         end;
         $fn$;
+      - |
+        create or replace function {schema}.inbox_seed_demo() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
+        declare v_ch uuid; v_p1 uuid; v_p2 uuid; v_p3 uuid; v_c1 uuid; v_c2 uuid; v_c3 uuid;
+        begin
+          -- Paused channel with no credential: the demo conversations can be browsed but nothing is sent or received.
+          insert into {schema}.channels (kind, name, external_account_id, secret_name, status)
+          values ('instagram', 'Instagram (demonstração)', 'demo-instagram', 'demo-sem-credencial', 'paused')
+          on conflict do nothing;
+          select id into v_ch from {schema}.channels where kind = 'instagram' and external_account_id = 'demo-instagram' and deleted_at is null;
+          if v_ch is null then return false; end if;
+          insert into {schema}.participants (channel_id, external_id, handle, display_name, source_key) values
+            (v_ch, 'demo-1', 'loja.aurora', 'Loja Aurora', 'demo:p1'),
+            (v_ch, 'demo-2', 'estudio.vereda', 'Estúdio Vereda', 'demo:p2'),
+            (v_ch, 'demo-3', 'hotel.lago', 'Hotel do Lago', 'demo:p3')
+          on conflict do nothing;
+          select id into v_p1 from {schema}.participants where source_key = 'demo:p1' and deleted_at is null;
+          select id into v_p2 from {schema}.participants where source_key = 'demo:p2' and deleted_at is null;
+          select id into v_p3 from {schema}.participants where source_key = 'demo:p3' and deleted_at is null;
+          insert into {schema}.conversations (channel_id, participant_id, kind, status, priority, last_inbound_at, last_outbound_at, first_unanswered_at, preview, source_key) values
+            (v_ch, v_p1, 'dm', 'open', 'high', now() - interval '3 hours', null, now() - interval '3 hours', 'Vocês têm o pendente Aurora 40 em bronze?', 'demo:c1'),
+            (v_ch, v_p2, 'dm', 'pending', 'normal', now() - interval '20 hours', now() - interval '19 hours', null, 'Enviamos o orçamento; aguardamos a aprovação.', 'demo:c2'),
+            (v_ch, v_p3, 'dm', 'closed', 'normal', now() - interval '5 days', now() - interval '5 days', null, 'Obrigado, recebemos tudo certo!', 'demo:c3')
+          on conflict do nothing;
+          select id into v_c1 from {schema}.conversations where source_key = 'demo:c1' and deleted_at is null;
+          select id into v_c2 from {schema}.conversations where source_key = 'demo:c2' and deleted_at is null;
+          select id into v_c3 from {schema}.conversations where source_key = 'demo:c3' and deleted_at is null;
+          insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, delivery_status) values
+            (v_c1, 'inbound', 'demo:m1', 'Vocês têm o pendente Aurora 40 em bronze?', now() - interval '3 hours', 'received'),
+            (v_c2, 'inbound', 'demo:m2', 'Pode me mandar um orçamento para 12 arandelas?', now() - interval '20 hours', 'received'),
+            (v_c2, 'outbound', 'demo:m3', 'Enviamos o orçamento; aguardamos a aprovação.', now() - interval '19 hours', 'sent'),
+            (v_c3, 'inbound', 'demo:m4', 'Chegou a encomenda, está tudo certo.', now() - interval '5 days' - interval '1 hour', 'received'),
+            (v_c3, 'outbound', 'demo:m5', 'Obrigado, recebemos tudo certo!', now() - interval '5 days', 'sent')
+          on conflict do nothing;
+          insert into {schema}.canned_replies (title, body, channel_kinds)
+          select v.title, v.body, '["instagram","facebook","whatsapp"]'::jsonb
+          from (values
+            ('Boas-vindas', 'Olá! Obrigado pelo contato. Já vamos ajudar você.'),
+            ('Prazo de entrega', 'O prazo depende do produto; confirmamos a data ao fechar o pedido.'),
+            ('Orçamento enviado', 'Enviamos o orçamento. Qualquer dúvida, é só responder aqui.')
+          ) as v(title, body)
+          where not exists (select 1 from {schema}.canned_replies c where c.title = v.title and c.deleted_at is null);
+          return true;
+        end; $seed$;
+        create or replace function {schema}.inbox_clear_demo() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        begin
+          delete from {schema}.sla_events where conversation_id in (select id from {schema}.conversations where source_key like 'demo:%');
+          delete from {schema}.messages where source_key like 'demo:%';
+          delete from {schema}.conversations where source_key like 'demo:%';
+          delete from {schema}.participants where source_key like 'demo:%';
+          delete from {schema}.channels where external_account_id = 'demo-instagram';
+          delete from {schema}.canned_replies where title in ('Boas-vindas', 'Prazo de entrega', 'Orçamento enviado');
+          update {schema}.settings set demo_mode = false where singleton = 'main' and deleted_at is null;
+          return true;
+        end; $clear$;
+        create or replace function {schema}.inbox_seed_if_empty() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $auto$
+        begin
+          -- First install: load the demo data once, only while the channels table has never held a row.
+          if exists (select 1 from {schema}.channels) then return false; end if;
+          if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
+          return {schema}.inbox_seed_demo();
+        end; $auto$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
@@ -296,6 +361,7 @@ tables:
     indexes: [[conversation_id, at]]
     hooks:
       - "create unique index if not exists sla_events_client_ref_uq on {schema}.sla_events (client_ref) where client_ref is not null and deleted_at is null"
+      - "select {schema}.inbox_seed_if_empty()"
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
@@ -310,6 +376,11 @@ imports:
   - sales.create_opportunity_v1
 
 queries:
+  - id: can_seed
+    description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
+    sql: select has_group('ops-admin') as admin
+    rate_limit: 60/min
+
   - id: conversations_queue
     description: Fila de conversas abertas para a UI do Inbox.
     sql: |
@@ -503,6 +574,27 @@ queries:
     rate_limit: 60/min
 
 actions:
+  - id: seed_demo
+    description: Carrega dados de demonstração. Pode ser repetida sem duplicar.
+    kind: transaction
+    require: ops-admin
+    agent: true
+    assertions:
+      - id: seed_ok
+        sql: "select inbox_seed_demo()"
+        error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
+
+  - id: clear_demo
+    description: Remove os dados de demonstração e impede que voltem.
+    kind: transaction
+    require: ops-admin
+    assertions:
+      - id: clear_ok
+        sql: "select inbox_clear_demo()"
+        error: { code: CLEAR_FAILED, message: Falha ao remover dados de demonstração. }
+    rate_limit: 5/min
+
   - id: save_settings
     description: Atualiza ajustes do Inbox (singleton).
     kind: transaction

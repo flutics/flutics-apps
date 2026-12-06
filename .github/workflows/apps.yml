@@ -128,7 +128,7 @@ jobs:
             fi
             changed=$(git diff --name-only "$BASE" HEAD -- apps \
               | cut -d/ -f1-2 | sort -u \
-              | while read -r d; do [ -f "$d/flutics.yaml" ] && echo "$d"; done \
+              | while read -r d; do if [ -f "$d/flutics.yaml" ]; then echo "$d"; fi; done \
               | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
             if [ "$changed" = "[]" ] && [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
               echo "No changed apps; nothing to publish."
