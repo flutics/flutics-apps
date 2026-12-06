@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.1.8
+version: 0.1.9
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"

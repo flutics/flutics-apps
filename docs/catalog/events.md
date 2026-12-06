@@ -1,6 +1,6 @@
 # Events between apps
 
-The dispatcher is part of the platform (`docs/plans/dispatcher.md` in `flutics/flutics`). Apps declare `emits:` on actions and `subscribes:` at the top level. `events.asyncapi.yaml` is the catalog; the command-center catalog test checks it against the manifests.
+App events need core 1.8.10 or later (`docs/app-events.md` in `flutics/flutics`); an older server rejects `subscribes:` with HTTP 422. Apps declare `emits:` on actions and `subscribes:` at the top level. `events.asyncapi.yaml` is the catalog; the command-center catalog test checks it against the manifests.
 
 | Event | Published by | When |
 | --- | --- | --- |
@@ -23,5 +23,11 @@ The sales order id is the `correlation_id` of every event.
 - A subscription only receives events published after it exists. The first publish brings publishers up a few seconds before some consumers; orders confirmed in that gap get no reaction.
 - Cancelling blocks dispatch of a shipment; a shipment already on the road is not recalled.
 - Each event fires once per order or shipment (`dedupe_key`); reopening and finishing again publishes nothing.
+
+## Try it
+
+With demo data loaded, confirm the draft order of Studio Vereda in Vendas (one resold line and one made-to-order line), then finish its work order in Produção and move the shipment to in transit and delivered. Each step is the next app reacting: Faturamento opens the receivable, Produção creates the work order, Expedição creates the shipment, and Vendas moves the order to shipped and delivered.
+
+The Command center lists the declared subscriptions. Delivery counters, retries and dead letters come from `GET /api/v1/w/{ws}/apps/{slug}/app-events`, which needs an app token of a user with `workspaces:update`; an app cannot call it, so they are not shown there.
 
 External sources are covered in [automations.md](automations.md).

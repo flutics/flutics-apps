@@ -29,7 +29,7 @@ flowchart LR
 |---|---|
 | Call an external API from an app | Yes: `call_webhook` actions (host allowlist, secrets vault) |
 | External script pushes data in | Yes: call an app action with an API token |
-| Business events between apps | Merged in `flutics/flutics` (`emits`, `subscribes`, dispatcher); needs a server that includes it |
+| Business events between apps | Yes, core 1.8.10 or later (`emits`, `subscribes`; see [events.md](events.md)) |
 | Scheduled app actions (poll every N min) | Not found |
 | Receive third-party webhooks | Not found |
 | Per-account OAuth to ad/social platforms | Not found (user OAuth exists for Snowflake) |

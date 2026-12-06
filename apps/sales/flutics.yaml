@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.2.4
+version: 0.2.5
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -237,11 +237,15 @@ tables:
           update {schema}.quotes set status = 'sent' where id = v_quote and status = 'draft';
           v_pv_draft := 'PV-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_pv')::text, 4, '0');
           insert into {schema}.sales_orders (number, account_id, quote_id, status, currency, subtotal_minor, total_minor, promised_date, reservation_state)
-          select v_pv_draft, v_studio, null, 'draft', 'BRL', 4420000, 4420000, current_date + 60, 'none'
+          select v_pv_draft, v_studio, null, 'draft', 'BRL', 5690000, 5690000, current_date + 60, 'none'
           where v_studio is not null
           returning id into v_ord_draft;
           insert into {schema}.sales_order_lines (order_id, line_no, product_id, qty, unit_price_minor, line_total_minor)
           select v_ord_draft, 1, v_lamp_buy, 500, 8900, 4450000 where v_ord_draft is not null and v_lamp_buy is not null
+          on conflict do nothing;
+          -- A made-to-order line, so confirming this draft reaches production and shipping in the demo.
+          insert into {schema}.sales_order_lines (order_id, line_no, product_id, qty, unit_price_minor, line_total_minor, bom_revision)
+          select v_ord_draft, 2, v_ar_lis, 10, 124000, 1240000, 1 where v_ord_draft is not null and v_ar_lis is not null
           on conflict do nothing;
           v_pv_conf := 'PV-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_pv')::text, 4, '0');
           insert into {schema}.sales_orders (number, account_id, quote_id, status, revision, currency, subtotal_minor, total_minor, promised_date, reservation_state)

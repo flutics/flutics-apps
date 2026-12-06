@@ -85,13 +85,15 @@ test('phone card opens and closes the sheet', async ({ page }) => {
   await expect(sheet).toBeHidden();
 });
 
-test('order advances and automation pauses', async ({ page }) => {
-  await open(page, 1440, 900, 'light', 'orders');
-  await expect(page.getByRole('group', { name: 'Processo do pedido ao recebimento' })).toBeVisible();
-  await page.getByRole('button', { name: /^Avançar PV-26-0418/ }).click();
-  await expect(page.getByText(/PV-26-0418 segue para Em produção/)).toBeVisible();
-  await page.getByRole('link', { name: /Automações/ }).click();
-  const sw = page.getByRole('switch', { name: /Pausar Produção: intake_order_v1/ });
-  await sw.click();
-  await expect(page.getByRole('switch', { name: /Ativar Produção: intake_order_v1/ })).not.toBeChecked();
+test('automations list the declared subscriptions', async ({ page }) => {
+  await open(page, 1440, 900, 'light', 'automations');
+  await expect(page.getByText('Mostrando as assinaturas declaradas pelos aplicativos.')).toBeVisible();
+  await expect(page.getByText('intake_order_v1')).toBeVisible();
+  await expect(page.getByRole('switch')).toHaveCount(0);
+});
+
+test('rules show the stored limits', async ({ page }) => {
+  await open(page, 1440, 900, 'light', 'rules');
+  await expect(page.getByLabel('Crítico de Produção')).toHaveValue('1');
+  await expect(page.getByRole('heading', { name: 'Políticas' })).toBeVisible();
 });

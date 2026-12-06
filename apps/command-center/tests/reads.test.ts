@@ -44,3 +44,15 @@ describe('access guards match the exporters', () => {
     expect([...sales].sort()).toEqual([...orders].sort());
   });
 });
+
+describe('stored rules', () => {
+  it('seeds one central rule per area', () => {
+    const seeded = [...own.matchAll(/^          \('(\w+)', '[^']+', '[^']+'\)/gm)].map((m) => m[1]);
+    expect(seeded).toEqual(NODES.map((n) => n.slug));
+  });
+
+  it('lets only administrators change them', () => {
+    expect(own).toMatch(/- id: save_rule\n(?:.*\n)*?    require: ops-admin\n/);
+    expect(own).toMatch(/rules:\n(?:.*\n)*?      insert: "has_group\('ops-admin'\)"\n      update: "has_group\('ops-admin'\)"\n      delete: "false"/);
+  });
+});
