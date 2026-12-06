@@ -135,8 +135,10 @@ export function alertRows(subsystems: Subsystem[]): AlertRow[] {
     const c = s.counts;
     if (!c) return [];
     const out: AlertRow[] = [];
-    if (c.overdue > 0) out.push({ key: `${s.slug}-overdue`, status: 'critical', text: `${c.overdue} em atraso`, area: s.label, since: updatedText(s) });
-    if (c.dueSoon > 0) out.push({ key: `${s.slug}-soon`, status: 'warning', text: `${c.dueSoon} vencem em até 3 dias`, area: s.label, since: updatedText(s) });
+    // Estoque counts stock alerts, not dates: stockouts are critical, low stock is a warning.
+    const stock = s.slug === 'inventory';
+    if (c.overdue > 0) out.push({ key: `${s.slug}-overdue`, status: 'critical', text: stock ? `${c.overdue} com falta ou ruptura` : `${c.overdue} em atraso`, area: s.label, since: updatedText(s) });
+    if (c.dueSoon > 0) out.push({ key: `${s.slug}-soon`, status: 'warning', text: stock ? `${c.dueSoon} com estoque baixo` : `${c.dueSoon} vencem em até 3 dias`, area: s.label, since: updatedText(s) });
     return out;
   });
 }

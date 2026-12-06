@@ -50,7 +50,9 @@ suite('alerts', () => {
   it('lists one alert per firing rule, worst area first, skipping locked areas', () => {
     const rows = alertRows(subsystems);
     expect(rows.map((r) => `${r.area}:${r.status}`)).toEqual(['Vendas e atendimento:critical', 'Vendas e atendimento:warning', 'Estoque:critical', 'Marketing:warning', 'Faturamento:warning']);
-    expect(rows[0].text).toBe('3 em atraso');
+    expect(rows[0]!.text).toBe('3 em atraso');
+    expect(rows[1]!.text).toBe('2 vencem em até 3 dias');
+    expect(rows[2]!.text).toBe('1 com falta ou ruptura');
     expect(rows.some((r) => r.area === 'Jurídico')).toBe(false);
   });
 });
