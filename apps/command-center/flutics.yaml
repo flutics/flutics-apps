@@ -1,7 +1,7 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.3.3
+version: 0.3.4
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"
@@ -28,6 +28,19 @@ tables:
     columns:
       singleton: { type: text, required: true, unique: true, default: "main", max_length: 16 }
       demo_mode: { type: boolean, default: true }
+    hooks:
+      - |
+        -- Reads one imported health export. A missing or not yet granted export (an app that was not
+        -- republished yet) returns an empty row, which the UI shows as "Sem resposta" instead of failing every area.
+        create or replace function {schema}.area_health_of(rel text)
+        returns table (active int, overdue int, due_soon int, updated_at timestamptz)
+        language plpgsql stable as $fn$
+        begin
+          if rel !~ '^[a-z_]+_health_v1$' then raise exception 'unknown health export'; end if;
+          return query execute format('select active::int, overdue::int, due_soon::int, updated_at::timestamptz from %I', rel);
+        exception when undefined_table or insufficient_privilege then
+          return query select null::int, null::int, null::int, null::timestamptz;
+        end $fn$;
     rls:
       select: "has_group('viewer') or has_group('exec') or has_group('ops-admin')"
       insert: "has_group('ops-admin')"
@@ -40,39 +53,39 @@ queries:
     sql: |
       select 'marketing' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as ok) v
-      left join marketing_health_v1 h on v.ok
+      left join lateral area_health_of('marketing_health_v1') h on v.ok
       union all
       select 'sales' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer') as ok) v
-      left join sales_health_v1 h on v.ok
+      left join lateral area_health_of('sales_health_v1') h on v.ok
       union all
       select 'billing' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin') as ok) v
-      left join billing_health_v1 h on v.ok
+      left join lateral area_health_of('billing_health_v1') h on v.ok
       union all
       select 'purchasing' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') as ok) v
-      left join purchasing_health_v1 h on v.ok
+      left join lateral area_health_of('purchasing_health_v1') h on v.ok
       union all
       select 'inventory' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') as ok) v
-      left join inventory_health_v1 h on v.ok
+      left join lateral area_health_of('inventory_health_v1') h on v.ok
       union all
       select 'production' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as ok) v
-      left join production_health_v1 h on v.ok
+      left join lateral area_health_of('production_health_v1') h on v.ok
       union all
       select 'shipping' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as ok) v
-      left join shipping_health_v1 h on v.ok
+      left join lateral area_health_of('shipping_health_v1') h on v.ok
       union all
       select 'hr' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('people') or has_group('ops-admin') as ok) v
-      left join people_health_v1 h on v.ok
+      left join lateral area_health_of('people_health_v1') h on v.ok
       union all
       select 'legal' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('legal') or has_group('ops-admin') as ok) v
-      left join legal_health_v1 h on v.ok
+      left join lateral area_health_of('legal_health_v1') h on v.ok
       order by slug
     rate_limit: 60/min
 

@@ -21,7 +21,7 @@ function readers(exportName: string) {
 }
 
 describe('access guards match the exporters', () => {
-  const health = [...own.matchAll(/select '(\w+)' as slug[^\n]*\n\s+from \(select (.*) as ok\) v\n\s+left join (\w+) h/g)];
+  const health = [...own.matchAll(/select '(\w+)' as slug[^\n]*\n\s+from \(select (.*) as ok\) v\n\s+left join lateral area_health_of\('(\w+)'\) h/g)];
 
   it('reads one health export per area', () => {
     expect(health.map((m) => m[1])).toEqual(NODES.map((n) => n.slug));
