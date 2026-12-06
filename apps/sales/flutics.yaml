@@ -44,6 +44,7 @@ tables:
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
       require_full_reservation: { type: boolean, default: false }
       quote_validity_days: { type: int, default: 15, min: 1, max: 365 }
+      demo_mode: { type: boolean, default: true }
     hooks:
       - |
         create or replace function {schema}.fx_exponent(cur text) returns int
@@ -153,7 +154,7 @@ tables:
           v_qnum text; v_pv_draft text; v_pv_conf text;
         begin
           -- Idempotent: the demo company already exists, so a rerun adds nothing.
-          if exists (select 1 from {schema}.accounts where legal_name = 'Hotel Serra Azul Ltda' and deleted_at is null) then return true; end if;
+          if exists (select 1 from {schema}.activities where subject = 'Visita técnica lobby' and deleted_at is null) then return true; end if;
           insert into {schema}.settings (singleton, currency, locale, timezone, quote_validity_days)
           values ('main', 'BRL', 'pt-BR', 'America/Sao_Paulo', 15)
           on conflict (singleton) where deleted_at is null do update set currency = excluded.currency, quote_validity_days = excluded.quote_validity_days;
@@ -279,6 +280,8 @@ tables:
           delete from {schema}.contacts where deleted_at is null;
           delete from {schema}.accounts where deleted_at is null;
           delete from {schema}.products where deleted_at is null;
+          insert into {schema}.settings (singleton, demo_mode) values ('main', false)
+          on conflict (singleton) where deleted_at is null do update set demo_mode = false;
           return true;
         end; $clear$;
       - |
@@ -287,6 +290,7 @@ tables:
         begin
           -- First install: load the demo data once, only while the main table has never held a row.
           if exists (select 1 from {schema}.accounts) then return false; end if;
+          if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.vendas_seed_sample();
         end; $auto$;
     rls:

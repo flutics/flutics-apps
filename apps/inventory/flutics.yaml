@@ -36,6 +36,7 @@ tables:
       alert_email_enabled: { type: boolean, default: true }
       auto_draft_on_alert: { type: boolean, default: true }
       draft_approval_required: { type: boolean, default: true }
+      demo_mode: { type: boolean, default: true }
     hooks:
       - |
         create or replace function {schema}.fx_exponent(cur text) returns int
@@ -348,6 +349,8 @@ tables:
             'DV-LIS','DV-ANT','DR-LED20','LG-CUSN10','BR-FUND','AR-MONT','MOD-12W','SF-LUM80','PA-LUM80','PA-LUM40','CX-EXP','ETQ-BR'
           ) and deleted_at is null;
           delete from {schema}.suppliers where name in ('Vidraria Horizonte','Fundição Vale do Bronze','Eletro Lâmpadas Sul') and deleted_at is null;
+          insert into {schema}.settings (singleton, demo_mode) values ('main', false)
+          on conflict (singleton) where deleted_at is null do update set demo_mode = false;
           return true;
         end;
         $clear$;
@@ -357,6 +360,7 @@ tables:
         begin
           -- First install: load the demo data once, only while the main table has never held a row.
           if exists (select 1 from {schema}.items) then return false; end if;
+          if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.lumina_seed_sample();
         end; $auto$;
     rls:

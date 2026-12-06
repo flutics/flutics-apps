@@ -14,7 +14,17 @@ describe('first-install demo seed', () => {
       expect(yaml).toContain(`function {schema}.${app}_seed_if_empty()`);
       expect(yaml).toContain(`if exists (select 1 from {schema}.${table}) then return false; end if;`);
       expect(yaml).toContain(`- "select {schema}.${app}_seed_if_empty()"`);
-      expect(yaml).toMatch(/- id: can_seed\n(?:.*\n)*?\s+sql: select has_group\('ops-admin'\) as admin/);
+      expect(yaml).toMatch(/- id: can_seed\n    description: [^\n]*\n    sql: select has_group\('ops-admin'\) as admin\n/);
+      // The hook must sit on the last table so every table and index exists when it runs.
+      const tables = yaml.slice(yaml.indexOf('\ntables:\n'), yaml.indexOf('\nqueries:\n'));
+      const names = [...tables.matchAll(/^ {2}(\w+):$/gm)].map((m) => m[1]);
+      const last = tables.slice(tables.lastIndexOf(`\n  ${names[names.length - 1]}:`));
+      expect(last).toContain(`${app}_seed_if_empty()`);
+      expect(names).toContain(table);
+    });
+    it(`${app} seed_if_empty honours the demo_mode opt-out`, () => {
+      expect(yaml).toContain('demo_mode: { type: boolean, default: true }');
+      expect(yaml).toContain('where demo_mode is false and deleted_at is null) then return false');
     });
   }
 });
