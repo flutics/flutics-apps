@@ -27,9 +27,9 @@ describe('production model', () => {
   });
 
   it('maps stations with and without a current order', () => {
-    const s = toStation({ id: '1', name: 'Dobra', kind: null, status: 'running', capacity_per_hour: 60, status_note: null, order_title: 'OP-1', qty: '240' as unknown as number, produced_qty: 168 });
-    expect(s).toMatchObject({ op: 'OP-1', done: 168, plan: 240 });
-    expect(toStation({ id: '2', name: 'Embalagem', kind: null, status: 'idle', capacity_per_hour: 0, status_note: 'x', order_title: null, qty: null, produced_qty: null }).op).toBeUndefined();
+    const s = toStation({ id: '1', name: 'Dobra', kind: null, status: 'running', capacity_per_hour: 60, status_note: null, position: '2' as unknown as number, order_title: 'OP-1', qty: '240' as unknown as number, produced_qty: 168 });
+    expect(s).toMatchObject({ op: 'OP-1', position: 2, done: 168, plan: 240 });
+    expect(toStation({ id: '2', name: 'Embalagem', kind: null, status: 'idle', capacity_per_hour: 0, status_note: 'x', position: 0, order_title: null, qty: null, produced_qty: null }).op).toBeUndefined();
   });
 
   it('maps an order to a board item', () => {

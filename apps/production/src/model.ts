@@ -28,12 +28,12 @@ export const orderApi: BoardApi<OrderRow> = {
 
 export type StationStatus = 'running' | 'setup' | 'down' | 'idle';
 export interface StationRow {
-  id: string; name: string; kind: string | null; status: StationStatus; capacity_per_hour: number; status_note: string | null;
+  id: string; name: string; kind: string | null; status: StationStatus; capacity_per_hour: number; status_note: string | null; position: number | string;
   order_title: string | null; qty: number | null; produced_qty: number | null;
 }
-export interface Station { id: string; name: string; status: StationStatus; op?: string; done?: number; plan?: number; note?: string }
+export interface Station { id: string; name: string; position: number; status: StationStatus; op?: string; done?: number; plan?: number; note?: string }
 export const toStation = (r: StationRow): Station => ({
-  id: r.id, name: r.name, status: r.status, op: r.order_title ?? undefined, done: n(r.produced_qty), plan: n(r.qty), note: r.status_note ?? undefined,
+  id: r.id, name: r.name, position: n(r.position), status: r.status, op: r.order_title ?? undefined, done: n(r.produced_qty), plan: n(r.qty), note: r.status_note ?? undefined,
 });
 
 export const CAUSE_LABEL: Record<string, string> = {
