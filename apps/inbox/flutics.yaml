@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.5.0
+version: 0.5.1
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -192,8 +192,9 @@ tables:
             (v_c3, 'inbound', 'demo:m4', 'Chegou a encomenda, está tudo certo.', now() - interval '5 days' - interval '1 hour', 'received'),
             (v_c3, 'outbound', 'demo:m5', 'Obrigado, recebemos tudo certo!', now() - interval '5 days', 'sent')
           on conflict do nothing;
-          insert into {schema}.canned_replies (title, body, channel_kinds)
-          select v.title, v.body, '["instagram","facebook","whatsapp"]'::jsonb
+          -- created_by stays null even when an admin loads the demo, so clear can tell these from user-written replies.
+          insert into {schema}.canned_replies (title, body, channel_kinds, created_by)
+          select v.title, v.body, '["instagram","facebook","whatsapp"]'::jsonb, null
           from (values
             ('Boas-vindas', 'Olá! Obrigado pelo contato. Já vamos ajudar você.'),
             ('Prazo de entrega', 'O prazo depende do produto; confirmamos a data ao fechar o pedido.'),
@@ -210,7 +211,8 @@ tables:
           delete from {schema}.conversations where source_key like 'demo:%';
           delete from {schema}.participants where source_key like 'demo:%';
           delete from {schema}.channels where external_account_id = 'demo-instagram';
-          delete from {schema}.canned_replies where title in ('Boas-vindas', 'Prazo de entrega', 'Orçamento enviado');
+          -- Seeded replies have no author; replies people wrote with the same title are kept.
+          delete from {schema}.canned_replies where created_by is null and title in ('Boas-vindas', 'Prazo de entrega', 'Orçamento enviado');
           update {schema}.settings set demo_mode = false where singleton = 'main' and deleted_at is null;
           return true;
         end; $clear$;
