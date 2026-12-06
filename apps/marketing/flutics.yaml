@@ -1,7 +1,7 @@
 manifest: 1
 name: Marketing
 slug: marketing
-version: 0.1.5
+version: 0.1.6
 description: Campanhas, canais, leads e funil de conversão em um só lugar.
 category: Marketing
 color: "#B0286B"
