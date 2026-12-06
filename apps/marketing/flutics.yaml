@@ -1,7 +1,7 @@
 manifest: 1
 name: Marketing
 slug: marketing
-version: 0.1.2
+version: 0.1.3
 description: Campanhas, canais, leads e funil de conversão em um só lugar.
 category: Marketing
 color: "#B0286B"
@@ -17,6 +17,52 @@ tables:
       locale: { type: text, default: "pt-BR", max_length: 16 }
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
       demo_mode: { type: boolean, default: true }
+    hooks:
+      - |
+        create or replace function {schema}.marketing_seed_demo() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
+        begin
+          insert into {schema}.stages (entity, key, label, color, wip_limit, position, is_done) values
+            ('campaigns', 'ideia', 'Ideia', '#8B95A5', null, 0, false),
+            ('campaigns', 'briefing', 'Briefing', '#4C8DF6', null, 1, false),
+            ('campaigns', 'producao', 'Produção', '#F4B740', 4, 2, false),
+            ('campaigns', 'aprovacao', 'Aprovação', '#A78BFA', 3, 3, false),
+            ('campaigns', 'no_ar', 'No ar', '#2FBF71', null, 4, true)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          insert into {schema}.custom_fields (entity, key, label, field_type, position) values
+            ('campaigns', 'f_publico', 'Público-alvo', 'text', 0)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          with ins as (
+            insert into {schema}.campaigns (client_ref, title, stage, due_date, amount_minor, flag, channel, start_date, end_date, spent_minor, leads, progress)
+            select v.ref::uuid, v.title, v.stage, case when v.stage = 'no_ar' then current_date + v.e else current_date + v.s end,
+                   v.budget, v.flag, v.channel, current_date + v.s, current_date + v.e, v.spent, v.leads,
+                   case when v.budget > 0 then (v.spent * 100 / v.budget)::int else 0 end
+            from (values
+              ('3a7c0000-0000-4000-8000-000000000001', 'Coleção Aurora · lançamento', 'no_ar', 1800000, 'normal', 'instagram', -10, 18, 1240000, 412),
+              ('3a7c0000-0000-4000-8000-000000000002', 'Pendentes para arquitetos', 'no_ar', 3200000, 'normal', 'google', -24, 30, 1980000, 286),
+              ('3a7c0000-0000-4000-8000-000000000003', 'Newsletter · projetos do mês', 'no_ar', 420000, 'normal', 'email', -6, 55, 96000, 138),
+              ('3a7c0000-0000-4000-8000-000000000004', 'Catálogo no WhatsApp', 'producao', 650000, 'high', 'whatsapp', 6, 40, 0, 0),
+              ('3a7c0000-0000-4000-8000-000000000005', 'Feira de revestimentos', 'producao', 4800000, 'high', 'feira', 22, 26, 1650000, 0),
+              ('3a7c0000-0000-4000-8000-000000000006', 'Remarketing · carrinho de orçamento', 'aprovacao', 900000, 'normal', 'google', 12, 52, 0, 0),
+              ('3a7c0000-0000-4000-8000-000000000007', 'Bastidores da fábrica', 'briefing', 520000, 'normal', 'instagram', 30, 62, 0, 0),
+              ('3a7c0000-0000-4000-8000-000000000008', 'Reativação de clientes inativos', 'ideia', 280000, 'normal', 'email', 44, 68, 0, 0)
+            ) as v(ref, title, stage, budget, flag, channel, s, e, spent, leads)
+            on conflict (client_ref) where deleted_at is null do nothing
+            returning id
+          )
+          insert into {schema}.campaigns_events (campaign_id, kind, text) select id, 'created', 'Criado' from ins;
+          insert into {schema}.channel_metrics (day, channel, spend_minor, impressions, clicks, leads, orders)
+        select d.day, c.channel, x.leads * c.cpl, x.leads * 150, x.leads * 7, x.leads, (x.leads + 1) / 5
+        from (select current_date - g as day, g from generate_series(0, 83) g) d
+        cross join (values ('instagram', 6, 3460), ('google', 5, 6910), ('email', 3, 2120), ('whatsapp', 4, 1840)) as c(channel, base, cpl)
+        cross join lateral (select greatest(0, c.base + ((d.g * 7) % 11) - 5 + (extract(isodow from d.day)::int % 3)) as leads) x
+        where not exists (
+          select 1 from {schema}.channel_metrics m
+          where m.day = d.day and m.channel = c.channel and m.campaign_id is null and m.deleted_at is null
+        );
+        return true;
+        end;
+        $seed$;
 
     rls:
       select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
@@ -131,31 +177,32 @@ queries:
   - id: stages_list
     description: Etapas configuradas do quadro, em ordem.
     sql: |
-      select key, label, color, wip_limit, position, is_done from stages
+      select id, key, label, color, wip_limit, position, is_done from stages
       where entity = 'campaigns' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: custom_fields_list
     description: Campos personalizados definidos para campanhas.
     sql: |
-      select key, label, field_type, position from custom_fields
+      select id, key, label, field_type, position from custom_fields
       where entity = 'campaigns' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: my_layout
     description: Preferências de layout (painéis visíveis e densidade) da pessoa atual.
     sql: |
-      select widgets, density from layouts
+      select id, widgets, density from layouts
       where owner = flutics_rt.current_user_id() and deleted_at is null order by id limit 1
     rate_limit: 120/min
 
   - id: campaigns_list
     description: Lista campanhas com filtros por etapa, responsável, atraso e texto.
     sql: |
-      select t.id, t.title, t.subtitle, t.stage, t.owner, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.channel, t.start_date, t.end_date, t.spent_minor, t.leads,
+      select t.id, t.title, t.subtitle, t.stage, t.owner, u.name as owner_name, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.channel, t.start_date, t.end_date, t.spent_minor, t.leads,
              (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
       from campaigns t
       left join stages s on s.entity = 'campaigns' and s.key = t.stage and s.deleted_at is null
+      left join flutics_users u on u.id = t.owner
       where t.deleted_at is null
         and (:stage is null or t.stage = :stage)
         and (:owner is null or t.owner = :owner)
@@ -314,6 +361,35 @@ actions:
       field_type: { optional: true, description: "text, number ou date."  }
       position: { optional: true, description: Ordem. }
     rate_limit: 60/min
+
+  - id: delete_stage
+    description: Remove uma etapa do quadro (sem itens nela).
+    kind: delete_data
+    require: marketing-manager
+    table: stages
+    args:
+      id: { description: Id da etapa. }
+    rate_limit: 60/min
+
+  - id: delete_custom_field
+    description: Remove um campo personalizado.
+    kind: delete_data
+    require: marketing-manager
+    table: custom_fields
+    args:
+      id: { description: Id do campo. }
+    rate_limit: 60/min
+
+  - id: seed_demo
+    description: Carrega dados de demonstração. Pode ser repetida sem duplicar.
+    kind: transaction
+    require: ops-admin
+    agent: true
+    assertions:
+      - id: seed_ok
+        sql: "select marketing_seed_demo()"
+        error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
 
   - id: save_layout
     description: Salva painéis visíveis e densidade da pessoa atual.
