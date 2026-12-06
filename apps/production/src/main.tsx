@@ -49,13 +49,16 @@ export default function ProductionApp() {
   const active = rows.filter((r) => r.stage === 'producao' || r.stage === 'inspecao');
   const downTotal = downtime.reduce((a, d) => a + d.value, 0);
   const reload = () => { reloadConfig(); store.refetch(); stationsQ.refetch(); downtimeQ.refetch(); };
-  const empty = !store.loading && !stationsQ.loading && !rows.length && !stations.length;
+  const empty = !store.loading && !stationsQ.loading && !store.error && !stationsQ.error && !rows.length && !stations.length;
 
   return (
     <ConfigProvider locale={ptBR}>
       <App>
         <style>{kitCss(token, LOOK)}{css}</style>
         <Shell title="Produção" tabs={TABS.map((t) => (t.path === '/orders' ? { ...t, badge: store.items.filter((i) => i.stage === 'inspecao').length } : t))} current={current} phone={phone}>
+          {(store.error || stationsQ.error || downtimeQ.error) && (
+            <Panel title="Erro ao carregar"><p className="k-muted">Não foi possível ler os dados. <Button size="small" onClick={reload}>Tentar de novo</Button></p></Panel>
+          )}
           {empty && current === '/overview' && (
             <Panel title="Sem dados ainda"><p className="k-muted">Nenhuma ordem ou estação cadastradas. <Button size="small" onClick={() => seedDemo(reload)}>Carregar dados de demonstração</Button></p></Panel>
           )}

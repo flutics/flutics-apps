@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.1.6
+version: 0.1.7
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -282,7 +282,7 @@ queries:
   - id: stations_status
     description: Estado atual de cada estação e da ordem em curso.
     sql: |
-      select s.id, s.name, s.kind, s.status, s.capacity_per_hour, s.status_note,
+      select s.id, s.name, s.kind, s.status, s.capacity_per_hour, s.status_note, s.position,
              w.title as order_title, w.qty, w.produced_qty
       from stations s left join work_orders w on w.id = s.current_order_id and w.deleted_at is null
       where s.deleted_at is null and s.active is not false order by s.position, s.name, s.id
