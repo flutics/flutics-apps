@@ -1,93 +1,77 @@
-import { useState } from 'react';
-import { AutoComplete, Button, Empty, Input, Select, Timeline } from 'antd';
+import { Button, Empty, Input, Select, Timeline } from 'antd';
 import { CarOutlined, CheckOutlined, EnvironmentOutlined, WarningOutlined } from '@ant-design/icons';
+import { useQuery } from '@flutics/sdk';
 import dayjs from 'dayjs';
+import { run } from './kit/backend';
 import { Panel, type Item } from './kit/workspace';
+import { OWN_FLEET, type CarrierRow, type DeliveryRow, type ShipmentRow, type TrackingRow } from './model';
 
-// Mirrors report_tracking_v1 in flutics.yaml; placeholder events.
-export type Status = 'posted' | 'in_transit' | 'out_for_delivery' | 'delivered' | 'exception';
-export interface Tracking { shipment: string; status: Status; at: string; text: string }
-
-const STAGE: Record<Status, string> = { posted: 'transito', in_transit: 'transito', out_for_delivery: 'transito', delivered: 'entregue', exception: 'ocorrencia' };
-const ago = (h: number) => dayjs().add(-h, 'hour').toISOString();
-const SEED: Tracking[] = [
-  { shipment: 'f1', status: 'out_for_delivery', at: ago(1), text: 'Motorista saiu para entrega' },
-];
+export type Status = 'out_for_delivery' | 'delivered' | 'exception';
 const REASONS = ['Destinatário ausente', 'Endereço não localizado', 'Recusado no recebimento', 'Avaria na carga'];
+export const isOwnFleet = (i: Item) => !!i.tags?.includes(OWN_FLEET);
 
-export function useTracking(move: (id: string, stage: string, label: string) => void) {
-  const [events, setEvents] = useState(SEED);
-  const report = (shipment: string, status: Status, text: string, label: string) => {
-    setEvents((all) => [{ shipment, status, at: new Date().toISOString(), text }, ...all]);
-    move(shipment, STAGE[status], label);
-  };
-  return { events, report };
-}
+/** One report_tracking_v1 call: the action moves the shipment, so the caller only reloads. */
+export const reportTracking = (shipment: string, status: Status, description: string) =>
+  run('report_tracking_v1', { shipment_id: shipment, source: 'own_fleet', status, external_id: crypto.randomUUID(), occurred_at: new Date().toISOString(), description });
 
-export function TrackingTimeline({ item, events }: { item: Item; events: Tracking[] }) {
-  const mine = events.filter((e) => e.shipment === item.id);
-  if (!mine.length) return null;
+export function TrackingTimeline({ item }: { item: Item }) {
+  const { rows } = useQuery<TrackingRow>('tracking_list', { shipment_id: item.id });
+  if (!rows.length) return null;
   return (
     <>
       <h4>Rastreio da frota própria</h4>
-      <Timeline items={mine.map((e) => ({ children: <><b>{e.text}</b><div className="k-muted">{dayjs(e.at).format('DD/MM HH:mm')}</div></> }))} />
+      <Timeline items={rows.map((e) => ({ children: <><b>{e.description ?? e.status}</b><div className="k-muted">{dayjs(e.occurred_at).format('DD/MM HH:mm')}{e.location ? ` · ${e.location}` : ''}</div></> }))} />
     </>
   );
 }
 
-/** Driver view: one tap per state change, no typing. */
-export function Deliveries({ items, events, report }: { items: Item[]; events: Tracking[]; report: ReturnType<typeof useTracking>['report'] }) {
-  const mine = items.filter(isOwnFleet);
-  const open = mine.filter((i) => i.stage !== 'entregue');
+function Run({ d, reload }: { d: DeliveryRow; reload: () => unknown }) {
+  const last = useQuery<TrackingRow>('tracking_list', { shipment_id: d.id }).rows[0];
+  const go = async (status: Status, text: string) => { if (await reportTracking(d.id, status, text)) await reload(); };
+  const out = d.stage === 'transito' && last?.status === 'out_for_delivery';
+  return (
+    <li aria-label={d.title}>
+      <div><b>{d.title}</b><small><EnvironmentOutlined /> {[d.destination_city, d.destination_uf].filter(Boolean).join(', ')} · {d.volumes} vol.</small></div>
+      <p>{last ? `${last.description ?? last.status} · ${dayjs(last.occurred_at).format('HH:mm')}` : 'Aguardando saída'}</p>
+      <div className="sh-acts">
+        {out
+          ? <Button type="primary" size="large" icon={<CheckOutlined />} onClick={() => go('delivered', 'Entregue ao destinatário')}>Confirmar entrega</Button>
+          : <Button type="primary" size="large" icon={<CarOutlined />} onClick={() => go('out_for_delivery', 'Motorista saiu para entrega')}>Saí para entrega</Button>}
+        <Select<string> size="large" value={null as unknown as string} placeholder={<><WarningOutlined /> Não entreguei</>} aria-label={`Registrar problema em ${d.title}`}
+          options={REASONS.map((r) => ({ value: r, label: r }))} onChange={(r) => go('exception', r)} />
+      </div>
+    </li>
+  );
+}
+
+/** Driver view: the own-fleet deliveries assigned to the current user, one tap per state change. */
+export function Deliveries({ rows, reload }: { rows: DeliveryRow[]; reload: () => unknown }) {
   return (
     <div className="k-pers">
-      <Panel title={`Minhas entregas (${open.length} ${open.length === 1 ? 'pendente' : 'pendentes'})`}>
-        {mine.length ? (
-          <ul className="sh-run">
-            {mine.map((i) => {
-              const last = events.find((e) => e.shipment === i.id);
-              const done = i.stage === 'entregue';
-              const out = !done && i.stage === 'transito' && last?.status === 'out_for_delivery';
-              return (
-                <li key={i.id} aria-label={i.title}>
-                  <div><b>{i.title}</b><small><EnvironmentOutlined /> {i.sub}</small></div>
-                  <p>{last ? `${last.text} · ${dayjs(last.at).format('HH:mm')}` : 'Aguardando saída'}</p>
-                  {!done && (
-                    <div className="sh-acts">
-                      {out
-                        ? <Button type="primary" size="large" icon={<CheckOutlined />} onClick={() => report(i.id, 'delivered', 'Entregue ao destinatário', 'Entregue')}>Confirmar entrega</Button>
-                        : <Button type="primary" size="large" icon={<CarOutlined />} onClick={() => report(i.id, 'out_for_delivery', 'Motorista saiu para entrega', 'Em trânsito')}>Saí para entrega</Button>}
-                      <Select<string> size="large" value={null as unknown as string} placeholder={<><WarningOutlined /> Não entreguei</>} aria-label={`Registrar problema em ${i.title}`}
-                        options={REASONS.map((r) => ({ value: r, label: r }))} onChange={(r) => report(i.id, 'exception', r, 'Com ocorrência')} />
-                    </div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        ) : <Empty description="Nenhuma entrega atribuída a você" />}
+      <Panel title={`Minhas entregas (${rows.length} ${rows.length === 1 ? 'pendente' : 'pendentes'})`}>
+        {rows.length ? <ul className="sh-run">{rows.map((d) => <Run key={d.id} d={d} reload={reload} />)}</ul> : <Empty description="Nenhuma entrega atribuída a você" />}
       </Panel>
     </div>
   );
 }
 
-const CARRIERS = ['Jadlog', 'Braspress', 'Rodonaves', 'Correios'];
-export const isOwnFleet = (i: Item) => !!i.tags?.includes('Frota própria');
-
-/** External carriers are only recorded: name and tracking number, no polling. */
-export function CarrierFields({ item, patch }: { item: Item; patch: (id: string, p: Partial<Item>) => void }) {
-  const [city, fromSub = ''] = (item.sub ?? '').split(' · ');
-  const carrier = item.custom?.carrier ?? fromSub;
-  const set = (p: Record<string, string>) => patch(item.id, {
-    custom: { ...item.custom, ...p },
-    ...(p.carrier !== undefined && { sub: [city, p.carrier].filter(Boolean).join(' · ') }),
-  });
+/** External carriers are only recorded: which carrier and its tracking number, no polling. */
+export function CarrierFields({ row, refetch }: { row: ShipmentRow | undefined; refetch: () => unknown }) {
+  const carriers = useQuery<CarrierRow>('carriers_list', {}).rows.filter((c) => c.mode !== 'own_fleet');
+  if (!row) return null;
+  const save = async (args: Record<string, unknown>) => { if (await run('update_shipment', { id: row.id, ...args })) await refetch(); };
   return (
     <>
       <h4>Transportadora externa</h4>
       <div className="sh-carrier-form">
-        <label>Transportadora<AutoComplete value={carrier} options={CARRIERS.map((value) => ({ value }))} onChange={(v: string) => set({ carrier: v })} maxLength={120} placeholder="Nome da transportadora" aria-label="Transportadora" /></label>
-        <label>Número de rastreio<Input value={item.custom?.tracking ?? ''} onChange={(e) => set({ tracking: e.target.value })} maxLength={64} placeholder="Informado pela transportadora" aria-label="Número de rastreio" /></label>
+        <label>Transportadora
+          <Select<string> value={row.carrier_id ?? undefined} allowClear placeholder="Escolha a transportadora" aria-label="Transportadora"
+            options={carriers.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => save({ carrier_id: v ?? null })} />
+        </label>
+        <label>Número de rastreio
+          <Input key={row.id + (row.tracking_code ?? '')} defaultValue={row.tracking_code ?? ''} maxLength={64} placeholder="Informado pela transportadora" aria-label="Número de rastreio"
+            onBlur={(e) => { if (e.target.value !== (row.tracking_code ?? '')) save({ tracking_code: e.target.value || null }); }} />
+        </label>
       </div>
     </>
   );
