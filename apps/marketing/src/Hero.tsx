@@ -1,13 +1,13 @@
 import { Tooltip } from 'antd';
 import dayjs from 'dayjs';
 import { useMounted, brl } from './kit/charts';
-import { CAMPAIGNS, channel } from './data';
+import { channel, type Flight } from './model';
 
 const FROM = -14, TO = 70, SPAN = TO - FROM;
 const pos = (d: number) => ((d - FROM) / SPAN) * 100;
 
 /** Campaign flights across the next ten weeks; the fill inside each bar is budget already spent. */
-export function FlightDeck({ onPick }: { onPick: (id: string) => void }) {
+export function FlightDeck({ flights, onPick }: { flights: Flight[]; onPick: (id: string) => void }) {
   const on = useMounted();
   const weeks = Array.from({ length: Math.floor(SPAN / 7) + 1 }, (_, i) => FROM + i * 7 - ((dayjs().day() + 6) % 7) + 7);
   return (
@@ -18,7 +18,7 @@ export function FlightDeck({ onPick }: { onPick: (id: string) => void }) {
       </div>
       <div className="mk-rows">
         <div className="mk-today" style={{ left: `calc(200px + (100% - 200px) * ${pos(0) / 100})` }}><span>hoje</span></div>
-        {CAMPAIGNS.map((c, i) => {
+        {flights.map((c, i) => {
           const ch = channel(c.channel);
           const burn = c.budget ? c.spent / c.budget : 0;
           return (

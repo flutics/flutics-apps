@@ -1,7 +1,7 @@
 manifest: 1
 name: Jurídico
 slug: legal
-version: 0.1.2
+version: 0.1.3
 description: Contratos, vencimentos, processos e obrigações legais.
 category: Legal
 color: "#8A2B43"
@@ -17,6 +17,66 @@ tables:
       locale: { type: text, default: "pt-BR", max_length: 16 }
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
       demo_mode: { type: boolean, default: true }
+    hooks:
+      - |
+        create or replace function {schema}.legal_seed_demo() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
+        begin
+          insert into {schema}.stages (entity, key, label, color, wip_limit, position, is_done) values
+            ('contracts', 'rascunho', 'Rascunho', '#8B95A5', null, 0, false),
+            ('contracts', 'revisao', 'Em revisão', '#4C8DF6', 4, 1, false),
+            ('contracts', 'assinatura', 'Aguardando assinatura', '#F4B740', null, 2, false),
+            ('contracts', 'vigente', 'Vigente', '#2FBF71', null, 3, false),
+            ('contracts', 'encerrado', 'Encerrado', '#98A2B3', null, 4, true)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          insert into {schema}.custom_fields (entity, key, label, field_type, position) values
+            ('contracts', 'f_gestor', 'Gestor do contrato', 'text', 0)
+          on conflict (entity, key) where deleted_at is null do nothing;
+          with ins as (
+            insert into {schema}.contracts (client_ref, title, subtitle, stage, due_date, amount_minor, flag, counterparty, kind, start_date, end_date, auto_renew, notice_days, risk)
+            select v.ref::uuid, v.title, v.subtitle, v.stage, v.due, v.amount, v.flag, v.party, v.kind, v.start_d, v.end_d, v.auto, v.notice, v.risk
+            from (values
+              ('1e9a0000-0000-4000-8000-000000000001', 'Aço inoxidável', null, 'vigente', current_date + 22, 48000000, 'high', 'Metalúrgica Vale', 'supply', current_date - 343, current_date + 22, true, 30, 'high'),
+              ('1e9a0000-0000-4000-8000-000000000002', 'Vidros temperados', null, 'vigente', current_date + 74, 22000000, 'normal', 'Cristal Sul', 'supply', current_date - 291, current_date + 74, false, 45, 'medium'),
+              ('1e9a0000-0000-4000-8000-000000000003', 'Transporte dedicado', null, 'vigente', current_date + 48, 36000000, 'normal', 'Transportes Rota Sul', 'service', current_date - 317, current_date + 48, true, 30, 'low'),
+              ('1e9a0000-0000-4000-8000-000000000004', 'Contabilidade externa', null, 'vigente', current_date + 120, 9600000, 'normal', 'Contabilidade Horizonte', 'service', current_date - 245, current_date + 120, true, 60, 'low'),
+              ('1e9a0000-0000-4000-8000-000000000005', 'Licença do ERP', null, 'vigente', current_date + 35, 18000000, 'normal', 'Nexa Sistemas', 'service', current_date - 330, current_date + 35, true, 60, 'medium'),
+              ('1e9a0000-0000-4000-8000-000000000006', 'Galpão 2', null, 'vigente', current_date + 160, 84000000, 'normal', 'Imobiliária Torres', 'lease', current_date - 205, current_date + 160, false, 90, 'medium'),
+              ('1e9a0000-0000-4000-8000-000000000007', 'Empilhadeiras', null, 'vigente', current_date + 58, 13000000, 'normal', 'Lift Rental', 'lease', current_date - 307, current_date + 58, true, 30, 'low'),
+              ('1e9a0000-0000-4000-8000-000000000008', 'NDA · estúdio de arquitetura', null, 'vigente', current_date + 12, 0, 'normal', 'Estúdio Arco Arquitetura', 'nda', current_date - 353, current_date + 12, false, 0, 'low'),
+              ('1e9a0000-0000-4000-8000-000000000009', 'NDA · rede hoteleira', null, 'vigente', current_date + 95, 0, 'normal', 'Atlântico Hotéis', 'nda', current_date - 270, current_date + 95, false, 0, 'low'),
+              ('1e9a0000-0000-4000-8000-000000000010', 'Fornecimento de LED', 'Minuta v3', 'revisao', current_date + 5, 31000000, 'normal', 'Optix Componentes', 'supply', null, null, false, 0, 'low'),
+              ('1e9a0000-0000-4000-8000-000000000011', 'Representação comercial', 'Minuta v1', 'rascunho', current_date + 14, 0, 'normal', 'Representações Sul', 'service', null, null, false, 0, 'low'),
+              ('1e9a0000-0000-4000-8000-000000000012', 'Aditivo de prazo', 'Aditivo 2', 'assinatura', current_date + 3, 4000000, 'high', 'Transportes Rota Sul', 'service', null, null, false, 0, 'low'),
+              ('1e9a0000-0000-4000-8000-000000000013', 'Locação de veículo', null, 'encerrado', current_date - 20, 5400000, 'normal', 'Frota Sul', 'lease', current_date - 385, current_date - 20, false, 0, 'low')
+            ) as v(ref, title, subtitle, stage, due, amount, flag, party, kind, start_d, end_d, auto, notice, risk)
+            on conflict (client_ref) where deleted_at is null do nothing
+            returning id
+          )
+          insert into {schema}.contracts_events (contract_id, kind, text) select id, 'created', 'Criado' from ins;
+          insert into {schema}.matters (number, title, court, status, next_hearing, exposure_minor)
+          select v.number, v.title, v.court, v.status, v.hearing, v.exposure
+          from (values
+            ('DEMO-0001', 'Ação trabalhista · ex-soldador', '3ª Vara do Trabalho', 'hearing', current_date + 6, 8500000),
+            ('DEMO-0002', 'Consumidor · avaria em transporte', 'Juizado Especial Cível', 'ongoing', null::date, 1200000),
+            ('DEMO-0003', 'Cobrança · cliente inadimplente', '2ª Vara Cível', 'ongoing', current_date + 40, 26800000),
+            ('DEMO-0004', 'Marca · notificação extrajudicial', 'Extrajudicial', 'settlement', null::date, 3000000),
+            ('DEMO-0005', 'Fiscal · auto de infração ICMS', 'Delegacia Fiscal', 'ongoing', current_date + 18, 9400000),
+            ('DEMO-0006', 'Consumidor · peça trincada', 'Juizado Especial Cível', 'closed', null::date, 600000)
+          ) as v(number, title, court, status, hearing, exposure)
+          where not exists (select 1 from {schema}.matters m where m.number = v.number and m.deleted_at is null);
+          insert into {schema}.obligations (title, due_date, contract_id)
+          select v.title, v.due, (select c.id from {schema}.contracts c where c.client_ref = v.ref::uuid and c.deleted_at is null)
+          from (values
+            ('Enviar aviso de não renovação · aço inoxidável', current_date - 8, '1e9a0000-0000-4000-8000-000000000001'),
+            ('Renovar certidão negativa federal', current_date + 3, null),
+            ('Atualizar procuração do despachante', current_date + 9, null),
+            ('Protocolar defesa · auto de infração ICMS', current_date + 12, null)
+          ) as v(title, due, ref)
+          where not exists (select 1 from {schema}.obligations o where o.title = v.title and o.deleted_at is null);
+          return true;
+        end;
+        $seed$;
 
     rls:
       select: "has_group('legal') or has_group('ops-admin')"
@@ -149,31 +209,32 @@ queries:
   - id: stages_list
     description: Etapas configuradas do quadro, em ordem.
     sql: |
-      select key, label, color, wip_limit, position, is_done from stages
+      select id, key, label, color, wip_limit, position, is_done from stages
       where entity = 'contracts' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: custom_fields_list
     description: Campos personalizados definidos para contratos.
     sql: |
-      select key, label, field_type, position from custom_fields
+      select id, key, label, field_type, position from custom_fields
       where entity = 'contracts' and deleted_at is null order by position, key
     rate_limit: 120/min
 
   - id: my_layout
     description: Preferências de layout (painéis visíveis e densidade) da pessoa atual.
     sql: |
-      select widgets, density from layouts
+      select id, widgets, density from layouts
       where owner = flutics_rt.current_user_id() and deleted_at is null order by id limit 1
     rate_limit: 120/min
 
   - id: contracts_list
     description: Lista contratos com filtros por etapa, responsável, atraso e texto.
     sql: |
-      select t.id, t.title, t.subtitle, t.stage, t.owner, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.counterparty, t.kind, t.start_date, t.end_date, t.auto_renew, t.notice_days, t.risk,
+      select t.id, t.title, t.subtitle, t.stage, t.owner, u.name as owner_name, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.counterparty, t.kind, t.start_date, t.end_date, t.auto_renew, t.notice_days, t.risk,
              (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
       from contracts t
       left join stages s on s.entity = 'contracts' and s.key = t.stage and s.deleted_at is null
+      left join flutics_users u on u.id = t.owner
       where t.deleted_at is null
         and (:stage is null or t.stage = :stage)
         and (:owner is null or t.owner = :owner)
@@ -232,11 +293,11 @@ queries:
   - id: matters_list
     description: Lista processos com filtros por situação e texto.
     sql: |
-      select id, number, title, court, status, next_hearing, exposure_minor, owner
-      from matters
-      where deleted_at is null and (:status is null or status = :status)
-        and (:q is null or title ilike '%'||:q||'%' or coalesce(number,'') ilike '%'||:q||'%')
-      order by next_hearing nulls last, title, id
+      select m.id, m.number, m.title, m.court, m.status, m.next_hearing, m.exposure_minor, m.owner, u.name as owner_name
+      from matters m left join flutics_users u on u.id = m.owner
+      where m.deleted_at is null and (:status is null or m.status = :status)
+        and (:q is null or m.title ilike '%'||:q||'%' or coalesce(m.number,'') ilike '%'||:q||'%')
+      order by m.next_hearing nulls last, m.title, m.id
     args:
       status: { type: enum, ref: matters.status, optional: true, description: Filtrar por situação. }
       q: { type: text, optional: true, max_length: 120, description: Busca por título ou número. }
@@ -245,10 +306,10 @@ queries:
   - id: obligations_due
     description: Obrigações pendentes com prazo até a data limite.
     sql: |
-      select id, title, due_date, contract_id, matter_id, owner
-      from obligations
-      where deleted_at is null and done = false and due_date <= coalesce(:until, current_date + 14)
-      order by due_date, id
+      select o.id, o.title, o.due_date, o.contract_id, o.matter_id, o.owner, u.name as owner_name
+      from obligations o left join flutics_users u on u.id = o.owner
+      where o.deleted_at is null and o.done = false and o.due_date <= coalesce(:until, current_date + 14)
+      order by o.due_date, o.id
     args:
       until: { type: date, optional: true, description: Data limite; padrão 14 dias. }
     rate_limit: 120/min
@@ -349,6 +410,24 @@ actions:
       position: { optional: true, description: Ordem. }
     rate_limit: 60/min
 
+  - id: delete_stage
+    description: Remove uma etapa do quadro (sem contratos nela).
+    kind: delete_data
+    require: legal-manager
+    table: stages
+    args:
+      id: { description: Id da etapa. }
+    rate_limit: 60/min
+
+  - id: delete_custom_field
+    description: Remove um campo personalizado.
+    kind: delete_data
+    require: legal-manager
+    table: custom_fields
+    args:
+      id: { description: Id do campo. }
+    rate_limit: 60/min
+
   - id: save_layout
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
@@ -373,7 +452,21 @@ actions:
       status: { optional: true, description: Situação. }
       next_hearing: { optional: true, description: Próxima audiência. }
       exposure_minor: { optional: true, description: Exposição em centavos. }
+      owner: { optional: true, description: Responsável. }
     rate_limit: 60/min
+
+  - id: update_matter
+    description: Atualiza situação, audiência, responsável ou exposição de um processo.
+    kind: merge_data
+    require: legal
+    table: matters
+    args:
+      id: { description: Id do processo. }
+      status: { optional: true, description: "Situação: ongoing, hearing, settlement ou closed." }
+      next_hearing: { optional: true, description: Próxima audiência. }
+      owner: { optional: true, description: Responsável. }
+      exposure_minor: { optional: true, description: Exposição em centavos. }
+    rate_limit: 120/min
 
   - id: add_obligation
     description: Cria uma obrigação com prazo, ligada a um contrato ou processo.
@@ -396,6 +489,17 @@ actions:
       id: { description: Id da obrigação. }
       done: { description: true para cumprida. }
     rate_limit: 120/min
+
+  - id: seed_demo
+    description: Carrega dados de demonstração (etapas, contratos, processos e obrigações). Pode ser repetida sem duplicar.
+    kind: transaction
+    require: ops-admin
+    agent: true
+    assertions:
+      - id: seed_ok
+        sql: "select legal_seed_demo()"
+        error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
 
 exports:
   - name: legal_health_v1

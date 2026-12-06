@@ -1,13 +1,13 @@
 import { brl } from './kit/charts';
-import { CONTRACTS, KINDS, RISK, noticeIn, type Contract } from './data';
+import { KINDS, KIND_LABEL, RISK, noticeIn, type Contract } from './model';
 
 const W = 800, H = 430, CX = 400, CY = 410, R = 380, MAX = 180;
 const radius = (days: number) => R * Math.sqrt(Math.min(days, MAX) / MAX);
 const RINGS = [30, 60, 90, 180];
 
-function place(c: Contract) {
+function place(c: Contract, all: Contract[]) {
   const k = KINDS.indexOf(c.kind);
-  const mates = CONTRACTS.filter((x) => x.kind === c.kind);
+  const mates = all.filter((x) => x.kind === c.kind);
   const idx = mates.indexOf(c);
   const theta = (180 - 45 * (k + (idx + 0.5) / mates.length)) * (Math.PI / 180);
   const r = radius(Math.max(c.endIn, 6));
@@ -15,7 +15,7 @@ function place(c: Contract) {
 }
 
 /** Radar of contract expiries: distance from the centre is days until the end date; shape and colour are risk. */
-export function Radar({ selected, onSelect }: { selected: string; onSelect: (id: string) => void }) {
+export function Radar({ contracts, selected, onSelect }: { contracts: Contract[]; selected: string; onSelect: (id: string) => void }) {
   return (
     <div className="lg-radar" role="group" aria-label="Radar de vencimentos">
       <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
@@ -31,11 +31,11 @@ export function Radar({ selected, onSelect }: { selected: string; onSelect: (id:
         <g className="lg-sweep"><path d={`M${CX},${CY} L${CX},${CY - R} A${R},${R} 0 0 0 ${CX - R * Math.sin(0.5)},${CY - R * Math.cos(0.5)} Z`} fill="url(#lg-sweepg)" /><line x1={CX} y1={CY} x2={CX} y2={CY - R} className="lg-arm" /></g>
         {KINDS.map((k, i) => {
           const a = (180 - 45 * (i + 0.5)) * (Math.PI / 180);
-          return <text key={k} x={CX + (R + 6) * Math.cos(a) * 0.86} y={CY - (R + 6) * Math.sin(a) * 0.86 + 2} textAnchor="middle" className="lg-kind">{k}</text>;
+          return <text key={k} x={CX + (R + 6) * Math.cos(a) * 0.86} y={CY - (R + 6) * Math.sin(a) * 0.86 + 2} textAnchor="middle" className="lg-kind">{KIND_LABEL[k]}</text>;
         })}
       </svg>
-      {CONTRACTS.map((c) => {
-        const p = place(c);
+      {contracts.map((c) => {
+        const p = place(c, contracts);
         const size = 16 + Math.min(18, Math.sqrt(c.value / 100000) * 0.9);
         return (
           <button key={c.id} className={`lg-dot lg-${c.risk}${c.id === selected ? ' lg-on' : ''}`} onClick={() => onSelect(c.id)} aria-pressed={c.id === selected}
@@ -53,7 +53,7 @@ export function Selected({ c, onOpen }: { c: Contract; onOpen: () => void }) {
     <div className="lg-sel">
       <span className="lg-chip" style={{ ['--rk' as string]: RISK[c.risk].color }}><i className={`lg-shape lg-${c.risk}`} />Risco {RISK[c.risk].label.toLowerCase()}</span>
       <h3>{c.title}</h3>
-      <p>{c.party} · {c.kind}</p>
+      <p>{c.party} · {KIND_LABEL[c.kind]}</p>
       <dl>
         <div><dt>Vence em</dt><dd>{c.endIn} dias</dd></div>
         <div><dt>Valor</dt><dd>{c.value ? brl(c.value, true) : '—'}</dd></div>

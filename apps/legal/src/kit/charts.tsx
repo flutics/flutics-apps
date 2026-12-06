@@ -44,7 +44,10 @@ function smooth(pts: [number, number][], floor = Infinity) {
   return d;
 }
 
-export function Spark({ data, color = 'currentColor', w = 96, h = 30 }: { data: number[]; color?: string; w?: number; h?: number }) {
+type SparkProps = { data: number[]; color?: string; w?: number; h?: number };
+/** Needs two points to draw a line; empty or single-point data (still loading) renders nothing. */
+export const Spark = (props: SparkProps) => (props.data.length > 1 ? <SparkLine {...props} /> : null);
+function SparkLine({ data, color = 'currentColor', w = 96, h = 30 }: SparkProps) {
   const { line, area } = useMemo(() => {
     const lo = Math.min(...data), hi = Math.max(...data), r = hi - lo || 1;
     const pts = data.map((v, i): [number, number] => [(i / (data.length - 1)) * w, h - 3 - ((v - lo) / r) * (h - 6)]);
@@ -61,9 +64,9 @@ export function Spark({ data, color = 'currentColor', w = 96, h = 30 }: { data: 
 
 export interface Series { name: string; color: string; data: number[] }
 
-export function AreaChart({ labels, series, height = 220, format = (n: number) => num(n), label }: {
-  labels: string[]; series: Series[]; height?: number; format?: (n: number) => string; label: string;
-}) {
+type AreaProps = { labels: string[]; series: Series[]; height?: number; format?: (n: number) => string; label: string };
+export const AreaChart = (props: AreaProps) => (props.labels.length > 1 ? <AreaLines {...props} /> : <p className="k-muted">Sem dados no período.</p>);
+function AreaLines({ labels, series, height = 220, format = (n: number) => num(n), label }: AreaProps) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 600;
   const max = useMemo(() => {
