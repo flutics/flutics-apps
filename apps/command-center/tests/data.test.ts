@@ -1,5 +1,5 @@
 import { describe as suite, expect, it } from 'vitest';
-import { defaultSelection, describe, summarize, toOverview, updatedText, worstFirst, type HealthRow, type Slug } from '../src/data';
+import { alertRows, defaultSelection, describe, summarize, toOverview, updatedText, worstFirst, type HealthRow, type Slug } from '../src/data';
 
 const now = Date.parse('2026-12-03T12:00:00Z');
 const row = (slug: Slug, active: number, overdue = 0, due_soon = 0): HealthRow =>
@@ -43,5 +43,14 @@ suite('live overview', () => {
   it('says when data last changed, or that nothing is open', () => {
     expect(updatedText(subsystems[0]!)).toBe('Última mudança há 30 min');
     expect(updatedText(subsystems[7]!)).toBe('Nada em aberto');
+  });
+});
+
+suite('alerts', () => {
+  it('lists one alert per firing rule, worst area first, skipping locked areas', () => {
+    const rows = alertRows(subsystems);
+    expect(rows.map((r) => `${r.area}:${r.status}`)).toEqual(['Vendas e atendimento:critical', 'Vendas e atendimento:warning', 'Estoque:critical', 'Marketing:warning', 'Faturamento:warning']);
+    expect(rows[0].text).toBe('3 em atraso');
+    expect(rows.some((r) => r.area === 'Jurídico')).toBe(false);
   });
 });
