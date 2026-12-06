@@ -42,12 +42,6 @@ DEST="$FLUTICS_CORE/internal/core/flutics_apps_inbox_test.go"
 cp "$SMOKE_SRC" "$DEST"
 trap 'rm -f "$DEST"' EXIT
 
-TMPDB="$(mktemp)"
-trap 'rm -f "$DEST" "$TMPDB"' EXIT
-sed 's/go test -count=1 -p 2 -v \$PKGS/go test -count=1 -v $PKGS -run ^TestPublishFluticsAppsInboxSchema$/' \
-	"$FLUTICS_CORE/scripts/test-db.sh" >"$TMPDB"
-chmod +x "$TMPDB"
-
 echo "inbox_schema_migrate_test: postgres version"
 psql "$FLUTICS_TEST_PG_URL" -v ON_ERROR_STOP=1 -Atqc "SELECT version();"
 
@@ -55,5 +49,6 @@ psql "$FLUTICS_TEST_PG_URL" -v ON_ERROR_STOP=1 -Atqc "SELECT version();"
 	cd "$FLUTICS_CORE"
 	export FLUTICS_TEST_PG_URL
 	export FLUTICS_TEST_PG_APP_URL
-	PKGS=./internal/core sh "$TMPDB"
+	# Core test-db.sh reads GOTESTFLAGS; run only the smoke test, not the whole core suite.
+	PKGS=./internal/core GOTESTFLAGS="-run ^TestPublishFluticsAppsInboxSchema\$" sh scripts/test-db.sh
 )

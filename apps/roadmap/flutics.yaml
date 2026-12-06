@@ -1,7 +1,7 @@
 manifest: 1
 name: Roadmap
 slug: roadmap
-version: 0.1.0
+version: 0.2.0
 description: Rastreador de issues no estilo Linear — quadro, lista e sprints, ligado aos planos de produto.
 category: Productivity
 color: "#5E6AD2"
@@ -294,6 +294,45 @@ tables:
     columns:
       user_id: { type: user, required: true, unique: true, default: $user_id }
       default_board_id: { type: ref, table: boards, on_delete: cascade }
+    hooks:
+      - |
+        create or replace function {schema}.roadmap_seed_demo() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $seed$
+        declare v_b uuid; v_s1 uuid; v_s2 uuid; v_i1 uuid; v_i2 uuid;
+        begin
+          -- Boards are visible only to their members, and a hook has no signed-in user: the demo board
+          -- starts with every current workspace user as a member. Members are editable afterwards.
+          insert into {schema}.boards (name, key_prefix, description, members)
+          values ('Demonstração', 'DEMO', 'Quadro de exemplo com sprints, issues e comentários.', '[]'::jsonb)
+          on conflict do nothing returning id into v_b;
+          if v_b is null then return false; end if;
+          update {schema}.boards set members = (select coalesce(jsonb_agg(u.id::text), '[]'::jsonb) from flutics_users u) where id = v_b;
+          insert into {schema}.sprints (board_id, name, goal, start_date, end_date, state, capacity)
+          values (v_b, 'Sprint 1', 'Entregar o fluxo básico de pedidos.', current_date - 7, current_date + 7, 'active', 20) returning id into v_s1;
+          insert into {schema}.sprints (board_id, name, goal, start_date, end_date, state, capacity)
+          values (v_b, 'Sprint 2', 'Refinar relatórios.', current_date + 8, current_date + 22, 'planned', 20) returning id into v_s2;
+          insert into {schema}.issues (board_id, title, description, status, priority, estimate, area, sprint_id, labels) values
+            (v_b, 'Cadastro de clientes', 'Formulário de cadastro com validação.', 'done', 'high', 3, 'product', v_s1, '["cadastro"]'),
+            (v_b, 'Fluxo de pedido', 'Criar, aprovar e enviar pedido.', 'in_progress', 'urgent', 5, 'product', v_s1, '["pedidos"]'),
+            (v_b, 'Revisão da fatura', 'Conferir os totais antes de emitir.', 'in_review', 'medium', 2, 'data', v_s1, '[]'),
+            (v_b, 'Relatório mensal', 'Resumo de vendas por mês.', 'todo', 'medium', 3, 'data', v_s2, '["relatórios"]'),
+            (v_b, 'Integração com mensagens', 'Receber conversas no Inbox.', 'backlog', 'low', 8, 'integrations', null, '[]');
+          select id into v_i1 from {schema}.issues where board_id = v_b and key_num = 2;
+          select id into v_i2 from {schema}.issues where board_id = v_b and key_num = 3;
+          insert into {schema}.comments (issue_id, body) values
+            (v_i1, 'Falta definir quem aprova pedidos acima do limite.'),
+            (v_i2, 'Totais conferem com o pedido; pronto para emitir.');
+          return true;
+        end; $seed$;
+      - |
+        create or replace function {schema}.roadmap_seed_if_empty() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $auto$
+        begin
+          -- First install only: skipped once any board has existed, even if it was archived.
+          if exists (select 1 from {schema}.boards) then return false; end if;
+          return {schema}.roadmap_seed_demo();
+        end; $auto$;
+      - "select {schema}.roadmap_seed_if_empty()"
     rls:
       select: "user_id = current_user_id()"
       insert: "user_id = current_user_id() and default_board_id in (select b.id from boards b)"
