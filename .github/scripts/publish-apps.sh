@@ -22,6 +22,16 @@ is_changed() {
   python3 -c 'import json,sys; print("yes" if sys.argv[1] in json.loads(sys.argv[2]) else "no")' "$1" "$CHANGED_JSON"
 }
 
+cell_matches() {
+  flutics apps get "$1" --workspace "$workspace" 2>/dev/null | python3 -c '
+import json, sys
+try:
+    cell = json.load(sys.stdin).get("manifest_yaml", "")
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if cell.strip() == open(sys.argv[1]).read().strip() else 1)' "$2/flutics.yaml"
+}
+
 failures=()
 while IFS= read -r app || [ -n "${app:-}" ]; do
   [ -z "$app" ] && continue
@@ -41,7 +51,9 @@ while IFS= read -r app || [ -n "${app:-}" ]; do
   if [ "$mode" != "publish" ]; then
     continue
   fi
-  if [ "$(is_changed "$app")" = "no" ] && flutics apps get "$slug" --workspace "$workspace" >/dev/null 2>&1; then
+  # Republish when the directory changed, the app is missing on the cell, or the cell's manifest differs
+  # from this checkout (a publish that failed or was skipped earlier would otherwise stay stale).
+  if [ "$(is_changed "$app")" = "no" ] && cell_matches "$slug" "$app"; then
     echo "skip: $slug already published"
     continue
   fi
