@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.1.5
+version: 0.1.6
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -549,7 +549,7 @@ actions:
     rate_limit: 60/min
 
   - id: report_tracking_v1
-    description: Registra um evento de rastreio da frota própria e atualiza a situação da remessa. external_id é a chave idempotente (DUPLICATE se repetido). Eventos antigos são guardados sem voltar a situação; entregue é final.
+    description: Registra um evento de rastreio da frota própria e atualiza a situação da remessa. external_id é a chave idempotente (DUPLICATE se repetido). Só o motorista da remessa (ou gerente) registra eventos. Eventos antigos são guardados sem voltar a situação; entregue é final.
     kind: transaction
     require: shipping
     args:
@@ -565,8 +565,8 @@ actions:
         sql: "select not exists (select 1 from tracking_events where external_id = :external_id)"
         error: { code: DUPLICATE, message: Evento de rastreio já registrado. }
       - id: shipment
-        sql: "select exists (select 1 from shipments s join carriers c on c.id = s.carrier_id where s.id = :shipment_id and s.deleted_at is null and c.mode = 'own_fleet')"
-        error: { code: NOT_FOUND, message: Remessa de frota própria não encontrada. }
+        sql: "select exists (select 1 from shipments s join carriers c on c.id = s.carrier_id where s.id = :shipment_id and s.deleted_at is null and c.mode = 'own_fleet' and (s.owner is null or s.owner = flutics_rt.current_user_id() or has_group('ops-admin') or has_group('shipping-manager')))"
+        error: { code: NOT_FOUND, message: Remessa de frota própria não encontrada ou de outro motorista. }
       - id: not_future
         sql: "select :occurred_at <= now() + interval '10 minutes'"
         error: { code: FUTURE_EVENT, message: Data do evento está no futuro. }
@@ -593,6 +593,7 @@ actions:
         where: "id = :shipment_id and :status in ('posted', 'in_transit', 'out_for_delivery') and stage <> 'entregue' and (tracking_at is null or tracking_at <= :occurred_at)"
         set:
           stage: transito
+          issue: null
           tracking_at: ":occurred_at"
       - kind: update
         optional: true

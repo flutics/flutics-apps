@@ -57,7 +57,7 @@ export function Deliveries({ rows, reload }: { rows: DeliveryRow[]; reload: () =
 
 /** External carriers are only recorded: which carrier and its tracking number, no polling. */
 export function CarrierFields({ row, refetch }: { row: ShipmentRow | undefined; refetch: () => unknown }) {
-  const carriers = useQuery<CarrierRow>('carriers_list', {}).rows.filter((c) => c.mode !== 'own_fleet');
+  const carriers = useQuery<CarrierRow>('carriers_list', {}).rows;
   if (!row) return null;
   const save = async (args: Record<string, unknown>) => { if (await run('update_shipment', { id: row.id, ...args })) await refetch(); };
   return (
@@ -66,7 +66,7 @@ export function CarrierFields({ row, refetch }: { row: ShipmentRow | undefined; 
       <div className="sh-carrier-form">
         <label>Transportadora
           <Select<string> value={row.carrier_id ?? undefined} allowClear placeholder="Escolha a transportadora" aria-label="Transportadora"
-            options={carriers.map((c) => ({ value: c.id, label: c.name }))} onChange={(v) => save({ carrier_id: v ?? null })} />
+            options={carriers.map((c) => ({ value: c.id, label: c.name, disabled: c.mode === 'own_fleet' }))} onChange={(v) => save({ carrier_id: v ?? null })} />
         </label>
         <label>Número de rastreio
           <Input key={row.id + (row.tracking_code ?? '')} defaultValue={row.tracking_code ?? ''} maxLength={64} placeholder="Informado pela transportadora" aria-label="Número de rastreio"
