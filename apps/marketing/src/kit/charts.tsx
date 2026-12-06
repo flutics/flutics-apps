@@ -191,7 +191,7 @@ export function Funnel({ steps }: { steps: { label: string; value: number }[] })
           <div className="k-fn-bar" style={{ width: on ? `${Math.max(8, (s.value / top) * 100)}%` : '8%', transitionDelay: `${i * 90}ms`, opacity: 1 - i * 0.12 }}>
             <b>{num(s.value)}</b>
           </div>
-          <span>{s.label}{i > 0 && <small>{pct((s.value / steps[i - 1].value) * 100, 1)} da etapa anterior</small>}</span>
+          <span>{s.label}{i > 0 && <small>{pct(steps[i - 1].value ? (s.value / steps[i - 1].value) * 100 : 0, 1)} da etapa anterior</small>}</span>
         </li>
       ))}
     </ol>
