@@ -1,13 +1,16 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.1.7
+version: 0.1.8
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
 toolchain: "2026.10"
 owners: [group:ops-admin]
 agent: all
+
+imports:
+  - billing.bill_receipt_v1
 
 sequences:
   - name: mc
@@ -773,6 +776,15 @@ tables:
         
         if new.kind = 'receipt' and new.purchase_draft_line_id is not null then
         update {schema}.purchase_draft_lines set received_qty = received_qty + new.qty where id = new.purchase_draft_line_id;
+        -- Item cost = moving average over stock on hand and this receipt, at the line price.
+        -- shortcut: no freight or tax on the draft, so landed cost is the line price; add them here when drafts carry them.
+        update {schema}.items i set std_cost_minor = case
+            when coalesce(i.std_cost_minor, 0) = 0 or t.prev <= 0 then t.price
+            else round((t.prev * i.std_cost_minor + new.qty * t.price) / (t.prev + new.qty))::bigint end
+          from (select pdl.unit_price_minor as price,
+                       greatest(coalesce((select sum(b.on_hand) from {schema}.stock_balances b where b.item_id = new.item_id and b.deleted_at is null), 0) - new.qty, 0) as prev
+                from {schema}.purchase_draft_lines pdl where pdl.id = new.purchase_draft_line_id) t
+        where i.id = new.item_id and t.price > 0;
         update {schema}.shortages set status = 'covered'
         where covered_by_draft_line_id = new.purchase_draft_line_id and status = 'open';
         select pd.id, pd.status into v_draft_id, v_sev from {schema}.purchase_draft_lines pdl
