@@ -100,7 +100,7 @@ Walked end to end against a local server (lead, qualify, convert, quote, send, d
 | --- | --- | --- |
 | C1 | Converting a lead always created a new company and contact, so a repeat enquiry split one customer in two. | Fixed: reuses a company with the same name and a contact with the same email |
 | C2 | Conversion dropped the lead's interest and next step, and left no task, so a converted deal could sit untouched. | Fixed: a note with the enquiry and a follow-up task due in 2 days, both linked to company, contact and deal |
-| C3 | A deal could be lost with no reason through the API (only the screen asked), and kept 25% weight after loss or win. | Fixed: the database refuses loss without a reason; won sets 100%, lost 0%, reopening restores 25% |
+| C3 | A deal could be lost with no reason through the API (only the screen asked), and kept 25% weight after loss or win. | Fixed: the database refuses moving a deal to lost without a reason (a deal created already lost is not checked), and the edit form no longer offers Perdida; won sets 100%, lost 0%, reopening restores 25% |
 | C4 | Sending a quote left the deal at lead or qualified. | Fixed: sending moves an early deal to proposal |
 | C5 | Accepting a quote left the company as prospect forever. | Fixed: an accepted quote makes the prospect an active customer |
 | C6 | A discarded lead could never come back. | Fixed: Reabrir returns it to new |

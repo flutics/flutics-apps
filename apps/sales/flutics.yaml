@@ -428,7 +428,7 @@ tables:
           if new.stage = 'lost' and coalesce(trim(new.lost_reason), '') = '' then raise exception 'Informe o motivo da perda'; end if;
           if new.stage = 'won' then new.probability := 100; end if;
           if new.stage = 'lost' then new.probability := 0; end if;
-          if old.stage in ('won', 'lost') and new.stage not in ('won', 'lost') then new.probability := 25; end if;
+          if old.stage in ('won', 'lost') and new.stage not in ('won', 'lost') and new.probability is not distinct from old.probability then new.probability := 25; end if;
         end if;
         return new;
         end; $$;
