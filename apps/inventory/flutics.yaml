@@ -251,18 +251,18 @@ tables:
           update {schema}.settings set default_location_id = v_loc where singleton = 'main' and deleted_at is null;
           insert into {schema}.suppliers (name, trade_name, category, city, email, payment_terms, lead_time_days, min_order_minor, currency, rating, status)
           select * from (values
-            ('Vidraria Horizonte', 'Horizonte Vidros', 'Vidros e difusores', 'Joinville', 'pedidos@vhorizonte.ind.br', '30 dias boleto', 28, 150000, 'BRL', 4, 'active'),
-            ('Fundição Vale do Bronze', 'FVB', 'Metais não ferrosos', 'São Leopoldo', 'compras@fvb.ind.br', '45 dias', 21, 80000, 'BRL', 5, 'active'),
-            ('Eletro Lâmpadas Sul', 'EL Sul', 'LED e drivers', 'Curitiba', 'vendas@elsul.ind.br', '28 ddl', 14, 60000, 'BRL', 4, 'active')
+            ('Vidraria Horizonte', 'Horizonte Vidros', 'Vidros e difusores', 'Joinville', 'pedidos@example.com', '30 dias boleto', 28, 150000, 'BRL', 4, 'active'),
+            ('Fundição Vale do Bronze', 'FVB', 'Metais não ferrosos', 'São Leopoldo', 'compras@example.com', '45 dias', 21, 80000, 'BRL', 5, 'active'),
+            ('Eletro Lâmpadas Sul', 'EL Sul', 'LED e drivers', 'Curitiba', 'vendas@example.com', '28 ddl', 14, 60000, 'BRL', 4, 'active')
           ) v(name, trade_name, category, city, email, payment_terms, lead_time_days, min_order_minor, currency, rating, status)
           where not exists (select 1 from {schema}.suppliers s where s.name = v.name and s.deleted_at is null);
           select id into v_sup1 from {schema}.suppliers where name = 'Vidraria Horizonte' and deleted_at is null limit 1;
           select id into v_sup2 from {schema}.suppliers where name = 'Fundição Vale do Bronze' and deleted_at is null limit 1;
           select id into v_sup3 from {schema}.suppliers where name = 'Eletro Lâmpadas Sul' and deleted_at is null limit 1;
           insert into {schema}.supplier_contacts (supplier_id, full_name, email, role, is_primary, receives_drafts) values
-            (v_sup1, 'Marina Kostka', 'marina@vhorizonte.ind.br', 'sales', true, true),
-            (v_sup2, 'Ricardo Paiva', 'ricardo@fvb.ind.br', 'sales', true, true),
-            (v_sup3, 'Fernanda Lima', 'fernanda@elsul.ind.br', 'logistics', true, true)
+            (v_sup1, 'Marina Kostka', 'marina@example.com', 'sales', true, true),
+            (v_sup2, 'Ricardo Paiva', 'ricardo@example.com', 'sales', true, true),
+            (v_sup3, 'Fernanda Lima', 'fernanda@example.com', 'logistics', true, true)
           on conflict do nothing;
           insert into {schema}.items (sku, name, kind, uom, category, min_qty, reorder_qty, preferred_supplier_id) values
             ('LG-CUSN10', 'Lingote bronze CuSn10', 'raw_material', 'kg', 'Ligas', 500, 250, v_sup2),
@@ -297,7 +297,7 @@ tables:
           values (v_draft, v_item, 'low_stock', 60, 60, 'un', 2500, 150000)
           on conflict do nothing;
           insert into {schema}.purchase_drafts (number, supplier_id, status, origin, currency, total_minor, approved_at, sent_at, sent_to, notes)
-          values ('MC-26-0028', v_sup3, 'sent', 'manual', 'BRL', 250000, now() - interval '3 days', now() - interval '2 days', 'fernanda@elsul.ind.br', 'Pedido LED enviado')
+          values ('MC-26-0028', v_sup3, 'sent', 'manual', 'BRL', 250000, now() - interval '3 days', now() - interval '2 days', 'fernanda@example.com', 'Pedido LED enviado')
           on conflict (number) where deleted_at is null do nothing;
           update {schema}.purchase_drafts set total_minor = (select coalesce(sum(line_total_minor),0) from {schema}.purchase_draft_lines where draft_id = v_draft and deleted_at is null) where id = v_draft;
           v_mv := 'MV-'||to_char(now(),'YY')||to_char(now(),'MM')||'-'||lpad(nextval('{schema}.seq_mv')::text,5,'0');

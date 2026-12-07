@@ -169,13 +169,13 @@ tables:
           select id into v_studio from {schema}.accounts where legal_name = 'Studio Arquitetura Vereda' and deleted_at is null limit 1;
           insert into {schema}.contacts (full_name, email, phone, job_title, instagram_handle, whatsapp)
           values
-            ('Renata Siqueira', 'renata.siqueira@example.com.br', '+55 41 98888-2100', 'Gerente de compras', null, '+55 41 98888-2100'),
-            ('Marcelo Penteado', 'marcelo.penteado@example.com.br', '+55 11 97777-3300', 'Arquiteto', 'marcelopenteado.arq', '+55 11 97777-3300'),
-            ('Silvia Prates', 'silvia.prates@example.com.br', '+55 48 96666-4400', 'Especificadora', 'silviaprates.luz', '+55 48 96666-4400')
+            ('Renata Siqueira', 'renata.siqueira@example.com', '+55 41 98888-2100', 'Gerente de compras', null, '+55 41 98888-2100'),
+            ('Marcelo Penteado', 'marcelo.penteado@example.com', '+55 11 97777-3300', 'Arquiteto', 'marcelopenteado.arq', '+55 11 97777-3300'),
+            ('Silvia Prates', 'silvia.prates@example.com', '+55 48 96666-4400', 'Especificadora', 'silviaprates.luz', '+55 48 96666-4400')
           on conflict do nothing;
-          select id into v_renata from {schema}.contacts where email = 'renata.siqueira@example.com.br' and deleted_at is null limit 1;
-          select id into v_marcelo from {schema}.contacts where email = 'marcelo.penteado@example.com.br' and deleted_at is null limit 1;
-          select id into v_silvia from {schema}.contacts where email = 'silvia.prates@example.com.br' and deleted_at is null limit 1;
+          select id into v_renata from {schema}.contacts where email = 'renata.siqueira@example.com' and deleted_at is null limit 1;
+          select id into v_marcelo from {schema}.contacts where email = 'marcelo.penteado@example.com' and deleted_at is null limit 1;
+          select id into v_silvia from {schema}.contacts where email = 'silvia.prates@example.com' and deleted_at is null limit 1;
           insert into {schema}.account_contacts (account_id, contact_id, role, is_primary)
           values
             (v_hotel, v_renata, 'buyer', true),
