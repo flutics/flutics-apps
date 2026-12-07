@@ -3,6 +3,9 @@ import {
   AlertOutlined,
   AppstoreOutlined,
   BuildOutlined,
+  InboxOutlined,
+  RollbackOutlined,
+  VerticalAlignBottomOutlined,
   FileTextOutlined,
   ShopOutlined,
   SwapOutlined,
@@ -29,6 +32,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[]; alert
           { key: '/', label: 'Estoque', icon: <AppstoreOutlined /> },
           { key: '/movimentar', label: 'Movimentar', icon: <SwapOutlined /> },
           { key: '/montagem', label: 'Montagem', icon: <BuildOutlined /> },
+          { key: '/estornos', label: 'Estornos', icon: <RollbackOutlined /> },
         ],
       },
       {
@@ -36,6 +40,8 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[]; alert
         items: [
           { key: '/alertas', label: 'Alertas', icon: <AlertOutlined />, count: alerts, tone: 'danger' },
           { key: '/minutas', label: 'Minutas', icon: <FileTextOutlined />, count: drafts, tone: 'warning' },
+          { key: '/minimos', label: 'Mínimos', icon: <VerticalAlignBottomOutlined /> },
+          { key: '/recebimento', label: 'Recebimento', icon: <InboxOutlined /> },
           { key: '/fornecedores', label: 'Fornecedores', icon: <ShopOutlined /> },
         ],
       },

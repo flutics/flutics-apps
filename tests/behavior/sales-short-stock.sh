@@ -4,7 +4,7 @@
 source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
 act inventory save_item "{\"sku\":\"SS-$T\",\"name\":\"Falta $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
-ITEM=$(qry inventory stock_list | jq -r "select(.sku==\"SS-$T\")|.id" | head -1)
+ITEM=$(qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"SS-$T\")|.id" | head -1)
 ACC=$(uuid); PROD=$(uuid); Q=$(uuid)
 act sales save_account "{\"id\":\"$ACC\",\"legal_name\":\"Conta Falta $T\"}" >/dev/null
 act sales save_product "{\"id\":\"$PROD\",\"code\":\"SS-$T\",\"name\":\"Produto Falta $T\",\"make_policy\":\"resell\",\"inventory_item_id\":\"$ITEM\",\"list_price_minor\":1000}" >/dev/null

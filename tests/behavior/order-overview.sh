@@ -6,7 +6,7 @@ T=$(date +%s%N | tail -c 9)
 LOC=$(qry inventory locations_list | jq -r 'select(.reservable==true)|.id' | head -1)
 ACC=$(uuid)
 act sales save_account "{\"id\":\"$ACC\",\"legal_name\":\"Conta Acomp $T\"}" >/dev/null
-mk_item() { act inventory save_item "{\"sku\":\"$1-$T\",\"name\":\"Item $1 $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":5,\"reorder_qty\":10}" >/dev/null; qry inventory stock_list | jq -r "select(.sku==\"$1-$T\")|.id" | head -1; }
+mk_item() { act inventory save_item "{\"sku\":\"$1-$T\",\"name\":\"Item $1 $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":5,\"reorder_qty\":10}" >/dev/null; qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$1-$T\")|.id" | head -1; }
 set_cost() { # item cost: a purchase receipt sets the moving-average cost
   local sup=$(uuid) name="Forn Acomp $T $RANDOM"
   act inventory save_supplier "{\"id\":\"$sup\",\"name\":\"$name\"}" >/dev/null
