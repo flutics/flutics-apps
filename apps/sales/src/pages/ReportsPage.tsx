@@ -28,14 +28,15 @@ function monthStart(offset: number) {
 /** Profit per product per state from the governed metrics (manifest `semantic:`); the API returns one row per month, summed here. */
 function ProfitPanel() {
   const time = { from: monthStart(-11), to: monthStart(1), grain: 'month' as const }; // last 12 whole months, half-open
+  const thisMonth = { from: monthStart(0), to: monthStart(1), grain: 'month' as const };
   const canQ = useQuery<{ finance: boolean }>('can_see_profit', {});
-  const profitQ = useQuery<ProfitRow>('metrics.query', { metrics: [...PROFIT_KEYS], group_by: ['product_code', 'state'], time });
+  const profitQ = useQuery<ProfitRow>('metrics.query', { metrics: [...PROFIT_KEYS], group_by: ['product_code', 'state'], time, limit: 5000 });
   const [busy, setBusy] = useState(false);
   const refresh = async () => {
     setBusy(true);
     try {
       await action('refresh_line_facts', {});
-      for (const offset of [-2, -1, 0]) await action('metrics.cost_run', { period: monthStart(offset) }); // allocate the latest 3 months
+      for (let offset = -11; offset <= 0; offset++) await action('metrics.cost_run', { period: monthStart(offset) }); // allocate every month the table shows
       await profitQ.refetch();
       toast('Lucro atualizado.', 'success');
     } catch (e) {
@@ -66,9 +67,10 @@ function ProfitPanel() {
         <Alert type="warning" showIcon style={{ margin: 16 }} message="O lucro por produto e estado é do financeiro." description={profitQ.error.message} />
       ) : (
         <>
+          {profitQ.data?.truncated && <Alert type="warning" showIcon style={{ margin: 16 }} message="Resultado truncado: os totais abaixo estão incompletos." />}
           <div style={{ display: 'flex', gap: 32, padding: '12px 16px', flexWrap: 'wrap' }}>
-            <Metric metric="order_count" label="Pedidos" time={time} />
-            <Metric metric="new_customers" label="Clientes novos" time={time} />
+            <Metric metric="order_count" label="Pedidos no mês" time={thisMonth} />
+            <Metric metric="new_customers" label="Clientes novos no mês" time={thisMonth} />
           </div>
           <Table
             loading={profitQ.loading}

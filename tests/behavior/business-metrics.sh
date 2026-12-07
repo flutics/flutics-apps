@@ -80,6 +80,7 @@ for r in cac_by_revenue fixed_by_revenue overhead_by_revenue; do
 done
 MON="$RANGE"
 tm() { mq "{\"metrics\":[\"$1\"],$MON}" | tot "$1"; }
+expect "marketing spend exists, so the check below is not 0 = 0" "$([[ $(tm marketing_spend) -gt 0 ]] && echo yes)" "yes"
 expect "CAC allocated = marketing spend of the month" "$(tm cac_spend)" "$(tm marketing_spend)"
 expect "fixed costs allocated = fixed costs entered" "$(tm fixed_costs)" "$(tm fixed_pool)"
 expect "overhead allocated = overhead entered" "$(tm overhead_costs)" "$(tm overhead_pool)"

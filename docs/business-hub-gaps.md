@@ -89,3 +89,5 @@ Gaps and limits:
 6. **Taxes** are the line estimates, not a tax engine; whether line totals are tax-inclusive is unconfirmed, so profit assumes revenue is what the customer pays including taxes.
 7. **Single currency (BRL).** The `<Metric>` SDK component prints raw minor units, so money on the Reports page goes through a table with the app's own formatter; `<Metric>` shows counts only.
 8. **No complete flag yet.** Core does not compare visible cost rows with `cost_runs` totals, so a user whose RLS hides rows is refused (`requires: [finance]`), not warned. Months with no spend or no revenue write no rows and say so in `cost_runs.note`.
+9. **Metrics are for finance and ops-admin.** `line_facts` rows are finance and ops-admin only, so a plain sales user who calls `revenue` gets 0 rather than a refusal (core enforces `requires`, not row visibility). A sales-facing revenue view needs its own non-cost table.
+10. **`clear_sample_data` does not clear** `fixed_costs`, `cost_entries`, `cost_runs` or `line_facts`; the next Atualizar rebuilds `line_facts` from the orders left, but demo fixed costs stay until finance deletes them.

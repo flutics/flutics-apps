@@ -886,7 +886,7 @@ tables:
       cost_missing: { type: int, default: 0 }
     indexes: [[ordered_on]]
     rls:
-      select: "has_group('finance') or has_group('sales-manager') or has_group('ops-admin')"
+      select: "has_group('finance') or has_group('ops-admin')"
     hooks:
       - "create unique index if not exists line_facts_uq on {schema}.line_facts (order_line_id) where deleted_at is null"
       - |
