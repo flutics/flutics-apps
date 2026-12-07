@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.1.5
+version: 0.1.6
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -1844,6 +1844,7 @@ actions:
     kind: merge_data
     table: suppliers
     key: [id]
+    upsert: true
     args:
       id: { optional: true, description: Id para atualização. }
       name: { description: Nome do fornecedor. }
@@ -1859,6 +1860,7 @@ actions:
     kind: merge_data
     table: supplier_contacts
     key: [id]
+    upsert: true
     args:
       id: { optional: true, description: Id do contato. }
       supplier_id: { description: Fornecedor. }
