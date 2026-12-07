@@ -1066,7 +1066,7 @@ tables:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
       update: "has_group('sales') or has_group('sales-manager')"
-      delete: "has_group('sales') or has_group('sales-manager')"
+      delete: "has_group('sales-manager') or (has_group('sales') and owner = current_user_id())"
     hooks:
       - "select {schema}.sales_seed_if_empty()"
       - |
@@ -1075,6 +1075,283 @@ tables:
         update {schema}.sales_orders o set delivered_at = e.at from (select order_id, max(at) as at from {schema}.order_events where kind = 'delivered' group by order_id) e where e.order_id = o.id and o.delivered_at is null and o.status in ('delivered','closed');
         update {schema}.sales_orders o set paid_at = e.at from (select order_id, max(at) as at from {schema}.order_events where kind = 'closed' group by order_id) e where e.order_id = o.id and o.paid_at is null and o.status = 'closed';
         update {schema}.sales_orders o set reserved_at = e.at from (select order_id, max(at) as at from {schema}.order_events where kind = 'reservation_result' group by order_id) e where e.order_id = o.id and o.reserved_at is null and o.reservation_state = 'full';
+
+  crm_imports:
+    columns:
+      kind: { type: enum, values: [contacts, companies], required: true }
+      created: { type: int, default: 0 }
+      updated: { type: int, default: 0 }
+      skipped: { type: int, default: 0 }
+      failed: { type: int, default: 0 }
+      details: { type: json }
+      owner: { type: user, default: $user_id }
+    hooks:
+      - |
+        -- Matching keys shared by the duplicate warning, the finder, the import review and the import itself,
+        -- so the screen and the server always agree (same rules as the CRM screens' crmDedupe.ts).
+        create or replace function {schema}.sales_fold(p text) returns text language sql immutable as $f$
+          select nullif(trim(regexp_replace(lower(translate(coalesce(p, ''), 'ÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑáàâãäåéèêëíìîïóòôõöúùûüçñ', 'aaaaaaeeeeiiiiooooouuuucnaaaaaaeeeeiiiiooooouuuucn')), '[^a-z0-9]+', ' ', 'g')), '')
+        $f$;
+        create or replace function {schema}.sales_digits(p text) returns text language sql immutable as $f$
+          select regexp_replace(coalesce(p, ''), '\D', '', 'g')
+        $f$;
+        create or replace function {schema}.sales_phone_key(p text) returns text language sql immutable as $f$
+          select case when length({schema}.sales_digits(p)) >= 10 then right({schema}.sales_digits(p), 10) end
+        $f$;
+        create or replace function {schema}.sales_company_name(p text) returns text language sql immutable as $f$
+          select nullif(trim(regexp_replace(regexp_replace(coalesce({schema}.sales_fold(p), ''), '\y(ltda|sa|s a|me|epp|eireli)\y', ' ', 'g'), '\s+', ' ', 'g')), '')
+        $f$;
+        create or replace function {schema}.sales_today() returns date language sql stable as $f$
+          select (now() at time zone coalesce((select timezone from {schema}.settings where deleted_at is null limit 1), 'America/Sao_Paulo'))::date
+        $f$;
+        -- Runs as the caller, so row-level security decides which records can be matched.
+        create or replace function {schema}.sales_contact_matches(p_email text, p_phone text, p_whatsapp text, p_name text, p_exclude uuid)
+        returns table (id uuid, label text, reasons text[]) language sql stable as $f$
+          select c.id, c.full_name, r.reasons
+          from {schema}.contacts c
+          cross join lateral (select array_remove(array[
+            case when nullif(lower(trim(p_email)), '') is not null and lower(trim(c.email)) = lower(trim(p_email)) then 'mesmo e-mail' end,
+            case when array_remove(array[{schema}.sales_phone_key(p_phone), {schema}.sales_phone_key(p_whatsapp)], null)
+                   && array_remove(array[{schema}.sales_phone_key(c.phone), {schema}.sales_phone_key(c.whatsapp)], null) then 'mesmo telefone' end,
+            case when {schema}.sales_fold(p_name) is not null and {schema}.sales_fold(c.full_name) = {schema}.sales_fold(p_name) then 'mesmo nome' end
+          ], null) as reasons) r
+          where c.deleted_at is null and c.id is distinct from p_exclude and cardinality(r.reasons) > 0
+        $f$;
+        create or replace function {schema}.sales_account_matches(p_legal text, p_trade text, p_tax text, p_exclude uuid)
+        returns table (id uuid, label text, reasons text[]) language sql stable as $f$
+          select a.id, coalesce(a.trade_name, a.legal_name), r.reasons
+          from {schema}.accounts a
+          cross join lateral (select array_remove(array[
+            case when length({schema}.sales_digits(p_tax)) >= 11 and {schema}.sales_digits(a.tax_id) = {schema}.sales_digits(p_tax) then 'mesmo documento' end,
+            case when array_remove(array[{schema}.sales_company_name(p_legal), {schema}.sales_company_name(p_trade)], null)
+                   && array_remove(array[{schema}.sales_company_name(a.legal_name), {schema}.sales_company_name(a.trade_name)], null) then 'mesmo nome' end
+          ], null) as reasons) r
+          where a.deleted_at is null and a.id is distinct from p_exclude and cardinality(r.reasons) > 0
+        $f$;
+        create or replace function {schema}.sales_can_edit_activity(p_id uuid) returns boolean language sql stable security definer set search_path = {schema}, flutics_rt, public as $f$
+          select exists (select 1 from {schema}.activities where id = p_id and deleted_at is null
+                         and (owner = flutics_rt.current_user_id() or has_group('sales-manager') or has_group('ops-admin')))
+        $f$;
+      - |
+        -- CSV import: one transaction, every row checked and matched here whatever the screen reviewed.
+        -- A repeated call with the same import id finds the saved result and writes nothing.
+        create or replace function {schema}.sales_import_contacts(p_import uuid, p_rows jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $imp$
+        declare r jsonb; v jsonb; d text; m record; v_line int; v_id uuid; v_acc uuid;
+          n_c int := 0; n_u int := 0; n_s int := 0; n_f int := 0; v_det jsonb := '[]'; v_status text;
+        begin
+          if exists (select 1 from {schema}.crm_imports where id = p_import) then return true; end if;
+          if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 or jsonb_array_length(p_rows) > 1000 then return false; end if;
+          for r in select * from jsonb_array_elements(p_rows) loop
+            v_line := coalesce((r->>'line')::int, 0); v := coalesce(r->'values', '{}'::jsonb); d := coalesce(r->>'decision', 'skip');
+            v_status := null;
+            begin
+              if nullif(trim(v->>'full_name'), '') is null then raise exception 'Informe o nome'; end if;
+              if nullif(trim(v->>'email'), '') is not null and trim(v->>'email') !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' then raise exception 'E-mail inválido'; end if;
+              if nullif(trim(v->>'phone'), '') is not null and length({schema}.sales_digits(v->>'phone')) < 10 then raise exception 'Telefone com poucos dígitos'; end if;
+              if nullif(trim(v->>'whatsapp'), '') is not null and length({schema}.sales_digits(v->>'whatsapp')) < 10 then raise exception 'WhatsApp com poucos dígitos'; end if;
+              select * into m from {schema}.sales_contact_matches(v->>'email', v->>'phone', v->>'whatsapp', v->>'full_name', null)
+                order by cardinality(reasons) desc, label, id limit 1;
+              v_id := null;
+              if found and d = 'update' then
+                update {schema}.contacts set
+                  job_title = coalesce(nullif(trim(v->>'job_title'), ''), job_title),
+                  email = coalesce(nullif(trim(v->>'email'), ''), email),
+                  phone = coalesce(nullif(trim(v->>'phone'), ''), phone),
+                  whatsapp = coalesce(nullif(trim(v->>'whatsapp'), ''), whatsapp),
+                  instagram_handle = coalesce(nullif(trim(v->>'instagram_handle'), ''), instagram_handle)
+                where id = m.id;
+                v_id := m.id; v_status := 'updated';
+              elsif found and d <> 'create' then
+                v_status := 'skipped';
+              else
+                insert into {schema}.contacts (full_name, email, phone, whatsapp, job_title, instagram_handle, owner)
+                values (trim(v->>'full_name'), nullif(trim(v->>'email'), ''), nullif(trim(v->>'phone'), ''), nullif(trim(v->>'whatsapp'), ''),
+                        nullif(trim(v->>'job_title'), ''), nullif(trim(v->>'instagram_handle'), ''), flutics_rt.current_user_id())
+                returning id into v_id;
+                v_status := 'created';
+              end if;
+              -- The company column links to an existing company with the same name; it never creates one.
+              if v_id is not null and nullif(trim(v->>'account'), '') is not null then
+                select a.id into v_acc from {schema}.accounts a where a.deleted_at is null
+                  and {schema}.sales_company_name(v->>'account') in ({schema}.sales_company_name(a.legal_name), {schema}.sales_company_name(a.trade_name))
+                  order by a.created_at, a.id limit 1;
+                if v_acc is not null then
+                  insert into {schema}.account_contacts (account_id, contact_id, is_primary)
+                  values (v_acc, v_id, not exists (select 1 from {schema}.account_contacts where account_id = v_acc and is_primary and deleted_at is null))
+                  on conflict do nothing;
+                end if;
+              end if;
+            exception when others then
+              v_status := 'error'; v_det := v_det || jsonb_build_object('line', v_line, 'error', sqlerrm);
+            end;
+            if v_status = 'created' then n_c := n_c + 1; elsif v_status = 'updated' then n_u := n_u + 1; elsif v_status = 'skipped' then n_s := n_s + 1; else n_f := n_f + 1; end if;
+          end loop;
+          insert into {schema}.crm_imports (id, kind, created, updated, skipped, failed, details, owner)
+          values (p_import, 'contacts', n_c, n_u, n_s, n_f, v_det, flutics_rt.current_user_id());
+          return true;
+        end; $imp$;
+        create or replace function {schema}.sales_import_accounts(p_import uuid, p_rows jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $imp$
+        declare r jsonb; v jsonb; d text; m record; v_line int; v_id uuid; v_tax text; v_type text; v_seg text;
+          n_c int := 0; n_u int := 0; n_s int := 0; n_f int := 0; v_det jsonb := '[]'; v_status text;
+        begin
+          if exists (select 1 from {schema}.crm_imports where id = p_import) then return true; end if;
+          if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 or jsonb_array_length(p_rows) > 1000 then return false; end if;
+          for r in select * from jsonb_array_elements(p_rows) loop
+            v_line := coalesce((r->>'line')::int, 0); v := coalesce(r->'values', '{}'::jsonb); d := coalesce(r->>'decision', 'skip');
+            v_status := null;
+            begin
+              if nullif(trim(v->>'legal_name'), '') is null then raise exception 'Informe a razão social ou o nome'; end if;
+              v_tax := nullif(trim(v->>'tax_id'), '');
+              v_type := null;
+              if v_tax is not null then
+                v_type := case length({schema}.sales_digits(v_tax)) when 14 then 'cnpj' when 11 then 'cpf' end;
+                if v_type is null then raise exception 'Documento deve ter 11 (CPF) ou 14 (CNPJ) dígitos'; end if;
+              end if;
+              v_seg := nullif(trim(v->>'segment'), '');
+              if v_seg is not null and v_seg <> all (array['architect','distributor','contractor','retail','end_customer','wholesale','food_service','services','industry','public_sector','other']) then
+                raise exception 'Segmento inválido';
+              end if;
+              select * into m from {schema}.sales_account_matches(v->>'legal_name', v->>'trade_name', v_tax, null)
+                order by cardinality(reasons) desc, label, id limit 1;
+              v_id := null;
+              if found and d = 'update' then
+                update {schema}.accounts set
+                  trade_name = coalesce(nullif(trim(v->>'trade_name'), ''), trade_name),
+                  tax_id = coalesce(v_tax, tax_id), tax_id_type = coalesce(v_type, tax_id_type),
+                  segment = coalesce(v_seg, segment),
+                  payment_terms = coalesce(nullif(trim(v->>'payment_terms'), ''), payment_terms)
+                where id = m.id;
+                v_id := m.id; v_status := 'updated';
+              elsif found and d <> 'create' then
+                v_status := 'skipped';
+              else
+                insert into {schema}.accounts (legal_name, trade_name, tax_id, tax_id_type, segment, payment_terms, status, owner)
+                values (trim(v->>'legal_name'), nullif(trim(v->>'trade_name'), ''), v_tax, coalesce(v_type, 'none'), coalesce(v_seg, 'other'),
+                        nullif(trim(v->>'payment_terms'), ''), 'prospect', flutics_rt.current_user_id())
+                returning id into v_id;
+                v_status := 'created';
+              end if;
+              if v_status <> 'skipped' and nullif(trim(v->>'city'), '') is not null
+                 and not exists (select 1 from {schema}.addresses where account_id = v_id and deleted_at is null) then
+                insert into {schema}.addresses (account_id, kind, city, is_default) values (v_id, 'shipping', trim(v->>'city'), true);
+              end if;
+            exception when others then
+              v_status := 'error'; v_det := v_det || jsonb_build_object('line', v_line, 'error', sqlerrm);
+            end;
+            if v_status = 'created' then n_c := n_c + 1; elsif v_status = 'updated' then n_u := n_u + 1; elsif v_status = 'skipped' then n_s := n_s + 1; else n_f := n_f + 1; end if;
+          end loop;
+          insert into {schema}.crm_imports (id, kind, created, updated, skipped, failed, details, owner)
+          values (p_import, 'companies', n_c, n_u, n_s, n_f, v_det, flutics_rt.current_user_id());
+          return true;
+        end; $imp$;
+      - |
+        -- Merge: the kept record takes the picked values, the other one is soft-deleted and its links move over.
+        -- Every picked value must come from one of the two records, so a merge cannot be used to type new data.
+        create or replace function {schema}.sales_merge_contacts(p_keep uuid, p_drop uuid, p_fields jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $mg$
+        declare k record; d record; f text; v_name text; v_prim uuid[];
+        begin
+          if p_keep is null or p_drop is null or p_keep = p_drop or jsonb_typeof(coalesce(p_fields, '{}'::jsonb)) <> 'object' then return false; end if;
+          perform 1 from {schema}.contacts where id in (p_keep, p_drop) and deleted_at is null order by id for update;
+          select * into k from {schema}.contacts where id = p_keep and deleted_at is null;
+          select * into d from {schema}.contacts where id = p_drop and deleted_at is null;
+          if k.id is null or d.id is null then return false; end if;
+          for f in select jsonb_object_keys(coalesce(p_fields, '{}'::jsonb)) loop
+            if f <> all (array['full_name','job_title','email','phone','whatsapp','instagram_handle']) then return false; end if;
+            if (p_fields->>f) is distinct from (to_jsonb(k)->>f) and (p_fields->>f) is distinct from (to_jsonb(d)->>f) then return false; end if;
+          end loop;
+          update {schema}.contacts set deleted_at = now() where id = p_drop;
+          update {schema}.contacts set
+            full_name = case when p_fields ? 'full_name' and nullif(p_fields->>'full_name', '') is not null then p_fields->>'full_name' else full_name end,
+            job_title = case when p_fields ? 'job_title' then p_fields->>'job_title' else job_title end,
+            email = case when p_fields ? 'email' then p_fields->>'email' else email end,
+            phone = case when p_fields ? 'phone' then p_fields->>'phone' else phone end,
+            whatsapp = case when p_fields ? 'whatsapp' then p_fields->>'whatsapp' else whatsapp end,
+            instagram_handle = case when p_fields ? 'instagram_handle' then p_fields->>'instagram_handle' else instagram_handle end,
+            -- Identity from other channels moves over so later Inbox events for the dropped contact find the kept one.
+            facebook_id = coalesce(facebook_id, d.facebook_id),
+            source_key = coalesce(source_key, d.source_key),
+            marketing_opt_in = marketing_opt_in or d.marketing_opt_in
+          where id = p_keep;
+          update {schema}.activities set contact_id = p_keep where contact_id = p_drop and deleted_at is null;
+          update {schema}.opportunities set contact_id = p_keep where contact_id = p_drop and deleted_at is null;
+          update {schema}.quotes set contact_id = p_keep where contact_id = p_drop and deleted_at is null;
+          -- A company the kept contact already works for keeps one link (primary if either was).
+          select coalesce(array_agg(l.account_id), '{}') into v_prim from {schema}.account_contacts l
+          where l.contact_id = p_drop and l.is_primary and l.deleted_at is null;
+          update {schema}.account_contacts l set deleted_at = now(), is_primary = false
+          where l.contact_id = p_drop and l.deleted_at is null
+            and exists (select 1 from {schema}.account_contacts w where w.contact_id = p_keep and w.account_id = l.account_id and w.deleted_at is null);
+          update {schema}.account_contacts w set is_primary = true
+          where w.contact_id = p_keep and w.deleted_at is null and w.account_id = any(v_prim);
+          update {schema}.account_contacts set contact_id = p_keep where contact_id = p_drop and deleted_at is null;
+          insert into {schema}.activities (contact_id, kind, subject, notes, done_at, owner)
+          values (p_keep, 'note', 'Contatos mesclados', 'Incorporou o contato "' || d.full_name || '"' || coalesce(' (' || nullif(d.email, '') || ')', ''), now(), flutics_rt.current_user_id());
+          return true;
+        end; $mg$;
+        create or replace function {schema}.sales_merge_accounts(p_keep uuid, p_drop uuid, p_fields jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $mg$
+        declare k record; d record; f text;
+        begin
+          if p_keep is null or p_drop is null or p_keep = p_drop or jsonb_typeof(coalesce(p_fields, '{}'::jsonb)) <> 'object' then return false; end if;
+          perform 1 from {schema}.accounts where id in (p_keep, p_drop) and deleted_at is null order by id for update;
+          select * into k from {schema}.accounts where id = p_keep and deleted_at is null;
+          select * into d from {schema}.accounts where id = p_drop and deleted_at is null;
+          if k.id is null or d.id is null then return false; end if;
+          for f in select jsonb_object_keys(coalesce(p_fields, '{}'::jsonb)) loop
+            if f <> all (array['legal_name','trade_name','tax_id','segment','status','payment_terms']) then return false; end if;
+            if (p_fields->>f) is distinct from (to_jsonb(k)->>f) and (p_fields->>f) is distinct from (to_jsonb(d)->>f) then return false; end if;
+          end loop;
+          update {schema}.accounts set deleted_at = now() where id = p_drop;
+          update {schema}.accounts set
+            legal_name = case when p_fields ? 'legal_name' and nullif(p_fields->>'legal_name', '') is not null then p_fields->>'legal_name' else legal_name end,
+            trade_name = case when p_fields ? 'trade_name' then p_fields->>'trade_name' else trade_name end,
+            tax_id = case when p_fields ? 'tax_id' then p_fields->>'tax_id' else tax_id end,
+            tax_id_type = case when p_fields ? 'tax_id' then (case when p_fields->>'tax_id' is not distinct from d.tax_id then d.tax_id_type else k.tax_id_type end) else tax_id_type end,
+            segment = case when p_fields ? 'segment' and p_fields->>'segment' is not null then p_fields->>'segment' else segment end,
+            status = case when p_fields ? 'status' and p_fields->>'status' is not null then p_fields->>'status' else status end,
+            payment_terms = case when p_fields ? 'payment_terms' then p_fields->>'payment_terms' else payment_terms end
+          where id = p_keep;
+          update {schema}.activities set account_id = p_keep where account_id = p_drop and deleted_at is null;
+          update {schema}.opportunities set account_id = p_keep where account_id = p_drop and deleted_at is null;
+          update {schema}.quotes set account_id = p_keep where account_id = p_drop and deleted_at is null;
+          update {schema}.sales_orders set account_id = p_keep where account_id = p_drop and deleted_at is null;
+          update {schema}.leads set converted_account_id = p_keep where converted_account_id = p_drop and deleted_at is null;
+          -- The kept company's default address and primary contact win; otherwise the dropped one's carry over.
+          update {schema}.addresses set account_id = p_keep,
+            is_default = is_default and not exists (select 1 from {schema}.addresses w where w.account_id = p_keep and w.is_default and w.deleted_at is null)
+          where account_id = p_drop and deleted_at is null;
+          update {schema}.account_contacts w set is_primary = true
+          where w.account_id = p_keep and w.deleted_at is null
+            and not exists (select 1 from {schema}.account_contacts x where x.account_id = p_keep and x.is_primary and x.deleted_at is null)
+            and exists (select 1 from {schema}.account_contacts l where l.account_id = p_drop and l.contact_id = w.contact_id and l.is_primary and l.deleted_at is null);
+          update {schema}.account_contacts l set deleted_at = now(), is_primary = false
+          where l.account_id = p_drop and l.deleted_at is null
+            and exists (select 1 from {schema}.account_contacts w where w.account_id = p_keep and w.contact_id = l.contact_id and w.deleted_at is null);
+          update {schema}.account_contacts set is_primary = is_primary and not exists (select 1 from {schema}.account_contacts w where w.account_id = p_keep and w.is_primary and w.deleted_at is null) where account_id = p_drop and deleted_at is null;
+          update {schema}.account_contacts set account_id = p_keep where account_id = p_drop and deleted_at is null;
+          insert into {schema}.activities (account_id, kind, subject, notes, done_at, owner)
+          values (p_keep, 'note', 'Empresas mescladas', 'Incorporou a empresa "' || d.legal_name || '"' || coalesce(' (' || nullif(d.tax_id, '') || ')', ''), now(), flutics_rt.current_user_id());
+          return true;
+        end; $mg$;
+        create or replace function {schema}.sales_renew_quote(p_quote uuid, p_until date) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rq$
+        begin
+          if p_until is null or p_until < {schema}.sales_today() then return false; end if;
+          update {schema}.quotes set valid_until = p_until where id = p_quote and status = 'sent' and deleted_at is null;
+          if not found then return false; end if;
+          insert into {schema}.activities (account_id, contact_id, opportunity_id, kind, subject, notes, done_at, owner)
+          select account_id, contact_id, opportunity_id, 'note', 'Validade renovada', 'Orçamento ' || number || ' vale até ' || to_char(p_until, 'DD/MM/YYYY'), now(), flutics_rt.current_user_id()
+          from {schema}.quotes where id = p_quote;
+          return true;
+        end; $rq$;
+    rls:
+      select: "has_group('sales') or has_group('sales-manager')"
+      insert: "false"
+      update: "false"
+      delete: "false"
 
 queries:
   - id: can_see_profit
@@ -1569,7 +1846,8 @@ queries:
     description: Orçamentos com filtros de status e conta.
     sql: |
       select q.id, q.number, q.status, q.valid_until, q.total_minor, q.currency, q.account_id,
-             a.legal_name as account_name, q.owner
+             a.legal_name as account_name, q.owner,
+             (q.status = 'sent' and q.valid_until < sales_today()) as expired
       from quotes q
       join accounts a on a.id = q.account_id
       where q.deleted_at is null
@@ -1586,10 +1864,12 @@ queries:
   - id: quote_detail
     description: Cabeçalho de orçamento.
     sql: |
-      select q.*, a.legal_name as account_name, c.full_name as contact_name
+      select q.*, a.legal_name as account_name, c.full_name as contact_name, o.stage as opportunity_stage,
+             (q.status = 'sent' and q.valid_until < sales_today()) as expired
       from quotes q
       join accounts a on a.id = q.account_id
       left join contacts c on c.id = q.contact_id
+      left join opportunities o on o.id = q.opportunity_id and o.deleted_at is null
       where q.id = :quote_id and q.deleted_at is null
       order by q.number, q.id
     args:
@@ -1665,11 +1945,15 @@ queries:
       where t.deleted_at is null
         and (:account_id is null or t.account_id = :account_id)
         and (:contact_id is null or t.contact_id = :contact_id)
+        and (:due_from is null or t.due_at >= :due_from::timestamptz)
+        and (:due_to is null or t.due_at < :due_to::timestamptz)
       order by (t.done_at is not null), t.due_at nulls last, t.created_at desc, t.id
       limit 500
     args:
       account_id: { type: uuid, optional: true, description: Empresa. }
       contact_id: { type: uuid, optional: true, description: Contato. }
+      due_from: { type: text, optional: true, max_length: 40, description: "Prazo a partir de (ISO, inclusive); para o calendário." }
+      due_to: { type: text, optional: true, max_length: 40, description: "Prazo até (ISO, exclusivo); para o calendário." }
     rate_limit: 120/min
 
   - id: stock_items
@@ -1799,6 +2083,106 @@ queries:
       group by 1 order by won desc, lost
     rate_limit: 60/min
 
+  - id: can_merge
+    description: Informa se a pessoa pode mesclar cadastros duplicados (gerente de vendas ou ops-admin).
+    sql: select (has_group('sales-manager') or has_group('ops-admin')) as merge
+    rate_limit: 120/min
+
+  - id: contacts_match
+    description: Contatos já cadastrados com o mesmo e-mail, telefone ou nome (aviso no formulário).
+    sql: |
+      select id, label, reasons from sales_contact_matches(:email, :phone, :whatsapp, :name, :exclude_id)
+      order by cardinality(reasons) desc, label, id limit 5
+    args:
+      email: { type: text, optional: true, max_length: 320, description: E-mail digitado. }
+      phone: { type: text, optional: true, max_length: 40, description: Telefone digitado. }
+      whatsapp: { type: text, optional: true, max_length: 40, description: WhatsApp digitado. }
+      name: { type: text, optional: true, max_length: 200, description: Nome digitado. }
+      exclude_id: { type: uuid, optional: true, description: Contato que está sendo editado. }
+    rate_limit: 120/min
+
+  - id: accounts_match
+    description: Empresas já cadastradas com o mesmo documento ou nome (aviso no formulário).
+    sql: |
+      select id, label, reasons from sales_account_matches(:legal_name, :trade_name, :tax_id, :exclude_id)
+      order by cardinality(reasons) desc, label, id limit 5
+    args:
+      legal_name: { type: text, optional: true, max_length: 240, description: Razão social digitada. }
+      trade_name: { type: text, optional: true, max_length: 240, description: Nome fantasia digitado. }
+      tax_id: { type: text, optional: true, max_length: 32, description: Documento digitado. }
+      exclude_id: { type: uuid, optional: true, description: Empresa que está sendo editada. }
+    rate_limit: 120/min
+
+  - id: contact_duplicate_pairs
+    description: Pares de contatos que parecem ser a mesma pessoa, com os dados para comparar.
+    sql: |
+      with c as (
+        select c.id, c.full_name, c.job_title, c.email, c.phone, c.whatsapp, c.instagram_handle, c.owner, u.name as owner_name
+        from contacts c left join flutics_users u on u.id = c.owner where c.deleted_at is null
+      )
+      select to_jsonb(a) as a, to_jsonb(b) as b, m.reasons
+      from c a
+      cross join lateral sales_contact_matches(a.email, a.phone, a.whatsapp, a.full_name, a.id) m
+      join c b on b.id = m.id
+      where a.id < b.id
+      order by a.full_name, a.id, b.id
+      limit 500
+    rate_limit: 30/min
+
+  - id: account_duplicate_pairs
+    description: Pares de empresas que parecem ser a mesma, com os dados para comparar.
+    sql: |
+      with c as (
+        select a.id, a.legal_name, a.trade_name, a.tax_id, a.segment, a.status, a.payment_terms, a.owner, u.name as owner_name
+        from accounts a left join flutics_users u on u.id = a.owner where a.deleted_at is null
+      )
+      select to_jsonb(a) as a, to_jsonb(b) as b, m.reasons
+      from c a
+      cross join lateral sales_account_matches(a.legal_name, a.trade_name, a.tax_id, a.id) m
+      join c b on b.id = m.id
+      where a.id < b.id
+      order by a.legal_name, a.id, b.id
+      limit 500
+    rate_limit: 30/min
+
+  - id: import_contact_matches
+    description: Para cada linha de um CSV de contatos, o cadastro que ela repete (se houver).
+    sql: |
+      select r.line, m.id, m.label, m.reasons
+      from jsonb_to_recordset(:rows::jsonb) as r(line int, full_name text, email text, phone text, whatsapp text)
+      cross join lateral (
+        select * from sales_contact_matches(r.email, r.phone, r.whatsapp, r.full_name, null)
+        order by cardinality(reasons) desc, label, id limit 1
+      ) m
+      order by r.line
+      limit 1000
+    args:
+      rows: { type: json, required: true, description: "Linhas do arquivo: line, full_name, email, phone, whatsapp." }
+    rate_limit: 30/min
+
+  - id: import_account_matches
+    description: Para cada linha de um CSV de empresas, o cadastro que ela repete (se houver).
+    sql: |
+      select r.line, m.id, m.label, m.reasons
+      from jsonb_to_recordset(:rows::jsonb) as r(line int, legal_name text, trade_name text, tax_id text)
+      cross join lateral (
+        select * from sales_account_matches(r.legal_name, r.trade_name, r.tax_id, null)
+        order by cardinality(reasons) desc, label, id limit 1
+      ) m
+      order by r.line
+      limit 1000
+    args:
+      rows: { type: json, required: true, description: "Linhas do arquivo: line, legal_name, trade_name, tax_id." }
+    rate_limit: 30/min
+
+  - id: import_result
+    description: Resultado de uma importação de CSV.
+    sql: |
+      select id, kind, created, updated, skipped, failed, details from crm_imports where id = :import_id and deleted_at is null order by id
+    args:
+      import_id: { type: uuid, required: true, description: Id da importação. }
+    rate_limit: 120/min
+
 actions:
   - id: create_opportunity
     description: Cria uma oportunidade no pipeline comercial.
@@ -1899,6 +2283,9 @@ actions:
       quote_id: { type: uuid, required: true, description: Id do orçamento. }
       client_ref: { type: text, optional: true, default: "", description: "Chave idempotente do pedido (UUID); omitida, não há idempotência." }
     assertions:
+      - id: not_expired
+        sql: "select not exists (select 1 from quotes where id = :quote_id and status = 'sent' and valid_until < sales_today())"
+        error: { code: QUOTE_EXPIRED, message: Orçamento vencido. Renove a validade antes de aceitar. }
       - id: accepted
         sql: "select sales_accept_quote(:quote_id, nullif(:client_ref, '')::uuid)"
         error: { code: ACCEPT_FAILED, message: Não foi possível aceitar o orçamento. }
@@ -2545,6 +2932,127 @@ actions:
         sql: "select sales_convert_lead(:id)"
         error: { code: LEAD_NOT_QUALIFIED, message: Só leads qualificados podem ser convertidos. }
     rate_limit: 30/min
+
+  - id: import_contacts
+    description: Importa contatos de um CSV já revisado; confere cada linha de novo e grava o resultado (idempotente pelo id da importação).
+    kind: transaction
+    require: sales
+    args:
+      import_id: { type: uuid, required: true, description: "Id novo por importação; repetir o mesmo id não importa duas vezes." }
+      rows: { type: json, required: true, description: "Até 1000 linhas: line, values, decision (skip, update, create)." }
+    assertions:
+      - id: imported
+        sql: "select sales_import_contacts(:import_id, :rows::jsonb)"
+        error: { code: IMPORT_FAILED, message: "Arquivo inválido. Envie de 1 a 1000 linhas." }
+    rate_limit: 10/min
+
+  - id: import_accounts
+    description: Importa empresas de um CSV já revisado; confere cada linha de novo e grava o resultado (idempotente pelo id da importação).
+    kind: transaction
+    require: sales
+    args:
+      import_id: { type: uuid, required: true, description: "Id novo por importação; repetir o mesmo id não importa duas vezes." }
+      rows: { type: json, required: true, description: "Até 1000 linhas: line, values, decision (skip, update, create)." }
+    assertions:
+      - id: imported
+        sql: "select sales_import_accounts(:import_id, :rows::jsonb)"
+        error: { code: IMPORT_FAILED, message: "Arquivo inválido. Envie de 1 a 1000 linhas." }
+    rate_limit: 10/min
+
+  - id: merge_contacts
+    description: "Mescla dois contatos: o principal fica com os valores escolhidos, o outro é arquivado e seus vínculos passam para o principal."
+    kind: transaction
+    args:
+      keep_id: { type: uuid, required: true, description: Contato que permanece. }
+      drop_id: { type: uuid, required: true, description: Contato que será arquivado. }
+      fields: { type: json, required: true, description: "Valores escolhidos (full_name, job_title, email, phone, whatsapp, instagram_handle); cada um deve vir de um dos dois contatos." }
+    assertions:
+      - id: allowed
+        sql: "select has_group('sales-manager') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Só gerentes de vendas podem mesclar cadastros. }
+      - id: merged
+        sql: "select sales_merge_contacts(:keep_id, :drop_id, :fields::jsonb)"
+        error: { code: MERGE_FAILED, message: "Não foi possível mesclar. Confira se os dois contatos ainda existem." }
+    rate_limit: 30/min
+
+  - id: merge_accounts
+    description: "Mescla duas empresas: a principal fica com os valores escolhidos, a outra é arquivada e seus contatos, negócios, orçamentos e pedidos passam para a principal."
+    kind: transaction
+    args:
+      keep_id: { type: uuid, required: true, description: Empresa que permanece. }
+      drop_id: { type: uuid, required: true, description: Empresa que será arquivada. }
+      fields: { type: json, required: true, description: "Valores escolhidos (legal_name, trade_name, tax_id, segment, status, payment_terms); cada um deve vir de uma das duas empresas." }
+    assertions:
+      - id: allowed
+        sql: "select has_group('sales-manager') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Só gerentes de vendas podem mesclar cadastros. }
+      - id: merged
+        sql: "select sales_merge_accounts(:keep_id, :drop_id, :fields::jsonb)"
+        error: { code: MERGE_FAILED, message: "Não foi possível mesclar. Confira se as duas empresas ainda existem." }
+    rate_limit: 30/min
+
+  - id: update_activity
+    description: Edita uma atividade (assunto, tipo, prazo, conclusão e vínculos). Só quem a criou ou um gerente.
+    kind: transaction
+    require: sales
+    args:
+      id: { type: uuid, required: true, description: Atividade. }
+      kind: { type: enum, ref: activities.kind, required: true, description: Tipo. }
+      subject: { type: text, required: true, max_length: 240, description: Assunto. }
+      notes: { type: text, optional: true, max_length: 4000, description: Notas. }
+      due_at: { type: timestamp, optional: true, description: Prazo. }
+      done_at: { type: timestamp, optional: true, description: Conclusão. }
+      account_id: { type: uuid, optional: true, description: Empresa. }
+      contact_id: { type: uuid, optional: true, description: Contato. }
+    assertions:
+      - id: has_subject
+        sql: "select length(trim(:subject)) > 0"
+        error: { code: SUBJECT_REQUIRED, message: Informe o assunto da atividade. }
+      - id: editable
+        sql: "select sales_can_edit_activity(:id)"
+        error: { code: FORBIDDEN, message: Só quem criou a atividade ou um gerente pode editá-la. }
+    mutations:
+      - kind: update
+        table: activities
+        where: "id = :id"
+        set:
+          kind: ":kind"
+          subject: ":subject"
+          notes: ":notes"
+          due_at: ":due_at"
+          done_at: ":done_at"
+          account_id: ":account_id"
+          contact_id: ":contact_id"
+    rate_limit: 120/min
+
+  - id: delete_activity
+    description: Exclui uma atividade. Só quem a criou ou um gerente.
+    kind: transaction
+    require: sales
+    args:
+      id: { type: uuid, required: true, description: Atividade. }
+    assertions:
+      - id: editable
+        sql: "select sales_can_edit_activity(:id)"
+        error: { code: FORBIDDEN, message: Só quem criou a atividade ou um gerente pode excluí-la. }
+    mutations:
+      - kind: delete
+        table: activities
+        where: "id = :id"
+    rate_limit: 60/min
+
+  - id: renew_quote
+    description: Renova a validade de um orçamento enviado (a nova data não pode estar no passado) e registra uma nota.
+    kind: transaction
+    require: sales
+    args:
+      quote_id: { type: uuid, required: true, description: Orçamento. }
+      valid_until: { type: date, required: true, description: Nova validade. }
+    assertions:
+      - id: renewed
+        sql: "select sales_renew_quote(:quote_id, :valid_until)"
+        error: { code: NOT_RENEWABLE, message: "Só orçamentos enviados podem ser renovados, com validade de hoje em diante." }
+    rate_limit: 60/min
 
 exports:
   - name: sales_health_v1

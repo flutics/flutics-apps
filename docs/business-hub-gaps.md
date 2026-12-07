@@ -104,13 +104,23 @@ Walked end to end against a local server (lead, qualify, convert, quote, send, d
 | C4 | Sending a quote left the deal at lead or qualified. | Fixed: sending moves an early deal to proposal |
 | C5 | Accepting a quote left the company as prospect forever. | Fixed: an accepted quote makes the prospect an active customer |
 | C6 | A discarded lead could never come back. | Fixed: Reabrir returns it to new |
-| C7 | Contacts CSV import, duplicate merge for companies and contacts (also gap 8). | Open: needs new screens |
-| C8 | Activities cannot be edited, rescheduled or deleted after they are logged; no calendar or reminder (gap 9). | Open: needs an edit drawer and calendar view |
-| C9 | A quote past its validity date can still be accepted. The pipeline flags it, but nothing stops it and a sent quote cannot be revised. | Open: needs a "revise quote" flow on Quote detail |
-| C10 | A declined quote leaves the deal open with no prompt to follow up or mark it lost. | Open: needs a prompt on Quote detail |
-| C11 | Saving a company or contact by hand does not warn about a same-name or same-email record. | Open: needs a warning in the form, then merge (C7) |
+| C7 | Contacts CSV import, duplicate merge for companies and contacts (also gap 8). | Fixed: `import_contacts` / `import_accounts` check every row on the server and follow the per-row choice; Duplicados lists pairs from the database and `merge_contacts` / `merge_accounts` (sales managers) move the history to the kept record |
+| C8 | Activities cannot be edited, rescheduled or deleted after they are logged; no calendar or reminder (gap 9). | Fixed: `update_activity` and `delete_activity` (author or manager) and a week/month calendar that asks the server for the visible dates; reminders stay open (need a core scheduler) |
+| C9 | A quote past its validity date can still be accepted. The pipeline flags it, but nothing stops it and a sent quote cannot be revised. | Fixed: a sent quote past its date is `expired` (derived), `accept_quote` refuses it and `renew_quote` sets a new date and logs a note; revising lines on a sent quote stays open |
+| C10 | A declined quote leaves the deal open with no prompt to follow up or mark it lost. | Fixed: the declined quote offers a follow-up task or marking the deal lost with a reason (existing `log_activity` and `move_opportunity`) |
+| C11 | Saving a company or contact by hand does not warn about a same-name or same-email record. | Fixed in the forms: `contacts_match` / `accounts_match` warn while typing. Open: the save actions still accept an exact duplicate from an API caller (see below) |
 
-Behavior test: `tests/behavior/sales-crm-flow.sh`.
+Behavior tests: `tests/behavior/sales-crm-flow.sh` (C1 to C6) and `sales-crm-import.sh`, `sales-crm-merge.sh`, `sales-crm-activities.sh`, `sales-crm-quote-expiry.sh`, `sales-crm-duplicate-warning.sh` (C7 to C11).
+
+### CRM screens: what was built
+
+Matching lives once in SQL (`sales_contact_matches`, `sales_account_matches`: e-mail, last 10 phone digits, tax id digits, name without accents or legal suffix) and is shared by the form warning, the import review, the import itself and the duplicate finder, so they agree. `apps/sales/src/domain/crmDedupe.ts` keeps only the same rules for rows of one file.
+
+- **CSV import.** `import_contacts` / `import_accounts` take an import id and up to 1000 rows with an optional decision (skip, update, create). The server validates and matches each row itself (a row with a match and no decision is skipped), isolates a bad row so it does not stop the others, and records counts and per-row errors in `crm_imports` (read by `import_result`). A retry with the same import id changes nothing. The review step asks `import_contact_matches` / `import_account_matches`. Unlike the first plan, there are no unique indexes on e-mail or tax id: they would reject saves the user is allowed to confirm.
+- **Duplicates and merge.** `contact_duplicate_pairs` / `account_duplicate_pairs` (500 pairs) feed the finder; `merge_contacts` / `merge_accounts` need `sales-manager` or `ops-admin`, accept only picks that equal one of the two records and sit on an allow-list, soft-delete the loser, repoint activities, deals, quotes, links (and for companies orders, converted leads and addresses) and write a note on the kept record. The owner is not pickable.
+- **Activities.** `update_activity` / `delete_activity` are limited to the author, `sales-manager` and `ops-admin` (RLS on delete matches). The calendar uses `activities_list` with `due_from` / `due_to`.
+- **Quotes.** `expired` is derived in `quotes_list` and `quote_detail` (sent and `valid_until` before today in the workspace time zone); `accept_quote` refuses with QUOTE_EXPIRED; `renew_quote` needs a sent quote and a date from today on.
+- **Known limits.** `save_contact` / `save_account` still accept an exact duplicate when called through the API: `merge_data` has no `allow_duplicate` flag, and a database trigger would also block the inbox and `create_contact_v1`. Merge repoints only Sales rows; Billing clients and Inbox conversations that point at the loser keep their reference. The finder compares with sequential scans (fine for thousands of rows, add expression indexes beyond that). Reminders need a core scheduler.
 
 ## ERP audit: purchase to stock to sale to cash
 

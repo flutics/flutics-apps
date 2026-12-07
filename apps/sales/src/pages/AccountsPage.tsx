@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, Typography, theme } from 'antd';
-import { DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
-import { Link, toast, useQuery } from '@flutics/sdk';
+import { DownloadOutlined, MergeCellsOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { Link, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { useDebounced, useRefetchOnChange } from '../flutics-ui';
 import { AccountForm, AccountImport } from '../components/crmForms';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback } from '../components/ui';
@@ -75,8 +75,14 @@ export function AccountsPage() {
             >
               Exportar CSV
             </Button>
+            <Button icon={<MergeCellsOutlined />} onClick={() => navigateApp('/duplicados/empresas')}>
+              Duplicados
+            </Button>
             <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
               Importar CSV
+            </Button>
+            <Button icon={<UploadOutlined />} onClick={() => navigateApp('/empresas/importar')}>
+              Importar com revisão
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
               Nova empresa
