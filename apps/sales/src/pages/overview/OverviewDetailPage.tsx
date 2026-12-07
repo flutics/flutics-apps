@@ -2,6 +2,10 @@ import { Table, theme } from 'antd';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid } from '../../components/ui';
 import { formatMinor, tabularNums } from '../../utils/formatMoney';
 import { ORDER_STATUS_LABEL, ORDER_STATUS_TONE, MAKE_POLICY_LABEL, formatDatePt, formatQty } from '../../utils/labels';
+import { Link } from '@flutics/sdk';
+import { DEMO_WORK_ORDERS } from '../production/demo';
+import { workOrderForLine } from '../production/model';
+import { WoPill, workOrderPath } from '../production/shared';
 import { DEMO_ORDERS } from './demo';
 import { MarginCell, pctText } from './OverviewPage';
 import { STAGES, currentStage, lineResults, lineStages, orderMoney, orderProgress, stageDate, type LineResult } from './model';
@@ -67,7 +71,16 @@ export function OverviewDetailPage({ orderId }: { orderId: string }) {
             columns={[
               { title: 'Item', key: 'i', render: (_: unknown, r) => (<><div style={{ fontWeight: 600 }}>{r.line.product_name}</div><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.line.product_code} · {MAKE_POLICY_LABEL[r.line.make_policy]}</div></>) },
               { title: 'Andamento', key: 'r', width: 230, render: (_: unknown, r) => <Rail compact value={lineStages(r.line)} />, },
-              { title: 'Etapa', key: 'cur', render: (_: unknown, r) => { const c = currentStage(r.line); return c ? STAGES.find((s) => s.key === c)?.label : <Pill tone="success">Entregue</Pill>; } },
+              { title: 'Etapa', key: 'cur', render: (_: unknown, r) => {
+                const c = currentStage(r.line);
+                const wo = workOrderForLine(DEMO_WORK_ORDERS, r.line.id);
+                return (
+                  <>
+                    {c ? STAGES.find((s) => s.key === c)?.label : <Pill tone="success">Entregue</Pill>}
+                    {wo && <div style={{ fontSize: 12, display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}><Link to={workOrderPath(wo.id)} style={{ whiteSpace: 'nowrap' }}>{wo.number}</Link><WoPill status={wo.status} /></div>}
+                  </>
+                );
+              } },
               { title: 'Qtd.', key: 'q', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatQty(r.line.qty) },
               { title: 'Preço', key: 'p', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.line.unit_price_minor) },
               { title: 'Custo unit.', key: 'c', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.line.unit_cost_minor) },

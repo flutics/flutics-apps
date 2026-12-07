@@ -18,6 +18,9 @@ import { ContactsPage } from './pages/ContactsPage';
 import { ContactDetailPage } from './pages/ContactDetailPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ActivitiesPage } from './pages/ActivitiesPage';
+import { ProductionPage } from './pages/production/ProductionPage';
+import { WorkOrderPage } from './pages/production/WorkOrderPage';
+import { CapacityPage } from './pages/production/CapacityPage';
 
 function decodeSeg(seg: string): string {
   try {
@@ -44,6 +47,10 @@ function Router() {
   const overviewMatch = p.match(/^\/acompanhamento\/([^/]+)\/?$/);
   if (overviewMatch) return <OverviewDetailPage orderId={decodeSeg(overviewMatch[1])} />;
   if (p === '/acompanhamento') return <OverviewPage />;
+  const woMatch = p.match(/^\/producao\/ordens\/([^/]+)\/?$/);
+  if (woMatch) return <WorkOrderPage id={decodeSeg(woMatch[1])} />;
+  if (p === '/producao/capacidade') return <CapacityPage />;
+  if (p === '/producao' || p.startsWith('/producao/')) return <ProductionPage />;
   if (p === '/relatorios') return <ReportsPage />;
   if (p === '/leads') return <LeadsPage />;
   if (p === '/atividades' || p.startsWith('/atividades/')) return <ActivitiesPage />;
