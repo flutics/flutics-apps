@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Input, Space, Table, Typography, theme } from 'antd';
-import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
-import { Link, toast, useQuery } from '@flutics/sdk';
+import { DownloadOutlined, MergeCellsOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { Link, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { EntityAvatar } from '../components/EntityAvatar';
 import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
 import { useDebounced, useRefetchOnChange } from '../flutics-ui';
@@ -53,6 +53,12 @@ export function ContactsPage() {
               }}
             >
               Exportar CSV
+            </Button>
+            <Button icon={<MergeCellsOutlined />} onClick={() => navigateApp('/duplicados')}>
+              Duplicados
+            </Button>
+            <Button icon={<UploadOutlined />} onClick={() => navigateApp('/contatos/importar')}>
+              Importar CSV
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
               Novo contato
