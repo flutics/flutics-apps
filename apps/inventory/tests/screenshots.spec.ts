@@ -1,9 +1,9 @@
 import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { fileURLToPath } from 'node:url';
+import { shotsDir } from '../../../tools/shots';
 
-// SHOT_SET=before|after picks the output folder under docs/screenshots/.
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs/screenshots', process.env.SHOT_SET ?? 'after');
+// SHOT_SET=before|after picks the output folder under ~/screenshots/inventory/.
+const dir = shotsDir('inventory', process.env.SHOT_SET ?? 'after');
 const base = 'http://127.0.0.1:5199/';
 
 const views = [
