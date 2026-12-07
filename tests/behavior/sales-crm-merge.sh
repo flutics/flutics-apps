@@ -48,8 +48,9 @@ act sales merge_accounts "{\"keep_id\":\"$KA\",\"drop_id\":\"$DA\",\"fields\":{\
 expect "the archived company leaves the list" "$(qry sales accounts_list "{\"q\":\"gemea $T\"}" | cnt)" "0"
 expect "the kept company takes the picked values, and the document brings its type" "$(qry sales account_detail "{\"account_id\":\"$KA\"}" | jq -r '[.legal_name,.trade_name,.tax_id_type,.payment_terms,.status]|join(",")')" "Casa Gêmea $T Ltda,Gêmea $T,cnpj,28 dias,active"
 expect "quotes and orders move to the kept company" "$(qry sales quotes_list "{\"account_id\":\"$KA\"}" | cnt)$(qry sales orders_list "{\"account_id\":\"$KA\"}" | jq -s '[.[]|select(.id=="'$O'")]|length')" "11"
-expect "activities and addresses move over, and the default stays single" "$(qry sales activities_list "{\"account_id\":\"$KA\"}" | jq -c 'select(.subject=="Visita na gêmea '$T'")' | cnt)$(qry sales addresses_list "{\"account_id\":\"$KA\"}" | jq -r 'select(.city=="Bento Gonçalves")|.is_default' | tr '\n' ',')" "1false,"
+expect "activities and addresses move over, and the dropped default carries over when the kept company has none" "$(qry sales activities_list "{\"account_id\":\"$KA\"}" | jq -c 'select(.subject=="Visita na gêmea '$T'")' | cnt)$(qry sales addresses_list "{\"account_id\":\"$KA\"}" | jq -r 'select(.city=="Bento Gonçalves")|.is_default' | tr '\n' ',')" "1true,"
 expect "a contact linked to both keeps one link and the other contact moves over" "$(qry sales account_contacts "{\"account_id\":\"$KA\"}" | cnt)" "2"
+expect "the dropped company's primary contact stays primary when the kept one had none" "$(qry sales account_contacts "{\"account_id\":\"$KA\"}" | jq -r 'select(.is_primary)|.contact_id')" "$C1"
 expect "the merge leaves a note" "$(qry sales activities_list "{\"account_id\":\"$KA\"}" | jq -c 'select(.subject=="Empresas mescladas")' | cnt)" "1"
 # ---- who may merge: a salesperson who is not a manager cannot
 if FLUTICS_EMAIL=alex@acme.test login; then
