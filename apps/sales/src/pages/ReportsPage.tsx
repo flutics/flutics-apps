@@ -11,14 +11,14 @@ function Bars({ rows, color }: { rows: { label: string; value: number; note?: st
   const { token } = theme.useToken();
   const max = Math.max(1, ...rows.map((r) => r.value));
   return (
-    <div style={{ display: 'grid', gap: 10 }}>
+    <div role="list" style={{ display: 'grid', gridTemplateColumns: 'minmax(64px, 110px) 1fr auto', alignItems: 'center', gap: '10px 12px' }}>
       {rows.map((r) => (
-        <div key={r.label} style={{ display: 'grid', gridTemplateColumns: '64px 1fr auto', alignItems: 'center', gap: 12 }}>
+        <div role="listitem" key={r.label} style={{ display: 'contents' }}>
           <span style={{ fontSize: 13, color: token.colorTextSecondary }}>{r.label}</span>
-          <div style={{ background: token.colorFillQuaternary, borderRadius: 6, height: 14 }} role="img" aria-label={`${r.label}: ${r.note ?? r.value}`}>
+          <div style={{ background: token.colorFillQuaternary, borderRadius: 6, height: 14 }} aria-hidden="true">
             <div style={{ width: `${(r.value / max) * 100}%`, background: color, height: '100%', borderRadius: 6 }} />
           </div>
-          <span style={{ ...tabularNums, fontSize: 13, minWidth: 96, textAlign: 'right' }}>{r.note ?? r.value}</span>
+          <span style={{ ...tabularNums, fontSize: 13, textAlign: 'right' }}>{r.note ?? r.value}</span>
         </div>
       ))}
     </div>
@@ -36,7 +36,7 @@ export function ReportsPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <PageHeader title="Relatórios" subtitle="Previsão, receita e desempenho do time nos últimos seis meses." />
+      <PageHeader title="Relatórios" subtitle="Previsão dos próximos quatro meses; receita e desempenho dos últimos seis." />
       <MetricStrip
         items={[
           { label: 'Previsão ponderada (4 meses)', value: formatMinor(forecast) },
@@ -45,7 +45,7 @@ export function ReportsPage() {
           { label: 'Orçamentos aceitos', value: `${pct(accepted, sent - accepted)}%` },
         ]}
       />
-      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))' }}>
+      <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))' }}>
         <Panel title="Previsão por mês de fechamento">
           <Bars color={token.colorPrimary} rows={FORECAST_BY_MONTH.map((m) => ({ label: m.month, value: m.weighted, note: formatMinor(m.weighted) }))} />
           <div style={{ fontSize: 12, color: token.colorTextTertiary, marginTop: 12 }}>Valor das oportunidades abertas vezes a probabilidade, pela data de fechamento prevista.</div>
