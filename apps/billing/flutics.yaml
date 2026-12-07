@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.6
+version: 0.2.7
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -827,7 +827,7 @@ actions:
     require: finance
     table: clients
     args:
-      id: { optional: true }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       legal_name: {}
       trade_name: { optional: true }
       tax_id_type: { optional: true }
@@ -1009,7 +1009,7 @@ actions:
     kind: transaction
     require: finance
     args:
-      id: { type: uuid, optional: true }
+      id: { type: uuid, optional: true, description: "Id da conta; para criar, informe um UUID novo." }
       supplier: { type: text, required: true, max_length: 240 }
       document: { type: text, optional: true, default: "", max_length: 120 }
       category: { type: text, optional: true, default: "", max_length: 80 }
