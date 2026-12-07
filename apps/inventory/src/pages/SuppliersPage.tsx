@@ -31,7 +31,7 @@ function SupplierList() {
 
   const create = async () => {
     const v = await form.validateFields();
-    const res = await run('save_supplier', { ...v, name: String(v.name).trim(), status: v.status ?? 'active' }, { success: 'Fornecedor cadastrado', refetch: [list] });
+    const res = await run('save_supplier', { id: crypto.randomUUID(), ...v, name: String(v.name).trim(), status: v.status ?? 'active' }, { success: 'Fornecedor cadastrado', refetch: [list] });
     if (res) {
       form.resetFields();
       setCreating(false);

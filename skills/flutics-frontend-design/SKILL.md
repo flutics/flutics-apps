@@ -43,11 +43,11 @@ User-visible copy, docs, commits, and PR text use **Flutics** only.
 
 ## Screenshot approval pipeline (two steps)
 
-**Step 1 — Skeleton** — Approve layout and navigation only: shell, route map, page headers, panel grid, empty tables/skeletons. No dense demo data. Capture desktop + mobile, light + dark, under `apps/<slug>/docs/screenshots/skeleton/`.
+**Step 1 — Skeleton** — Approve layout and navigation only: shell, route map, page headers, panel grid, empty tables/skeletons. No dense demo data. Capture desktop + mobile, light + dark, into `~/screenshots/<slug>/` (not committed; attach to the PR description).
 
 **Step 2 — Full UI** — Load placeholder data via harness mock SDK. Screens must show empty, loading (skeleton), error (where applicable), populated, **mobile**, and **dark** (`?theme=dark`). Compare against `docs/design/mockups/` when a screen exists.
 
-Store baselines under `apps/<slug>/docs/screenshots/`. Treat unintended pixel drift in step 2 as a bug.
+Screenshots are written to `~/screenshots/<slug>/` (set `SHOTS_DIR` to change it) and attached to the PR description, never committed. Treat unintended drift against the last approved screenshots in step 2 as a bug.
 
 ## Verification
 

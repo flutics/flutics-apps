@@ -1,6 +1,6 @@
 # Flutics v1 design mockups
 
-Reference PNGs for desktop (1440×900) and mobile layouts. Compare against each app’s `docs/screenshots/` when validating design PRs.
+Reference PNGs for desktop (1440×900) and mobile layouts. Compare against the screenshots in the pull request description (generated into `~/screenshots/<app>/`, never committed) when validating design PRs.
 
 ## Sales / Vendas
 

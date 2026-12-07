@@ -1,8 +1,19 @@
 import { Table, theme } from 'antd';
+import { useQuery } from '@flutics/sdk';
+import { useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { PageHeader, Panel } from '../components/ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { BY_SOURCE, BY_TEAM, FORECAST_BY_MONTH, MONTHS, QUOTE_FUNNEL, REVENUE_BY_MONTH } from './reportsDemo';
+import { SOURCE_LABEL } from '../utils/labels';
+
+type Forecast = { month: string; weighted_minor: number; open_minor: number };
+type Revenue = { month: string; revenue_minor: number };
+type Funnel = { created: number; sent: number; accepted: number; ordered: number };
+type Owner = { owner_name: string; won: number; lost: number; won_minor: number; cycle_days: number };
+type Source = { source: string; won: number; lost: number };
+
+const MONTH_NAMES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const monthLabel = (ym: string) => MONTH_NAMES[Number(ym.slice(5, 7)) - 1] ?? ym;
 
 const pct = (a: number, b: number) => (a + b ? Math.round((a / (a + b)) * 100) : 0);
 
@@ -10,6 +21,7 @@ const pct = (a: number, b: number) => (a + b ? Math.round((a / (a + b)) * 100) :
 function Bars({ rows, color }: { rows: { label: string; value: number; note?: string }[]; color: string }) {
   const { token } = theme.useToken();
   const max = Math.max(1, ...rows.map((r) => r.value));
+  if (rows.length === 0) return <div style={{ fontSize: 13, color: token.colorTextTertiary }}>Sem dados no período.</div>;
   return (
     <div role="list" style={{ display: 'grid', gridTemplateColumns: 'minmax(64px, 110px) 1fr auto', alignItems: 'center', gap: '10px 12px' }}>
       {rows.map((r) => (
@@ -27,12 +39,30 @@ function Bars({ rows, color }: { rows: { label: string; value: number; note?: st
 
 export function ReportsPage() {
   const { token } = theme.useToken();
-  const won = BY_TEAM.reduce((s, t) => s + t.won, 0);
-  const lost = BY_TEAM.reduce((s, t) => s + t.lost, 0);
-  const wonValue = BY_TEAM.reduce((s, t) => s + t.value, 0);
-  const forecast = FORECAST_BY_MONTH.reduce((s, m) => s + m.weighted, 0);
-  const sent = QUOTE_FUNNEL[1].count;
-  const accepted = QUOTE_FUNNEL[2].count;
+  const forecastQ = useQuery<Forecast>('reports_forecast');
+  const revenueQ = useQuery<Revenue>('reports_revenue');
+  const funnelQ = useQuery<Funnel>('reports_funnel');
+  const ownerQ = useQuery<Owner>('reports_by_owner');
+  const sourceQ = useQuery<Source>('reports_by_source');
+  useRefetchOnChange(forecastQ, revenueQ, funnelQ, ownerQ, sourceQ);
+  const loading = forecastQ.loading || revenueQ.loading || funnelQ.loading || ownerQ.loading || sourceQ.loading;
+  const forecastRows = forecastQ.rows;
+  const revenueRows = revenueQ.rows;
+  const byOwner = ownerQ.rows;
+  const bySource = sourceQ.rows;
+  const funnel = funnelQ.rows[0] ?? { created: 0, sent: 0, accepted: 0, ordered: 0 };
+  const quoteFunnel = [
+    { label: 'Criados', count: Number(funnel.created) },
+    { label: 'Enviados', count: Number(funnel.sent) },
+    { label: 'Aceitos', count: Number(funnel.accepted) },
+    { label: 'Viraram pedido', count: Number(funnel.ordered) },
+  ];
+  const won = byOwner.reduce((s, t) => s + Number(t.won), 0);
+  const lost = byOwner.reduce((s, t) => s + Number(t.lost), 0);
+  const wonValue = byOwner.reduce((s, t) => s + Number(t.won_minor), 0);
+  const forecast = forecastRows.reduce((s, m) => s + Number(m.weighted_minor), 0);
+  const sent = Number(funnel.sent);
+  const accepted = Number(funnel.accepted);
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
@@ -47,45 +77,47 @@ export function ReportsPage() {
       />
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))' }}>
         <Panel title="Previsão por mês de fechamento">
-          <Bars color={token.colorPrimary} rows={FORECAST_BY_MONTH.map((m) => ({ label: m.month, value: m.weighted, note: formatMinor(m.weighted) }))} />
+          <Bars color={token.colorPrimary} rows={forecastRows.map((m) => ({ label: monthLabel(m.month), value: Number(m.weighted_minor), note: formatMinor(Number(m.weighted_minor)) }))} />
           <div style={{ fontSize: 12, color: token.colorTextTertiary, marginTop: 12 }}>Valor das oportunidades abertas vezes a probabilidade, pela data de fechamento prevista.</div>
         </Panel>
         <Panel title="Receita por mês">
-          <Bars color={token.colorSuccess} rows={MONTHS.map((m, i) => ({ label: m, value: REVENUE_BY_MONTH[i], note: formatMinor(REVENUE_BY_MONTH[i]) }))} />
+          <Bars color={token.colorSuccess} rows={revenueRows.map((m) => ({ label: monthLabel(m.month), value: Number(m.revenue_minor), note: formatMinor(Number(m.revenue_minor)) }))} />
         </Panel>
         <Panel title="Do orçamento ao pedido">
-          <Bars color={token.colorPrimary} rows={QUOTE_FUNNEL.map((q) => ({ label: q.label, value: q.count }))} />
+          <Bars color={token.colorPrimary} rows={quoteFunnel.map((q) => ({ label: q.label, value: q.count }))} />
         </Panel>
       </div>
-      <Panel title="Desempenho por equipe" padded={false} style={{ overflow: 'hidden' }}>
+      <Panel title="Desempenho por vendedor" padded={false} style={{ overflow: 'hidden' }}>
         <Table
+          loading={loading}
           size="middle"
           pagination={false}
           scroll={{ x: 560 }}
-          rowKey="team"
-          dataSource={BY_TEAM}
+          rowKey="owner_name"
+          dataSource={byOwner}
           columns={[
-            { title: 'Equipe', dataIndex: 'team' },
+            { title: 'Vendedor', dataIndex: 'owner_name' },
             { title: 'Ganhas', dataIndex: 'won', align: 'right', onCell: () => ({ style: tabularNums }) },
             { title: 'Perdidas', dataIndex: 'lost', align: 'right', onCell: () => ({ style: tabularNums }) },
-            { title: 'Vitória', key: 'rate', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => `${pct(r.won, r.lost)}%` },
+            { title: 'Vitória', key: 'rate', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => `${pct(Number(r.won), Number(r.lost))}%` },
             { title: 'Ciclo médio', dataIndex: 'cycle_days', align: 'right', onCell: () => ({ style: tabularNums }), render: (d: number) => `${d} dias` },
-            { title: 'Valor ganho', dataIndex: 'value', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
+            { title: 'Valor ganho', dataIndex: 'won_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
           ]}
         />
       </Panel>
       <Panel title="Resultado por origem" padded={false} style={{ overflow: 'hidden' }}>
         <Table
+          loading={loading}
           size="middle"
           pagination={false}
           scroll={{ x: 420 }}
           rowKey="source"
-          dataSource={BY_SOURCE}
+          dataSource={bySource}
           columns={[
-            { title: 'Origem', dataIndex: 'source' },
+            { title: 'Origem', dataIndex: 'source', render: (v: string) => SOURCE_LABEL[v] ?? v },
             { title: 'Ganhas', dataIndex: 'won', align: 'right', onCell: () => ({ style: tabularNums }) },
             { title: 'Perdidas', dataIndex: 'lost', align: 'right', onCell: () => ({ style: tabularNums }) },
-            { title: 'Vitória', key: 'rate', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => `${pct(r.won, r.lost)}%` },
+            { title: 'Vitória', key: 'rate', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => `${pct(Number(r.won), Number(r.lost))}%` },
           ]}
         />
       </Panel>

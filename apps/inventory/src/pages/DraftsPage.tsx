@@ -7,7 +7,7 @@ import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { saveCsv } from '../utils/csv';
 import { savePdf } from '../utils/pdf';
-import { DRAFT_ORIGIN, DRAFT_STATUS, LINE_REASON, formatDate, formatQty, relativeTime } from '../utils/labels';
+import { DRAFT_ORIGIN, DRAFT_STATUS, LINE_REASON, formatDate, formatQty, isLateOrder, relativeTime } from '../utils/labels';
 import { formatMinor } from '../utils/money';
 
 type Row = Record<string, unknown>;
@@ -26,6 +26,8 @@ export function DraftsPage() {
   const list = useQuery<Row>('drafts_list', { status: 'all' });
   const { run, busy } = useRun();
 
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const lateCount = list.rows.filter((d) => isLateOrder(d.status, d.expected_on, today)).length;
   const rows = list.rows.filter((d) => scope === 'all' || OPEN.includes(String(d.status)));
   const selected = draftId ?? (mobile ? undefined : String(rows[0]?.id ?? list.rows[0]?.id ?? ''));
 
@@ -44,7 +46,7 @@ export function DraftsPage() {
           value={scope}
           onChange={(v) => setScope(v as 'open' | 'all')}
           options={[
-            { value: 'open', label: `Abertas · ${list.rows.filter((d) => OPEN.includes(String(d.status))).length}` },
+            { value: 'open', label: `Abertas · ${list.rows.filter((d) => OPEN.includes(String(d.status))).length}${lateCount ? ` (${lateCount} atrasadas)` : ''}` },
             { value: 'all', label: 'Todas' },
           ]}
         />
@@ -65,11 +67,14 @@ export function DraftsPage() {
               <RowCard key={String(d.id)} active={String(d.id) === selected} onClick={() => navigateApp(`/minutas/${String(d.id)}`)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
                   <span style={{ fontWeight: 650, ...tabular }}>{String(d.number)}</span>
-                  <Pill tone={st.tone}>{st.label}</Pill>
+                  <span style={{ display: 'flex', gap: 6 }}>
+                    {isLateOrder(d.status, d.expected_on, today) && <Pill tone="danger">Atrasada</Pill>}
+                    <Pill tone={st.tone}>{st.label}</Pill>
+                  </span>
                 </div>
                 <div style={{ fontSize: 13, marginTop: 4, color: d.supplier ? token.colorText : token.colorWarning }}>{d.supplier ? String(d.supplier) : 'Sem fornecedor'}</div>
                 <div style={{ ...tabular, fontSize: 12, color: token.colorTextTertiary, marginTop: 2 }}>
-                  {formatMinor(Number(d.total_minor ?? 0), String(d.currency ?? 'BRL'))} · {relativeTime(d.updated_at)}
+                  {formatMinor(Number(d.total_minor ?? 0), String(d.currency ?? 'BRL'))} · {d.expected_on && OPEN.includes(String(d.status)) ? `Previsão ${formatDate(d.expected_on)}` : relativeTime(d.updated_at)}
                 </div>
               </RowCard>
             );
