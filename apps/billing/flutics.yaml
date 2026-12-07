@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.8
+version: 0.2.9
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -1098,6 +1098,21 @@ exports:
       overdue: int
       due_soon: int
       updated_at: timestamp
+
+  - name: order_payments_v1
+    description: Total pago e data do último pagamento por pedido de venda (pagamentos lançados, sem estornos).
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select p.sales_order_id, coalesce(sum(p.amount_minor), 0)::bigint as paid_minor, max(p.paid_at) as paid_at, count(*)::int as payments
+      from payments p
+      where p.deleted_at is null and p.status = 'posted' and p.reverses_id is null and p.sales_order_id is not null
+      group by p.sales_order_id
+    columns:
+      sales_order_id: uuid
+      paid_minor: bigint
+      paid_at: timestamp
+      payments: int
 
   - name: order_billing_v1
     description: Situação de faturamento por linha de pedido (billed/open/paid) para o app Vendas.

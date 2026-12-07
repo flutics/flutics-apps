@@ -1,13 +1,42 @@
-// Order overview: row shapes mirror the real tables, derivations are pure so they can move to queries later.
-export type StageKey = 'sold' | 'paid' | 'reserved' | 'production' | 'awaiting' | 'delivered';
+// Order overview: one row per order line from the `order_overview` query; derivations are pure.
+// "Em produção" is not a stage: there are no work orders yet, so it is not faked.
+export type StageKey = 'sold' | 'paid' | 'reserved' | 'awaiting' | 'delivered';
 export const STAGES: { key: StageKey; label: string }[] = [
   { key: 'sold', label: 'Vendido' },
   { key: 'paid', label: 'Pago' },
   { key: 'reserved', label: 'Peças reservadas' },
-  { key: 'production', label: 'Em produção' },
   { key: 'awaiting', label: 'Aguardando entrega' },
   { key: 'delivered', label: 'Entregue' },
 ];
+
+/** Row shape of the `order_overview` query (bigint and numeric may arrive as strings). */
+export type OverviewRow = {
+  order_id: string;
+  number: string;
+  status: string;
+  currency: string;
+  confirmed_at: string | null;
+  promised_date: string | null;
+  customer: string;
+  line_id: string;
+  line_no: number | string;
+  product_code: string;
+  product_name: string;
+  make_policy: 'make' | 'resell' | 'buy';
+  qty: number | string;
+  unit_price_minor: number | string;
+  tax_minor: number | string;
+  line_total_minor: number | string;
+  unit_cost_minor: number | string | null;
+  freight_minor: number | string;
+  paid: boolean;
+  paid_at: string | null;
+  reserved: boolean;
+  reserved_at: string | null;
+  shipped_at: string | null;
+  delivered: boolean;
+  delivered_at: string | null;
+};
 
 export type OverviewLine = {
   id: string;
@@ -17,19 +46,17 @@ export type OverviewLine = {
   make_policy: 'make' | 'resell' | 'buy';
   qty: number;
   unit_price_minor: number;
-  discount_bp: number;
   tax_minor: number;
   line_total_minor: number;
-  /** items.std_cost_minor of the product's stock item; sales_order_lines has no cost column yet. */
+  /** Snapshot taken at confirmation; null when the item had no cost then. */
   unit_cost_minor: number | null;
-  paid_minor: number; // billing order_billing_v1
+  freight_minor: number;
+  paid: boolean;
   paid_at: string | null;
-  reserved_pct: number; // line_status.reserved_pct
-  reserved_complete_at: string | null; // line_progress_v1
-  finished_qty: number; // line_progress_v1
-  finished_at: string | null;
+  reserved: boolean;
+  reserved_at: string | null;
   shipped_at: string | null;
-  delivered_qty: number; // sales_order_lines
+  delivered: boolean;
   delivered_at: string | null;
 };
 
@@ -39,24 +66,35 @@ export type OverviewOrder = {
   customer: string;
   status: string;
   currency: string;
-  confirmed_at: string;
+  confirmed_at: string | null;
   promised_date: string | null;
-  freight_minor: number; // shipping shipments.freight_minor, joined by sales_order_ref
   lines: OverviewLine[];
 };
 
-export type StageState = 'done' | 'pending' | 'skipped';
+/** Group the flat query rows (already ordered by order) into orders. */
+export function toOrders(rows: OverviewRow[]): OverviewOrder[] {
+  const by = new Map<string, OverviewOrder>();
+  for (const r of rows) {
+    let o = by.get(r.order_id);
+    if (!o) {
+      o = { id: r.order_id, number: r.number, customer: r.customer, status: r.status, currency: r.currency, confirmed_at: r.confirmed_at, promised_date: r.promised_date, lines: [] };
+      by.set(r.order_id, o);
+    }
+    o.lines.push({
+      id: r.line_id, line_no: Number(r.line_no), product_code: r.product_code, product_name: r.product_name, make_policy: r.make_policy,
+      qty: Number(r.qty), unit_price_minor: Number(r.unit_price_minor), tax_minor: Number(r.tax_minor), line_total_minor: Number(r.line_total_minor),
+      unit_cost_minor: r.unit_cost_minor == null ? null : Number(r.unit_cost_minor), freight_minor: Number(r.freight_minor),
+      paid: r.paid, paid_at: r.paid_at, reserved: r.reserved, reserved_at: r.reserved_at, shipped_at: r.shipped_at, delivered: r.delivered, delivered_at: r.delivered_at,
+    });
+  }
+  return [...by.values()];
+}
+
+export type StageState = 'done' | 'pending';
 
 export function lineStages(l: OverviewLine): Record<StageKey, StageState> {
   const yes = (b: boolean): StageState => (b ? 'done' : 'pending');
-  return {
-    sold: 'done',
-    paid: yes(l.paid_minor >= l.line_total_minor),
-    reserved: yes(l.reserved_pct >= 100),
-    production: l.make_policy === 'make' ? yes(l.finished_qty >= l.qty) : 'skipped',
-    awaiting: yes(!!l.shipped_at || l.delivered_qty >= l.qty),
-    delivered: yes(l.delivered_qty >= l.qty),
-  };
+  return { sold: 'done', paid: yes(l.paid), reserved: yes(l.reserved), awaiting: yes(!!l.shipped_at || l.delivered), delivered: yes(l.delivered) };
 }
 
 /** First stage a line still has to pass, with shipped-not-delivered counted as waiting; null when delivered. */
@@ -69,7 +107,7 @@ export function currentStage(l: OverviewLine): StageKey | null {
 /** Share of lines (0..1) that passed each stage. */
 export function orderProgress(o: OverviewOrder): Record<StageKey, number> {
   const out = {} as Record<StageKey, number>;
-  for (const { key } of STAGES) out[key] = o.lines.filter((l) => lineStages(l)[key] !== 'pending').length / (o.lines.length || 1);
+  for (const { key } of STAGES) out[key] = o.lines.filter((l) => lineStages(l)[key] === 'done').length / (o.lines.length || 1);
   return out;
 }
 
@@ -78,10 +116,10 @@ export function ordersAtStage(orders: OverviewOrder[], stage: StageKey | 'all'):
   return orders.filter((o) => o.lines.some((l) => (currentStage(l) ?? 'delivered') === stage));
 }
 
-/** Latest date at which every line passed the stage; null while any line has not. */
+/** Latest date at which every line passed the stage; null while any line has not or the date was not recorded. */
 export function stageDate(o: OverviewOrder, key: StageKey): string | null {
   if (o.lines.some((l) => lineStages(l)[key] === 'pending')) return null;
-  const dates: (string | null)[] = o.lines.map((l) => ({ sold: o.confirmed_at, paid: l.paid_at, reserved: l.reserved_complete_at, production: l.finished_at, awaiting: l.shipped_at, delivered: l.delivered_at })[key]);
+  const dates = o.lines.map((l) => ({ sold: o.confirmed_at, paid: l.paid_at, reserved: l.reserved_at, awaiting: l.shipped_at, delivered: l.delivered_at })[key]);
   const real = dates.filter((d): d is string => !!d).sort();
   return real.length ? real[real.length - 1] : null;
 }
@@ -91,13 +129,12 @@ export type LineResult = Money & { line: OverviewLine; unitMargin: number | null
 
 const pct = (profit: number, revenue: number) => (revenue > 0 ? profit / revenue : null);
 
-/** Per-line result; the order's freight is spread by revenue so line results add up to the order's. */
+/** Per-line result; freight is the line's share of its shipments, so line results add up to the order's. */
 export function lineResults(o: OverviewOrder): LineResult[] {
-  const total = o.lines.reduce((s, l) => s + l.line_total_minor, 0);
   return o.lines.map((line) => {
     const known = line.unit_cost_minor != null;
     const cogs = Math.round((line.unit_cost_minor ?? 0) * line.qty);
-    const delivery = total > 0 ? Math.round((o.freight_minor * line.line_total_minor) / total) : 0;
+    const delivery = line.freight_minor;
     const profit = line.line_total_minor - cogs - delivery - line.tax_minor;
     return {
       line,

@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Segmented, Table, theme } from 'antd';
-import { Link } from '@flutics/sdk';
+import { Link, useQuery } from '@flutics/sdk';
+import { useRefetchOnChange } from '../../flutics-ui';
 import { MetricStrip } from '../../components/MetricStrip';
 import { ListSegmentTabs } from '../../components/ListSegmentTabs';
-import { EmptyState, PageHeader, Panel } from '../../components/ui';
+import { EmptyState, PageHeader, Panel, queryFallback } from '../../components/ui';
 import { formatMinor, tabularNums } from '../../utils/formatMoney';
 import { formatDateShort } from '../../utils/labels';
-import { DEMO_ORDERS } from './demo';
-import { STAGES, orderMoney, orderProgress, ordersAtStage, profitByProduct, type OverviewOrder, type StageKey } from './model';
+import { STAGES, orderMoney, orderProgress, ordersAtStage, profitByProduct, toOrders, type OverviewOrder, type OverviewRow, type StageKey } from './model';
 import { Rail } from './Rail';
 
 export const pctText = (m: number | null) => (m == null ? '—' : `${(m * 100).toFixed(1).replace('.', ',')}%`);
@@ -27,8 +27,12 @@ export function OverviewPage() {
   const { token } = theme.useToken();
   const [stage, setStage] = useState<StageKey | 'all'>('all');
   const [profitBy, setProfitBy] = useState<'order' | 'product'>('order');
-  const orders = DEMO_ORDERS;
+  const result = useQuery<OverviewRow>('order_overview', { limit: 200 });
+  useRefetchOnChange(result);
+  const orders = useMemo(() => toOrders(result.rows), [result.rows]);
   const rows = useMemo(() => ordersAtStage(orders, stage), [orders, stage]);
+  const fallback = queryFallback(result, 'Acompanhamento');
+  if (fallback) return fallback;
   const tabs = [{ key: 'all', label: `Todos · ${orders.length}` }, ...STAGES.map((s) => ({ key: s.key, label: `${s.label} · ${ordersAtStage(orders, s.key).length}` }))];
   const open = orders.filter((o) => orderProgress(o).delivered < 1);
   const total = orders.map(orderMoney);
@@ -49,12 +53,13 @@ export function OverviewPage() {
       </div>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         <Table<OverviewOrder>
+          loading={result.loading}
           size="middle"
           pagination={false}
           rowKey="id"
           dataSource={rows}
           scroll={{ x: 880 }}
-          locale={{ emptyText: <EmptyState title="Nenhum pedido nesta etapa" description="Escolha outra etapa para ver os pedidos." /> }}
+          locale={{ emptyText: <EmptyState title={orders.length ? 'Nenhum pedido nesta etapa' : 'Nenhum pedido confirmado'} description={orders.length ? 'Escolha outra etapa para ver os pedidos.' : 'Os pedidos aparecem aqui assim que são confirmados.'} /> }}
           columns={[
             {
               title: 'Pedido',

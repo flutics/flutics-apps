@@ -1,42 +1,54 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_ORDERS } from '../src/pages/overview/demo';
-import { currentStage, lineResults, orderMoney, ordersAtStage, profitByProduct, stageDate } from '../src/pages/overview/model';
+import { OVERVIEW_ROWS } from './fixtures/overviewRows';
+import { currentStage, lineResults, orderMoney, orderProgress, ordersAtStage, profitByProduct, stageDate, toOrders } from '../src/pages/overview/model';
 
 describe('order overview model', () => {
-  const byNumber = (n: string) => DEMO_ORDERS.find((o) => o.number === n)!;
+  const orders = toOrders(OVERVIEW_ROWS);
+  const byNumber = (n: string) => orders.find((o) => o.number === n)!;
 
-  it('line results add up to the order, freight included', () => {
-    for (const o of DEMO_ORDERS) {
-      const m = orderMoney(o);
-      expect(m.delivery).toBeGreaterThanOrEqual(o.freight_minor - o.lines.length);
-      expect(m.delivery).toBeLessThanOrEqual(o.freight_minor + o.lines.length);
-      expect(m.profit).toBe(m.revenue - m.cogs - m.delivery - m.taxes);
-      expect(lineResults(o).reduce((s, r) => s + r.profit, 0)).toBe(m.profit);
-    }
+  it('groups rows into orders and reads string numbers', () => {
+    expect(orders.map((o) => [o.number, o.lines.length])).toEqual([['PV-26-0001', 2], ['PV-26-0002', 2], ['PV-26-0003', 2], ['PV-26-0004', 1]]);
+    const [row] = OVERVIEW_ROWS;
+    expect(toOrders([{ ...row, qty: '10.0000', unit_cost_minor: '100000', freight_minor: '100000' }])[0].lines[0]).toMatchObject({ qty: 10, unit_cost_minor: 100000, freight_minor: 100000 });
   });
 
-  it('flags missing unit cost instead of reporting a margin', () => {
-    const r = lineResults(byNumber('PV-26-0043')).find((x) => x.line.make_policy === 'buy')!;
+  it('computes known order totals', () => {
+    const m = orderMoney(byNumber('PV-26-0001'));
+    expect(m).toMatchObject({ revenue: 3_600_000, cogs: 1_800_000, delivery: 400_000, taxes: 360_000, profit: 1_040_000, missingCost: 0 });
+    expect(m.margin).toBeCloseTo(1_040_000 / 3_600_000, 6);
+    const [a, b] = lineResults(byNumber('PV-26-0001'));
+    expect([a.profit, b.profit]).toEqual([700_000, 340_000]);
+    expect(a.unitMargin).toBe(100_000);
+  });
+
+  it('flags a missing cost instead of reporting a margin', () => {
+    const r = lineResults(byNumber('PV-26-0003')).find((x) => x.line.make_policy === 'buy')!;
     expect(r.margin).toBeNull();
-    expect(r.missingCost).toBe(1);
+    expect(r.unitMargin).toBeNull();
+    expect(orderMoney(byNumber('PV-26-0003')).missingCost).toBe(1);
   });
 
-  it('derives the current stage, skipping production for resale lines', () => {
-    const o = byNumber('PV-26-0042');
-    expect(currentStage(o.lines[1])).toBe('awaiting');
-    expect(currentStage(byNumber('PV-26-0043').lines[0])).toBe('paid');
-    expect(currentStage(byNumber('PV-26-0038').lines[0])).toBeNull();
+  it('derives stages without a production stage', () => {
+    expect(orderProgress(byNumber('PV-26-0001'))).toEqual({ sold: 1, paid: 1, reserved: 0.5, awaiting: 0, delivered: 0 });
+    expect(currentStage(byNumber('PV-26-0001').lines[0])).toBe('awaiting');
+    expect(currentStage(byNumber('PV-26-0001').lines[1])).toBe('reserved');
+    expect(currentStage(byNumber('PV-26-0003').lines[0])).toBe('paid');
+    expect(currentStage(byNumber('PV-26-0002').lines[1])).toBe('awaiting');
+    expect(currentStage(byNumber('PV-26-0004').lines[0])).toBeNull();
   });
 
   it('filters by stage and dates a stage only when every line passed it', () => {
-    expect(ordersAtStage(DEMO_ORDERS, 'awaiting').map((o) => o.number)).toContain('PV-26-0042');
-    expect(ordersAtStage(DEMO_ORDERS, 'all')).toHaveLength(DEMO_ORDERS.length);
-    expect(stageDate(byNumber('PV-26-0041'), 'paid')).not.toBeNull();
-    expect(stageDate(byNumber('PV-26-0041'), 'reserved')).toBeNull();
+    expect(ordersAtStage(orders, 'awaiting').map((o) => o.number)).toEqual(['PV-26-0001', 'PV-26-0002']);
+    expect(ordersAtStage(orders, 'paid').map((o) => o.number)).toEqual(['PV-26-0003']);
+    expect(ordersAtStage(orders, 'all')).toHaveLength(4);
+    expect(stageDate(byNumber('PV-26-0001'), 'paid')).toBe('2026-11-20T10:00:00-03:00');
+    expect(stageDate(byNumber('PV-26-0001'), 'reserved')).toBeNull();
   });
 
-  it('ranks products by profit', () => {
-    const p = profitByProduct(DEMO_ORDERS);
+  it('sums profit per product, best first', () => {
+    const p = profitByProduct(orders);
+    const aran = p.find((x) => x.code === 'AR-LIS')!;
+    expect(aran).toMatchObject({ qty: 80, revenue: 6_400_000 + 0, delivery: 320_000 });
     expect(p.map((x) => x.profit)).toEqual([...p.map((x) => x.profit)].sort((a, b) => b - a));
   });
 });
