@@ -9,6 +9,7 @@ import { saveCsv } from '../utils/csv';
 import { savePdf } from '../utils/pdf';
 import { DRAFT_ORIGIN, DRAFT_STATUS, LINE_REASON, formatDate, formatQty, isLateOrder, relativeTime } from '../utils/labels';
 import { formatMinor } from '../utils/money';
+import { receiptDueDate } from '../utils/receiptBill';
 
 type Row = Record<string, unknown>;
 type Refetchable = { refetch: () => Promise<unknown> };
@@ -181,7 +182,13 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
     const v = await form.validateFields();
     const l = receiving!;
     const res = await run('receive_draft_line', { line_id: l.id, item_id: l.item_id, qty: v.qty, location_id: v.location_id }, { success: 'Recebimento registrado', flushAlerts: true, refetch: refresh });
-    if (res) setReceiving(null);
+    if (res) {
+      setReceiving(null);
+      // The key repeats for a stale double submit (same received_qty), so Billing opens one bill per receipt.
+      const amount = Math.round(Number(v.qty) * Number(l.unit_price_minor ?? 0));
+      if (amount > 0 && d.supplier)
+        await run('billing.bill_receipt_v1', { source_key: `rcv:${String(l.id)}:${Number(l.received_qty ?? 0)}`, supplier: String(d.supplier), document: String(d.number), due_date: receiptDueDate(d.payment_terms), amount_minor: amount, currency: currency }, { success: 'Conta a pagar lançada', key: 'bill_receipt' });
+    }
   };
 
   const qtyCell = (l: Row) => {
