@@ -76,10 +76,14 @@ export async function reserveOrder(orderId: string, revision: number): Promise<s
 }
 /**
  * Takes delivered quantity out of stock and consumes the line's reservation.
+ * A make line delivers the finished good its work order produced, not the materials it was built from.
  * Quantity with no stock on record is skipped by Inventory, not an error.
  */
 export async function issueDelivery(orderId: string, lineId: string, qty: number, clientRef: string): Promise<void> {
-  const line = (await loadReservePayload(orderId)).find((l) => l.sales_order_line_id === lineId);
+  const made = (await query<{ item_id: string | null }>('line_finished_item', { line_id: lineId })).rows[0];
+  const line = made
+    ? made.item_id ? { sales_order_line_id: lineId, item_id: made.item_id, qty } : undefined // make line with no finished item on record
+    : (await loadReservePayload(orderId)).find((l) => l.sales_order_line_id === lineId);
   if (!line) return; // service or free-text line: no stock item
   await action('inventory.issue_for_delivery_v1', {
     sales_order_id: orderId,

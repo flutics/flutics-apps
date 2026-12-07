@@ -32,6 +32,10 @@ describe('production model', () => {
     expect(toStation({ id: '2', name: 'Embalagem', kind: null, status: 'idle', capacity_per_hour: 0, status_note: 'x', position: 0, order_title: null, qty: null, produced_qty: null }).op).toBeUndefined();
   });
 
+  it('sends the planned quantity when a board item is created', () => {
+    expect(orderApi.createArgs({ id: 'n-1', title: 'OP', stage: 'planejada', qty: 12 }, undefined)).toMatchObject({ title: 'OP', qty: 12 });
+  });
+
   it('maps an order to a board item', () => {
     const i = orderApi.toItem(O({ amount_minor: '1000', flag: 'high', owner_name: 'A', owner: 'u1' }));
     expect(i).toMatchObject({ amount: 1000, flag: 'high', owner: 'A', ownerId: 'u1' });
