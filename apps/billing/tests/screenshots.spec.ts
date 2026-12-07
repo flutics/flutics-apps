@@ -11,6 +11,7 @@ const desktopViews = [
   { name: 'fatura', hash: `#/faturas/${INVOICE_ID}` },
   { name: 'clientes', hash: '#/clientes' },
   { name: 'cliente', hash: `#/clientes/${CLIENT_ID}` },
+  { name: 'pagar', hash: '#/pagar' },
   { name: 'pagamentos', hash: '#/pagamentos' },
   { name: 'importar', hash: '#/importar' },
   { name: 'ajustes', hash: '#/ajustes' },
@@ -43,6 +44,7 @@ for (const theme of ['light', 'dark'] as const) {
     { name: 'recebiveis', hash: '#/' },
     { name: 'faturas', hash: '#/faturas' },
     { name: 'fatura', hash: `#/faturas/${INVOICE_ID}` },
+    { name: 'pagar', hash: '#/pagar' },
   ]) {
     test(`mobile ${theme} ${name}`, async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
