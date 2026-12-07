@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.1.8
+version: 0.1.9
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -106,7 +106,7 @@ tables:
           return {schema}.shipping_seed_demo();
         end; $auto$;
     rls:
-      select: "has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      select: "has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
       insert: "has_group('ops-admin')"
       update: "has_group('ops-admin')"
       delete: "false"
