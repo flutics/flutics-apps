@@ -14,6 +14,13 @@ export type ReservePayloadLine = {
   qty: number;
 };
 
+/** Short quantity per order line, summed over its materials (from `order_availability`). */
+export function shortQtyByLine(rows: { order_line_id: string; short_qty: number }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) if (Number(r.short_qty) > 0) out.set(r.order_line_id, (out.get(r.order_line_id) ?? 0) + Number(r.short_qty));
+  return out;
+}
+
 export async function loadReservePayload(orderId: string): Promise<ReservePayloadLine[]> {
   const avail = await query<AvailabilityRow>('order_availability', { order_id: orderId });
   return avail.rows
