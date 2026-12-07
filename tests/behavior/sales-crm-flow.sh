@@ -15,7 +15,8 @@ OID=$(qry sales pipeline | jq -r "select(.account_id==\"$AID\")|.id" | head -1)
 expect "deal sits on the existing customer" "$([[ -n $OID ]] && echo yes)" "yes"
 expect "conversion keeps the enquiry as history" "$(qry sales activities_list "{\"account_id\":\"$AID\"}" | jq -r 'select(.subject=="Lead convertido")|.notes' | grep -c Pendentes)" "1"
 expect "conversion leaves a follow-up task" "$(qry sales activities_list "{\"account_id\":\"$AID\"}" | jq -r 'select(.kind=="task" and .done_at==null and .due_at!=null)|.id' | wc -l | tr -d ' ')" "1"
-Q=$(uuid); P=$(qry sales products_list | jq -r '.id' | head -1)
+Q=$(uuid); P=$(uuid)
+act sales save_product "{\"id\":\"$P\",\"code\":\"FLX-$T\",\"name\":\"Produto Fluxo $T\",\"list_price_minor\":9000}" >/dev/null
 act sales save_quote "{\"id\":\"$Q\",\"account_id\":\"$AID\",\"opportunity_id\":\"$OID\"}" >/dev/null
 act sales save_quote_line "{\"id\":\"$(uuid)\",\"quote_id\":\"$Q\",\"line_no\":1,\"product_id\":\"$P\",\"qty\":1,\"unit_price_minor\":9000}" >/dev/null
 act sales send_quote "{\"quote_id\":\"$Q\"}" >/dev/null
