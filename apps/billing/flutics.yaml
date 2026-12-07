@@ -373,6 +373,19 @@ tables:
           where id = p_id and status = 'open' and deleted_at is null;
           return found;
         end; $pay$;
+        create or replace function {schema}.billing_save_bill(p_id uuid, p_supplier text, p_document text, p_category text, p_due text, p_amount bigint, p_notes text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $save$
+        declare n int;
+        begin
+          -- A paid bill is settled: it can no longer be rewritten.
+          insert into {schema}.bills (id, supplier, document, category, due_date, amount_minor, notes)
+          values (coalesce(p_id, gen_random_uuid()), p_supplier, nullif(p_document, ''), nullif(p_category, ''), p_due::date, p_amount, nullif(p_notes, ''))
+          on conflict (id) do update set supplier = excluded.supplier, document = excluded.document, category = excluded.category,
+            due_date = excluded.due_date, amount_minor = excluded.amount_minor, notes = excluded.notes
+          where bills.status = 'open' and bills.deleted_at is null;
+          get diagnostics n = row_count;
+          return n > 0;
+        end; $save$;
     rls:
       select: "has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
@@ -771,6 +784,7 @@ queries:
     sql: |
       select id, supplier, document, category, due_date as due, amount_minor, currency, status, paid_on, notes
       from bills where deleted_at is null
+        and (status = 'open' or paid_on >= (now() at time zone 'America/Sao_Paulo')::date - 90)
       order by due_date, created_at
       limit coalesce(:limit, 500)
     args:
@@ -980,19 +994,21 @@ actions:
     rate_limit: 120/min
 
   - id: save_bill
-    description: Lança uma conta a pagar.
-    kind: merge_data
-    upsert: true
+    description: Lança uma conta a pagar ou edita uma ainda em aberto.
+    kind: transaction
     require: finance
-    table: bills
     args:
-      id: { optional: true }
-      supplier: {}
-      document: { optional: true }
-      category: { optional: true }
-      due_date: {}
-      amount_minor: {}
-      notes: { optional: true }
+      id: { type: uuid, optional: true }
+      supplier: { type: text, required: true, max_length: 240 }
+      document: { type: text, optional: true, default: "", max_length: 120 }
+      category: { type: text, optional: true, default: "", max_length: 80 }
+      due_date: { type: text, required: true }
+      amount_minor: { type: bigint, required: true, min: 1 }
+      notes: { type: text, optional: true, default: "", max_length: 2000 }
+    assertions:
+      - id: saved
+        sql: "select billing_save_bill(:id, :supplier, :document, :category, :due_date, :amount_minor, :notes)"
+        error: { code: BILL_SETTLED, message: Conta já paga não pode ser alterada. }
     rate_limit: 60/min
 
   - id: pay_bill
