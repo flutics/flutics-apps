@@ -28,11 +28,11 @@ export function LeadsPage() {
     try {
       await fn();
       toast(message);
-      notifyChanged();
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
       setBusy(null);
+      notifyChanged(); // also after a failure: the write may have landed before the response was lost
     }
   };
   const setStatus = (id: string, status: LeadStatus) => run(id, () => action('set_lead_status', { id, status }), 'Lead atualizado');
