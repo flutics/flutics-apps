@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, DatePicker, Form, Input, Popconfirm, Segmented, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
-import { CheckOutlined, PlusOutlined } from '@ant-design/icons';
+import { CheckOutlined, CloseOutlined, PlusOutlined } from '@ant-design/icons';
 import { action, toast, useQuery } from '@flutics/sdk';
 import { FormDrawer, MoneyInput, friendlyError, notifyChanged, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
@@ -62,6 +62,20 @@ export function PayablesPage() {
     }
   };
 
+  const cancel = async (id: string) => {
+    if (paying) return;
+    setPaying(id);
+    try {
+      await action('void_bill', { id });
+      toast('Conta cancelada');
+    } catch (e) {
+      toast(friendlyError(e), 'error');
+    } finally {
+      setPaying(null);
+      notifyChanged();
+    }
+  };
+
   const fallback = queryFallback(result, 'Contas a pagar');
   if (fallback) return fallback;
 
@@ -108,7 +122,12 @@ export function PayablesPage() {
               title: 'Ação',
               key: 'act',
               align: 'right',
-              render: (_: unknown, r) => (r.paid_on ? <span style={{ fontSize: 12, opacity: 0.65 }}>Paga em {formatDatePt(r.paid_on)}</span> : <Popconfirm title={`Registrar pagamento de ${formatMinor(r.amount_minor)} a ${r.supplier}?`} okText="Registrar" cancelText="Voltar" onConfirm={() => pay(r.id)}><Button size="small" icon={<CheckOutlined />} aria-label={`Registrar pagamento de ${r.supplier}`} loading={paying === r.id}>Registrar pagamento</Button></Popconfirm>),
+              render: (_: unknown, r) => (r.paid_on ? <span style={{ fontSize: 12, opacity: 0.65 }}>Paga em {formatDatePt(r.paid_on)}</span> : (
+                <span style={{ whiteSpace: 'nowrap' }}>
+                  <Popconfirm title={`Registrar pagamento de ${formatMinor(r.amount_minor)} a ${r.supplier}?`} okText="Registrar" cancelText="Voltar" onConfirm={() => pay(r.id)}><Button size="small" icon={<CheckOutlined />} aria-label={`Registrar pagamento de ${r.supplier}`} loading={paying === r.id}>Registrar pagamento</Button></Popconfirm>{' '}
+                  <Popconfirm title={`Cancelar a conta de ${r.supplier}?`} description="Use para uma conta lançada por engano." okText="Cancelar conta" cancelText="Voltar" onConfirm={() => cancel(r.id)}><Button size="small" type="text" danger icon={<CloseOutlined />} aria-label={`Cancelar conta de ${r.supplier}`} disabled={paying === r.id} /></Popconfirm>
+                </span>
+              )),
             },
           ]}
         />
