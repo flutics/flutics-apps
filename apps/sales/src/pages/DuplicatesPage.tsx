@@ -7,6 +7,7 @@ import { EmptyState, PageHeader, Panel, Pill, RowCard, queryFallback } from '../
 import {
   ACCOUNT_MERGE_FIELDS,
   CONTACT_MERGE_FIELDS,
+  carryOver,
   defaultPicks,
   groupPairs,
   isConflict,
@@ -42,6 +43,8 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
   const [selected, setSelected] = useState(0);
   const [swapped, setSwapped] = useState<Record<string, boolean>>({});
   const [done, setDone] = useState<string | null>(null);
+  // Rest of a group after a merge, kept on screen while the server no longer lists it.
+  const [carry, setCarry] = useState<{ kind: Kind; rows: Rec[] }[]>([]);
   const contacts = useQuery<DuplicatePair<Rec>>('contact_duplicate_pairs');
   const accounts = useQuery<DuplicatePair<Rec>>('account_duplicate_pairs');
   const canMerge = useQuery<{ merge: boolean }>('can_merge');
@@ -52,7 +55,10 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
 
   const cfg = KIND[kind];
   const source = kind === 'contacts' ? contacts : accounts;
-  const groups = useMemo(() => groupPairs(source.rows), [source.rows]);
+  const listed = useMemo(() => groupPairs(source.rows), [source.rows]);
+  // A carried group stays until the server lists all of its records together again.
+  const carried = carry.filter((c) => c.kind === kind && !listed.some((g) => c.rows.every((r) => g.rows.some((x) => x.id === r.id))));
+  const groups = [...carried.map((c) => ({ rows: c.rows, reasons: ['ainda no grupo'] })), ...listed];
   const counts = useMemo(() => ({ contacts: groupPairs(contacts.rows).length, companies: groupPairs(accounts.rows).length }), [contacts.rows, accounts.rows]);
 
   const fallback = queryFallback(source, 'Duplicados');
@@ -78,6 +84,7 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
           setKind(k as Kind);
           setSelected(0);
           setDone(null);
+          setCarry([]);
         }}
       />
       {done && <Alert type="success" showIcon icon={<CheckCircleFilled />} closable onClose={() => setDone(null)} message={done} />}
@@ -113,7 +120,12 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
             merging={busy === 'merge'}
             onMerge={async (fields) => {
               const ok = await run(cfg.action, { keep_id: pair[0].id, drop_id: pair[1].id, fields }, undefined, 'merge');
-              if (ok) setDone(`${cfg.name(pair[0])} mesclado. O registro duplicado foi arquivado.`);
+              if (!ok) return;
+              const rest = carryOver(group.rows, pair[0], pair[1].id, fields as Partial<Rec>);
+              const others = carry.filter((c) => c.kind !== kind || !c.rows.some((r) => r.id === pair[0].id || r.id === pair[1].id));
+              setCarry(rest.length ? [{ kind, rows: rest }, ...others] : others);
+              setSelected(0);
+              setDone(`${cfg.name(pair[0])} mesclado. O registro duplicado foi arquivado.${rest.length ? ' Os outros do grupo continuam abaixo.' : ''}`);
             }}
           />
         </div>

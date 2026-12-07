@@ -74,6 +74,16 @@ export function groupPairs<T extends { id: string }>(pairs: DuplicatePair<T>[]):
   return [...groups.values()];
 }
 
+/**
+ * After merging two records of a group of three or more, the others may no longer match the kept record
+ * (the merge can drop the value they shared with the duplicate). Returns the kept record as the server now
+ * holds it followed by the rest, so the user can finish the group instead of losing it.
+ */
+export function carryOver<T extends { id: string }>(rows: T[], keep: T, dropId: string, pickedFromDrop: Partial<T>): T[] {
+  const rest = rows.filter((r) => r.id !== keep.id && r.id !== dropId);
+  return rest.length ? [{ ...keep, ...pickedFromDrop }, ...rest] : [];
+}
+
 // ---- CSV import ----
 
 type FieldDef = { key: string; label: string; required?: boolean; aliases: string[] };

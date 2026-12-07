@@ -12,6 +12,7 @@ agent: all
 imports:
   - sales.order_lines_v2
   - sales.accounts_v1
+  - sales.account_merges_v1
   - inventory.receipts_v1
 
 sequences:
@@ -313,14 +314,17 @@ tables:
           return true;
         end;
         $seed$;
-        create or replace function {schema}.billing_import_client_from_sales(p_account_id uuid, p_account json) returns uuid
+        -- p_aliases: ids of companies merged into p_account_id in Sales; existing clients may still carry the old id.
+        drop function if exists {schema}.billing_import_client_from_sales(uuid, json);
+        drop function if exists {schema}.billing_import_client_from_sales(uuid, json, uuid);
+        create or replace function {schema}.billing_import_client_from_sales(p_account_id uuid, p_account json, p_aliases uuid[] default '{}') returns uuid
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $imp$
         declare v_id uuid;
         begin
           if p_account is null then
             raise exception 'Empresa não encontrada em Vendas.';
           end if;
-          select id into v_id from {schema}.clients where sales_account_id = p_account_id and deleted_at is null limit 1;
+          select id into v_id from {schema}.clients where sales_account_id = any(array_append(coalesce(p_aliases, '{}'), p_account_id)) and deleted_at is null order by (sales_account_id = p_account_id) desc, created_at limit 1;
           if v_id is not null then return v_id; end if;
           insert into {schema}.clients (legal_name, trade_name, tax_id, tax_id_type, country, currency, status, sales_account_id)
           values (p_account->>'legal_name', p_account->>'trade_name', p_account->>'tax_id', coalesce(p_account->>'tax_id_type', 'none'),
@@ -893,12 +897,14 @@ queries:
   - id: clients_list
     description: Clientes de faturamento.
     sql: |
-      select id, legal_name, trade_name, tax_id, tax_id_type, country, currency, status, payment_terms, sales_account_id
-      from clients
-      where deleted_at is null
-        and (:status is null or status = :status)
-        and (:q is null or legal_name ilike '%'||:q||'%' or coalesce(trade_name,'') ilike '%'||:q||'%')
-      order by legal_name, id
+      select c.id, c.legal_name, c.trade_name, c.tax_id, c.tax_id_type, c.country, c.currency, c.status, c.payment_terms,
+             coalesce(m.merged_into, c.sales_account_id) as sales_account_id
+      from clients c
+      left join account_merges_v1 m on m.id = c.sales_account_id
+      where c.deleted_at is null
+        and (:status is null or c.status = :status)
+        and (:q is null or c.legal_name ilike '%'||:q||'%' or coalesce(c.trade_name,'') ilike '%'||:q||'%')
+      order by c.legal_name, c.id
       limit coalesce(:limit, 100)
     args:
       status: { type: enum, ref: clients.status, optional: true }
@@ -909,9 +915,12 @@ queries:
   - id: client_detail
     description: Detalhe de cliente.
     sql: |
-      select id, legal_name, trade_name, tax_id, tax_id_type, country, currency, email, phone, status, payment_terms, sales_account_id, notes
-      from clients where id = :client_id and deleted_at is null
-      order by legal_name, id
+      select c.id, c.legal_name, c.trade_name, c.tax_id, c.tax_id_type, c.country, c.currency, c.email, c.phone, c.status, c.payment_terms,
+             coalesce(m.merged_into, c.sales_account_id) as sales_account_id, c.notes
+      from clients c
+      left join account_merges_v1 m on m.id = c.sales_account_id
+      where c.id = :client_id and c.deleted_at is null
+      order by c.legal_name, c.id
     args:
       client_id: { type: uuid, required: true }
     rate_limit: 120/min
@@ -1087,7 +1096,7 @@ actions:
       sales_account_id: { type: uuid, required: true }
     assertions:
       - id: import_ok
-        sql: "select billing_import_client_from_sales(:sales_account_id, (select to_json(a) from accounts_v1 a where a.id = :sales_account_id)) is not null"
+        sql: "with r as (select coalesce((select merged_into from account_merges_v1 where id = :sales_account_id), :sales_account_id) as id) select billing_import_client_from_sales((select id from r), (select to_json(a) from accounts_v1 a where a.id = (select id from r)), (select coalesce(array_agg(m.id), '{}') from account_merges_v1 m where m.merged_into = (select id from r))) is not null"
         error: { code: IMPORT_FAILED, message: Não foi possível importar a conta. }
     rate_limit: 30/min
 
