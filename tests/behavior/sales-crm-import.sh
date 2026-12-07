@@ -50,4 +50,8 @@ A=$(qry sales accounts_list "{\"q\":\"Empresa Nova $T\"}")
 expect "a 14-digit document becomes a CNPJ" "$(qry sales account_detail "{\"account_id\":\"$(jq -r .id <<<"$A")\"}" | jq -r '[.tax_id_type,.segment,.status]|join(",")')" "cnpj,retail,prospect"
 expect "the city becomes the default delivery address" "$(qry sales addresses_list "{\"account_id\":\"$(jq -r .id <<<"$A")\"}" | jq -r '[.city,.kind,.is_default]|join(",")')" "Caxias do Sul,shipping,true"
 expect "update changes the saved company only where the file has a value" "$(qry sales accounts_list "{\"q\":\"Casa Nova $T\"}" | jq -r '.legal_name')" "Casa Antiga $T Ltda"
+# a malformed line number marks nothing but its own row
+BI=$(uuid)
+act sales import_contacts "{\"import_id\":\"$BI\",\"rows\":[{\"line\":\"abc\",\"values\":{\"full_name\":\"Linha Ruim $T\"},\"decision\":\"create\"},{\"line\":3,\"values\":{\"full_name\":\"Linha Boa $T\"},\"decision\":\"create\"}]}" >/dev/null
+expect "a bad line number does not abort the import" "$(res "$BI")" "2,0,0,0"
 finish

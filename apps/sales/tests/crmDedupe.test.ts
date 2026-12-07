@@ -5,6 +5,7 @@ import {
   accountReasons,
   contactReasons,
   defaultPicks,
+  carryOver,
   groupPairs,
   importTotals,
   mergeRecords,
@@ -35,6 +36,16 @@ describe('matching', () => {
     ]);
     expect(groups.map((g) => g.rows.map((x) => x.id))).toEqual([['1', '2', '3'], ['4', '5']]);
     expect(groups[0].reasons).toEqual(['mesmo e-mail', 'mesmo nome']);
+  });
+});
+
+describe('carry over after a merge', () => {
+  const r = (id: string, phone = '') => ({ id, phone });
+  it('keeps the rest of a group of three with the kept record first', () => {
+    expect(carryOver([r('a'), r('b', '1'), r('c', '1')], r('a'), 'b', { phone: '1' })).toEqual([r('a', '1'), r('c', '1')]);
+  });
+  it('ends the group when only the pair was left', () => {
+    expect(carryOver([r('a'), r('b')], r('a'), 'b', {})).toEqual([]);
   });
 });
 
