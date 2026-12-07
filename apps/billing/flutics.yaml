@@ -812,6 +812,50 @@ queries:
       limit: { type: int, optional: true, default: 100, min: 1, max: 500 }
     rate_limit: 120/min
 
+  - id: cash_flow
+    description: Fluxo de caixa por mês (2 meses atrás a 5 à frente) - recebido e pago de fato, e o que está previsto em parcelas e contas em aberto.
+    sql: |
+      with months as (
+        select (date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) + make_interval(months => g))::date as month
+        from generate_series(-2, 5) g
+      ), owed as (
+        select inst.invoice_id, inst.due_date, least(inst.amount_minor, greatest(0,
+                 sum(inst.amount_minor) over (partition by inst.invoice_id order by inst.seq, inst.id)
+                 - billing_net_paid(inst.invoice_id)
+               ))::bigint as open_minor
+        from installments inst
+        where inst.deleted_at is null and inst.status <> 'void'
+      ), exp_in as (
+        -- Overdue money is expected now, so it lands in the current month.
+        select greatest(date_trunc('month', o.due_date)::date, date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date)::date) as month,
+               sum(o.open_minor)::bigint as minor
+        from owed o join invoices i on i.id = o.invoice_id and i.deleted_at is null
+        where o.open_minor > 0 and i.status in ('issued','partial')
+        group by 1
+      ), exp_out as (
+        select greatest(date_trunc('month', b.due_date)::date, date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date)::date) as month,
+               sum(b.amount_minor)::bigint as minor
+        from bills b where b.deleted_at is null and b.status = 'open' and b.approval <> 'rejected'
+        group by 1
+      ), act_in as (
+        select date_trunc('month', p.paid_at at time zone 'America/Sao_Paulo')::date as month, sum(p.amount_minor)::bigint as minor
+        from payments p where p.deleted_at is null and p.status = 'posted' and p.reverses_id is null
+        group by 1
+      ), act_out as (
+        select date_trunc('month', b.paid_on)::date as month, sum(b.amount_minor)::bigint as minor
+        from bills b where b.deleted_at is null and b.status = 'paid' and b.paid_on is not null
+        group by 1
+      )
+      select m.month, coalesce(ai.minor, 0) as in_actual, coalesce(ao.minor, 0) as out_actual,
+             coalesce(ei.minor, 0) as in_expected, coalesce(eo.minor, 0) as out_expected
+      from months m
+      left join act_in ai on ai.month = m.month
+      left join act_out ao on ao.month = m.month
+      left join exp_in ei on ei.month = m.month
+      left join exp_out eo on eo.month = m.month
+      order by m.month
+    rate_limit: 60/min
+
   - id: invoices_list
     description: Lista de faturas com filtros.
     sql: |

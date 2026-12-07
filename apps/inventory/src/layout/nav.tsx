@@ -5,6 +5,7 @@ import {
   BuildOutlined,
   InboxOutlined,
   RollbackOutlined,
+  NumberOutlined,
   VerticalAlignBottomOutlined,
   FileTextOutlined,
   ShopOutlined,
@@ -31,6 +32,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[]; alert
         items: [
           { key: '/', label: 'Estoque', icon: <AppstoreOutlined /> },
           { key: '/movimentar', label: 'Movimentar', icon: <SwapOutlined /> },
+          { key: '/contagem', label: 'Contagem', icon: <NumberOutlined /> },
           { key: '/montagem', label: 'Montagem', icon: <BuildOutlined /> },
           { key: '/estornos', label: 'Estornos', icon: <RollbackOutlined /> },
         ],

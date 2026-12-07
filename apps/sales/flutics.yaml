@@ -1005,6 +1005,19 @@ tables:
         end; $$;
 
   # Fixed and overhead costs entered by finance; cost_rules spread them over revenue.
+  sales_targets:
+    columns:
+      owner: { type: user, required: true }
+      period: { type: date, required: true }
+      amount_minor: { type: bigint, required: true, min: 0 }
+    hooks:
+      - "create unique index if not exists sales_targets_owner_period_uq on {schema}.sales_targets (owner, period) where deleted_at is null"
+    rls:
+      select: "has_group('sales-manager') or has_group('ops-admin') or owner = flutics_rt.current_user_id()"
+      insert: "has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
+
   fixed_costs:
     columns:
       period: { type: date, required: true }
@@ -2089,6 +2102,41 @@ queries:
       group by 1 order by won_minor desc
     rate_limit: 60/min
 
+  - id: target_attainment
+    description: Meta do mês por vendedor contra o valor ganho (período = qualquer dia do mês; padrão o mês atual).
+    sql: |
+      with m as (select date_trunc('month', coalesce(:month, (now() at time zone 'America/Sao_Paulo')::date))::date as month),
+      won as (
+        select o.owner, sum(o.value_minor)::bigint as won_minor
+        from opportunities o, m
+        where o.deleted_at is null and o.stage = 'won'
+          and date_trunc('month', o.stage_changed_at at time zone 'America/Sao_Paulo')::date = m.month
+        group by o.owner
+      ), tgt as (
+        select t.owner, sum(t.amount_minor)::bigint as target_minor, (array_agg(t.id order by t.created_at))[1] as target_id
+        from sales_targets t, m
+        where t.deleted_at is null and date_trunc('month', t.period)::date = m.month
+        group by t.owner
+      )
+      select coalesce(tgt.owner, won.owner) as owner, coalesce(u.name, 'Sem responsável') as owner_name,
+             (select month from m) as month, tgt.target_id,
+             coalesce(tgt.target_minor, 0) as target_minor, coalesce(won.won_minor, 0) as won_minor
+      from tgt full join won on won.owner = tgt.owner
+      left join flutics_users u on u.id = coalesce(tgt.owner, won.owner)
+      order by owner_name
+    args:
+      month: { type: date, optional: true, description: Qualquer dia do mês consultado. }
+    rate_limit: 60/min
+
+  - id: target_owners
+    description: Vendedores que já têm oportunidades ou meta (para escolher de quem é a meta).
+    sql: |
+      select u.id, u.name from flutics_users u
+      where u.id in (select owner from opportunities where deleted_at is null and owner is not null
+                     union select owner from sales_targets where deleted_at is null)
+      order by u.name
+    rate_limit: 60/min
+
   - id: reports_by_source
     description: Oportunidades ganhas e perdidas por origem nos últimos 6 meses.
     sql: |
@@ -2873,6 +2921,19 @@ actions:
         sql: "select sales_refresh_line_facts((select coalesce(jsonb_object_agg(sales_order_line_id::text, f), '{}'::jsonb) from (select sales_order_line_id, sum(freight_minor) as f from shipment_line_freight_v1 group by sales_order_line_id) x), (select coalesce(jsonb_object_agg(id::text, name), '{}'::jsonb) from flutics_users))"
         error: { code: FACTS_FAILED, message: Falha ao atualizar a base de lucro. }
     rate_limit: 10/min
+
+  - id: save_target
+    description: Define ou altera a meta de vendas de um vendedor num mês (period = primeiro dia do mês). Só gerente de vendas.
+    kind: merge_data
+    upsert: true
+    require: sales-manager
+    table: sales_targets
+    args:
+      id: { optional: true, description: "Id da meta; para criar, informe um UUID novo; para alterar, o id existente." }
+      owner: { description: Vendedor (id do usuário). }
+      period: { description: Primeiro dia do mês. }
+      amount_minor: { description: Meta em centavos. }
+    rate_limit: 60/min
 
   - id: save_fixed_cost
     description: Lança ou edita um custo fixo ou despesa geral do mês (period = primeiro dia do mês).
