@@ -12,7 +12,7 @@ ACC=$(uuid)
 act sales save_account "{\"id\":\"$ACC\",\"legal_name\":\"Conta Metricas $T\"}" >/dev/null
 act sales save_address "{\"id\":\"$(uuid)\",\"account_id\":\"$ACC\",\"kind\":\"shipping\",\"city\":\"Cidade $T\",\"region\":\"$ST\",\"is_default\":true}" >/dev/null
 
-mk_item() { act inventory save_item "{\"sku\":\"$1-$T\",\"name\":\"Item $1 $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":5,\"reorder_qty\":10}" >/dev/null; qry inventory stock_list | jq -r "select(.sku==\"$1-$T\")|.id" | head -1; }
+mk_item() { act inventory save_item "{\"sku\":\"$1-$T\",\"name\":\"Item $1 $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":5,\"reorder_qty\":10}" >/dev/null; qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$1-$T\")|.id" | head -1; }
 set_cost() { # item cost via a purchase receipt (moving-average cost)
   local sup=$(uuid) name="Forn MT $T $RANDOM"
   act inventory save_supplier "{\"id\":\"$sup\",\"name\":\"$name\"}" >/dev/null
