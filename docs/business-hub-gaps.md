@@ -37,7 +37,7 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 ## Notes
 
 - Items 1, 2, 3 and 6 are new screens. They ship as draft pull requests with demo data and screenshots, without backend wiring, until the screens are approved.
-- Items 4 and 5 improve screens that already exist and ship normally.
+- Items 4 and 5 improved screens that already exist and shipped normally.
 - All screens reuse each app's existing layout, tokens and Portuguese copy so the hub reads as one product.
 
 ## Dogfood findings: one simulated month
@@ -54,7 +54,6 @@ A fictional distributor (three customers, two suppliers, five items) ran one ord
 | D6 | "Limpar dados de exemplo" in Sales deletes every record, not only the sample ones. The banner is the only guard. | A user who typed real data before clicking loses it. | Mark sample rows, delete only those |
 | D7 | Fixed pick lists are lighting-trade specific: customer segment (architect, contractor, distributor, retail, end customer, other) and product make policy. A bakery or a restaurant fits only "other". | Every non-lighting demo needs an explanation. | Make segments editable settings |
 | D8 | Payment does not close the order and the month has no revenue by month, margin or income statement (gaps 1 and 10). | The owner cannot read the month. | Gaps 1 and 10 |
-| D9 | People is a recruiting board; there is no employee register to add the staff to. | "Add our employees" has no answer. | New People screen |
-| D10 | API and agent traps: rows created by `merge_data` actions need a client-generated id; transaction arguments marked `optional` are required for API callers (`accept_quote` needs `client_ref`); `post_movement` is hidden from agents (`agent: false`); CLI sessions expire after minutes. | An agent or an integration cannot drive the suite without reading the screens. | Core and manifest cleanup |
+| D9 | API and agent traps: rows created by `merge_data` actions need a client-generated id; transaction arguments marked `optional` are required for API callers (`accept_quote` needs `client_ref`); `post_movement` is hidden from agents (`agent: false`); CLI sessions expire after minutes. | An agent or an integration cannot drive the suite without reading the screens. | Core and manifest cleanup |
 
-Fixed during the run (PR 62): creating a supplier always failed (`save_supplier` was update-only and the form sent no id), and the sample data numbered its stock movements `MV-yymm-nnnnn`, the same series the platform issues, so no movement could be posted after loading the samples.
+Fix for both in PR 62: creating a supplier always failed (`save_supplier` was update-only and the form sent no id), and the sample data numbered its stock movements `MV-yymm-nnnnn`, the same series the platform issues, so no movement could be posted after loading the samples.
