@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.5.1
+version: 0.5.2
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -791,7 +791,7 @@ actions:
     require: sales-manager
     table: channels
     args:
-      id: { optional: true, description: Canal. }
+      id: { optional: true, description: "Canal; para criar, informe um UUID novo." }
       kind: { description: Plataforma. }
       name: { description: Nome exibido. }
       external_account_id: { description: Id da conta na Meta. }
@@ -806,7 +806,7 @@ actions:
     require: sales-manager
     table: canned_replies
     args:
-      id: { optional: true }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       title: { description: Título. }
       body: { description: Texto. }
       channel_kinds: { description: Canais aplicáveis (json). }

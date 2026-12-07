@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.3.1
+version: 0.3.2
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -123,8 +123,9 @@ tables:
         begin
           perform 1 from {schema}.quotes where id = p_quote_id and status in ('sent','accepted') and deleted_at is null for update;
           if not found then return false; end if;
-          if p_client_ref is not null and exists (
-            select 1 from {schema}.sales_orders where client_ref = p_client_ref and quote_id = p_quote_id and deleted_at is null
+          -- Without a client_ref the quote itself is the key: a retry finds its order instead of making a second one.
+          if exists (
+            select 1 from {schema}.sales_orders where quote_id = p_quote_id and deleted_at is null and (p_client_ref is null or client_ref = p_client_ref)
           ) then
             return true;
           end if;
@@ -1434,7 +1435,7 @@ actions:
     require: sales
     table: quotes
     args:
-      id: { optional: true, description: Id para atualização; omitir para criar. }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       number: { optional: true, description: Número do orçamento. }
       account_id: { description: Conta do orçamento. }
       contact_id: { optional: true, description: Contato. }
@@ -1452,7 +1453,7 @@ actions:
     require: sales
     table: quote_lines
     args:
-      id: { optional: true, description: Id da linha. }
+      id: { optional: true, description: "Id da linha; para criar, informe um UUID novo." }
       quote_id: { description: Orçamento pai. }
       line_no: { description: Número da linha. }
       product_id: { description: Produto. }
@@ -1490,10 +1491,10 @@ actions:
     require: sales
     args:
       quote_id: { type: uuid, required: true, description: Id do orçamento. }
-      client_ref: { type: uuid, optional: true, description: Idempotência do pedido. }
+      client_ref: { type: text, optional: true, default: "", description: "Chave idempotente do pedido (UUID); omitida, não há idempotência." }
     assertions:
       - id: accepted
-        sql: "select sales_accept_quote(:quote_id, :client_ref)"
+        sql: "select sales_accept_quote(:quote_id, nullif(:client_ref, '')::uuid)"
         error: { code: ACCEPT_FAILED, message: Não foi possível aceitar o orçamento. }
     rate_limit: 30/min
 
@@ -1504,7 +1505,7 @@ actions:
     require: sales
     table: sales_orders
     args:
-      id: { optional: true, description: Id do pedido. }
+      id: { optional: true, description: "Id do pedido; para criar, informe um UUID novo." }
       number: { optional: true, description: Número. }
       account_id: { description: Conta. }
       quote_id: { optional: true, description: Orçamento de origem. }
@@ -1522,7 +1523,7 @@ actions:
     require: sales
     table: sales_order_lines
     args:
-      id: { optional: true, description: Id da linha. }
+      id: { optional: true, description: "Id da linha; para criar, informe um UUID novo." }
       order_id: { description: Pedido pai. }
       line_no: { description: Número da linha. }
       product_id: { description: Produto. }
@@ -1683,7 +1684,7 @@ actions:
     require: sales
     table: accounts
     args:
-      id: { optional: true, description: Id da conta. }
+      id: { optional: true, description: "Id da conta; para criar, informe um UUID novo." }
       kind: { optional: true, description: Tipo pessoa/empresa. }
       legal_name: { description: Razão social ou nome legal. }
       trade_name: { optional: true, description: Nome fantasia. }
@@ -1702,7 +1703,7 @@ actions:
     require: sales
     table: contacts
     args:
-      id: { optional: true, description: Id do contato. }
+      id: { optional: true, description: "Id do contato; para criar, informe um UUID novo." }
       full_name: { description: Nome completo. }
       email: { optional: true, description: E-mail. }
       phone: { optional: true, description: Telefone. }
@@ -1719,7 +1720,7 @@ actions:
     require: sales
     table: account_contacts
     args:
-      id: { optional: true, description: Id do vínculo. }
+      id: { optional: true, description: "Id do vínculo; para criar, informe um UUID novo." }
       account_id: { description: Conta. }
       contact_id: { description: Contato. }
       role: { optional: true, description: Papel na conta. }
@@ -1733,7 +1734,7 @@ actions:
     require: sales
     table: addresses
     args:
-      id: { optional: true, description: Id do endereço. }
+      id: { optional: true, description: "Id do endereço; para criar, informe um UUID novo." }
       account_id: { description: Conta. }
       kind: { optional: true, description: Cobrança ou entrega. }
       line1: { optional: true, description: Logradouro. }
@@ -1767,7 +1768,7 @@ actions:
     require: sales-manager
     table: products
     args:
-      id: { optional: true, description: Id do produto. }
+      id: { optional: true, description: "Id do produto; para criar, informe um UUID novo." }
       code: { description: Código SKU comercial. }
       name: { description: Nome. }
       family: { optional: true, description: Família. }
@@ -1788,7 +1789,7 @@ actions:
     require: ops-admin
     table: bom_lines
     args:
-      id: { optional: true, description: Id da linha de BOM. }
+      id: { optional: true, description: "Id da linha de BOM; para criar, informe um UUID novo." }
       product_id: { description: Produto pai. }
       component_item_id: { description: Item de estoque componente. }
       qty_per: { description: Quantidade por unidade. }
@@ -1866,7 +1867,7 @@ actions:
     require: sales
     table: opportunities
     args:
-      id: { optional: true, description: Id da oportunidade. }
+      id: { optional: true, description: "Id da oportunidade; para criar, informe um UUID novo." }
       title: { description: Título. }
       account_id: { optional: true, description: Empresa. }
       contact_id: { optional: true, description: Contato. }
@@ -2038,7 +2039,7 @@ actions:
     require: sales
     table: leads
     args:
-      id: { optional: true, description: Id do lead. }
+      id: { optional: true, description: "Id do lead; para criar, informe um UUID novo." }
       company: { description: Empresa. }
       contact_name: { optional: true, description: Contato. }
       contact_role: { optional: true, description: Cargo do contato. }
