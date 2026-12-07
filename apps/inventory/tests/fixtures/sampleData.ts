@@ -55,7 +55,7 @@ export const SAMPLE = {
     { id: 's1', name: 'Vidraria Horizonte', category: 'Vidros e difusores', city: 'Joinville', status: 'active', lead_time_days: 28, min_order_minor: 150000, currency: 'BRL', item_count: 4, open_draft: 'MC-26-0031' },
   ],
   supplier_detail: [
-    { id: 's1', name: 'Vidraria Horizonte', trade_name: 'Horizonte Vidros', category: 'Vidros e difusores', city: 'Joinville', email: 'comercial@vhorizonte.ind.br', phone: '(47) 3433-1200', website: 'vhorizonte.ind.br', payment_terms: '30 dias', lead_time_days: 28, min_order_minor: 150000, currency: 'BRL', rating: 4, status: 'active' },
+    { id: 's1', name: 'Vidraria Horizonte', trade_name: 'Horizonte Vidros', category: 'Vidros e difusores', city: 'Joinville', email: 'comercial@example.com', phone: '(47) 3433-1200', website: 'vhorizonte.example.com', payment_terms: '30 dias', lead_time_days: 28, min_order_minor: 150000, currency: 'BRL', rating: 4, status: 'active' },
   ],
   supplier_items_list: [
     { id: 'si1', item_id: 'i1', sku: 'DV-LIS', name: 'Difusor vidro opalino Lis', supplier_sku: 'VH-OP-LIS', price_minor: 4850, currency: 'BRL', moq: 10, pack_qty: 6, preferred: true, price_valid_until: new Date(now + 60 * 86400_000).toISOString() },
@@ -63,8 +63,8 @@ export const SAMPLE = {
     { id: 'si3', item_id: 'i8', sku: 'DV-DUN-58', name: 'Difusor vidro opalino Duna Ø58', supplier_sku: null, price_minor: 7200, currency: 'BRL', moq: 5, pack_qty: 1, preferred: false, price_valid_until: null },
   ],
   supplier_contacts_list: [
-    { id: 'c1', full_name: 'Marina Kostka', email: 'marina@vhorizonte.ind.br', phone: '(47) 99812-3321', role: 'sales', is_primary: true, receives_drafts: true },
-    { id: 'c2', full_name: 'Rafael Duarte', email: 'expedicao@vhorizonte.ind.br', phone: null, role: 'logistics', is_primary: false, receives_drafts: false },
+    { id: 'c1', full_name: 'Marina Kostka', email: 'marina@example.com', phone: '(47) 99812-3321', role: 'sales', is_primary: true, receives_drafts: true },
+    { id: 'c2', full_name: 'Rafael Duarte', email: 'expedicao@example.com', phone: null, role: 'logistics', is_primary: false, receives_drafts: false },
   ],
   supplier_drafts: drafts_list.filter((d) => d.supplier === 'Vidraria Horizonte'),
   supplier_receipts: [{ id: 'm9', number: 'MV-2511-00007', qty: 48, created_at: ago(60 * 24 * 12), sku: 'DV-LIS', draft_number: 'MC-26-0019' }],
