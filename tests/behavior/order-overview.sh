@@ -49,13 +49,17 @@ act shipping update_shipment "{\"id\":\"$S\",\"freight_minor\":600}" >/dev/null
 act shipping save_shipment_line "{\"id\":\"$(uuid)\",\"shipment_id\":\"$S\",\"sales_order_line_id\":\"$L\",\"qty\":2,\"amount_minor\":10000}" >/dev/null
 expect "line freight is the shipment freight" "$(ov "$O" '.freight_minor')" "600"
 
+# Billing tells Sales the paid total, as the payment screen does after each payment.
+push_payment() { local p; p=$(qry billing order_payment_for_invoice "{\"invoice_id\":\"$INV\"}"); act billing sales.set_order_payment_v1 "$(jq -c '{order_id,paid_minor,paid_at,payments}' <<<"$p")" >/dev/null; }
 # 3. payment state: partial payment is not paid, full payment is, with the payment date
 CLI=$(uuid); act billing save_client "{\"id\":\"$CLI\",\"legal_name\":\"Cliente Acomp $T\",\"sales_account_id\":\"$ACC\"}" >/dev/null
 act billing invoice_from_order "{\"client_id\":\"$CLI\",\"order_id\":\"$O\",\"order_number\":\"PV-$T\",\"lines\":[{\"sales_order_line_id\":\"$L\",\"line_no\":1,\"qty\":2,\"unit_price_minor\":5000,\"line_total_minor\":10000,\"description\":\"x\"}],\"client_ref\":\"$(uuid)\"}" >/dev/null
 INV=$(qry billing invoices_list | jq -r "select(.sales_order_id==\"$O\")|.id" | head -1)
 act billing record_payment "{\"invoice_id\":\"$INV\",\"amount_minor\":4000,\"client_ref\":\"$(uuid)\"}" >/dev/null
+push_payment
 expect "partial payment: not paid" "$(ov "$O" '.paid')" "false"
 act billing record_payment "{\"invoice_id\":\"$INV\",\"amount_minor\":6000,\"client_ref\":\"$(uuid)\"}" >/dev/null
+push_payment
 expect "full payment: paid" "$(ov "$O" '.paid')" "true"
 expect "paid_at set" "$(ov "$O" '.paid_at != null')" "true"
 

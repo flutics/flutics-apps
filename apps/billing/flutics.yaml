@@ -12,6 +12,8 @@ agent: all
 imports:
   - sales.order_lines_v2
   - sales.accounts_v1
+  - sales.set_order_payment_v1
+  - inventory.receipts_v1
 
 sequences:
   - name: nf
@@ -367,12 +369,13 @@ tables:
     hooks:
       - "create unique index if not exists bills_source_key_uq on {schema}.bills (source_key) where source_key is not null and deleted_at is null"
       - |
-        create or replace function {schema}.billing_bill_from_receipt(p_source_key text, p_supplier text, p_document text, p_due text, p_amount bigint, p_currency text, p_notes text) returns boolean
+        create or replace function {schema}.billing_bill_receipts(p_receipts jsonb) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rcpt$
         begin
-          -- One bill per receipt: a retried call finds the key and does nothing.
-          insert into {schema}.bills (supplier, document, category, due_date, amount_minor, currency, notes, source_key)
-          values (p_supplier, nullif(p_document, ''), 'Compras', p_due::date, p_amount, coalesce(nullif(p_currency, ''), 'BRL'), nullif(p_notes, ''), p_source_key)
+          -- One bill per receipt movement: a repeated call finds the key and does nothing.
+          insert into {schema}.bills (supplier, document, category, due_date, amount_minor, currency, source_key)
+          select r.supplier, nullif(r.document, ''), 'Compras', r.due_date, r.amount_minor, coalesce(nullif(r.currency, ''), 'BRL'), 'rcv:' || r.movement_id
+          from jsonb_to_recordset(p_receipts) as r(movement_id uuid, supplier text, document text, currency text, amount_minor bigint, due_date date)
           on conflict (source_key) where source_key is not null and deleted_at is null do nothing;
           return true;
         end; $rcpt$;
@@ -871,6 +874,16 @@ queries:
       limit: { type: int, optional: true, default: 500, min: 1, max: 1000 }
     rate_limit: 60/min
 
+  - id: order_payment_for_invoice
+    description: Total pago do pedido da fatura, para a tela informar a Vendas depois de um pagamento ou estorno.
+    sql: |
+      select s.sales_order_id as order_id, s.paid_minor, s.paid_at, s.payments
+      from invoices i join order_payment_state s on s.sales_order_id = i.sales_order_id and s.deleted_at is null
+      where i.id = :invoice_id and i.deleted_at is null
+    args:
+      invoice_id: { type: uuid, required: true }
+    rate_limit: 120/min
+
 actions:
   - id: save_settings
     description: Atualiza dados da empresa emissora.
@@ -1116,32 +1129,19 @@ actions:
         error: { code: BILL_NOT_OPEN, message: Conta não encontrada ou já paga. }
     rate_limit: 60/min
 
-  - id: bill_receipt_v1
-    description: Abre a conta a pagar de um recebimento de compra (contrato v1); source_key é a chave idempotente.
+  - id: bill_receipts
+    description: Abre a conta a pagar de cada recebimento de compra ainda sem conta (a chave é o movimento de estoque, então repetir não duplica).
     kind: transaction
-    args:
-      source_key: { type: text, required: true, max_length: 200, description: Chave idempotente do recebimento. }
-      supplier: { type: text, required: true, max_length: 240, description: Nome do fornecedor. }
-      document: { type: text, optional: true, default: "", max_length: 120, description: Minuta ou nota de origem. }
-      due_date: { type: text, required: true, description: Vencimento (AAAA-MM-DD). }
-      amount_minor: { type: bigint, required: true, min: 1, description: Valor em centavos. }
-      currency: { type: text, optional: true, default: BRL, max_length: 3, description: Moeda. }
-      notes: { type: text, optional: true, default: "", max_length: 2000, description: Observações. }
     assertions:
       - id: allowed
         sql: "select has_group('purchasing') or has_group('purchasing-lead') or has_group('warehouse') or has_group('finance') or has_group('ops-admin')"
         error: { code: FORBIDDEN, message: Sem permissão para lançar contas a pagar de compras. }
       - id: billed
-        sql: "select billing_bill_from_receipt(:source_key, :supplier, :document, :due_date, :amount_minor, :currency, :notes)"
-        error: { code: BILL_FAILED, message: Não foi possível lançar a conta a pagar. }
+        sql: "select billing_bill_receipts((select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from receipts_v1 r))"
+        error: { code: BILL_FAILED, message: Não foi possível lançar as contas a pagar. }
     rate_limit: 60/min
 
 exports:
-  - name: bill_receipt_v1
-    kind: action
-    visibility: protected
-    share_with: [app:inventory]
-
   - name: billing_health_v1
     description: Sinais de saúde da área para o Centro de comando.
     visibility: protected
@@ -1158,19 +1158,6 @@ exports:
       overdue: int
       due_soon: int
       updated_at: timestamp
-
-  - name: order_payments_v1
-    description: Total pago e data do último pagamento por pedido de venda (pagamentos lançados, sem estornos).
-    visibility: protected
-    share_with: [app:sales]
-    sql: |
-      select s.sales_order_id, s.paid_minor, s.paid_at, s.payments
-      from order_payment_state s where s.deleted_at is null
-    columns:
-      sales_order_id: uuid
-      paid_minor: bigint
-      paid_at: timestamp
-      payments: int
 
   - name: order_billing_v1
     description: Situação de faturamento por linha de pedido (billed/open/paid) para o app Vendas.

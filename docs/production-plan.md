@@ -31,7 +31,7 @@ Exports run under the caller's row-level security, so consumers need select on t
 
 - Production `work_orders`: `sales` and `sales-manager` can read. This includes the cost snapshot and amounts. Creating or moving work orders still needs the production group.
 - Inventory `stock_movements`, `items`, `reservations`: `production` can read.
-- Billing `payments`: `sales` and `sales-manager` no longer read raw payments. They read a derived `order_payment_state` (paid amount, date, count per order) through `order_payments_v1`, with the same columns as before.
+- Billing `payments`: `sales` and `sales-manager` no longer read raw payments. They read a derived `order_payment_state` (paid amount, date, count per order) into Sales' own `order_payments` (Billing pushes it through `sales.set_order_payment_v1`), with the same columns as before.
 - Inventory has a new `stock_movements_v2` export (adds `unit_cost_minor`); v1 is unchanged. Changing an export's columns is destructive, so a new version was required.
 
 ## Cost and `semantic.cost_rules`
