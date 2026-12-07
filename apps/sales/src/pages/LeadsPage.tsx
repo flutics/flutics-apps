@@ -20,18 +20,24 @@ export function LeadsPage() {
   const [filter, setFilter] = useState<Filter>('active');
   const [creating, setCreating] = useState(false);
 
-  const run = async (fn: () => Promise<unknown>, message: string) => {
+  // One action at a time, keyed by lead: a double click cannot run it twice.
+  const [busy, setBusy] = useState<string | null>(null);
+  const run = async (id: string, fn: () => Promise<unknown>, message: string) => {
+    if (busy) return;
+    setBusy(id);
     try {
       await fn();
       toast(message);
-      notifyChanged();
     } catch (e) {
       toast(friendlyError(e), 'error');
+    } finally {
+      setBusy(null);
+      notifyChanged(); // also after a failure: the write may have landed before the response was lost
     }
   };
-  const setStatus = (id: string, status: LeadStatus) => run(() => action('set_lead_status', { id, status }), 'Lead atualizado');
+  const setStatus = (id: string, status: LeadStatus) => run(id, () => action('set_lead_status', { id, status }), 'Lead atualizado');
   const convert = (id: string) =>
-    run(async () => {
+    run(id, async () => {
       await action('convert_lead', { id });
       navigateApp('/pipeline');
     }, 'Lead convertido em oportunidade');
@@ -96,15 +102,15 @@ export function LeadsPage() {
                 if (r.status === 'converted' || r.status === 'discarded') return <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.received_days_ago} dias atrás</span>;
                 return (
                   <span style={{ display: 'inline-flex', gap: 8 }}>
-                    {r.status === 'new' && <Button size="small" onClick={() => setStatus(r.id, 'contacted')} aria-label={`Marcar ${r.company} como em contato`}>Em contato</Button>}
-                    {r.status === 'contacted' && <Button size="small" onClick={() => setStatus(r.id, 'qualified')} aria-label={`Qualificar ${r.company}`}>Qualificar</Button>}
+                    {r.status === 'new' && <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'contacted')} aria-label={`Marcar ${r.company} como em contato`}>Em contato</Button>}
+                    {r.status === 'contacted' && <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'qualified')} aria-label={`Qualificar ${r.company}`}>Qualificar</Button>}
                     {r.status === 'qualified' && (
                       <Popconfirm title="Criar empresa, contato e oportunidade?" okText="Converter" cancelText="Voltar" onConfirm={() => convert(r.id)}>
-                        <Button size="small" type="primary" aria-label={`Converter ${r.company}`}>Converter</Button>
+                        <Button size="small" type="primary" loading={busy === r.id} disabled={!!busy} aria-label={`Converter ${r.company}`}>Converter</Button>
                       </Popconfirm>
                     )}
                     <Popconfirm title="Descartar este lead?" okText="Descartar" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={() => setStatus(r.id, 'discarded')}>
-                      <Button size="small" type="text" danger aria-label={`Descartar ${r.company}`}>Descartar</Button>
+                      <Button size="small" type="text" danger loading={busy === r.id} disabled={!!busy} aria-label={`Descartar ${r.company}`}>Descartar</Button>
                     </Popconfirm>
                   </span>
                 );
