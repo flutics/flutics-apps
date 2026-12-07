@@ -5,6 +5,7 @@ import {
   FileTextOutlined,
   FundProjectionScreenOutlined,
   SettingOutlined,
+  RocketOutlined,
   ScheduleOutlined,
   ShoppingOutlined,
   TagOutlined,
@@ -18,6 +19,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
       {
         title: 'Vendas',
         items: [
+          { key: '/leads', label: 'Leads', icon: <RocketOutlined /> },
           { key: '/pipeline', label: 'Pipeline', icon: <FundProjectionScreenOutlined /> },
           { key: '/', label: 'Pedidos', icon: <ShoppingOutlined /> },
           { key: '/orcamentos', label: 'Orçamentos', icon: <FileTextOutlined /> },
