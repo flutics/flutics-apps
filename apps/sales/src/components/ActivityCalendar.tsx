@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Button, Segmented, theme } from 'antd';
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
-import { toneColors, type SalesActivityRow, type Tone } from '../flutics-ui';
+import { useQuery } from '@flutics/sdk';
+import { toneColors, useRefetchOnChange, type SalesActivityRow, type Tone } from '../flutics-ui';
 import { ActivityKind } from './ActivityKind';
 import { isOverdue } from '../domain/activities';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -26,21 +27,28 @@ export function ActivityCalendar({ rows, view, onOpen }: { rows: SalesActivityRo
   const [onlyTasks, setOnlyTasks] = useState(false);
   const [picked, setPicked] = useState(today);
 
+  const start = view === 'week' ? monday(anchor) : monday(anchor.startOf('month'));
+  const weeks = view === 'week' ? 1 : Math.ceil((anchor.startOf('month').diff(start, 'day') + anchor.daysInMonth()) / 7);
+  const days = Array.from({ length: weeks * 7 }, (_, i) => start.add(i, 'day'));
+  // Only the visible window is fetched (the server filters by due date); São Paulo has no daylight saving.
+  const win = useQuery<SalesActivityRow>('activities_list', {
+    due_from: `${days[0].format('YYYY-MM-DD')}T00:00:00-03:00`,
+    due_to: `${days[days.length - 1].add(1, 'day').format('YYYY-MM-DD')}T00:00:00-03:00`,
+  });
+  useRefetchOnChange(win);
+
   const byDay = useMemo(() => {
     const m = new Map<string, SalesActivityRow[]>();
-    for (const r of rows) {
+    for (const r of win.rows) {
       if (!r.due_at || (onlyTasks && r.kind !== 'task')) continue;
       const k = key(new Date(r.due_at));
       m.set(k, [...(m.get(k) ?? []), r]);
     }
     m.forEach((v) => v.sort((x, y) => x.due_at!.localeCompare(y.due_at!)));
     return m;
-  }, [rows, onlyTasks]);
+  }, [win.rows, onlyTasks]);
   const unscheduled = rows.filter((r) => !r.due_at && (!onlyTasks || r.kind === 'task')).length;
 
-  const start = view === 'week' ? monday(anchor) : monday(anchor.startOf('month'));
-  const weeks = view === 'week' ? 1 : Math.ceil((anchor.startOf('month').diff(start, 'day') + anchor.daysInMonth()) / 7);
-  const days = Array.from({ length: weeks * 7 }, (_, i) => start.add(i, 'day'));
   const step = (n: number) => setAnchor(anchor.add(n, view === 'week' ? 'week' : 'month'));
   const title =
     view === 'month'

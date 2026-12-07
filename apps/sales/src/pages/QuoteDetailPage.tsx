@@ -6,9 +6,8 @@ import dayjs from 'dayjs';
 import { useRefetchOnChange, useRun } from '../flutics-ui';
 import { LinesTable, type DocLine } from '../components/LinesTable';
 import { ActivityForm } from '../components/crmForms';
-import { DemoNotice } from '../components/DemoNotice';
 import { QuoteForm } from '../components/orderForms';
-import { daysExpired, quoteStatus, todayIso } from '../domain/quoteExpiry';
+import { daysExpired, todayIso } from '../domain/quoteExpiry';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback } from '../components/ui';
 import { formatMinor } from '../utils/formatMoney';
 import { saveQuoteHtml } from '../utils/quoteDocument';
@@ -20,14 +19,13 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
   const settings = useQuery<{ quote_validity_days: number }>('get_settings');
   useRefetchOnChange(detail, lines);
   const [editing, setEditing] = useState(false);
-  // Demo state: renewing, scheduling a follow-up and losing the deal change only this screen until the backend exists.
   const [renewTo, setRenewTo] = useState<dayjs.Dayjs | null>(null);
   const [renewing, setRenewing] = useState(false);
-  const [renewedUntil, setRenewedUntil] = useState<string | null>(null);
   const [followUp, setFollowUp] = useState(false);
   const [losing, setLosing] = useState(false);
-  const [followUpState, setFollowUpState] = useState<'open' | 'kept' | 'lost'>('open');
+  const [dismissed, setDismissed] = useState(false);
   const [reason, setReason] = useState<string>();
+  const [details, setDetails] = useState('');
   const { run, runTask, busy } = useRun();
   const row = detail.rows[0];
 
@@ -35,10 +33,12 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
   if (fallback) return fallback;
   if (!row) return <EmptyState title="Orçamento não encontrado" description="Ele pode ter sido removido." action={{ label: 'Ver orçamentos', onClick: () => navigateApp('/orcamentos') }} />;
 
-  const validUntil = renewedUntil ?? (row.valid_until as string | null);
+  const validUntil = row.valid_until as string | null;
   const status = String(row.status);
-  const shown = quoteStatus(status, validUntil);
-  const expired = shown === 'expired';
+  // The server decides "expired" (sent and past its validity date), so every screen agrees.
+  const expired = row.expired === true;
+  const shown = expired ? 'expired' : status;
+  const lost = row.opportunity_stage === 'lost';
   const validityDays = settings.rows[0]?.quote_validity_days ?? 15;
   const currency = String(row.currency ?? 'BRL');
   const accept = () =>
@@ -141,8 +141,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
             description="Os preços podem ter mudado. Renove a validade para o cliente poder aceitar."
           />
         )}
-        {renewedUntil && !expired && <Alert type="success" showIcon message={`Validade renovada até ${formatDatePt(renewedUntil)}`} />}
-        {status === 'declined' && followUpState === 'open' && (
+        {status === 'declined' && !lost && !dismissed && (
           <Alert
             type="warning"
             showIcon
@@ -158,16 +157,14 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
                     Marcar negócio como perdido
                   </Button>
                 )}
-                <Button size="small" type="text" onClick={() => setFollowUpState('kept')}>
+                <Button size="small" type="text" onClick={() => setDismissed(true)}>
                   Manter aberto
                 </Button>
               </div>
             }
           />
         )}
-        {status === 'declined' && followUpState === 'lost' && <Alert type="success" showIcon message={`Negócio marcado como perdido: ${LOST_REASON_LABEL[reason ?? 'other']}`} />}
-        {status === 'declined' && followUpState === 'open' && <DemoNotice>Agendar retorno abre o formulário de atividade. Marcar como perdido só muda esta tela por enquanto.</DemoNotice>}
-        {expired && <DemoNotice>Renovar validade só muda esta tela por enquanto.</DemoNotice>}
+        {status === 'declined' && lost && <Alert type="success" showIcon message="Negócio marcado como perdido" />}
         <Panel>
           <StatGrid min={150}>
             <Field label="Total">{formatMinor(Number(row.total_minor), currency)}</Field>
@@ -189,12 +186,10 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
         title="Renovar validade"
         okText="Renovar"
         cancelText="Voltar"
-        okButtonProps={{ disabled: !renewTo }}
+        okButtonProps={{ disabled: !renewTo, loading: busy === 'renew_quote' }}
         onCancel={() => setRenewing(false)}
-        onOk={() => {
-          setRenewedUntil(renewTo!.format('YYYY-MM-DD'));
-          setRenewing(false);
-          toast('Validade renovada (demonstração)');
+        onOk={async () => {
+          if (await run('renew_quote', { quote_id: quoteId, valid_until: renewTo!.format('YYYY-MM-DD') }, 'Validade renovada')) setRenewing(false);
         }}
       >
         <Typography.Paragraph type="secondary">O orçamento volta a poder ser aceito até a nova data. Confira os preços antes de renovar.</Typography.Paragraph>
@@ -208,13 +203,12 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
         open={losing}
         title="Marcar negócio como perdido"
         okText="Marcar como perdido"
-        okButtonProps={{ danger: true, disabled: !reason }}
+        okButtonProps={{ danger: true, disabled: !reason, loading: busy === 'move_opportunity' }}
         cancelText="Voltar"
         onCancel={() => setLosing(false)}
-        onOk={() => {
-          setFollowUpState('lost');
-          setLosing(false);
-          toast('Negócio marcado como perdido (demonstração)');
+        onOk={async () => {
+          const lostReason = [LOST_REASON_LABEL[reason!], details.trim()].filter(Boolean).join(': ').slice(0, 400);
+          if (await run('move_opportunity', { id: row.opportunity_id, stage: 'lost', lost_reason: lostReason }, 'Negócio marcado como perdido')) setLosing(false);
         }}
       >
         <Form layout="vertical">
@@ -222,7 +216,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
             <Select value={reason} onChange={setReason} options={options(LOST_REASON_LABEL)} placeholder="Escolha o motivo" />
           </Form.Item>
           <Form.Item label="Detalhes">
-            <Input.TextArea rows={3} maxLength={400} />
+            <Input.TextArea rows={3} maxLength={300} value={details} onChange={(e) => setDetails(e.target.value)} />
           </Form.Item>
         </Form>
       </Modal>

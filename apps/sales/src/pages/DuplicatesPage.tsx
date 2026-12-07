@@ -1,23 +1,22 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, Popconfirm, Space, Typography, theme } from 'antd';
 import { CheckCircleFilled, SwapOutlined } from '@ant-design/icons';
-import { Link, toast, useQuery } from '@flutics/sdk';
-import { DemoNotice } from '../components/DemoNotice';
+import { Link, useQuery } from '@flutics/sdk';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { EmptyState, PageHeader, Panel, Pill, RowCard, queryFallback } from '../components/ui';
 import {
   ACCOUNT_MERGE_FIELDS,
   CONTACT_MERGE_FIELDS,
-  accountReasons,
-  contactReasons,
   defaultPicks,
-  duplicateGroups,
+  groupPairs,
   isConflict,
   mergeRecords,
+  pickedFromDuplicate,
+  type DuplicatePair,
   type MergeField,
   type Pick,
 } from '../domain/crmDedupe';
-import type { SalesActivityRow, SalesAccountContactRow } from '../flutics-ui';
+import { useRefetchOnChange, useRun, type SalesActivityRow, type SalesAccountContactRow } from '../flutics-ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { ACCOUNT_STATUS_LABEL, SEGMENT_LABEL } from '../utils/labels';
 
@@ -25,8 +24,8 @@ type Rec = { id: string } & Record<string, string | number | null | undefined>;
 type Kind = 'contacts' | 'companies';
 
 const KIND = {
-  contacts: { noun: 'contato', plural: 'contatos', query: 'contacts_list', fields: CONTACT_MERGE_FIELDS, reasons: contactReasons, name: (r: Rec) => String(r.full_name ?? ''), detail: '/contatos' },
-  companies: { noun: 'empresa', plural: 'empresas', query: 'accounts_list', fields: ACCOUNT_MERGE_FIELDS, reasons: accountReasons, name: (r: Rec) => String(r.trade_name || r.legal_name || ''), detail: '/empresas' },
+  contacts: { noun: 'contato', plural: 'contatos', pairs: 'contact_duplicate_pairs', action: 'merge_contacts', fields: CONTACT_MERGE_FIELDS, name: (r: Rec) => String(r.full_name ?? ''), detail: '/contatos' },
+  companies: { noun: 'empresa', plural: 'empresas', pairs: 'account_duplicate_pairs', action: 'merge_accounts', fields: ACCOUNT_MERGE_FIELDS, name: (r: Rec) => String(r.trade_name || r.legal_name || ''), detail: '/empresas' },
 } as const;
 
 const show = (f: MergeField, r: Rec) => {
@@ -42,26 +41,19 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
   const [kind, setKind] = useState<Kind>(initial);
   const [selected, setSelected] = useState(0);
   const [swapped, setSwapped] = useState<Record<string, boolean>>({});
-  // Demo state: records removed by a merge and the values the kept record received.
-  const [gone, setGone] = useState<Set<string>>(new Set());
-  const [patched, setPatched] = useState<Record<string, Record<string, string | null>>>({});
   const [done, setDone] = useState<string | null>(null);
-  const contacts = useQuery<Rec>('contacts_list', { limit: 200 });
-  const accounts = useQuery<Rec>('accounts_list', { limit: 200 });
+  const contacts = useQuery<DuplicatePair<Rec>>('contact_duplicate_pairs');
+  const accounts = useQuery<DuplicatePair<Rec>>('account_duplicate_pairs');
+  const canMerge = useQuery<{ merge: boolean }>('can_merge');
   const activities = useQuery<SalesActivityRow>('activities_list', {});
   const links = useQuery<SalesAccountContactRow>('account_contacts', {});
+  useRefetchOnChange(contacts, accounts, activities, links);
+  const { run, busy } = useRun();
 
   const cfg = KIND[kind];
   const source = kind === 'contacts' ? contacts : accounts;
-  const rows = useMemo(() => source.rows.filter((r) => !gone.has(r.id)).map((r) => ({ ...r, ...patched[r.id] })), [source.rows, gone, patched]);
-  const groups = useMemo(() => duplicateGroups<Rec>(rows, cfg.reasons as (a: Rec, b: Rec) => string[]), [rows, cfg]);
-  const counts = useMemo(
-    () => ({
-      contacts: duplicateGroups<Rec>(contacts.rows.filter((r) => !gone.has(r.id)), contactReasons as (a: Rec, b: Rec) => string[]).length,
-      companies: duplicateGroups<Rec>(accounts.rows.filter((r) => !gone.has(r.id)), accountReasons as (a: Rec, b: Rec) => string[]).length,
-    }),
-    [contacts.rows, accounts.rows, gone],
-  );
+  const groups = useMemo(() => groupPairs(source.rows), [source.rows]);
+  const counts = useMemo(() => ({ contacts: groupPairs(contacts.rows).length, companies: groupPairs(accounts.rows).length }), [contacts.rows, accounts.rows]);
 
   const fallback = queryFallback(source, 'Duplicados');
   if (fallback) return fallback;
@@ -79,7 +71,6 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader title="Duplicados" subtitle="Registros que parecem ser a mesma pessoa ou empresa. Escolha o que vale de cada um e mescle." />
-      <DemoNotice>A busca de duplicados já usa as listas carregadas. A mesclagem só muda esta tela até o backend existir.</DemoNotice>
       <ListSegmentTabs
         tabs={[{ key: 'contacts', label: tabLabel('contacts', 'Contatos') }, { key: 'companies', label: tabLabel('companies', 'Empresas') }]}
         active={kind}
@@ -118,11 +109,11 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
             extra={group.rows.length - 2}
             moved={moved(pair[1].id)}
             onSwap={() => setSwapped({ ...swapped, [key]: !swapped[key] })}
-            onMerge={(merged) => {
-              setPatched({ ...patched, [pair[0].id]: merged });
-              setGone(new Set([...gone, pair[1].id]));
-              setDone(`${cfg.name(pair[0])} mesclado. O registro duplicado saiu da lista (demonstração).`);
-              toast('Mesclado (demonstração)');
+            canMerge={canMerge.rows[0]?.merge === true}
+            merging={busy === 'merge'}
+            onMerge={async (fields) => {
+              const ok = await run(cfg.action, { keep_id: pair[0].id, drop_id: pair[1].id, fields }, undefined, 'merge');
+              if (ok) setDone(`${cfg.name(pair[0])} mesclado. O registro duplicado foi arquivado.`);
             }}
           />
         </div>
@@ -131,7 +122,7 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
   );
 }
 
-function Compare({ kind, a, b, extra, moved, onSwap, onMerge }: { kind: Kind; a: Rec; b: Rec; extra: number; moved: string; onSwap: () => void; onMerge: (merged: Record<string, string | null>) => void }) {
+function Compare({ kind, a, b, extra, moved, canMerge, merging, onSwap, onMerge }: { kind: Kind; a: Rec; b: Rec; extra: number; moved: string; canMerge: boolean; merging: boolean; onSwap: () => void; onMerge: (fields: Record<string, string>) => void }) {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);
   const cfg = KIND[kind];
@@ -212,15 +203,16 @@ function Compare({ kind, a, b, extra, moved, onSwap, onMerge }: { kind: Kind; a:
           Vão para o registro principal: {moved}. {extra > 0 ? `Outros ${extra} ${extra === 1 ? 'registro continua' : 'registros continuam'} neste grupo.` : ''}
         </Typography.Paragraph>
       </div>
-      <div style={{ padding: '12px 18px', borderTop: `1px solid ${token.colorBorderSecondary}`, display: 'flex', justifyContent: 'flex-end' }}>
+      <div style={{ padding: '12px 18px', borderTop: `1px solid ${token.colorBorderSecondary}`, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        {!canMerge && <Typography.Text type="secondary">Só gerentes de vendas podem mesclar cadastros.</Typography.Text>}
         <Popconfirm
-          title="Mesclar e remover o duplicado?"
-          description="O registro duplicado deixa de existir. Esta ação não pode ser desfeita."
+          title="Mesclar e arquivar o duplicado?"
+          description="O registro duplicado sai das listas e o histórico dele passa para o principal."
           okText="Mesclar"
           cancelText="Voltar"
-          onConfirm={() => onMerge(merged)}
+          onConfirm={() => onMerge(pickedFromDuplicate(cfg.fields, b, picks))}
         >
-          <Button type="primary">Mesclar registros</Button>
+          <Button type="primary" disabled={!canMerge} loading={merging}>Mesclar registros</Button>
         </Popconfirm>
       </div>
     </Panel>

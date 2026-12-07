@@ -28,10 +28,23 @@ async function shot(page: Page, name: string) {
 
 const mobile = { width: 390, height: 844 };
 
+// Fictional rows: one repeats a saved contact, one is invalid, one repeats an earlier row.
+const CONTACTS_CSV = [
+  'Nome completo;E-mail;Telefone;Cargo;Empresa',
+  'Ana Exemplo;ana.exemplo@example.com;(54) 99111-0001;Compradora;Loja Luz & Forma',
+  'Clara Amostra;clara.amostra@example.com;(54) 99700-1001;Compradora;',
+  ';sem-nome@example.com;;;',
+  'Davi Modelo;davi.modelo@example.com;(51) 99222-0002;Arquiteto;',
+  'Davi Modelo;davi.modelo@example.com;;;',
+  'Eva Teste;eva-sem-arroba;;;',
+].join('\n');
+const COMPANIES_CSV = ['Razão social;CNPJ;Segmento;Cidade', 'Lâmpada Modelo Comércio Ltda;11.222.333/0001-81;Varejo;Bento Gonçalves', 'Casa Nova Ltda;99.888.777/0001-66;Arquitetura;Porto Alegre', 'Sem Documento Ltda;123;Varejo;'].join('\n');
+const upload = (page: Page, csv: string) => page.locator('input[type=file]').setInputFiles({ name: 'arquivo.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+
 test('import contacts', async ({ page }) => {
   await open(page, '#/contatos/importar');
   await shot(page, 'import-1-arquivo');
-  await page.getByRole('button', { name: 'Usar arquivo de exemplo' }).click();
+  await upload(page, CONTACTS_CSV);
   await page.waitForTimeout(300);
   await shot(page, 'import-2-colunas');
   await page.getByRole('button', { name: 'Conferir linhas' }).click();
@@ -44,7 +57,7 @@ test('import contacts', async ({ page }) => {
 
 test('import companies mobile', async ({ page }) => {
   await open(page, '#/empresas/importar', mobile);
-  await page.getByRole('button', { name: 'Usar arquivo de exemplo' }).click();
+  await upload(page, COMPANIES_CSV);
   await page.getByRole('button', { name: 'Conferir linhas' }).click();
   await page.waitForTimeout(300);
   await shot(page, 'import-empresas-revisao-mobile');
@@ -59,14 +72,6 @@ test('duplicates', async ({ page }) => {
   await shot(page, 'duplicados-mobile');
   await open(page, '#/duplicados', { width: 1440, height: 900 }, 'dark');
   await shot(page, 'duplicados-escuro');
-});
-
-test('merge result', async ({ page }) => {
-  await open(page, '#/duplicados');
-  await page.getByRole('button', { name: 'Mesclar registros' }).click();
-  await page.getByRole('button', { name: 'Mesclar', exact: true }).click();
-  await page.waitForTimeout(300);
-  await shot(page, 'duplicados-mesclado');
 });
 
 test('activities calendar and edit', async ({ page }) => {

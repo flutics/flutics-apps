@@ -1,28 +1,20 @@
 import { Button, DatePicker, Form, Input, Popconfirm, Select, Switch } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
-import { FormDrawer, blankToNull, type SalesActivityRow } from '../flutics-ui';
+import { action, toast } from '@flutics/sdk';
+import { FormDrawer, blankToNull, notifyChanged, useRun, type SalesActivityRow } from '../flutics-ui';
 import { useAccountOptions, useContactOptions } from './crmForms';
 import { ACTIVITY_KIND_LABEL, options } from '../utils/labels';
 
-type Values = { kind: SalesActivityRow['kind']; subject: string; due_at: Dayjs | null; done: boolean; account_id: string | null; contact_id: string | null };
+type Values = { kind: SalesActivityRow['kind']; subject: string; notes: string | null; due_at: Dayjs | null; done: boolean; account_id: string | null; contact_id: string | null };
+export type EditableActivity = SalesActivityRow & { notes?: string | null };
 
-/** Edits, reschedules or deletes a logged activity. Demo: reports the change to the page, no backend call yet. */
-export function ActivityEditDrawer({
-  record,
-  onClose,
-  onSave,
-  onDelete,
-}: {
-  record: SalesActivityRow | null;
-  onClose: () => void;
-  onSave: (id: string, patch: Partial<SalesActivityRow>) => void;
-  onDelete: (id: string) => void;
-}) {
+/** Edits, reschedules or deletes a logged activity; the server only lets its author or a manager do so. */
+export function ActivityEditDrawer({ record, onClose }: { record: EditableActivity | null; onClose: () => void }) {
   const open = !!record;
   const accounts = useAccountOptions(open);
   const contacts = useContactOptions(open);
-  const label = (opts: { value: string; label: string }[], id: string | null) => opts.find((o) => o.value === id)?.label ?? null;
+  const { run, busy } = useRun();
   return (
     <FormDrawer<Values>
       open={open}
@@ -31,20 +23,27 @@ export function ActivityEditDrawer({
       title="Editar atividade"
       submitLabel="Salvar alterações"
       initialValues={
-        record ? { kind: record.kind, subject: record.subject, due_at: record.due_at ? dayjs(record.due_at) : null, done: !!record.done_at, account_id: record.account_id, contact_id: record.contact_id } : undefined
+        record
+          ? { kind: record.kind, subject: record.subject, notes: record.notes ?? null, due_at: record.due_at ? dayjs(record.due_at) : null, done: !!record.done_at, account_id: record.account_id, contact_id: record.contact_id }
+          : undefined
       }
-      onSubmit={async (v, id) => {
-        const c = blankToNull(v);
-        onSave(id, {
-          kind: v.kind,
-          subject: v.subject.trim(),
-          due_at: v.due_at?.toISOString() ?? null,
-          done_at: v.done ? record?.done_at ?? new Date().toISOString() : null,
-          account_id: (c.account_id as string | null) ?? null,
-          account_name: label(accounts.options, v.account_id) ?? (v.account_id === record?.account_id ? record?.account_name ?? null : null),
-          contact_id: (c.contact_id as string | null) ?? null,
-          contact_name: label(contacts.options, v.contact_id) ?? (v.contact_id === record?.contact_id ? record?.contact_name ?? null : null),
-        });
+      onSubmit={async (v) => {
+        if (!record) return;
+        await action(
+          'update_activity',
+          blankToNull({
+            id: record.id,
+            kind: v.kind,
+            subject: v.subject.trim(),
+            notes: v.notes,
+            due_at: v.due_at?.toISOString(),
+            done_at: v.done ? record.done_at ?? new Date().toISOString() : undefined,
+            account_id: v.account_id,
+            contact_id: v.contact_id,
+          }),
+        );
+        toast('Atividade salva');
+        notifyChanged();
       }}
     >
       <Form.Item name="kind" label="Tipo" rules={[{ required: true }]}>
@@ -59,6 +58,9 @@ export function ActivityEditDrawer({
       <Form.Item name="done" label="Concluída" valuePropName="checked">
         <Switch />
       </Form.Item>
+      <Form.Item name="notes" label="Notas">
+        <Input.TextArea rows={3} maxLength={4000} />
+      </Form.Item>
       <Form.Item name="account_id" label="Empresa">
         <Select allowClear showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
       </Form.Item>
@@ -71,12 +73,11 @@ export function ActivityEditDrawer({
         okText="Excluir"
         okButtonProps={{ danger: true }}
         cancelText="Voltar"
-        onConfirm={() => {
-          if (record) onDelete(record.id);
-          onClose();
+        onConfirm={async () => {
+          if (record && (await run('delete_activity', { id: record.id }, 'Atividade excluída'))) onClose();
         }}
       >
-        <Button danger type="text" icon={<DeleteOutlined />}>
+        <Button danger type="text" icon={<DeleteOutlined />} loading={busy === 'delete_activity'}>
           Excluir atividade
         </Button>
       </Popconfirm>
