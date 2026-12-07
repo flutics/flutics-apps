@@ -10,7 +10,7 @@ Snapshot of directories under `apps/` vs the target suite. **exists** = approved
 | inventory (suite) | `apps/inventory` | exists | Stock/ERP UI with full `flutics.yaml` backend. |
 | urna | — | missing | Voting simulator; not in `flutics-apps`. |
 | cadastro | — | missing | Election registry admin (cargos, partidos, candidaturas); not in `flutics-apps`. |
-| homework | — | missing | Classes, assignments, audio answers, grading; not in `flutics-apps`. |
+| homework | `apps/homework` | partial | UI skeleton only (turmas, tarefas, correção; empty states). No `flutics.yaml` or backend yet. |
 | roadmap | `apps/roadmap` | exists | Linear-style issue tracker on live queries and actions, all exposed to agents. Boards are visible to their members and `ops-admin`. Drag and drop on the board; boards and sprints can be deleted. |
 
 ## Legacy app manifests (reference only)

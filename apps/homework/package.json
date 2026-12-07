@@ -1,0 +1,9 @@
+{
+  "name": "@flutics-apps/homework",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:screenshots": "playwright test -c playwright.config.ts"
+  }
+}
