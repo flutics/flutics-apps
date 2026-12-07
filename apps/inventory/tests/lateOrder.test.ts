@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isLateOrder } from '../src/utils/labels';
+import { formatDate, isLateOrder } from '../src/utils/labels';
 
 describe('isLateOrder', () => {
   const today = '2026-12-07';
@@ -13,5 +13,9 @@ describe('isLateOrder', () => {
     expect(isLateOrder('draft', '2026-01-01', today)).toBe(false);
     expect(isLateOrder('received', '2026-01-01', today)).toBe(false);
     expect(isLateOrder('sent', null, today)).toBe(false);
+  });
+
+  it('keeps the day of a date-only value in any timezone', () => {
+    expect(formatDate('2026-12-07')).toMatch(/^07 /);
   });
 });

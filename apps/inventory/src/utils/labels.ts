@@ -119,7 +119,9 @@ export function formatDate(iso: unknown): string {
   if (!iso) return '—';
   const d = new Date(String(iso));
   if (!Number.isFinite(d.getTime())) return '—';
-  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+  // A date-only value is parsed as UTC midnight; format it in UTC so it keeps its day west of Greenwich.
+  const timeZone = /^\d{4}-\d{2}-\d{2}$/.test(String(iso)) ? 'UTC' : undefined;
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric', timeZone }).format(d);
 }
 
 export { initials } from '../flutics-ui';
