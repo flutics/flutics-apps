@@ -22,7 +22,8 @@ imports:
   - shipping.shipment_line_freight_v1
   - marketing.channel_spend_v1
   - billing.order_payments_v1
-  - production.work_order_progress_v1
+  - production.work_order_progress_v2
+  - production.work_order_cost_v1
   - production.work_order_time_v1
   - production.resources_v1
   - production.release_work_order
@@ -1146,7 +1147,7 @@ queries:
       join products p on p.id = l.product_id
       left join order_payments_v1 pay on pay.sales_order_id = o.id
       left join line_progress_v1 lp on lp.sales_order_line_id = l.id
-      left join work_order_progress_v1 wo on wo.sales_order_line_id = l.id
+      left join work_order_progress_v2 wo on wo.sales_order_line_id = l.id
       left join (select sales_order_line_id, sum(freight_minor) as freight_minor from shipment_line_freight_v1 group by sales_order_line_id) f on f.sales_order_line_id = l.id
       order by o.confirmed_at desc nulls last, o.number desc, o.id, l.line_no, l.id
     args:
@@ -1159,9 +1160,10 @@ queries:
     sql: |
       select w.work_order_id, w.number, w.title, w.product, coalesce(w.customer, a.trade_name, a.legal_name) as customer, w.sales_order_ref as order_number,
              w.sales_order_id, w.sales_order_line_id, w.stage, w.qty, w.produced_qty, w.scrap_qty, w.due_date, w.planned_start, w.planned_end,
-             w.actual_start, w.actual_end, w.released_at, w.qc_at, w.created_at, w.unit_cost_minor, w.cost_total_minor,
+             w.actual_start, w.actual_end, w.released_at, w.qc_at, w.created_at, c.unit_cost_minor, c.cost_total_minor,
              l.line_total_minor, l.qty as line_qty
-      from work_order_progress_v1 w
+      from work_order_progress_v2 w
+      left join work_order_cost_v1 c on c.work_order_id = w.work_order_id
       left join sales_order_lines l on l.id = w.sales_order_line_id
       left join sales_orders o on o.id = w.sales_order_id
       left join accounts a on a.id = o.account_id
@@ -1187,7 +1189,7 @@ queries:
   - id: production_materials
     description: Materiais de uma ordem; reservado vem das reservas e consumido dos movimentos de montagem do Estoque, ambos pela linha do pedido.
     sql: |
-      with w as (select sales_order_line_id from work_order_progress_v1 where work_order_id = :work_order_id),
+      with w as (select sales_order_line_id from work_order_progress_v2 where work_order_id = :work_order_id),
       res as (select r.item_id, sum(r.qty) as qty from reservations_v1 r join w on r.sales_order_line_id = w.sales_order_line_id where r.status in ('active', 'consumed') group by r.item_id),
       con as (select m.item_id, sum(m.qty) as qty, round(sum(m.qty * coalesce(m.unit_cost_minor, 0)))::bigint as cost from stock_movements_v2 m join w on m.sales_order_line_id = w.sales_order_line_id where m.kind = 'assembly_consume' group by m.item_id)
       select i.id as item_id, i.sku, i.name, i.uom, coalesce(res.qty, 0) as reserved_qty, coalesce(con.qty, 0) as consumed_qty,
@@ -1203,7 +1205,11 @@ queries:
   - id: production_cost
     description: Custo real da ordem (materiais, mão de obra, máquina, rateio); concluída devolve o valor congelado.
     sql: |
-      with w as (select * from work_order_progress_v1 where work_order_id = :work_order_id),
+      with w as (
+        select p.*, c.materials_cost_minor, c.labor_cost_minor, c.machine_cost_minor, c.overhead_cost_minor, c.cost_total_minor, c.unit_cost_minor
+        from work_order_progress_v2 p left join work_order_cost_v1 c on c.work_order_id = p.work_order_id
+        where p.work_order_id = :work_order_id
+      ),
       mat as (select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint as v from w join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume'),
       tm as (
         select coalesce(sum(case when kind = 'labor' then round(hours * rate_minor) end), 0)::bigint as labor,
@@ -1243,7 +1249,7 @@ queries:
       join products p on p.id = l.product_id and p.make_policy = 'make'
       join accounts a on a.id = o.account_id
       where l.deleted_at is null and l.cancelled is not true
-        and not exists (select 1 from work_order_progress_v1 w where w.sales_order_line_id = l.id)
+        and not exists (select 1 from work_order_progress_v2 w where w.sales_order_line_id = l.id)
       order by o.promised_date nulls last, o.number, l.line_no, l.id
       limit 200
     rate_limit: 60/min
@@ -1270,6 +1276,17 @@ queries:
       order by e.at, e.id
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
+    rate_limit: 120/min
+
+  - id: line_finished_item
+    description: Item de estoque do produto acabado de uma linha make (o item do produto, o mesmo que a ordem de produção lança como saída); vazio para linhas que não são make. Não lê movimentos, pois vendas não tem acesso a eles.
+    sql: |
+      select l.id as order_line_id, p.inventory_item_id as item_id
+      from sales_order_lines l join products p on p.id = l.product_id
+      where l.id = :line_id and l.deleted_at is null and p.make_policy = 'make'
+      order by l.id
+    args:
+      line_id: { type: uuid, required: true, description: Id da linha do pedido. }
     rate_limit: 120/min
 
   - id: order_availability
