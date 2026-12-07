@@ -155,6 +155,11 @@ export const SEGMENT_LABEL: Record<string, string> = {
   contractor: 'Construtora',
   retail: 'Varejo',
   end_customer: 'Cliente final',
+  wholesale: 'Atacado',
+  food_service: 'Alimentação',
+  services: 'Serviços',
+  industry: 'Indústria',
+  public_sector: 'Setor público',
   other: 'Outro',
 };
 
