@@ -5,6 +5,7 @@ import { action, navigateApp, toast } from '@flutics/sdk';
 import { FormDrawer, MoneyInput, blankToNull, notifyChanged, tabular, useOptions } from '../flutics-ui';
 import { lineTotalMinor, schedule } from '../domain/aging';
 import { formatMinor } from '../utils/formatMoney';
+import { syncOrderPayment } from '../utils/orderPayments';
 import { formatDatePt, paymentMethodOptions } from '../utils/labels';
 
 const done = (message: string) => {
@@ -214,6 +215,7 @@ export function PaymentForm({
       initialValues={{ method: 'pix', amount_minor: suggested, paid_at: dayjs() }}
       onSubmit={async (v, clientRef) => {
         await action('record_payment', { invoice_id: invoiceId, amount_minor: v.amount_minor, method: v.method, paid_at: v.paid_at.toISOString(), client_ref: clientRef });
+        await syncOrderPayment(invoiceId);
         done('Pagamento registrado');
       }}
     >
