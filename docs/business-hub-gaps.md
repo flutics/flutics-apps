@@ -149,7 +149,7 @@ Behavior test: `tests/behavior/erp-audit-fixes.sh`. Checked and fine: over-invoi
 Arrow = "imports from"; the number is how many exports the app imports. The graph has no cycle, so `publish_order.py --all` and `scripts/fresh-install.sh` can install a fresh workspace. Core has no optional or deferred import, so the rule is: **an app imports only apps below it** (inventory, shipping, marketing, production, sales, then billing, inbox and command-center). Data that has to flow upward goes through a call in the app that sits higher:
 
 - Receipts: Inventory exports the view `receipts_v1`; Billing pulls it with `bill_receipts` (one bill per stock movement, repeat-safe), run when Contas a pagar opens or by an API caller. Receipts before 2026-12-07 were billed by the old screen call and are skipped; receipts the old screen billed on or after that date, in a workspace that upgrades later, would be billed twice (void the duplicate).
-- Payments: Sales keeps `order_payments`; Billing's payment and reversal screens push the paid total with `sales.set_order_payment_v1` after `record_payment` / `reverse_payment`. A payment recorded through the API alone does not reach Sales until that call is made (same limit as E13); each browser session re-sends every order total once, which also fills orders paid before this change.
+- Payments: Sales keeps `order_payments`. Billing's `record_payment` and `reverse_payment` emit `billing.order_payment_changed.v1` (the order's paid total) and Sales subscribes with `set_order_payment_v1` as `finance`, so API-only payments reach Sales too. Delivery is asynchronous and at least once; the total replaces the stored one. Orders paid before this change are not re-sent.
 
 ```mermaid
 flowchart LR

@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.4.0
+version: 0.4.1
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -1068,7 +1068,6 @@ tables:
       update: "has_group('sales') or has_group('sales-manager')"
       delete: "has_group('sales-manager') or (has_group('sales') and owner = current_user_id())"
     hooks:
-      - "select {schema}.sales_seed_if_empty()"
       - |
         -- Stage dates for orders that predate the columns, from order_events. Idempotent: only fills nulls.
         update {schema}.sales_orders o set shipped_at = e.at from (select order_id, min(at) as at from {schema}.order_events where kind = 'shipped' group by order_id) e where e.order_id = o.id and o.shipped_at is null;
@@ -1347,6 +1346,8 @@ tables:
           from {schema}.quotes where id = p_quote;
           return true;
         end; $rq$;
+      # Last hook of the last table, so every table, index and function exists when the demo seed runs.
+      - "select {schema}.sales_seed_if_empty()"
     rls:
       select: "has_group('sales') or has_group('sales-manager')"
       insert: "false"
@@ -3053,6 +3054,17 @@ actions:
         sql: "select sales_renew_quote(:quote_id, :valid_until)"
         error: { code: NOT_RENEWABLE, message: "Só orçamentos enviados podem ser renovados, com validade de hoje em diante." }
     rate_limit: 60/min
+
+# Billing reports the paid total of an order after each payment or reversal; set_order_payment_v1 replaces the stored total, so a repeat is harmless.
+subscribes:
+  - on: billing.order_payment_changed.v1
+    action: set_order_payment_v1
+    groups: [finance]
+    args:
+      order_id: "{{data.order_id}}"
+      paid_minor: "{{data.paid_minor}}"
+      paid_at: "{{data.paid_at}}"
+      payments: "{{data.payments}}"
 
 exports:
   - name: sales_health_v1

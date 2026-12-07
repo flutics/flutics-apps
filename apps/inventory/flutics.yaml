@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.3.0
+version: 0.3.1
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -829,6 +829,11 @@ tables:
         -- Material taken out of stock carries the item's cost at that moment, so Production can cost a work order without typing prices.
         create or replace function {schema}.trg_stock_movement_cost() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
+          -- A consumption against a work order line holds this shared lock until it commits; Production's complete_work_order takes the exclusive one
+          -- before it checks and freezes the material cost, so it waits for the movement and then sees it.
+          if new.kind = 'assembly_consume' and new.sales_order_line_id is not null then
+            perform pg_advisory_xact_lock_shared(hashtextextended(new.sales_order_line_id::text, 0));
+          end if;
           if new.unit_cost_minor is null and new.kind in ('issue', 'assembly_consume', 'ship') then
             select std_cost_minor into new.unit_cost_minor from {schema}.items where id = new.item_id;
           end if;

@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.3.0
+version: 0.4.0
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -12,7 +12,6 @@ agent: all
 imports:
   - sales.order_lines_v2
   - sales.accounts_v1
-  - sales.set_order_payment_v1
   - inventory.receipts_v1
 
 sequences:
@@ -1005,23 +1004,6 @@ queries:
       limit: { type: int, optional: true, default: 500, min: 1, max: 1000 }
     rate_limit: 60/min
 
-  - id: order_payment_for_invoice
-    description: Total pago do pedido da fatura, para a tela informar a Vendas depois de um pagamento ou estorno.
-    sql: |
-      select s.sales_order_id as order_id, s.paid_minor, s.paid_at, s.payments
-      from invoices i join order_payment_state s on s.sales_order_id = i.sales_order_id and s.deleted_at is null
-      where i.id = :invoice_id and i.deleted_at is null
-    args:
-      invoice_id: { type: uuid, required: true }
-    rate_limit: 120/min
-
-  - id: order_payment_states
-    description: Total pago de cada pedido, para reenviar a Vendas (pedidos pagos antes da separação dos apps).
-    sql: |
-      select sales_order_id as order_id, paid_minor, paid_at, payments from order_payment_state where deleted_at is null
-      order by sales_order_id limit 1000
-    rate_limit: 12/min
-
   - id: can_approve_bills
     description: Informa se a pessoa pode aprovar contas a pagar (finance-admin ou ops-admin).
     sql: select has_group('finance-admin') or has_group('ops-admin') as approver
@@ -1150,6 +1132,14 @@ actions:
         sql: |
           select billing_record_payment(:invoice_id, nullif(:installment_id, '')::uuid, :amount_minor, :method, nullif(:paid_at, '')::timestamptz, nullif(:client_ref, '')::uuid, nullif(:pix_e2e, '')::text, nullif(:boleto_nosso_numero, '')::text) is not null
         error: { code: PAYMENT_FAILED, message: Falha ao registrar pagamento. }
+    emits:
+      - type: billing.order_payment_changed.v1
+        required: [order_id]
+        sql: |
+          select s.sales_order_id::text as subject, s.sales_order_id::text as correlation_id,
+                 jsonb_build_object('order_id', s.sales_order_id, 'paid_minor', s.paid_minor, 'paid_at', s.paid_at, 'payments', s.payments) as data
+          from order_payment_state s
+          where s.deleted_at is null and s.sales_order_id = (select i.sales_order_id from invoices i where i.id = :invoice_id)
     rate_limit: 60/min
 
   - id: reverse_payment
@@ -1163,6 +1153,14 @@ actions:
       - id: rev_ok
         sql: "select billing_reverse_payment(:payment_id, :reason) is not null"
         error: { code: REVERSE_FAILED, message: Pagamento não encontrado ou já estornado. }
+    emits:
+      - type: billing.order_payment_changed.v1
+        required: [order_id]
+        sql: |
+          select s.sales_order_id::text as subject, s.sales_order_id::text as correlation_id,
+                 jsonb_build_object('order_id', s.sales_order_id, 'paid_minor', s.paid_minor, 'paid_at', s.paid_at, 'payments', s.payments) as data
+          from order_payment_state s
+          where s.deleted_at is null and s.sales_order_id = (select i.sales_order_id from payments p join invoices i on i.id = p.invoice_id where p.id = :payment_id)
     rate_limit: 30/min
 
   - id: void_invoice
