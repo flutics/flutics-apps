@@ -59,3 +59,5 @@ A fictional distributor (three customers, two suppliers, five items) ran one ord
 Fix for both in PR 62: creating a supplier always failed (`save_supplier` was update-only and the form sent no id), and the sample data numbered its stock movements `MV-yymm-nnnnn`, the same series the platform issues, so no movement could be posted after loading the samples.
 
 Fixed since: D1 (recording a delivery in Sales now issues the stock and consumes the reservation through `inventory.issue_for_delivery_v1`; partial deliveries keep the rest reserved) and D3 (drafts take the preferred supplier, else the cheapest active one). Behavior test: `tests/behavior/inventory-delivery-supplier.sh`.
+
+Also fixed: D5 (invoice lines carry the product code, via `sales.order_lines_v2`), D6 (clear sample data deletes only rows created by the seed; a Sales install seeded before this change has no marker, so clearing deletes nothing there), D7 (segment list gains wholesale, food service, services, industry, public sector). Behavior test: `tests/behavior/sales-sample-billing-segment.sh`.
