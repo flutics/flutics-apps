@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.1.4
+version: 0.1.5
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
