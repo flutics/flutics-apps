@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.2.9
+version: 0.3.0
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -427,6 +427,49 @@ tables:
       insert: "has_group('sales') or has_group('sales-manager')"
       update: "has_group('sales') or has_group('sales-manager')"
       delete: "has_group('sales') or has_group('sales-manager')"
+
+  leads:
+    columns:
+      company: { type: text, required: true, max_length: 240 }
+      contact_name: { type: text, max_length: 200 }
+      contact_role: { type: text, max_length: 120 }
+      email: { type: text, max_length: 320 }
+      phone: { type: text, max_length: 40 }
+      source: { type: enum, values: [inbox, web, referral, visit, trade_show, other], default: other }
+      status: { type: enum, values: [new, contacted, qualified, converted, discarded], default: new }
+      interest: { type: text, max_length: 400 }
+      est_value_minor: { type: bigint, default: 0, min: 0 }
+      score: { type: int, default: 50, min: 0, max: 100 }
+      next_step: { type: text, max_length: 200 }
+      owner: { type: user, default: $user_id }
+      converted_account_id: { type: ref, table: accounts, on_delete: "set null" }
+      converted_opportunity_id: { type: ref, table: opportunities, on_delete: "set null" }
+    indexes: [[status, score]]
+    hooks:
+      - |
+        create or replace function {schema}.sales_convert_lead(p_lead uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $conv$
+        declare v_l record; v_acc uuid; v_con uuid; v_opp uuid;
+        begin
+          select * into v_l from {schema}.leads where id = p_lead and deleted_at is null for update;
+          if not found then return false; end if;
+          if v_l.status = 'converted' then return true; end if;
+          if v_l.status <> 'qualified' then return false; end if;
+          insert into {schema}.accounts (legal_name, status, kind) values (v_l.company, 'prospect', 'company') returning id into v_acc;
+          if coalesce(trim(v_l.contact_name), '') <> '' then
+            insert into {schema}.contacts (full_name, email, phone, job_title) values (v_l.contact_name, v_l.email, v_l.phone, v_l.contact_role) returning id into v_con;
+            insert into {schema}.account_contacts (account_id, contact_id, is_primary) values (v_acc, v_con, true);
+          end if;
+          insert into {schema}.opportunities (title, account_id, contact_id, stage, value_minor, source)
+          values (left(v_l.company || coalesce(' - ' || v_l.interest, ''), 240), v_acc, v_con, 'qualified', v_l.est_value_minor, v_l.source) returning id into v_opp;
+          update {schema}.leads set status = 'converted', next_step = 'Oportunidade criada', converted_account_id = v_acc, converted_opportunity_id = v_opp where id = p_lead;
+          return true;
+        end; $conv$;
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('viewer')"
+      insert: "has_group('sales') or has_group('sales-manager')"
+      update: "has_group('sales') or has_group('sales-manager')"
+      delete: "has_group('sales-manager')"
 
   products:
     columns:
@@ -1276,6 +1319,18 @@ queries:
       q: { type: text, required: true, max_length: 120, description: Termo de busca. }
     rate_limit: 120/min
 
+  - id: leads_list
+    description: Leads ainda não convertidos em oportunidade, com os já fechados.
+    sql: |
+      select id, company, contact_name, contact_role, email, phone, source, status, interest, est_value_minor, score,
+             next_step, converted_opportunity_id, created_at,
+             greatest(0, (current_date - created_at::date))::int as received_days_ago
+      from leads where deleted_at is null
+      order by score desc, created_at desc
+      limit coalesce(:limit, 200)
+    args:
+      limit: { type: int, optional: true, default: 200, min: 1, max: 500 }
+
 actions:
   - id: create_opportunity
     description: Cria uma oportunidade no pipeline comercial.
@@ -1914,6 +1969,58 @@ actions:
           order_id: ":order_id"
           kind: closed
     rate_limit: 120/min
+
+  - id: save_lead
+    description: Cria ou edita um lead.
+    kind: merge_data
+    upsert: true
+    require: sales
+    table: leads
+    args:
+      id: { optional: true, description: Id do lead. }
+      company: { description: Empresa. }
+      contact_name: { optional: true, description: Contato. }
+      contact_role: { optional: true, description: Cargo do contato. }
+      email: { optional: true, description: E-mail. }
+      phone: { optional: true, description: Telefone. }
+      source: { optional: true, description: Origem. }
+      interest: { optional: true, description: Interesse. }
+      est_value_minor: { optional: true, description: Valor estimado em centavos. }
+      score: { optional: true, description: Nota 0-100. }
+      next_step: { optional: true, description: Próximo passo. }
+    rate_limit: 60/min
+
+  - id: set_lead_status
+    description: Muda a situação de um lead aberto (convertido só por convert_lead; fechados não reabrem).
+    kind: transaction
+    require: sales
+    args:
+      id: { type: uuid, required: true, description: Lead. }
+      status: { type: text, required: true, description: "Nova situação: new, contacted, qualified ou discarded." }
+      next_step: { type: text, optional: true, default: "", max_length: 200, description: Próximo passo. }
+    assertions:
+      - id: allowed
+        sql: "select :status in ('new','contacted','qualified','discarded') and exists (select 1 from leads where id = :id and deleted_at is null and status in ('new','contacted','qualified'))"
+        error: { code: LEAD_STATUS_INVALID, message: Esse lead não pode mudar para essa situação. }
+    mutations:
+      - kind: update
+        table: leads
+        where: "id = :id"
+        set:
+          status: ":status"
+    rate_limit: 60/min
+
+  - id: convert_lead
+    description: Converte um lead qualificado em empresa, contato e oportunidade.
+    kind: transaction
+    require: sales
+    args:
+      id: { type: uuid, required: true, description: Lead. }
+    assertions:
+      - id: converted
+        sql: "select sales_convert_lead(:id)"
+        error: { code: LEAD_NOT_QUALIFIED, message: Só leads qualificados podem ser convertidos. }
+    rate_limit: 30/min
 
 exports:
   - name: sales_health_v1
