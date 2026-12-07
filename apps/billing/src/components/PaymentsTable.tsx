@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Form, Input, Modal, Table } from 'antd';
-import { Link, action } from '@flutics/sdk';
-import { useRun } from '../flutics-ui';
+import { Link, toast } from '@flutics/sdk';
+import { friendlyError, useRun } from '../flutics-ui';
 import { EmptyState, tabular } from './ui';
 import { formatMinor } from '../utils/formatMoney';
 import { syncOrderPayment } from '../utils/orderPayments';
@@ -13,7 +13,7 @@ export type PayRow = { id: string; invoice_id: string; invoice_number: string; c
 export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; loading: boolean; showInvoice?: boolean }) {
   const [reversing, setReversing] = useState<PayRow | null>(null);
   const [form] = Form.useForm<{ reason: string }>();
-  const { runTask, busy } = useRun();
+  const { run, busy } = useRun();
   const close = () => {
     setReversing(null);
     form.resetFields();
@@ -61,11 +61,11 @@ export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; 
         onOk={async () => {
           const { reason } = await form.validateFields();
           const target = reversing!;
-          const ok = await runTask('reverse_payment', async () => {
-            await action('reverse_payment', { payment_id: target.id, reason: reason.trim() });
-            await syncOrderPayment(target.invoice_id);
-          }, 'Pagamento estornado');
-          if (ok) close();
+          const ok = await run('reverse_payment', { payment_id: target.id, reason: reason.trim() }, 'Pagamento estornado');
+          if (!ok) return;
+          close();
+          // The reversal is done; a failed push is retried by the next sync, so it must not keep the dialog open.
+          await syncOrderPayment(target.invoice_id).catch((e) => toast(`Estorno feito, mas Vendas não foi avisada: ${friendlyError(e)}`, 'error'));
         }}
       >
         <Form form={form} layout="vertical">

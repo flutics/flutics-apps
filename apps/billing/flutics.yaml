@@ -376,6 +376,7 @@ tables:
           insert into {schema}.bills (supplier, document, category, due_date, amount_minor, currency, source_key)
           select r.supplier, nullif(r.document, ''), 'Compras', r.due_date, r.amount_minor, coalesce(nullif(r.currency, ''), 'BRL'), 'rcv:' || r.movement_id
           from jsonb_to_recordset(p_receipts) as r(movement_id uuid, supplier text, document text, currency text, amount_minor bigint, due_date date)
+          where not exists (select 1 from {schema}.bills b where b.source_key = 'rcv:' || r.movement_id)
           on conflict (source_key) where source_key is not null and deleted_at is null do nothing;
           return true;
         end; $rcpt$;
@@ -883,6 +884,13 @@ queries:
     args:
       invoice_id: { type: uuid, required: true }
     rate_limit: 120/min
+
+  - id: order_payment_states
+    description: Total pago de cada pedido, para reenviar a Vendas (pedidos pagos antes da separação dos apps).
+    sql: |
+      select sales_order_id as order_id, paid_minor, paid_at, payments from order_payment_state where deleted_at is null
+      order by sales_order_id limit 1000
+    rate_limit: 12/min
 
 actions:
   - id: save_settings
