@@ -8,6 +8,6 @@ Integração opcional com **Vendas** (`sales.order_lines_v1`, `sales.accounts_v1
 
 ```bash
 npm test --prefix apps/billing
-npm run test:screenshots --prefix apps/billing
+npm run test:screenshots --prefix apps/billing   # writes to ~/screenshots/billing/, not to git
 /tmp/flutics validate apps/billing
 ```
