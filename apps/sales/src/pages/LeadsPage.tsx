@@ -1,21 +1,40 @@
 import { useState } from 'react';
-import { Button, Popconfirm, Segmented, Table, theme } from 'antd';
-import { RocketOutlined } from '@ant-design/icons';
+import { Button, Form, Input, InputNumber, Popconfirm, Segmented, Select, Table, theme } from 'antd';
+import { PlusOutlined, RocketOutlined } from '@ant-design/icons';
+import { action, navigateApp, toast, useQuery } from '@flutics/sdk';
+import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { SOURCE_LABEL } from '../utils/labels';
-import { DEMO_LEADS, STATUS_LABEL, STATUS_TONE, type Lead, type LeadStatus } from './leadsDemo';
+import { SOURCE_LABEL, options } from '../utils/labels';
+import { STATUS_LABEL, STATUS_TONE, type Lead, type LeadStatus } from './leadsMeta';
 
 type Filter = 'active' | LeadStatus;
 const ACTIVE: LeadStatus[] = ['new', 'contacted', 'qualified'];
 
 export function LeadsPage() {
   const { token } = theme.useToken();
-  const [leads, setLeads] = useState(DEMO_LEADS);
+  const result = useQuery<Lead>('leads_list');
+  useRefetchOnChange(result);
+  const leads = result.rows;
   const [filter, setFilter] = useState<Filter>('active');
+  const [creating, setCreating] = useState(false);
 
-  const setStatus = (id: string, status: LeadStatus) => setLeads((all) => all.map((l) => (l.id === id ? { ...l, status } : l)));
+  const run = async (fn: () => Promise<unknown>, message: string) => {
+    try {
+      await fn();
+      toast(message);
+      notifyChanged();
+    } catch (e) {
+      toast(friendlyError(e));
+    }
+  };
+  const setStatus = (id: string, status: LeadStatus) => run(() => action('set_lead_status', { id, status }), 'Lead atualizado');
+  const convert = (id: string) =>
+    run(async () => {
+      await action('convert_lead', { id });
+      navigateApp('/pipeline');
+    }, 'Lead convertido em oportunidade');
   const active = leads.filter((l) => ACTIVE.includes(l.status));
   const converted = leads.filter((l) => l.status === 'converted').length;
   const closed = leads.filter((l) => l.status === 'converted' || l.status === 'discarded').length;
@@ -23,11 +42,16 @@ export function LeadsPage() {
 
   return (
     <>
-      <PageHeader title="Leads" subtitle="Contatos que ainda não são oportunidade. Qualifique e converta em empresa, contato e negócio." />
+      <PageHeader
+        title="Leads"
+        subtitle="Contatos que ainda não são oportunidade. Qualifique e converta em empresa, contato e negócio."
+        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Novo lead</Button>}
+      />
+      <NewLeadDrawer open={creating} onClose={() => setCreating(false)} />
       <MetricStrip
         items={[
           { label: 'Leads ativos', value: String(active.length) },
-          { label: 'Valor estimado', value: formatMinor(active.reduce((s, l) => s + l.est_value_minor, 0)) },
+          { label: 'Valor estimado', value: formatMinor(active.reduce((s, l) => s + Number(l.est_value_minor), 0)) },
           { label: 'Novos sem contato', value: String(leads.filter((l) => l.status === 'new').length), emphasize: leads.some((l) => l.status === 'new') ? 'warning' : 'default' },
           { label: 'Taxa de conversão', value: `${closed ? Math.round((converted / closed) * 100) : 0}%`, emphasize: 'success' },
         ]}
@@ -49,6 +73,7 @@ export function LeadsPage() {
       </div>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         <Table<Lead>
+          loading={result.loading}
           size="middle"
           pagination={false}
           rowKey="id"
@@ -74,7 +99,7 @@ export function LeadsPage() {
                     {r.status === 'new' && <Button size="small" onClick={() => setStatus(r.id, 'contacted')} aria-label={`Marcar ${r.company} como em contato`}>Em contato</Button>}
                     {r.status === 'contacted' && <Button size="small" onClick={() => setStatus(r.id, 'qualified')} aria-label={`Qualificar ${r.company}`}>Qualificar</Button>}
                     {r.status === 'qualified' && (
-                      <Popconfirm title="Criar empresa, contato e oportunidade?" okText="Converter" cancelText="Voltar" onConfirm={() => setStatus(r.id, 'converted')}>
+                      <Popconfirm title="Criar empresa, contato e oportunidade?" okText="Converter" cancelText="Voltar" onConfirm={() => convert(r.id)}>
                         <Button size="small" type="primary" aria-label={`Converter ${r.company}`}>Converter</Button>
                       </Popconfirm>
                     )}
@@ -89,5 +114,50 @@ export function LeadsPage() {
         />
       </Panel>
     </>
+  );
+}
+
+function NewLeadDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <FormDrawer<Record<string, unknown>>
+      open={open}
+      onClose={onClose}
+      title="Novo lead"
+      submitLabel="Criar lead"
+      initialValues={{ source: 'other', est_value_minor: 0, score: 50 }}
+      onSubmit={async (v, id) => {
+        await action('save_lead', { id, ...blankToNull(v), est_value_minor: Number(v.est_value_minor ?? 0) });
+        toast('Lead criado');
+        notifyChanged();
+      }}
+    >
+      <Form.Item name="company" label="Empresa" rules={[{ required: true, whitespace: true }]}>
+        <Input maxLength={240} autoFocus />
+      </Form.Item>
+      <Form.Item name="contact_name" label="Contato">
+        <Input maxLength={200} />
+      </Form.Item>
+      <Form.Item name="contact_role" label="Cargo">
+        <Input maxLength={120} />
+      </Form.Item>
+      <Form.Item name="email" label="E-mail" rules={[{ type: 'email', message: 'E-mail inválido' }]}>
+        <Input maxLength={320} />
+      </Form.Item>
+      <Form.Item name="phone" label="Telefone">
+        <Input maxLength={40} />
+      </Form.Item>
+      <Form.Item name="source" label="Origem">
+        <Select options={options(SOURCE_LABEL)} />
+      </Form.Item>
+      <Form.Item name="interest" label="Interesse">
+        <Input.TextArea maxLength={400} rows={2} />
+      </Form.Item>
+      <Form.Item name="est_value_minor" label="Valor estimado">
+        <MoneyInput />
+      </Form.Item>
+      <Form.Item name="score" label="Nota">
+        <InputNumber min={0} max={100} precision={0} style={{ width: '100%' }} />
+      </Form.Item>
+    </FormDrawer>
   );
 }
