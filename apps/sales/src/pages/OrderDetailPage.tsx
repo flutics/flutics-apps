@@ -41,6 +41,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const open = !['delivered', 'closed', 'cancelled'].includes(status);
   const stages = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
   const short = availability.rows.some((r) => Number(r.short_qty) > 0);
+  // shortcut: availability counts delivered units as unreserved, so lines with any delivery show no pill; subtract deliveries in order_availability to cover them.
   const shortByLine = shortQtyByLine(availability.rows);
 
   const confirmAndReserve = () =>
@@ -142,7 +143,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               : [
                   { title: 'Entregue', dataIndex: 'delivered_qty', align: 'right', render: (v, l) => <span style={tabular}>{formatQty(Number(v), l.uom)}</span> },
                   { title: 'Etapa', key: 'stage', render: (_, l) => <StageChip stage={stages.get(l.id)} /> },
-                  { title: 'Estoque', key: 'short', render: (_, l) => (open && shortByLine.get(l.id) ? <Pill tone="danger">Falta material</Pill> : null) },
+                  { title: 'Estoque', key: 'short', render: (_, l) => (open && !Number(l.delivered_qty) && shortByLine.get(l.id) ? <Pill tone="danger">Falta material</Pill> : null) },
                 ]
           }
         />
