@@ -23,8 +23,9 @@ ensure_email_from() {
   local jar csrf cur; jar=$(mktemp)
   csrf=$(jq -n --arg e "$FLUTICS_EMAIL" --rawfile p "$FLUTICS_PASSWORD_FILE" '{email:$e,password:($p|rtrimstr("\n"))}' | curl -sf -c "$jar" -H 'Content-Type: application/json' -d @- "$FLUTICS_URL/api/v1/auth/login" | jq -r .csrf_token)
   cur=$(curl -sf -b "$jar" "$FLUTICS_URL/api/v1/workspaces/$FLUTICS_WORKSPACE/email")
-  if [[ -n $csrf && $(jq -r .from_address <<<"$cur") == "" ]]; then
-    jq '.from_address="noreply@behavior.test" | .allowed_from //= []' <<<"$cur" | curl -sf -b "$jar" -X PUT -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' -d @- "$FLUTICS_URL/api/v1/workspaces/$FLUTICS_WORKSPACE/email" >/dev/null || echo "FAIL: could not set the workspace from address"
+  [[ -n $csrf && -n $cur ]] || { echo "FAIL: could not read the workspace email settings"; FAILS=$((FAILS+1)); rm -f "$jar"; return; }
+  if [[ $(jq -r .from_address <<<"$cur") == "" ]]; then
+    jq '.from_address="noreply@behavior.test" | .allowed_from //= []' <<<"$cur" | curl -sf -b "$jar" -X PUT -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' -d @- "$FLUTICS_URL/api/v1/workspaces/$FLUTICS_WORKSPACE/email" >/dev/null || { echo "FAIL: could not set the workspace from address"; FAILS=$((FAILS+1)); }
   fi
   rm -f "$jar"
 }
