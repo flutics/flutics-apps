@@ -20,6 +20,7 @@ imports:
   - inventory.issue_for_delivery_v1
   - shipping.shipment_line_freight_v1
   - marketing.channel_spend_v1
+  - billing.order_payments_v1
 
 sequences:
   - name: or
@@ -1065,6 +1066,41 @@ queries:
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
     rate_limit: 120/min
+
+  - id: order_overview
+    description: "Acompanhamento: uma linha por item de pedido confirmado, com etapas (vendido, pago, reservado, enviado, entregue), datas, custo e frete rateado. Pago vem dos pagamentos do pedido; custo é o snapshot da linha (nulo se o item não tinha custo)."
+    sql: |
+      with o as (
+        select x.* from sales_orders x
+        where x.deleted_at is null and x.status not in ('draft', 'cancelled')
+          and (:order_id is null or x.id = :order_id)
+        order by x.confirmed_at desc nulls last, x.number desc, x.id
+        limit coalesce(:limit, 100)
+      )
+      select o.id as order_id, o.number, o.status, o.currency, o.confirmed_at, o.promised_date, o.discount_minor as order_discount_minor,
+             coalesce(a.trade_name, a.legal_name) as customer,
+             l.id as line_id, l.line_no, p.code as product_code, p.name as product_name, p.make_policy,
+             l.qty, l.unit_price_minor, l.tax_minor, l.line_total_minor, l.unit_cost_minor,
+             coalesce(f.freight_minor, 0)::bigint as freight_minor,
+             coalesce(o.paid_at is not null or (o.subtotal_minor - o.discount_minor > 0 and coalesce(pay.paid_minor, 0) >= o.subtotal_minor - o.discount_minor), false) as paid,
+             coalesce(o.paid_at, case when o.subtotal_minor - o.discount_minor > 0 and coalesce(pay.paid_minor, 0) >= o.subtotal_minor - o.discount_minor then pay.paid_at end) as paid_at,
+             (o.reserved_at is not null or lp.reserved_complete_at is not null) as reserved,
+             coalesce(o.reserved_at, lp.reserved_complete_at) as reserved_at,
+             coalesce(o.shipped_at, lp.shipped_at) as shipped_at,
+             (coalesce(l.delivered_qty, 0) >= l.qty or o.delivered_at is not null) as delivered,
+             case when coalesce(l.delivered_qty, 0) >= l.qty or o.delivered_at is not null then o.delivered_at end as delivered_at
+      from o
+      join accounts a on a.id = o.account_id
+      join sales_order_lines l on l.order_id = o.id and l.deleted_at is null and l.cancelled is not true
+      join products p on p.id = l.product_id
+      left join order_payments_v1 pay on pay.sales_order_id = o.id
+      left join line_progress_v1 lp on lp.sales_order_line_id = l.id
+      left join (select sales_order_line_id, sum(freight_minor) as freight_minor from shipment_line_freight_v1 group by sales_order_line_id) f on f.sales_order_line_id = l.id
+      order by o.confirmed_at desc nulls last, o.number desc, o.id, l.line_no, l.id
+    args:
+      order_id: { type: uuid, optional: true, description: Filtrar por pedido. }
+      limit: { type: int, optional: true, default: 100, min: 1, max: 200, description: Quantidade máxima de pedidos. }
+    rate_limit: 60/min
 
   - id: order_line_freight
     description: Frete rateado por linha do pedido, vindo das linhas de remessa (base peso, valor ou quantidade).
