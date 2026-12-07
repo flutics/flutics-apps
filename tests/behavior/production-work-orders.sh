@@ -96,6 +96,8 @@ expect "a completed order cannot be cancelled" "$(fails production cancel_work_o
 # later consumption on the line does not rewrite the frozen cost
 act inventory post_movement "{\"kind\":\"assembly_consume\",\"item_id\":\"$MAT\",\"from_location_id\":\"$LOC\",\"qty\":1,\"sales_order_line_id\":\"$L\",\"client_ref\":\"$(uuid)\"}" >/dev/null
 expect "frozen cost unchanged by later movements" "$(cost "$W" '.total_minor|tonumber')" "46000"
+expect "a completed order cannot be dragged back" "$(fails production move_work_order "{\"id\":\"$W\",\"stage\":\"producao\"}")" "rejected"
+expect "nor cancelled by drag" "$(fails production move_work_order "{\"id\":\"$W\",\"stage\":\"cancelada\"}")" "rejected"
 
 # 8. the overview's production stage reads the work order
 expect "overview: produced with date" "$(ov "$O" '[.produced,(.produced_at!=null),.work_order_stage]|join(",")')" "true,true,concluida"
