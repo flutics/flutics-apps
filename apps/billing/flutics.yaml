@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.10
+version: 0.2.11
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -359,7 +359,7 @@ tables:
       due_date: { type: date, required: true }
       amount_minor: { type: bigint, required: true, min: 1 }
       currency: { type: text, default: BRL, max_length: 3 }
-      status: { type: enum, values: [open, paid], default: open }
+      status: { type: enum, values: [open, paid, void], default: open }
       paid_on: { type: date }
       notes: { type: text, max_length: 2000 }
       source_key: { type: text, max_length: 200 }
@@ -384,6 +384,13 @@ tables:
           where id = p_id and status = 'open' and deleted_at is null;
           return found;
         end; $pay$;
+        create or replace function {schema}.billing_void_bill(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $vb$
+        begin
+          -- Only an open bill can be cancelled; the row stays (with its source_key) so a retried receipt does not reopen it.
+          update {schema}.bills set status = 'void' where id = p_id and status = 'open' and deleted_at is null;
+          return found;
+        end; $vb$;
         create or replace function {schema}.billing_save_bill(p_id uuid, p_supplier text, p_document text, p_category text, p_due text, p_amount bigint, p_notes text) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $save$
         declare n int;
@@ -638,7 +645,13 @@ queries:
     description: Lista de faturas com filtros.
     sql: |
       select i.id, i.number, i.status, i.currency, i.total_minor, i.issued_at, i.sales_order_id, i.sales_order_number,
-             c.id as client_id, coalesce(c.trade_name, c.legal_name) as client_name
+             c.id as client_id, coalesce(c.trade_name, c.legal_name) as client_name,
+             -- Past-due installments not yet covered by money paid (payments cover the oldest installment first).
+             case when i.status in ('issued', 'partial') then greatest(0,
+               coalesce((select sum(t.amount_minor) from installments t where t.invoice_id = i.id and t.deleted_at is null and t.status <> 'void'
+                         and t.due_date < (now() at time zone 'America/Sao_Paulo')::date), 0)
+               - coalesce((select sum(p.amount_minor) from payments p where p.invoice_id = i.id and p.status = 'posted' and p.reverses_id is null and p.deleted_at is null), 0)
+             ) else 0 end::bigint as overdue_minor
       from invoices i
       join clients c on c.id = i.client_id and c.deleted_at is null
       where i.deleted_at is null
@@ -1053,6 +1066,18 @@ actions:
     assertions:
       - id: paid
         sql: "select billing_pay_bill(:id, :paid_on)"
+        error: { code: BILL_NOT_OPEN, message: Conta não encontrada ou já paga. }
+    rate_limit: 60/min
+
+  - id: void_bill
+    description: Cancela uma conta a pagar em aberto lançada por engano (conta paga não pode ser cancelada).
+    kind: transaction
+    require: finance
+    args:
+      id: { type: uuid, required: true }
+    assertions:
+      - id: voided
+        sql: "select billing_void_bill(:id)"
         error: { code: BILL_NOT_OPEN, message: Conta não encontrada ou já paga. }
     rate_limit: 60/min
 
