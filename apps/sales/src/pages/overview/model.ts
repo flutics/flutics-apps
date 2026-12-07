@@ -1,10 +1,11 @@
 // Order overview: one row per order line from the `order_overview` query; derivations are pure.
-// "Em produção" is not a stage: there are no work orders yet, so it is not faked.
-export type StageKey = 'sold' | 'paid' | 'reserved' | 'awaiting' | 'delivered';
+// "Em produção" passes when the line's work order is done; lines that are not made skip it.
+export type StageKey = 'sold' | 'paid' | 'reserved' | 'production' | 'awaiting' | 'delivered';
 export const STAGES: { key: StageKey; label: string }[] = [
   { key: 'sold', label: 'Vendido' },
   { key: 'paid', label: 'Pago' },
   { key: 'reserved', label: 'Peças reservadas' },
+  { key: 'production', label: 'Em produção' },
   { key: 'awaiting', label: 'Aguardando entrega' },
   { key: 'delivered', label: 'Entregue' },
 ];
@@ -37,6 +38,12 @@ export type OverviewRow = {
   shipped_at: string | null;
   delivered: boolean;
   delivered_at: string | null;
+  needs_production: boolean;
+  produced: boolean;
+  produced_at: string | null;
+  work_order_id: string | null;
+  work_order_number: string | null;
+  work_order_stage: string | null;
 };
 
 export type OverviewLine = {
@@ -59,6 +66,12 @@ export type OverviewLine = {
   shipped_at: string | null;
   delivered: boolean;
   delivered_at: string | null;
+  needs_production: boolean;
+  produced: boolean;
+  produced_at: string | null;
+  work_order_id: string | null;
+  work_order_number: string | null;
+  work_order_stage: string | null;
 };
 
 export type OverviewOrder = {
@@ -88,6 +101,7 @@ export function toOrders(rows: OverviewRow[]): OverviewOrder[] {
       qty: Number(r.qty), unit_price_minor: Number(r.unit_price_minor), tax_minor: Number(r.tax_minor), line_total_minor: Number(r.line_total_minor),
       unit_cost_minor: r.unit_cost_minor == null ? null : Number(r.unit_cost_minor), freight_minor: Number(r.freight_minor),
       paid: r.paid, paid_at: r.paid_at, reserved: r.reserved, reserved_at: r.reserved_at, shipped_at: r.shipped_at, delivered: r.delivered, delivered_at: r.delivered_at,
+      needs_production: !!r.needs_production, produced: !!r.produced, produced_at: r.produced_at, work_order_id: r.work_order_id, work_order_number: r.work_order_number, work_order_stage: r.work_order_stage,
     });
   }
   return [...by.values()];
@@ -97,7 +111,7 @@ export type StageState = 'done' | 'pending';
 
 export function lineStages(l: OverviewLine): Record<StageKey, StageState> {
   const yes = (b: boolean): StageState => (b ? 'done' : 'pending');
-  return { sold: 'done', paid: yes(l.paid), reserved: yes(l.reserved), awaiting: yes(!!l.shipped_at || l.delivered), delivered: yes(l.delivered) };
+  return { sold: 'done', paid: yes(l.paid), reserved: yes(l.reserved), production: yes(!l.needs_production || l.produced || !!l.shipped_at || l.delivered), awaiting: yes(!!l.shipped_at || l.delivered), delivered: yes(l.delivered) };
 }
 
 /** First stage a line still has to pass, with shipped-not-delivered counted as waiting; null when delivered. */
@@ -122,7 +136,7 @@ export function ordersAtStage(orders: OverviewOrder[], stage: StageKey | 'all'):
 /** Latest date at which every line passed the stage; null while any line has not or the date was not recorded. */
 export function stageDate(o: OverviewOrder, key: StageKey): string | null {
   if (o.lines.some((l) => lineStages(l)[key] === 'pending')) return null;
-  const dates = o.lines.map((l) => ({ sold: o.confirmed_at, paid: l.paid_at, reserved: l.reserved_at, awaiting: l.shipped_at, delivered: l.delivered_at })[key]);
+  const dates = o.lines.map((l) => ({ sold: o.confirmed_at, paid: l.paid_at, reserved: l.reserved_at, production: l.produced_at, awaiting: l.shipped_at, delivered: l.delivered_at })[key]);
   const real = dates.filter((d): d is string => !!d).sort();
   return real.length ? real[real.length - 1] : null;
 }

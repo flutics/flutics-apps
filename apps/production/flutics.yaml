@@ -1,13 +1,16 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.1.8
+version: 0.2.0
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
 toolchain: "2026.10"
 owners: [group:production-manager, group:ops-admin]
 agent: all
+
+imports:
+  - inventory.stock_movements_v2
 
 tables:
   settings:
@@ -164,10 +167,55 @@ tables:
       produced_qty: { type: int, default: 0, min: 0 }
       scrap_qty: { type: int, default: 0, min: 0 }
       sales_order_ref: { type: text, max_length: 64 }
+      number: { type: text, max_length: 32 }
+      sales_order_id: { type: uuid }
+      sales_order_line_id: { type: uuid }
+      customer: { type: text, max_length: 240 }
+      planned_start: { type: date }
+      planned_end: { type: date }
+      actual_start: { type: date }
+      actual_end: { type: date }
+      released_at: { type: timestamp }
+      qc_at: { type: timestamp }
+      materials_cost_minor: { type: bigint, min: 0 }
+      labor_cost_minor: { type: bigint, min: 0 }
+      machine_cost_minor: { type: bigint, min: 0 }
+      overhead_cost_minor: { type: bigint, min: 0 }
+      cost_total_minor: { type: bigint, min: 0 }
+      unit_cost_minor: { type: bigint, min: 0 }
 
-    indexes: [[stage, owner], [due_date]]
+    indexes: [[stage, owner], [due_date], [sales_order_line_id]]
+    hooks:
+      # One open work order per order line; cancelled ones free the line again.
+      - "create unique index if not exists work_orders_line_uq on {schema}.work_orders (sales_order_line_id) where sales_order_line_id is not null and deleted_at is null and stage <> 'cancelada'"
+      - "create sequence if not exists {schema}.seq_op"
+      - |
+        create or replace function {schema}.trg_work_order_before() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_labor bigint; v_machine bigint; v_over bigint;
+        begin
+          if tg_op = 'INSERT' and new.number is null then
+            new.number := 'OP-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_op')::text, 4, '0');
+          end if;
+          if tg_op = 'UPDATE' and new.stage = 'concluida' and old.stage is distinct from 'concluida' then
+            -- Freeze the cost: materials come verified from Inventory (see complete_work_order), time from the entries below.
+            select coalesce(sum(case when kind = 'labor' then round(hours * rate_minor) end), 0),
+                   coalesce(sum(case when kind = 'machine' then round(hours * rate_minor) end), 0),
+                   coalesce(sum(round(hours * overhead_minor)), 0)
+              into v_labor, v_machine, v_over
+              from {schema}.work_order_time where work_order_id = new.id and deleted_at is null;
+            new.labor_cost_minor := v_labor;
+            new.machine_cost_minor := v_machine;
+            new.overhead_cost_minor := v_over;
+            new.materials_cost_minor := coalesce(new.materials_cost_minor, 0);
+            new.cost_total_minor := new.materials_cost_minor + v_labor + v_machine + v_over;
+            new.unit_cost_minor := case when new.produced_qty > 0 then round(new.cost_total_minor::numeric / new.produced_qty)::bigint end;
+          end if;
+          return new;
+        end; $$;
+        drop trigger if exists trg_work_order_before on {schema}.work_orders;
+        create trigger trg_work_order_before before insert or update on {schema}.work_orders for each row execute function {schema}.trg_work_order_before();
     rls:
-      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
       insert: "has_group('production') or has_group('ops-admin')"
       update: "has_group('production') or has_group('ops-admin')"
       delete: "has_group('production') or has_group('ops-admin')"
@@ -185,6 +233,66 @@ tables:
       insert: "has_group('production') or has_group('ops-admin')"
       update: "has_group('production') or has_group('ops-admin')"
       delete: "has_group('production') or has_group('ops-admin')"
+
+  resources:
+    columns:
+      key: { type: text, required: true, max_length: 32 }
+      name: { type: text, required: true, max_length: 64 }
+      kind: { type: enum, values: [labor, machine], required: true }
+      weekly_hours: { type: int, default: 40, min: 0 }
+      rate_minor: { type: bigint, default: 0, min: 0 }
+      overhead_minor: { type: bigint, default: 0, min: 0 }
+      position: { type: int, default: 0 }
+    hooks:
+      - "create unique index if not exists resources_key_uq on {schema}.resources (key) where deleted_at is null"
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec')"
+      insert: "has_group('production-manager') or has_group('ops-admin')"
+      update: "has_group('production-manager') or has_group('ops-admin')"
+      delete: "false"
+
+  work_order_time:
+    columns:
+      work_order_id: { type: ref, table: work_orders, required: true, on_delete: cascade }
+      resource_key: { type: text, required: true, max_length: 32 }
+      kind: { type: enum, values: [labor, machine] }
+      work_date: { type: date, default: $today }
+      hours: { type: "numeric(8,2)", required: true, min: 0.01 }
+      rate_minor: { type: bigint, min: 0 }
+      overhead_minor: { type: bigint, min: 0 }
+      client_ref: { type: uuid, unique: true }
+    indexes: [[work_order_id, work_date]]
+    hooks:
+      # Rates are copied from the resource when the entry is made, so later rate changes do not rewrite history.
+      - |
+        create or replace function {schema}.trg_work_order_time_before() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare r record;
+        begin
+          select kind, rate_minor, overhead_minor into r from {schema}.resources where key = new.resource_key and deleted_at is null;
+          if not found then raise exception 'unknown resource %', new.resource_key; end if;
+          new.kind := r.kind; new.rate_minor := r.rate_minor; new.overhead_minor := r.overhead_minor;
+          return new;
+        end; $$;
+        drop trigger if exists trg_work_order_time_before on {schema}.work_order_time;
+        create trigger trg_work_order_time_before before insert on {schema}.work_order_time for each row execute function {schema}.trg_work_order_time_before();
+      - |
+        create or replace function {schema}.production_seed_resources() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $r$
+        begin
+          insert into {schema}.resources (key, name, kind, weekly_hours, rate_minor, overhead_minor, position) values
+            ('cut', 'Corte e dobra', 'machine', 60, 9000, 1700, 0),
+            ('assembly', 'Montagem', 'labor', 80, 4500, 1700, 1),
+            ('paint', 'Pintura', 'machine', 40, 6000, 1700, 2),
+            ('qc', 'Qualidade', 'labor', 30, 5000, 1700, 3)
+          on conflict (key) where deleted_at is null do nothing;
+          return true;
+        end; $r$;
+      - "select {schema}.production_seed_resources()"
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec')"
+      insert: "has_group('production') or has_group('ops-admin')"
+      update: "false"
+      delete: "has_group('production-manager') or has_group('ops-admin')"
 
   stations:
     columns:
@@ -249,6 +357,7 @@ queries:
     description: Lista ordens de produção com filtros por etapa, responsável, atraso e texto.
     sql: |
       select t.id, t.title, t.subtitle, t.stage, t.owner, u.name as owner_name, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.product, t.station, t.qty, t.produced_qty, t.scrap_qty, t.sales_order_ref,
+             t.number, t.sales_order_id, t.sales_order_line_id, t.customer, t.planned_start, t.planned_end, t.actual_start, t.actual_end, t.released_at, t.qc_at, t.cost_total_minor, t.unit_cost_minor,
              (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
       from work_orders t
       left join stages s on s.entity = 'work_orders' and s.key = t.stage and s.deleted_at is null
@@ -285,6 +394,66 @@ queries:
       where e.work_order_id = :work_order_id and e.deleted_at is null order by e.at desc, e.id
     args:
       work_order_id: { type: uuid, required: true, description: Id. }
+    rate_limit: 120/min
+
+  - id: resources_list
+    description: Recursos (máquinas e equipes) com capacidade semanal e taxas.
+    sql: |
+      select id, key, name, kind, weekly_hours, rate_minor, overhead_minor, position
+      from resources where deleted_at is null order by position, key
+    rate_limit: 120/min
+
+  - id: work_order_time_list
+    description: Horas apontadas de uma ordem de produção, com as taxas copiadas no apontamento.
+    sql: |
+      select t.id, t.resource_key, r.name as resource_name, t.kind, t.work_date, t.hours, t.rate_minor, t.overhead_minor
+      from work_order_time t left join resources r on r.key = t.resource_key and r.deleted_at is null
+      where t.work_order_id = :work_order_id and t.deleted_at is null
+      order by t.work_date, t.created_at, t.id
+    args:
+      work_order_id: { type: uuid, required: true, description: Id da ordem. }
+    rate_limit: 120/min
+
+  - id: work_order_materials
+    description: Materiais consumidos por ordem, lidos dos movimentos de montagem do Estoque (quantidade e custo unitário do movimento). Linhas sem ordem de venda não têm materiais.
+    sql: |
+      select m.item_id, sum(m.qty) as consumed_qty,
+             coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0)) / nullif(sum(m.qty), 0)), 0)::bigint as unit_cost_minor,
+             round(sum(m.qty * coalesce(m.unit_cost_minor, 0)))::bigint as cost_minor
+      from work_orders w
+      join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume'
+      where w.id = :work_order_id and w.deleted_at is null
+      group by m.item_id order by m.item_id
+    args:
+      work_order_id: { type: uuid, required: true, description: Id da ordem. }
+    rate_limit: 120/min
+
+  - id: work_order_cost
+    description: Custo real até agora da ordem (materiais do Estoque, mão de obra, máquina e rateio); depois de concluída devolve o valor congelado.
+    sql: |
+      with w as (select * from work_orders where id = :work_order_id and deleted_at is null),
+      mat as (
+        select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint as v
+        from w join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume'
+      ),
+      tm as (
+        select coalesce(sum(case when kind = 'labor' then round(hours * rate_minor) end), 0)::bigint as labor,
+               coalesce(sum(case when kind = 'machine' then round(hours * rate_minor) end), 0)::bigint as machine,
+               coalesce(sum(round(hours * overhead_minor)), 0)::bigint as overhead
+        from work_order_time where work_order_id = :work_order_id and deleted_at is null
+      )
+      select w.id, w.stage, w.produced_qty,
+             (w.stage = 'concluida') as frozen,
+             case when w.stage = 'concluida' then coalesce(w.materials_cost_minor, 0) else mat.v end as materials_minor,
+             case when w.stage = 'concluida' then coalesce(w.labor_cost_minor, 0) else tm.labor end as labor_minor,
+             case when w.stage = 'concluida' then coalesce(w.machine_cost_minor, 0) else tm.machine end as machine_minor,
+             case when w.stage = 'concluida' then coalesce(w.overhead_cost_minor, 0) else tm.overhead end as overhead_minor,
+             case when w.stage = 'concluida' then coalesce(w.cost_total_minor, 0) else mat.v + tm.labor + tm.machine + tm.overhead end as total_minor,
+             case when w.stage = 'concluida' then w.unit_cost_minor
+                  when w.produced_qty > 0 then round((mat.v + tm.labor + tm.machine + tm.overhead)::numeric / w.produced_qty)::bigint end as unit_cost_minor
+      from w, mat, tm order by w.id
+    args:
+      work_order_id: { type: uuid, required: true, description: Id da ordem. }
     rate_limit: 120/min
 
   - id: stage_summary
@@ -345,6 +514,13 @@ actions:
     args:
       id: { type: uuid, required: true, description: Id. }
       stage: { type: text, required: true, max_length: 48, description: Chave da nova etapa. }
+    assertions:
+      - id: not_done_by_drag
+        sql: "select :stage <> 'concluida' or not exists (select 1 from work_orders where id = :id and sales_order_line_id is not null)"
+        error: { code: USE_COMPLETE, message: "Ordens de pedido são concluídas com complete_work_order, que congela o custo." }
+      - id: not_reopened
+        sql: "select not exists (select 1 from work_orders where id = :id and stage in ('concluida', 'cancelada') and stage <> :stage)"
+        error: { code: FINISHED, message: "Ordem concluída ou cancelada não muda de etapa; o custo já foi congelado." }
     mutations:
       - kind: update
         table: work_orders
@@ -514,6 +690,167 @@ actions:
       client_ref: { description: Chave idempotente derivada do evento e da linha. }
     rate_limit: 120/min
 
+  - id: log_time
+    description: Apontamento de horas (mão de obra ou máquina) em uma ordem; as taxas vêm do recurso no momento do apontamento.
+    kind: insert_data
+    require: production
+    table: work_order_time
+    args:
+      work_order_id: { description: Ordem de produção. }
+      resource_key: { description: "Chave do recurso: cut, assembly, paint ou qc." }
+      hours: { description: Horas trabalhadas. }
+      work_date: { optional: true, description: Dia do trabalho; padrão hoje. }
+      client_ref: { optional: true, description: Chave idempotente. }
+    rate_limit: 120/min
+
+  - id: release_work_order
+    description: Libera uma ordem planejada para separação de material.
+    kind: transaction
+    require: production
+    args:
+      id: { type: uuid, required: true, description: Id da ordem. }
+    assertions:
+      - id: is_planned
+        sql: "select exists (select 1 from work_orders where id = :id and stage = 'planejada' and deleted_at is null)"
+        error: { code: BAD_STATE, message: Só uma ordem planejada pode ser liberada. }
+    mutations:
+      - kind: update
+        table: work_orders
+        where: "id = :id"
+        set:
+          stage: separacao
+          released_at: $now
+      - kind: insert
+        table: work_orders_events
+        args:
+          work_order_id: ":id"
+          kind: moved
+          text: separacao
+    rate_limit: 120/min
+
+  - id: start_work_order
+    description: Inicia a produção de uma ordem liberada e registra a data real de início.
+    kind: transaction
+    require: production
+    args:
+      id: { type: uuid, required: true, description: Id da ordem. }
+    assertions:
+      - id: is_released
+        sql: "select exists (select 1 from work_orders where id = :id and stage = 'separacao' and deleted_at is null)"
+        error: { code: BAD_STATE, message: Só uma ordem liberada pode ser iniciada. }
+    mutations:
+      - kind: update
+        table: work_orders
+        where: "id = :id"
+        set:
+          stage: producao
+          actual_start: $today
+      - kind: insert
+        table: work_orders_events
+        args:
+          work_order_id: ":id"
+          kind: moved
+          text: producao
+    rate_limit: 120/min
+
+  - id: send_to_qc
+    description: Envia a ordem em produção para inspeção; exige quantidade produzida apurada.
+    kind: transaction
+    require: production
+    args:
+      id: { type: uuid, required: true, description: Id da ordem. }
+    assertions:
+      - id: is_in_production
+        sql: "select exists (select 1 from work_orders where id = :id and stage = 'producao' and produced_qty > 0 and deleted_at is null)"
+        error: { code: BAD_STATE, message: A ordem precisa estar em produção e ter quantidade produzida apurada. }
+    mutations:
+      - kind: update
+        table: work_orders
+        where: "id = :id"
+        set:
+          stage: inspecao
+          qc_at: $now
+      - kind: insert
+        table: work_orders_events
+        args:
+          work_order_id: ":id"
+          kind: moved
+          text: inspecao
+    rate_limit: 120/min
+
+  - id: complete_work_order
+    description: Conclui a ordem aprovada na inspeção e congela o custo. materials_cost_minor deve ser igual ao custo dos materiais consumidos segundo o Estoque (work_order_materials), senão a chamada é recusada.
+    kind: transaction
+    require: production
+    args:
+      id: { type: uuid, required: true, description: Id da ordem. }
+      materials_cost_minor: { type: bigint, required: true, description: "Custo dos materiais consumidos, como mostrado por work_order_cost." }
+    assertions:
+      - id: is_in_qc
+        sql: "select exists (select 1 from work_orders where id = :id and stage = 'inspecao' and produced_qty > 0 and deleted_at is null)"
+        error: { code: BAD_STATE, message: "Só uma ordem em inspeção, com produção apurada, pode ser concluída." }
+      - id: materials_match
+        sql: "select :materials_cost_minor = (select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint from work_orders w join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume' where w.id = :id)"
+        error: { code: COST_CHANGED, message: "O consumo de material mudou no Estoque; recarregue a ordem e confirme de novo." }
+    mutations:
+      - kind: update
+        table: work_orders
+        where: "id = :id"
+        set:
+          stage: concluida
+          progress: "100"
+          actual_end: $today
+          materials_cost_minor: ":materials_cost_minor"
+      - kind: insert
+        table: work_orders_events
+        args:
+          work_order_id: ":id"
+          kind: moved
+          text: concluida
+    rate_limit: 120/min
+
+  - id: cancel_work_order
+    description: Cancela uma ordem que ainda não foi concluída.
+    kind: transaction
+    require: production
+    args:
+      id: { type: uuid, required: true, description: Id da ordem. }
+    assertions:
+      - id: is_open
+        sql: "select exists (select 1 from work_orders where id = :id and stage not in ('concluida', 'cancelada') and deleted_at is null)"
+        error: { code: BAD_STATE, message: A ordem já foi concluída ou cancelada. }
+    mutations:
+      - kind: update
+        table: work_orders
+        where: "id = :id"
+        set:
+          stage: cancelada
+      - kind: insert
+        table: work_orders_events
+        args:
+          work_order_id: ":id"
+          kind: moved
+          text: cancelada
+    rate_limit: 60/min
+
+  - id: create_for_line_v1
+    description: Cria a ordem de produção de uma linha de pedido confirmada com política make (contrato v1). client_ref é a chave idempotente; uma linha só tem uma ordem aberta.
+    kind: insert_data
+    table: work_orders
+    args:
+      title: { description: Título da ordem. }
+      product: { optional: true, description: Produto a fabricar. }
+      qty: { description: Quantidade planejada. }
+      due_date: { optional: true, description: Prazo prometido no pedido. }
+      sales_order_ref: { description: Número do pedido de venda. }
+      sales_order_id: { description: Id do pedido de venda. }
+      sales_order_line_id: { description: Id da linha do pedido. }
+      customer: { optional: true, description: Cliente. }
+      planned_start: { optional: true, description: Início planejado. }
+      planned_end: { optional: true, description: Fim planejado. }
+      client_ref: { description: Chave idempotente derivada da linha. }
+    rate_limit: 120/min
+
   - id: cancel_for_order_v1
     description: Cancela as ordens de produção abertas de um pedido cancelado (contrato v1). Repetir a chamada não tem efeito adicional.
     kind: transaction
@@ -579,6 +916,122 @@ exports:
       overdue: int
       due_soon: int
       updated_at: timestamp
+
+  - name: work_order_progress_v1
+    description: Ordens de produção abertas e concluídas (sem canceladas) para o app Vendas; custo congelado só depois de concluída.
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select t.id as work_order_id, t.sales_order_line_id, t.sales_order_id, t.sales_order_ref, t.number, t.title, t.product, t.customer,
+             t.stage, t.qty, t.produced_qty, t.scrap_qty, t.due_date, t.planned_start, t.planned_end, t.actual_start, t.actual_end,
+             t.released_at, t.qc_at, t.created_at,
+             case when t.stage = 'concluida' then t.materials_cost_minor end as materials_cost_minor,
+             case when t.stage = 'concluida' then t.labor_cost_minor end as labor_cost_minor,
+             case when t.stage = 'concluida' then t.machine_cost_minor end as machine_cost_minor,
+             case when t.stage = 'concluida' then t.overhead_cost_minor end as overhead_cost_minor,
+             case when t.stage = 'concluida' then t.cost_total_minor end as cost_total_minor,
+             case when t.stage = 'concluida' then t.unit_cost_minor end as unit_cost_minor,
+             t.updated_at
+      from work_orders t
+      where t.deleted_at is null and t.stage <> 'cancelada'
+    columns:
+      work_order_id: uuid
+      sales_order_line_id: uuid
+      sales_order_id: uuid
+      sales_order_ref: text
+      number: text
+      title: text
+      product: text
+      customer: text
+      stage: text
+      qty: int
+      produced_qty: int
+      scrap_qty: int
+      due_date: date
+      planned_start: date
+      planned_end: date
+      actual_start: date
+      actual_end: date
+      released_at: timestamp
+      qc_at: timestamp
+      created_at: timestamp
+      materials_cost_minor: bigint
+      labor_cost_minor: bigint
+      machine_cost_minor: bigint
+      overhead_cost_minor: bigint
+      cost_total_minor: bigint
+      unit_cost_minor: bigint
+      updated_at: timestamp
+
+  - name: work_order_time_v1
+    description: Horas apontadas por ordem, com as taxas copiadas no apontamento. Contém taxas, por isso o app consumidor deve restringir quem lê.
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select t.id, t.work_order_id, t.resource_key, t.kind, t.work_date, t.hours, t.rate_minor, t.overhead_minor
+      from work_order_time t where t.deleted_at is null
+    columns:
+      id: uuid
+      work_order_id: uuid
+      resource_key: text
+      kind: text
+      work_date: date
+      hours: number
+      rate_minor: bigint
+      overhead_minor: bigint
+
+  - name: resources_v1
+    description: Recursos e capacidade semanal em horas (sem taxas).
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select r.key, r.name, r.kind, r.weekly_hours, r.position from resources r where r.deleted_at is null
+    columns:
+      key: text
+      name: text
+      kind: text
+      weekly_hours: int
+      position: int
+
+  - name: release_work_order
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: start_work_order
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: send_to_qc
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: complete_work_order
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: cancel_work_order
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: log_time
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: report_output
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: create_for_line_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
 
   - name: intake_order_v1
     kind: action

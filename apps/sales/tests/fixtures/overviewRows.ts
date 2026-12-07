@@ -1,7 +1,7 @@
 import type { OverviewRow } from '../../src/pages/overview/model';
 
 /** Fictional `order_overview` rows with round numbers, so tests can assert known totals. */
-type Stage = { paid?: string; reserved?: string; shipped?: string; delivered?: string };
+type Stage = { paid?: string; reserved?: string; produced?: string; shipped?: string; delivered?: string };
 let n = 0;
 const rows: OverviewRow[] = [];
 const order = (id: string, number: string, customer: string, status: string, confirmed: string, promised: string, discount: number, lines: { code: string; name: string; policy: OverviewRow['make_policy']; qty: number; price: number; cost: number | null; freight: number; st: Stage }[]) =>
@@ -13,6 +13,8 @@ const order = (id: string, number: string, customer: string, status: string, con
       qty: l.qty, unit_price_minor: l.price, tax_minor: Math.round(total * 0.1), line_total_minor: total, unit_cost_minor: l.cost, freight_minor: l.freight,
       paid: !!l.st.paid, paid_at: l.st.paid ?? null, reserved: !!l.st.reserved, reserved_at: l.st.reserved ?? null,
       shipped_at: l.st.shipped ?? null, delivered: !!l.st.delivered, delivered_at: l.st.delivered ?? null,
+      needs_production: l.policy === 'make', produced: !!l.st.produced, produced_at: l.st.produced ?? null,
+      work_order_id: l.policy === 'make' ? `wo-${n}` : null, work_order_number: l.policy === 'make' ? `OP-26-${String(n).padStart(4, '0')}` : null, work_order_stage: l.st.produced ? 'concluida' : null,
     });
   });
 
@@ -23,7 +25,7 @@ const FITA = { code: 'FT-LED-5M', name: 'Fita LED 5 m 3000 K', policy: 'buy' as 
 
 // Order A: 10 x 2000,00 pendente (cost 1000,00) + 20 x 800,00 arandela (cost 400,00), freight 1000,00 + 3000,00, tax 10%.
 order('oa', 'PV-26-0001', 'Hotel Serra Azul', 'in_fulfillment', '2026-11-18T14:10:00-03:00', '2026-12-19', 0, [
-  { ...PEND, qty: 10, freight: 100000, st: { paid: '2026-11-20T10:00:00-03:00', reserved: '2026-11-22T09:30:00-03:00' } },
+  { ...PEND, qty: 10, freight: 100000, st: { paid: '2026-11-20T10:00:00-03:00', reserved: '2026-11-22T09:30:00-03:00', produced: '2026-11-28T17:00:00-03:00' } },
   { ...ARAN, qty: 20, freight: 300000, st: { paid: '2026-11-20T10:00:00-03:00' } },
 ]);
 // Order B: shipped, waiting delivery; the resale line has no freight yet.

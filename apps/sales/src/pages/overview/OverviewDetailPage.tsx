@@ -1,5 +1,5 @@
 import { Table, theme } from 'antd';
-import { useQuery } from '@flutics/sdk';
+import { Link, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../../flutics-ui';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback } from '../../components/ui';
 import { formatMinor, tabularNums } from '../../utils/formatMoney';
@@ -7,6 +7,7 @@ import { ORDER_STATUS_LABEL, ORDER_STATUS_TONE, MAKE_POLICY_LABEL, formatDatePt,
 import { MarginCell, pctText } from './OverviewPage';
 import { STAGES, currentStage, lineResults, lineStages, orderMoney, orderProgress, stageDate, toOrders, type LineResult, type OverviewRow } from './model';
 import { Rail } from './Rail';
+import { woLink } from '../production/model';
 
 export function OverviewDetailPage({ orderId }: { orderId: string }) {
   const { token } = theme.useToken();
@@ -72,7 +73,7 @@ export function OverviewDetailPage({ orderId }: { orderId: string }) {
             columns={[
               { title: 'Item', key: 'i', render: (_: unknown, r) => (<><div style={{ fontWeight: 600 }}>{r.line.product_name}</div><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.line.product_code} · {MAKE_POLICY_LABEL[r.line.make_policy]}</div></>) },
               { title: 'Andamento', key: 'r', width: 230, render: (_: unknown, r) => <Rail compact value={lineStages(r.line)} />, },
-              { title: 'Etapa', key: 'cur', render: (_: unknown, r) => { const c = currentStage(r.line); return c ? STAGES.find((s) => s.key === c)?.label : <Pill tone="success">Entregue</Pill>; } },
+              { title: 'Etapa', key: 'cur', render: (_: unknown, r) => { const c = currentStage(r.line); if (!c) return <Pill tone="success">Entregue</Pill>; const label = STAGES.find((s) => s.key === c)?.label; return c === 'production' && r.line.work_order_id ? <Link to={woLink(r.line.work_order_id)}>{label} · {r.line.work_order_number}</Link> : label; } },
               { title: 'Qtd.', key: 'q', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatQty(r.line.qty) },
               { title: 'Preço', key: 'p', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.line.unit_price_minor) },
               { title: 'Custo unit.', key: 'c', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.line.unit_cost_minor) },
