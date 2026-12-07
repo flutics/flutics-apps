@@ -26,6 +26,9 @@ channels:
   billing.invoice_paid.v1:
     address: billing.invoice_paid.v1
     messages: { m: { $ref: '#/components/messages/InvoicePaid' } }
+  billing.order_payment_changed.v1:
+    address: billing.order_payment_changed.v1
+    messages: { m: { $ref: '#/components/messages/OrderPaymentChanged' } }
 
 # Who publishes and who reacts. `action` is an exported action of the consumer app (protected, share_with the publisher).
 operations:
@@ -35,6 +38,7 @@ operations:
   publishDispatched:       { action: send, channel: { $ref: '#/channels/shipping.shipment_dispatched.v1' }, x-publisher: shipping }
   publishDelivered:        { action: send, channel: { $ref: '#/channels/shipping.shipment_delivered.v1' }, x-publisher: shipping }
   publishInvoicePaid:      { action: send, channel: { $ref: '#/channels/billing.invoice_paid.v1' }, x-publisher: billing }
+  publishOrderPaymentChanged: { action: send, channel: { $ref: '#/channels/billing.order_payment_changed.v1' }, x-publisher: billing }
 
 x-subscriptions:
   - { on: sales.order_confirmed.v1,            consumer: inventory, action: reserve_for_order_v1,  note: Reserve stock for the lines. }
@@ -48,6 +52,7 @@ x-subscriptions:
   - { on: shipping.shipment_delivered.v1,      consumer: sales,      action: mark_delivered_v1,     note: Move the order to delivered. }
   - { on: shipping.shipment_delivered.v1,      consumer: billing,    action: release_invoice_v1,    note: Mark the receivable released (does not block invoice issuing yet). }
   - { on: billing.invoice_paid.v1,             consumer: sales,      action: close_order_v1,        note: Close the order. }
+  - { on: billing.order_payment_changed.v1,    consumer: sales,      action: set_order_payment_v1,  note: Store the order's paid total (replaces the previous one). }
   - { on: sales.order_confirmed.v1,            consumer: command-center, action: record_order_event_v1, note: "Feed the order pipeline. Planned: the action does not exist yet.", status: planned }
 
 components:
@@ -57,7 +62,8 @@ components:
     WorkOrderCompleted:   { name: production.work_order_completed.v1, payload: { $ref: '#/components/schemas/WorkOrderRef' } }
     ShipmentDispatched:   { name: shipping.shipment_dispatched.v1,    payload: { $ref: '#/components/schemas/ShipmentRef' } }
     ShipmentDelivered:    { name: shipping.shipment_delivered.v1,     payload: { $ref: '#/components/schemas/ShipmentRef' } }
-    InvoicePaid:          { description: Published only when the order's receivable is fully settled., name: billing.invoice_paid.v1,            payload: { $ref: '#/components/schemas/InvoiceRef' } }
+    InvoicePaid:          { description: Published only when the order's receivable is fully settled., name: billing.invoice_paid.v1,            payload: { $ref: '#/components/schemas/InvoiceRef' } }    OrderPaymentChanged:  { description: After each payment or reversal on an invoice linked to an order., name: billing.order_payment_changed.v1, payload: { $ref: '#/components/schemas/OrderPaymentRef' } }
+
   schemas:
     # Envelope (CloudEvents 1.0 attributes) wrapped around every payload below.
     Envelope:
@@ -72,6 +78,14 @@ components:
         subject: { type: string, description: Entity id the event is about. }
         correlationid: { type: string, description: Order id; ties the whole order-to-cash chain together. }
         data: { type: object }
+    OrderPaymentRef:
+      type: object
+      required: [order_id, paid_minor, payments]
+      properties:
+        order_id: { type: string, format: uuid }
+        paid_minor: { type: integer, description: Total paid for the order, in minor units. }
+        paid_at: { type: [string, 'null'], format: date-time }
+        payments: { type: integer }
     OrderRef:
       type: object
       required: [order_id, number, account_id, total_minor, currency]

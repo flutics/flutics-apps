@@ -152,6 +152,34 @@ expect "a second intake for the line is rejected" "$(fails production intake_ord
 expect "intake without the line id is rejected" "$(fails production intake_order_v1 "{\"title\":\"x\",\"qty\":1,\"sales_order_ref\":\"$N4\",\"sales_order_id\":\"$O4\",\"client_ref\":\"$(uuid)\"}")" "rejected"
 expect "intake without qty is rejected" "$(fails production intake_order_v1 "{\"title\":\"x\",\"sales_order_ref\":\"$N4\",\"sales_order_id\":\"$O4\",\"sales_order_line_id\":\"$(uuid)\",\"client_ref\":\"$(uuid)\"}")" "rejected"
 
+# 12b. cost capture is race-safe: a consumption and the completion of the same line wait for each other.
+# Needs direct database access to hold the lock key like a transaction in flight would (FLUTICS_PSQL, a psql command); skipped without it.
+# The core gives a waiting action 2s (lock_timeout), so each hold is shorter than that; the wait is seen as an ungranted advisory lock request in the database.
+if [[ -n ${FLUTICS_PSQL:-} ]]; then
+  read O5 L5 N5 < <(new_make_order PJ "$FIN" 2 9000)
+  act production create_for_line_v1 "{\"title\":\"Prod PJ $T\",\"qty\":2,\"sales_order_ref\":\"$N5\",\"sales_order_id\":\"$O5\",\"sales_order_line_id\":\"$L5\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+  W5=$(qry sales production_work_orders | jq -r "select(.sales_order_line_id==\"$L5\")|.work_order_id")
+  for s in release_work_order start_work_order; do act production $s "{\"id\":\"$W5\"}" >/dev/null; done
+  mv5() { act inventory post_movement "{\"kind\":\"assembly_consume\",\"item_id\":\"$MAT\",\"from_location_id\":\"$LOC\",\"qty\":1,\"sales_order_line_id\":\"$L5\",\"client_ref\":\"$(uuid)\"}" >/dev/null; }
+  mat5() { qry sales production_materials "{\"work_order_id\":\"$W5\"}" | jq -r 'select(.consumed_qty!=null)|.consumed_qty|tonumber'; }
+  blocked() { local i; for i in $(seq 8); do [[ $($FLUTICS_PSQL -Atc "select count(*) from pg_locks where locktype='advisory' and not granted") == 1 ]] && { echo waiting; return; }; sleep 0.1; done; }
+  hold() { $FLUTICS_PSQL -c "select pg_advisory_lock$1(hashtextextended('$L5', 0)); select pg_sleep(1.8)" >/dev/null; } # $1: "" exclusive, _shared
+  hold "" & HP=$!; sleep 0.4
+  mv5 & MP=$!
+  expect "a consumption waits while completion holds the line" "$(blocked)" "waiting"
+  wait $HP $MP
+  expect "the waiting consumption lands once the lock is free" "$(mat5)" "1"
+  act production report_output "{\"id\":\"$W5\",\"produced_qty\":2}" >/dev/null
+  act production send_to_qc "{\"id\":\"$W5\"}" >/dev/null
+  hold _shared & HP=$!; sleep 0.4
+  act production complete_work_order "{\"id\":\"$W5\",\"materials_cost_minor\":2000}" >/dev/null & CP=$!
+  expect "completion waits for a consumption in flight" "$(blocked)" "waiting"
+  wait $HP $CP
+  expect "completion proceeds when the movement is done" "$(wo "$W5" '.stage')" "concluida"
+else
+  echo "skip: FLUTICS_PSQL is not set (cost-capture race)"
+fi
+
 # 13. Sales sees status and dates, not cost or amounts; finance and production keep the full row
 expect "production sees the frozen cost through Sales" "$(cost "$W" '.total_minor|tonumber')" "46000"
 if FLUTICS_EMAIL=alex@acme.test login; then
