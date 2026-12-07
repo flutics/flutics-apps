@@ -79,6 +79,7 @@ for (const theme of ['light', 'dark'] as const) {
 
   for (const { name, hash } of [
     { name: 'pedidos', hash: '#/' },
+    { name: 'relatorios', hash: '#/relatorios' },
     { name: 'empresas', hash: '#/empresas' },
     { name: 'contatos', hash: '#/contatos' },
   ]) {
