@@ -123,8 +123,9 @@ tables:
         begin
           perform 1 from {schema}.quotes where id = p_quote_id and status in ('sent','accepted') and deleted_at is null for update;
           if not found then return false; end if;
-          if p_client_ref is not null and exists (
-            select 1 from {schema}.sales_orders where client_ref = p_client_ref and quote_id = p_quote_id and deleted_at is null
+          -- Without a client_ref the quote itself is the key: a retry finds its order instead of making a second one.
+          if exists (
+            select 1 from {schema}.sales_orders where quote_id = p_quote_id and deleted_at is null and (p_client_ref is null or client_ref = p_client_ref)
           ) then
             return true;
           end if;

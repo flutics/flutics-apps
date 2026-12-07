@@ -1009,7 +1009,7 @@ actions:
     kind: transaction
     require: finance
     args:
-      id: { type: uuid, optional: true, description: "Id da conta; para criar, informe um UUID novo." }
+      id: { type: text, optional: true, default: "", description: "Id da conta (UUID); omitido, cria uma conta nova." }
       supplier: { type: text, required: true, max_length: 240 }
       document: { type: text, optional: true, default: "", max_length: 120 }
       category: { type: text, optional: true, default: "", max_length: 80 }
@@ -1018,7 +1018,7 @@ actions:
       notes: { type: text, optional: true, default: "", max_length: 2000 }
     assertions:
       - id: saved
-        sql: "select billing_save_bill(:id, :supplier, :document, :category, :due_date, :amount_minor, :notes)"
+        sql: "select billing_save_bill(nullif(:id, '')::uuid, :supplier, :document, :category, :due_date, :amount_minor, :notes)"
         error: { code: BILL_SETTLED, message: Conta já paga não pode ser alterada. }
     rate_limit: 60/min
 
