@@ -43,4 +43,24 @@ describe('catalog stays in sync with the UI', () => {
   it('only leaves a stage through a published event', () => {
     for (const s of STAGES) if (s.key !== 'closed') expect(asyncapi).toContain(`  ${LEAVE_EVENT[s.key]}:`);
   });
+
+  it('every {{data.x}} a subscriber reads is in the publisher payload', () => {
+    const apps = path.join(catalog, '../../apps');
+    const manifest = (slug: string) => fs.readFileSync(path.join(apps, slug, 'flutics.yaml'), 'utf8');
+    for (const slug of fs.readdirSync(apps).filter((a) => fs.existsSync(path.join(apps, a, 'flutics.yaml')))) {
+      const blocks = ('\n' + (manifest(slug).split('\nsubscribes:\n')[1] ?? '')).split(/\n  - on: /).slice(1);
+      for (const b of blocks) {
+        const event = b.split('\n')[0].trim();
+        const emit = manifest(event.split('.')[0]).split(`- type: ${event}\n`)[1]?.split(/\n {6}- type: |\n {4}rate_limit/)[0] ?? '';
+        for (const [, key] of b.matchAll(/\{\{data\.(\w+)(?:\[\])?/g)) expect(emit, `${slug} reads ${event}.${key}`).toContain(`'${key}'`);
+      }
+    }
+  });
+
+  it('shipping emits delivered only once every shipment of the order is delivered', () => {
+    const shipping = fs.readFileSync(path.join(catalog, '../../apps/shipping/flutics.yaml'), 'utf8');
+    const emits = shipping.split('- type: shipping.shipment_delivered.v1\n').slice(1);
+    expect(emits).toHaveLength(2);
+    for (const e of emits) expect(e.split('rate_limit')[0]).toMatch(/not exists \(select 1 from shipments o where o\.sales_order_id = t\.sales_order_id and o\.id <> t\.id and o\.deleted_at is null and o\.stage <> 'entregue'\)/);
+  });
 });
