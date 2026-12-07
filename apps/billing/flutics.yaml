@@ -530,10 +530,45 @@ tables:
         drop trigger if exists trg_payment_order_link on {schema}.payments;
         create trigger trg_payment_order_link before insert on {schema}.payments for each row execute function {schema}.trg_payment_order_link();
     rls:
-      select: "has_group('finance') or has_group('sales-manager') or has_group('sales') or has_group('viewer') or has_group('ops-admin')"
+      select: "has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
       update: "has_group('finance') or has_group('ops-admin')"
       delete: "has_group('finance')"
+
+  order_payment_state:
+    columns:
+      sales_order_id: { type: uuid, required: true }
+      paid_minor: { type: bigint, default: 0 }
+      paid_at: { type: timestamp }
+      payments: { type: int, default: 0 }
+    hooks:
+      - "create unique index if not exists order_payment_state_order_uq on {schema}.order_payment_state (sales_order_id) where deleted_at is null"
+      - |
+        -- Per-order payment total kept by a trigger, so Sales can read the payment state (export order_payments_v1) without any right on the raw payments rows.
+        create or replace function {schema}.refresh_order_payment_state(p_order uuid) returns void language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if p_order is null then return; end if;
+          insert into {schema}.order_payment_state (sales_order_id, paid_minor, paid_at, payments)
+          select p_order, coalesce(sum(p.amount_minor), 0), max(p.paid_at), count(*)::int
+          from {schema}.payments p
+          where p.sales_order_id = p_order and p.deleted_at is null and p.status = 'posted' and p.reverses_id is null
+          on conflict (sales_order_id) where deleted_at is null do update
+            set paid_minor = excluded.paid_minor, paid_at = excluded.paid_at, payments = excluded.payments;
+        end; $$;
+        create or replace function {schema}.trg_payment_state() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          perform {schema}.refresh_order_payment_state(new.sales_order_id);
+          if tg_op = 'UPDATE' and old.sales_order_id is distinct from new.sales_order_id then perform {schema}.refresh_order_payment_state(old.sales_order_id); end if;
+          return new;
+        end; $$;
+        drop trigger if exists trg_payment_state on {schema}.payments;
+        create trigger trg_payment_state after insert or update on {schema}.payments for each row execute function {schema}.trg_payment_state();
+      - "select {schema}.refresh_order_payment_state(x.sales_order_id) from (select distinct sales_order_id from {schema}.payments where sales_order_id is not null) x"
+    rls:
+      select: "has_group('finance') or has_group('viewer') or has_group('ops-admin') or has_group('sales') or has_group('sales-manager')"
+      insert: "false"
+      update: "false"
+      delete: "false"
 
   receivables:
     columns:
@@ -1129,10 +1164,8 @@ exports:
     visibility: protected
     share_with: [app:sales]
     sql: |
-      select p.sales_order_id, coalesce(sum(p.amount_minor), 0)::bigint as paid_minor, max(p.paid_at) as paid_at, count(*)::int as payments
-      from payments p
-      where p.deleted_at is null and p.status = 'posted' and p.reverses_id is null and p.sales_order_id is not null
-      group by p.sales_order_id
+      select s.sales_order_id, s.paid_minor, s.paid_at, s.payments
+      from order_payment_state s where s.deleted_at is null
     columns:
       sales_order_id: uuid
       paid_minor: bigint
