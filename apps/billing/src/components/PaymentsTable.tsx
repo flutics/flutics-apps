@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Button, Form, Input, Modal, Table } from 'antd';
-import { Link } from '@flutics/sdk';
+import { Link, action } from '@flutics/sdk';
 import { useRun } from '../flutics-ui';
 import { EmptyState, tabular } from './ui';
 import { formatMinor } from '../utils/formatMoney';
+import { syncOrderPayment } from '../utils/orderPayments';
 import { formatDatePt, paymentMethodLabel } from '../utils/labels';
 
 export type PayRow = { id: string; invoice_id: string; invoice_number: string; client_name: string; amount_minor: number; currency: string; method: string; paid_at: string };
@@ -12,7 +13,7 @@ export type PayRow = { id: string; invoice_id: string; invoice_number: string; c
 export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; loading: boolean; showInvoice?: boolean }) {
   const [reversing, setReversing] = useState<PayRow | null>(null);
   const [form] = Form.useForm<{ reason: string }>();
-  const { run, busy } = useRun();
+  const { runTask, busy } = useRun();
   const close = () => {
     setReversing(null);
     form.resetFields();
@@ -59,7 +60,12 @@ export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; 
         onCancel={close}
         onOk={async () => {
           const { reason } = await form.validateFields();
-          if (await run('reverse_payment', { payment_id: reversing!.id, reason: reason.trim() }, 'Pagamento estornado')) close();
+          const target = reversing!;
+          const ok = await runTask('reverse_payment', async () => {
+            await action('reverse_payment', { payment_id: target.id, reason: reason.trim() });
+            await syncOrderPayment(target.invoice_id);
+          }, 'Pagamento estornado');
+          if (ok) close();
         }}
       >
         <Form form={form} layout="vertical">

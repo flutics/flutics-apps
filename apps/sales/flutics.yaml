@@ -21,7 +21,6 @@ imports:
   - inventory.issue_for_delivery_v1
   - shipping.shipment_line_freight_v1
   - marketing.channel_spend_v1
-  - billing.order_payments_v1
   - production.work_order_progress_v2
   - production.work_order_cost_v1
   - production.work_order_time_v1
@@ -749,6 +748,30 @@ tables:
       update: "has_group('sales') or has_group('sales-manager')"
       delete: "has_group('sales-manager')"
 
+  order_payments:
+    columns:
+      sales_order_id: { type: uuid, required: true }
+      paid_minor: { type: bigint, default: 0 }
+      paid_at: { type: timestamp }
+      payments: { type: int, default: 0 }
+    hooks:
+      - "create unique index if not exists order_payments_order_uq on {schema}.order_payments (sales_order_id) where deleted_at is null"
+      - |
+        -- Billing reports the per-order payment total through set_order_payment_v1 (it imports Sales, not the other way round).
+        create or replace function {schema}.sales_set_order_payment(p_order uuid, p_paid bigint, p_paid_at timestamptz, p_payments bigint) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if not exists (select 1 from {schema}.sales_orders where id = p_order and deleted_at is null) then return false; end if;
+          insert into {schema}.order_payments (sales_order_id, paid_minor, paid_at, payments) values (p_order, p_paid, p_paid_at, p_payments::int)
+          on conflict (sales_order_id) where deleted_at is null do update
+            set paid_minor = excluded.paid_minor, paid_at = excluded.paid_at, payments = excluded.payments;
+          return true;
+        end; $$;
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
+      insert: "false"
+      update: "false"
+
   sales_order_lines:
     columns:
       order_id: { type: ref, table: sales_orders, on_delete: cascade, required: true }
@@ -1145,7 +1168,7 @@ queries:
       join accounts a on a.id = o.account_id
       join sales_order_lines l on l.order_id = o.id and l.deleted_at is null and l.cancelled is not true
       join products p on p.id = l.product_id
-      left join order_payments_v1 pay on pay.sales_order_id = o.id
+      left join order_payments pay on pay.sales_order_id = o.id and pay.deleted_at is null
       left join line_progress_v1 lp on lp.sales_order_line_id = l.id
       left join work_order_progress_v2 wo on wo.sales_order_line_id = l.id
       left join (select sales_order_line_id, sum(freight_minor) as freight_minor from shipment_line_freight_v1 group by sales_order_line_id) f on f.sales_order_line_id = l.id
@@ -2394,6 +2417,23 @@ actions:
           kind: delivered
     rate_limit: 120/min
 
+  - id: set_order_payment_v1
+    description: Billing informa o total pago de um pedido (contrato v1); substitui o total anterior.
+    kind: transaction
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+      paid_minor: { type: bigint, required: true, min: 0, description: Total pago em centavos. }
+      paid_at: { type: text, optional: true, default: "", description: Data do último pagamento (ISO). }
+      payments: { type: int, required: true, min: 0, description: Quantidade de pagamentos lançados. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para informar pagamentos do pedido. }
+      - id: stored
+        sql: "select sales_set_order_payment(:order_id, :paid_minor, nullif(:paid_at, '')::timestamptz, :payments)"
+        error: { code: ORDER_NOT_FOUND, message: Pedido não encontrado. }
+    rate_limit: 120/min
+
   - id: close_order_v1
     description: Encerra o pedido depois do pagamento (contrato v1).
     kind: transaction
@@ -2788,6 +2828,11 @@ exports:
     share_with: [app:shipping]
 
   - name: close_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:billing]
+
+  - name: set_order_payment_v1
     kind: action
     visibility: protected
     share_with: [app:billing]

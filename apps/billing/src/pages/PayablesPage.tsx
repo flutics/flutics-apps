@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button, DatePicker, Form, Input, Popconfirm, Segmented, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { CheckOutlined, CloseOutlined, PlusOutlined } from '@ant-design/icons';
@@ -30,6 +30,10 @@ function situation(b: Bill, now: string): { label: string; tone: 'success' | 'da
 export function PayablesPage() {
   const result = useQuery<Bill>('bills_list');
   useRefetchOnChange(result);
+  // Inventory cannot call Billing, so Billing opens the payables of new purchase receipts when the page opens.
+  useEffect(() => {
+    action('bill_receipts', {}).then(notifyChanged, (e) => toast(friendlyError(e), 'error'));
+  }, []);
   const bills = useMemo(() => result.rows.map((b) => ({ ...b, amount_minor: Number(b.amount_minor), due: String(b.due).slice(0, 10), paid_on: b.paid_on ? String(b.paid_on).slice(0, 10) : null })), [result.rows]);
   const [filter, setFilter] = useState<Filter>('open');
   const [creating, setCreating] = useState(false);
