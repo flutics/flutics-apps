@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
 import { NOW } from './fixtures/sampleData';
+import { shotsDir } from '../../../tools/shots';
 
 // Stage 2 full UI: key pages populated (desktop + mobile), an empty list, and dark mode.
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../../docs/screens/roadmap');
+const dir = shotsDir('roadmap');
 
 const desktop = { width: 1440, height: 900 };
 const mobile = { width: 390, height: 844 };

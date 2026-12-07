@@ -119,7 +119,9 @@ export function formatDate(iso: unknown): string {
   if (!iso) return '—';
   const d = new Date(String(iso));
   if (!Number.isFinite(d.getTime())) return '—';
-  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' }).format(d);
+  // A date-only value is parsed as UTC midnight; format it in UTC so it keeps its day west of Greenwich.
+  const timeZone = /^\d{4}-\d{2}-\d{2}$/.test(String(iso)) ? 'UTC' : undefined;
+  return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric', timeZone }).format(d);
 }
 
 export { initials } from '../flutics-ui';
@@ -140,4 +142,11 @@ export function friendlyError(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err ?? '');
   for (const [re, pt] of ERROR_PT) if (re.test(msg)) return pt;
   return msg || 'Não foi possível concluir. Tente novamente.';
+}
+
+const ON_ORDER = ['sent', 'partially_received'];
+
+/** An order already sent to the supplier whose expected date has passed. Dates are yyyy-mm-dd, so string order is date order. */
+export function isLateOrder(status: unknown, expectedOn: unknown, today: string): boolean {
+  return ON_ORDER.includes(String(status)) && typeof expectedOn === 'string' && expectedOn.slice(0, 10) < today;
 }

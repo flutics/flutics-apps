@@ -14,8 +14,8 @@ Routes: `/` (queue, thread and contact panes), `/conversas/:id`, `/respostas` (c
 
 ## Screenshots
 
-- `docs/screenshots/placeholder/{populated,empty,loading,error}/`: step-2 approval set, `{desktop|mobile}-{light|dark}-{conversas|conversa|respostas|canais|ajustes}.png` plus `mobile-{light|dark}-contato.png` (contact sheet). Add `?state=empty|loading|error` to the harness URL to see a state; the clock is frozen at 26/11/2026 15:00 (São Paulo).
-- `docs/screenshots/skeleton/`: the approved step-1 skeleton, kept as a record.
+- `~/screenshots/inbox/`: step-2 approval set, `{desktop|mobile}-{light|dark}-{conversas|conversa|respostas|canais|ajustes}.png` plus `mobile-{light|dark}-contato.png` (contact sheet). Add `?state=empty|loading|error` to the harness URL to see a state; the clock is frozen at 26/11/2026 15:00 (São Paulo).
+- Screenshots are not committed. They are written to `~/screenshots/<app>/` (override with `SHOTS_DIR`); attach the ones a pull request needs to its description.
 
 Widths are 1440 (desktop) and 390 (phone); full-page captures grow the viewport to the page height.
 

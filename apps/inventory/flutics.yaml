@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.1.4
+version: 0.1.7
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -180,8 +180,8 @@ tables:
               select si.supplier_id, si.id, si.moq, si.pack_qty, si.price_minor
               into v_pref_sup, v_sup_item, v_moq, v_pack, v_price
               from {schema}.supplier_items si
-              where si.item_id = p_item_id and si.active and si.preferred and si.deleted_at is null
-              order by si.updated_at desc limit 1;
+              where si.item_id = p_item_id and si.active and si.deleted_at is null
+              order by si.preferred desc, si.price_minor, si.updated_at desc limit 1;
               v_qty_sugg := v_shortage + greatest(0, v_min - v_available - v_incoming);
               if v_min > 0 and v_available < v_min then
                 select coalesce(reorder_qty,0) into v_reserved from {schema}.items where id = p_item_id;
@@ -300,11 +300,11 @@ tables:
           values ('MC-26-0028', v_sup3, 'sent', 'manual', 'BRL', 250000, now() - interval '3 days', now() - interval '2 days', 'fernanda@example.com', 'Pedido LED enviado')
           on conflict (number) where deleted_at is null do nothing;
           update {schema}.purchase_drafts set total_minor = (select coalesce(sum(line_total_minor),0) from {schema}.purchase_draft_lines where draft_id = v_draft and deleted_at is null) where id = v_draft;
-          v_mv := 'MV-'||to_char(now(),'YY')||to_char(now(),'MM')||'-'||lpad(nextval('{schema}.seq_mv')::text,5,'0');
+          v_mv := 'MV-DEMO-001'; -- own prefix: the platform sequence issues MV-yymm-nnnnn and would collide
           select id into v_item from {schema}.items where sku = 'LG-CUSN10' and deleted_at is null;
           insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason) values (v_mv, 'receipt', v_item, v_loc, 412, 'Saldo inicial demo')
           on conflict do nothing;
-          v_mv := 'MV-'||to_char(now(),'YY')||to_char(now(),'MM')||'-'||lpad(nextval('{schema}.seq_mv')::text,5,'0');
+          v_mv := 'MV-DEMO-002';
           select id into v_item from {schema}.items where sku = 'DV-LIS' and deleted_at is null;
           insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason) values (v_mv, 'receipt', v_item, v_loc, 22, 'Saldo inicial demo')
           on conflict do nothing;
@@ -614,7 +614,11 @@ tables:
           select b.item_id, sum(b.on_hand - b.reserved) as available
           from {schema}.stock_balances b where b.deleted_at is null group by b.item_id
         ) bal on bal.item_id = i.id
-        left join {schema}.supplier_items si on si.item_id = i.id and si.active and si.preferred and si.deleted_at is null
+        left join lateral (
+          select x.id, x.supplier_id, x.moq, x.pack_qty, x.price_minor from {schema}.supplier_items x
+          where x.item_id = i.id and x.active and x.deleted_at is null
+          order by x.preferred desc, x.price_minor, x.updated_at desc limit 1
+        ) si on true
         where i.active and i.deleted_at is null
         and (new.scope = 'all'
           or (new.scope = 'low_stock' and coalesce(bal.available, 0) < i.min_qty)
@@ -835,7 +839,7 @@ tables:
     columns:
       sales_order_id: { type: uuid, required: true }
       revision: { type: int, required: true }
-      kind: { type: enum, values: [reserve, release], required: true }
+      kind: { type: enum, values: [reserve, release, issue], required: true }
       payload: { type: json }
       result: { type: json }
       status: { type: enum, values: [done, partial, failed], default: done }
@@ -857,6 +861,9 @@ tables:
         v_total_reserved numeric(18,4) := 0;
         v_total_short numeric(18,4) := 0;
         v_item_row record;
+        v_ids uuid[];
+        v_here numeric(18,4);
+        v_row record;
         begin
         if new.status <> 'done' and new.status is not null then return new; end if;
         v_payload := coalesce(new.payload, '[]'::jsonb);
@@ -915,6 +922,55 @@ tables:
         update {schema}.shortages set status = 'cancelled'
         where sales_order_id = new.sales_order_id and status = 'open';
         update {schema}.reservation_requests set status = 'done', result = json_build_object('released', true) where id = new.id;
+        elsif new.kind = 'issue' then
+        -- Delivery: ship each line from the locations holding its reservation first, then any with stock.
+        -- The ship trigger consumes every active reservation of the line and lowers reserved by the shipped qty,
+        -- so afterwards reservations are re-applied for the delivered qty only and balances.reserved is
+        -- recomputed from the active reservations (its invariant).
+        for v_line in select * from jsonb_array_elements(v_payload) loop
+        v_item := (v_line->>'item_id')::uuid;
+        v_need := (v_line->>'qty')::numeric;
+        v_here := v_need;
+        select coalesce(array_agg(id), '{}') into v_ids from {schema}.reservations
+        where sales_order_line_id = (v_line->>'sales_order_line_id')::uuid and item_id = v_item and status = 'active';
+        for v_loc in
+        select b.location_id, b.on_hand from {schema}.stock_balances b
+        left join (select location_id, sum(qty) as q from {schema}.reservations where id = any(v_ids) group by location_id) r
+          on r.location_id = b.location_id
+        where b.item_id = v_item and b.deleted_at is null and b.on_hand > 0 and b.lot_key = ''
+        order by coalesce(r.q, 0) desc, b.on_hand desc
+        loop
+        exit when v_need <= 0;
+        v_reserved := least(v_need, v_loc.on_hand);
+        insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, sales_order_line_id, reason)
+        values ('MV-DLV-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'ship', v_item, v_loc.location_id, v_reserved,
+        (v_line->>'sales_order_line_id')::uuid, 'Entrega ' || coalesce(v_line->>'order_number', ''));
+        v_need := v_need - v_reserved;
+        v_total_reserved := v_total_reserved + v_reserved;
+        end loop;
+        v_total_short := v_total_short + v_need;
+        -- v_here: delivered qty still to be matched against the reservations the ship trigger consumed
+        v_here := v_here - v_need;
+        update {schema}.reservations set status = 'active' where id = any(v_ids);
+        for v_row in select * from {schema}.reservations where id = any(v_ids) order by created_at, id loop
+          exit when v_here <= 0;
+          if v_row.qty <= v_here then
+            update {schema}.reservations set status = 'consumed' where id = v_row.id;
+            v_here := v_here - v_row.qty;
+          else
+            update {schema}.reservations set status = 'consumed', qty = v_here where id = v_row.id;
+            insert into {schema}.reservations (sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key)
+            values (v_row.sales_order_line_id, v_row.sales_order_id, v_row.order_number, v_row.item_id, v_row.location_id,
+            v_row.qty - v_here, 'active', v_row.revision, new.source_key || ':rest:' || v_row.id::text);
+            v_here := 0;
+          end if;
+        end loop;
+        update {schema}.stock_balances b set reserved = coalesce((select sum(r.qty) from {schema}.reservations r
+          where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active'), 0)
+        where b.item_id = v_item and b.lot_key = '';
+        end loop;
+        update {schema}.reservation_requests set status = case when v_total_short > 0 then 'partial' else 'done' end,
+        result = json_build_object('issued', v_total_reserved, 'short', v_total_short) where id = new.id;
         end if;
         return new;
         end;
@@ -1543,6 +1599,29 @@ actions:
           source_key: ":source_key"
     rate_limit: 120/min
 
+  - id: issue_for_delivery_v1
+    description: Baixa o estoque das linhas entregues e consome as reservas (contrato v1).
+    kind: transaction
+    args:
+      sales_order_id: { type: uuid, required: true, description: Id do pedido de venda. }
+      revision: { type: int, required: true, description: Revisão do pedido. }
+      source_key: { type: text, required: true, max_length: 200, description: Chave idempotente. }
+      payload: { type: json, required: true, description: "Lista JSON de linhas com item_id, qty e sales_order_line_id." }
+    assertions:
+      - id: fresh
+        sql: "select not exists (select 1 from reservation_requests where source_key = :source_key)"
+        error: { code: DUPLICATE, message: Requisição já processada. }
+    mutations:
+      - kind: insert
+        table: reservation_requests
+        args:
+          sales_order_id: ":sales_order_id"
+          revision: ":revision"
+          kind: issue
+          payload: ":payload"
+          source_key: ":source_key"
+    rate_limit: 120/min
+
   - id: release_order_v1
     description: Libera reservas de um pedido (contrato v1).
     kind: transaction
@@ -1844,6 +1923,7 @@ actions:
     kind: merge_data
     table: suppliers
     key: [id]
+    upsert: true
     args:
       id: { optional: true, description: Id para atualização. }
       name: { description: Nome do fornecedor. }
@@ -1859,6 +1939,7 @@ actions:
     kind: merge_data
     table: supplier_contacts
     key: [id]
+    upsert: true
     args:
       id: { optional: true, description: Id do contato. }
       supplier_id: { description: Fornecedor. }
@@ -2081,6 +2162,11 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:sales, app:billing]
+
+  - name: issue_for_delivery_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
 
   - name: release_order_v1
     kind: action
