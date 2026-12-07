@@ -49,19 +49,26 @@ act shipping update_shipment "{\"id\":\"$S\",\"freight_minor\":600}" >/dev/null
 act shipping save_shipment_line "{\"id\":\"$(uuid)\",\"shipment_id\":\"$S\",\"sales_order_line_id\":\"$L\",\"qty\":2,\"amount_minor\":10000}" >/dev/null
 expect "line freight is the shipment freight" "$(ov "$O" '.freight_minor')" "600"
 
-# Billing tells Sales the paid total, as the payment screen does after each payment.
-push_payment() { local p; p=$(qry billing order_payment_for_invoice "{\"invoice_id\":\"$INV\"}"); act billing sales.set_order_payment_v1 "$(jq -c '{order_id,paid_minor,paid_at,payments}' <<<"$p")" >/dev/null; }
+# Billing emits billing.order_payment_changed.v1 after each payment and Sales stores it; the dispatcher is asynchronous, so wait for the paid total.
+wait_paid() { local i; for i in $(seq 40); do [[ $(ov "$O" '.paid') == "$1" ]] && return; sleep 0.5; done; }
 # 3. payment state: partial payment is not paid, full payment is, with the payment date
 CLI=$(uuid); act billing save_client "{\"id\":\"$CLI\",\"legal_name\":\"Cliente Acomp $T\",\"sales_account_id\":\"$ACC\"}" >/dev/null
 act billing invoice_from_order "{\"client_id\":\"$CLI\",\"order_id\":\"$O\",\"order_number\":\"PV-$T\",\"lines\":[{\"sales_order_line_id\":\"$L\",\"line_no\":1,\"qty\":2,\"unit_price_minor\":5000,\"line_total_minor\":10000,\"description\":\"x\"}],\"client_ref\":\"$(uuid)\"}" >/dev/null
 INV=$(qry billing invoices_list | jq -r "select(.sales_order_id==\"$O\")|.id" | head -1)
 act billing record_payment "{\"invoice_id\":\"$INV\",\"amount_minor\":4000,\"client_ref\":\"$(uuid)\"}" >/dev/null
-push_payment
+sleep 3 # long enough for the dispatcher to have delivered the partial payment
 expect "partial payment: not paid" "$(ov "$O" '.paid')" "false"
 act billing record_payment "{\"invoice_id\":\"$INV\",\"amount_minor\":6000,\"client_ref\":\"$(uuid)\"}" >/dev/null
-push_payment
+wait_paid true
 expect "full payment: paid" "$(ov "$O" '.paid')" "true"
 expect "paid_at set" "$(ov "$O" '.paid_at != null')" "true"
+PAY=$(qry billing payments_list | jq -r "select(.invoice_id==\"$INV\" and .amount_minor==6000 and .status==\"posted\")|.id" | head -1)
+act billing reverse_payment "{\"payment_id\":\"$PAY\",\"reason\":\"teste\"}" >/dev/null
+wait_paid false
+expect "reversal: no longer paid" "$(ov "$O" '.paid')" "false"
+act billing record_payment "{\"invoice_id\":\"$INV\",\"amount_minor\":6000,\"client_ref\":\"$(uuid)\"}" >/dev/null
+wait_paid true
+expect "paid again after a new payment" "$(ov "$O" '.paid')" "true"
 
 # 4. reservation, shipping, delivery
 expect "not reserved yet" "$(ov "$O" '.reserved')" "false"

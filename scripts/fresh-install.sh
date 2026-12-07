@@ -84,11 +84,8 @@ if [ "${BEHAVIOR:-0}" = 1 ]; then
   "$PG_BIN/psql" -q -h 127.0.0.1 -p "$PG_PORT" -U flutics flutics -c "insert into flutics.group_members(group_id, user_id)
     select g.id, u.id from flutics.groups g join flutics.workspaces w on w.id = g.workspace_id and w.slug = '$WS'
     join flutics.users u on (u.email, g.slug) in (('alex@acme.test', 'sales'), ('casey@acme.test', 'finance')) on conflict do nothing"
-  # Sending a purchase draft needs a from address, which a fresh workspace does not have.
-  "$PG_BIN/psql" -q -h 127.0.0.1 -p "$PG_PORT" -U flutics flutics -c "insert into flutics.workspace_email_settings(workspace_id, from_address)
-    select id, 'noreply@fresh-install.test' from flutics.workspaces where slug = '$WS' on conflict (workspace_id) do update set from_address = excluded.from_address"
   umask 077; printf '%s' "$PASSWORD" >"$WORK/pw"
-  export FLUTICS_CLI="$FL" FLUTICS_URL="http://127.0.0.1:$APP_PORT" FLUTICS_PASSWORD_FILE="$WORK/pw" FLUTICS_WORKSPACE="$WS"
+  export FLUTICS_PSQL="$PG_BIN/psql -q -h 127.0.0.1 -p $PG_PORT -U flutics flutics" FLUTICS_CLI="$FL" FLUTICS_URL="http://127.0.0.1:$APP_PORT" FLUTICS_PASSWORD_FILE="$WORK/pw" FLUTICS_WORKSPACE="$WS"
   failed=()
   for t in "$ROOT"/tests/behavior/*.sh; do
     [ "$(basename "$t")" = lib.sh ] && continue

@@ -1,5 +1,5 @@
 # Shared helpers for behavior tests that run against a local Flutics server.
-# Needs: FLUTICS_CLI (path), FLUTICS_URL, FLUTICS_EMAIL, FLUTICS_PASSWORD_FILE (file holding the password), jq.
+# Needs: FLUTICS_CLI (path), FLUTICS_URL, FLUTICS_EMAIL, FLUTICS_PASSWORD_FILE (file holding the password), jq. Optional: FLUTICS_PSQL (a psql command for the test database) enables the lock-based race checks.
 # Skips (exit 0) when the server is not reachable, like the other local checks.
 : "${FLUTICS_CLI:=flutics}" "${FLUTICS_URL:=http://127.0.0.1:28080}" "${FLUTICS_EMAIL:=admin@acme.test}"
 export FLUTICS_WORKSPACE="${FLUTICS_WORKSPACE:-acme-ops}"
@@ -17,3 +17,15 @@ expect() { # expect <label> <actual> <expected>
   if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; FAILS=$((FAILS+1)); fi
 }
 finish() { [[ $FAILS -eq 0 ]] && echo "all passed" || { echo "$FAILS failed"; exit 1; }; }
+# Sending a purchase draft needs a workspace from address. The email API takes a browser session (cookie + CSRF), not the CLI token.
+# Fills the address only when it is empty, so a configured server is left alone.
+ensure_email_from() {
+  local jar csrf cur; jar=$(mktemp)
+  csrf=$(jq -n --arg e "$FLUTICS_EMAIL" --rawfile p "$FLUTICS_PASSWORD_FILE" '{email:$e,password:($p|rtrimstr("\n"))}' | curl -sf -c "$jar" -H 'Content-Type: application/json' -d @- "$FLUTICS_URL/api/v1/auth/login" | jq -r .csrf_token)
+  cur=$(curl -sf -b "$jar" "$FLUTICS_URL/api/v1/workspaces/$FLUTICS_WORKSPACE/email")
+  [[ -n $csrf && -n $cur ]] || { echo "FAIL: could not read the workspace email settings"; FAILS=$((FAILS+1)); rm -f "$jar"; return; }
+  if [[ $(jq -r .from_address <<<"$cur") == "" ]]; then
+    jq '.from_address="noreply@behavior.test" | .allowed_from //= []' <<<"$cur" | curl -sf -b "$jar" -X PUT -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' -d @- "$FLUTICS_URL/api/v1/workspaces/$FLUTICS_WORKSPACE/email" >/dev/null || { echo "FAIL: could not set the workspace from address"; FAILS=$((FAILS+1)); }
+  fi
+  rm -f "$jar"
+}
