@@ -7,7 +7,7 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 | Area | Where | State |
 | --- | --- | --- |
 | Companies, contacts, activities | Sales | Lists, detail pages, activity log with due dates |
-| Pipeline | Sales | Six stages, drag to move, value and probability per deal |
+| Pipeline | Sales | Six stages, move a deal between stages, value and probability per deal |
 | Quotes and sales orders | Sales | Quote lines, send, accept, decline; order confirm, revise, cancel, delivery |
 | Products and BOM | Sales | Catalog with status and bill of materials |
 | Stock, locations, lots, alerts | Inventory | Movements, reservations, low-stock alerts, assembly queue |
@@ -22,7 +22,7 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 | --- | --- | --- | --- | --- |
 | 1 | Sales reports: forecast, win rate, revenue by month, quote conversion | CRM | Every buyer asks "what will we close this quarter". Today the numbers exist but no screen shows them. | New Sales screen (draft with demo data) |
 | 2 | Pipeline totals: open value, weighted forecast, win rate on the board itself | CRM | The first screen a manager opens should answer the question. | Improve the existing Pipeline |
-| 3 | Leads: capture, qualify, convert to company, contact and deal | CRM | A deal starts as a lead, not as a company. Marketing already holds leads that cannot reach Sales. | New Sales screen (draft) |
+| 3 | Leads: capture, qualify, convert to company, contact and deal | CRM | A deal starts as a lead, not as a company. Marketing only counts leads per campaign; there is no lead record to hand to Sales. | New Sales screen (draft) |
 | 4 | Accounts payable: supplier bills, due dates, payment run | ERP | Billing only covers receivables. A finance buyer needs both sides of cash. | New Billing screen (draft) |
 | 5 | Printable quote and order | CRM | The customer receives a document, not a screen. | Improve the existing quote page |
 | 6 | Purchase orders list with receiving status | ERP | Drafts and receiving exist but there is no list of what is on order and late. | New Inventory screen |
