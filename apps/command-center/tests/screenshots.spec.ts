@@ -1,8 +1,8 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { shotsDir } from '../../../tools/shots';
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs/screenshots/skeleton');
+const dir = shotsDir('command-center');
 const base = 'http://127.0.0.1:5203/';
 const tabs = ['overview', 'orders', 'alerts', 'analytics', 'automations', 'rules'];
 

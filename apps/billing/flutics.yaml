@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.3
+version: 0.2.4
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -10,7 +10,7 @@ owners: [group:finance, group:ops-admin]
 agent: all
 
 imports:
-  - sales.order_lines_v1
+  - sales.order_lines_v2
   - sales.accounts_v1
 
 sequences:
@@ -698,11 +698,11 @@ queries:
   - id: sales_order_lines_import
     description: Linhas de pedido com quantidades já faturadas (requer Vendas).
     sql: |
-      select ol.id as sales_order_line_id, ol.order_id, ol.order_number, ol.line_no, ol.product_id,
+      select ol.id as sales_order_line_id, ol.order_id, ol.order_number, ol.line_no, ol.product_id, ol.product_code,
              ol.qty as order_qty, ol.uom, ol.unit_price_minor, ol.line_total_minor,
              coalesce(b.billed_qty, 0) as billed_qty,
              greatest(0, ol.qty - coalesce(b.billed_qty, 0)) as open_qty
-      from order_lines_v1 ol
+      from order_lines_v2 ol
       left join (
         select il.sales_order_line_id as order_line_id,
                coalesce(sum(il.qty) filter (where i.status <> 'void'), 0) as billed_qty
@@ -806,7 +806,7 @@ actions:
       - id: created
         sql: |
           select billing_invoice_from_order(:client_id, nullif(:order_id, '')::uuid, nullif(:order_number, '')::text, :lines::json, :installments::json, nullif(:client_ref, '')::uuid, :currency,
-            (select coalesce(json_object_agg(ol.id, ol.qty), '{}'::json) from order_lines_v1 ol
+            (select coalesce(json_object_agg(ol.id, ol.qty), '{}'::json) from order_lines_v2 ol
              where ol.id in (select (e->>'sales_order_line_id')::uuid from json_array_elements(:lines::json) e)
                and ol.order_id = nullif(:order_id, '')::uuid and ol.cancelled is not true)
           ) is not null

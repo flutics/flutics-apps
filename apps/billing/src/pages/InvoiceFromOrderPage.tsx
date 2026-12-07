@@ -8,7 +8,7 @@ import { EmptyState, PageHeader, Panel, tabular } from '../components/ui';
 import { lineTotalMinor, netUnitMinor, schedule } from '../domain/aging';
 import { formatMinor } from '../utils/formatMoney';
 
-type OrderLine = { sales_order_line_id: string; order_id: string; order_number: string; line_no: number; order_qty: number; open_qty: number; unit_price_minor: number; line_total_minor: number; product_id: string | null; uom: string };
+type OrderLine = { sales_order_line_id: string; order_id: string; order_number: string; line_no: number; order_qty: number; open_qty: number; unit_price_minor: number; line_total_minor: number; product_id: string | null; product_code: string | null; uom: string };
 
 export function InvoiceFromOrderPage({ orderId }: { orderId: string }) {
   // shortcut: reads the first 200 open Sales lines; add an order_id filter past that.
@@ -46,6 +46,7 @@ export function InvoiceFromOrderPage({ orderId }: { orderId: string }) {
               line_no: l.line_no,
               sales_order_line_id: l.sales_order_line_id,
               product_id: l.product_id,
+              product_code: l.product_code,
               description: `Pedido ${orderNumber}, item ${l.line_no}`,
               qty: qtyOf(l),
               uom: l.uom,

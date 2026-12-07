@@ -1,9 +1,9 @@
 import path from 'node:path';
 import { test } from '@playwright/test';
-import { fileURLToPath } from 'node:url';
 import { ACCOUNT_ID, CONTACT_ID, LINE1_ID, ORDER_ID } from './fixtures/sampleData';
+import { shotsDir } from '../../../tools/shots';
 
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs/screenshots');
+const dir = shotsDir('sales');
 
 const desktopViews = [
   { name: 'pedidos', hash: '#/' },
