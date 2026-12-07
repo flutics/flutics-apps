@@ -217,7 +217,7 @@ export function MovePage() {
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={14}>
-                  <Form.Item name="reason" label="Motivo (opcional)">
+                  <Form.Item name="reason" label={kind === 'adjustment' || kind === 'count' ? 'Motivo' : 'Motivo (opcional)'} rules={kind === 'adjustment' || kind === 'count' ? [{ required: true, whitespace: true, message: 'Informe o motivo' }] : []}>
                     <Input size="large" maxLength={400} placeholder="Ex.: NF 4471, quebra no transporte…" />
                   </Form.Item>
                 </Col>

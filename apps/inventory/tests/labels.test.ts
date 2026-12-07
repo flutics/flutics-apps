@@ -5,6 +5,9 @@ describe('labels', () => {
   it('translates trigger errors to pt-BR', () => {
     expect(friendlyError(new Error('insufficient stock'))).toBe('Saldo insuficiente no local de saída.');
     expect(friendlyError(new Error('to_location required'))).toBe('Informe o local de entrada.');
+    expect(friendlyError(new Error('stock reserved'))).toBe('Saldo reservado para pedidos: libere a reserva antes de dar baixa ou transferir.');
+    expect(friendlyError(new Error('same location'))).toBe('Escolha locais de saída e de entrada diferentes.');
+    expect(friendlyError(new Error('reason required'))).toBe('Informe o motivo do ajuste ou da contagem.');
     expect(friendlyError(new Error('Minuta já enviada'))).toBe('Minuta já enviada');
   });
 

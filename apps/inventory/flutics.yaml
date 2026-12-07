@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.2.0
+version: 0.2.1
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -725,6 +725,8 @@ tables:
         if v_on_hand is null or v_on_hand < new.qty then
         raise exception 'insufficient stock';
         end if;
+        -- A manual issue cannot take stock that orders reserved; ship and assembly consume their own reservation.
+        if new.kind = 'issue' and v_on_hand - coalesce(v_reserved, 0) < new.qty then raise exception 'stock reserved'; end if;
         update {schema}.stock_balances set on_hand = on_hand - new.qty, last_movement_at = now()
         where item_id = new.item_id and location_id = new.from_location_id and lot_key = v_lot_key;
         if new.kind in ('assembly_consume','ship') and new.sales_order_line_id is not null then
@@ -747,9 +749,11 @@ tables:
         end if;
         elsif new.kind = 'transfer' then
         if new.from_location_id is null or new.to_location_id is null then raise exception 'locations required'; end if;
-        select on_hand into v_on_hand from {schema}.stock_balances
+        if new.from_location_id = new.to_location_id then raise exception 'same location'; end if;
+        select on_hand, reserved into v_on_hand, v_reserved from {schema}.stock_balances
         where item_id = new.item_id and location_id = new.from_location_id and lot_key = v_lot_key for update;
         if v_on_hand is null or v_on_hand < new.qty then raise exception 'insufficient stock'; end if;
+        if v_on_hand - coalesce(v_reserved, 0) < new.qty then raise exception 'stock reserved'; end if;
         update {schema}.stock_balances set on_hand = on_hand - new.qty, last_movement_at = now()
         where item_id = new.item_id and location_id = new.from_location_id and lot_key = v_lot_key;
         insert into {schema}.stock_balances (item_id, location_id, lot_key, on_hand, reserved, last_movement_at)
@@ -757,7 +761,9 @@ tables:
         on conflict (item_id, location_id, lot_key) where deleted_at is null
         do update set on_hand = {schema}.stock_balances.on_hand + excluded.on_hand, last_movement_at = now();
         elsif new.kind in ('adjustment','count') then
-        v_loc := coalesce(new.to_location_id, new.from_location_id);
+        -- The reason is the audit trail for a hand-set balance.
+        if coalesce(trim(new.reason), '') = '' then raise exception 'reason required'; end if;
+        v_loc :=coalesce(new.to_location_id, new.from_location_id);
         if v_loc is null then raise exception 'location required'; end if;
         insert into {schema}.stock_balances (item_id, location_id, lot_key, on_hand, reserved, last_movement_at)
         values (new.item_id, v_loc, v_lot_key, greatest(0, new.qty), 0, now())
@@ -1755,7 +1761,7 @@ actions:
     agent: { enabled: true, confirm: true }
     args:
       draft_id: { type: uuid, required: true, description: Id da minuta. }
-      sent_to: { type: text, optional: true, max_length: 400, description: Destinatários explícitos (e-mails). }
+      sent_to: { type: text, optional: true, default: "", max_length: 400, description: "Destinatários explícitos (e-mails); vazio usa os contatos do fornecedor que recebem minutas." }
     mutations:
       - kind: update
         optional: true
