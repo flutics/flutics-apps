@@ -10,6 +10,7 @@ const desktopViews = [
   { name: 'pedido', hash: `#/pedidos/${ORDER_ID}` },
   { name: 'item-status', hash: `#/pedidos/${ORDER_ID}/itens/${LINE1_ID}` },
   { name: 'pipeline', hash: '#/pipeline' },
+  { name: 'relatorios', hash: '#/relatorios' },
   { name: 'empresas', hash: '#/empresas' },
   { name: 'empresa', hash: `#/empresas/${ACCOUNT_ID}` },
   { name: 'contatos', hash: '#/contatos' },

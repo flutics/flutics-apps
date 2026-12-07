@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import {
   ApartmentOutlined,
+  BarChartOutlined,
   ContactsOutlined,
   FileTextOutlined,
   FundProjectionScreenOutlined,
@@ -22,6 +23,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
           { key: '/', label: 'Pedidos', icon: <ShoppingOutlined /> },
           { key: '/orcamentos', label: 'Orçamentos', icon: <FileTextOutlined /> },
           { key: '/atividades', label: 'Atividades', icon: <ScheduleOutlined /> },
+          { key: '/relatorios', label: 'Relatórios', icon: <BarChartOutlined /> },
         ],
       },
       {
