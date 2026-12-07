@@ -6,8 +6,8 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 
 | Area | Where | State |
 | --- | --- | --- |
-| Companies, contacts, activities | Sales | Lists, detail pages, activity log with due dates |
-| Pipeline | Sales | Six stages, move a deal between stages, value and probability per deal |
+| Companies, contacts, activities | Sales | Lists, detail pages, activity log with due dates and an overdue tab |
+| Pipeline | Sales | Six stages, board and list, value and probability per deal, open and weighted totals, conversion, CSV export |
 | Quotes and sales orders | Sales | Quote lines, send, accept, decline; order confirm, revise, cancel, delivery |
 | Products and BOM | Sales | Catalog with status and bill of materials |
 | Stock, locations, lots, alerts | Inventory | Movements, reservations, low-stock alerts, assembly queue |
@@ -20,23 +20,22 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 
 | # | Gap | Area | Why it sells | Plan |
 | --- | --- | --- | --- | --- |
-| 1 | Sales reports: forecast, win rate, revenue by month, quote conversion | CRM | Every buyer asks "what will we close this quarter". Today the numbers exist but no screen shows them. | New Sales screen (draft with demo data) |
-| 2 | Pipeline totals: open value, weighted forecast, win rate on the board itself | CRM | The first screen a manager opens should answer the question. | Improve the existing Pipeline |
-| 3 | Leads: capture, qualify, convert to company, contact and deal | CRM | A deal starts as a lead, not as a company. Marketing only counts leads per campaign; there is no lead record to hand to Sales. | New Sales screen (draft) |
-| 4 | Accounts payable: supplier bills, due dates, payment run | ERP | Billing only covers receivables. A finance buyer needs both sides of cash. | New Billing screen (draft) |
-| 5 | Printable quote and order | CRM | The customer receives a document, not a screen. | Improve the existing quote page |
-| 6 | Purchase orders list with receiving status | ERP | Drafts and receiving exist but there is no list of what is on order and late. | New Inventory screen |
-| 7 | Stock count (cycle count) with adjustment | ERP | The `count` movement exists; there is no screen to run a count. | New Inventory screen |
-| 8 | Product categories and price lists | ERP | Catalog is flat; distributors expect tiered prices. | Manifest and Sales change |
-| 9 | CSV import and export for companies and contacts, duplicate merge | CRM | Needed to move a customer in on day one. | Sales change |
-| 10 | Activity calendar and reminders | CRM | Activities exist as a list only. | Sales change |
-| 11 | Cash flow and simple income statement | ERP | Builds on payables (4). | Billing, after 4 |
-| 12 | Cross-app deep links and one search | Hub | The SDK has no way to open another app, so each app is an island. Needs a core SDK API. | Core change, not in this repo |
-| 13 | Payment links (Pix, boleto) and tax invoices | ERP | Large integrations; out of scope for the first sale. | Later |
-| 14 | Sales targets and commissions | CRM | Nice for managers; not a blocker. | Later |
+| 1 | Sales reports over time: forecast by close month, revenue by month, win rate by owner and source, quote conversion | CRM | Every buyer asks "what will we close this quarter". The Pipeline shows open value, weighted value, month won and conversion, but nothing over time or by owner. | New Sales screen (draft with demo data) |
+| 2 | Leads: capture, qualify, convert to company, contact and deal | CRM | A deal starts as a lead, not as a company. Marketing only counts leads per campaign; there is no lead record to hand to Sales. | New Sales screen (draft) |
+| 3 | Accounts payable: supplier bills, due dates, payment run | ERP | Billing only covers receivables. A finance buyer needs both sides of cash. | New Billing screen (draft) |
+| 4 | Printable quote | CRM | The customer receives a document, not a screen. Quote detail has no print view. | Improve the existing quote page |
+| 5 | Purchase orders list with receiving status | ERP | Drafts and receiving exist but there is no list of what is on order and late. | New Inventory screen |
+| 6 | Count sheet: count many items in one session | ERP | One item at a time can be counted in Movimentar; a warehouse counts a shelf. | New Inventory screen |
+| 7 | Product categories and price lists | ERP | Catalog is flat; distributors expect tiered prices. | Manifest and Sales change |
+| 8 | CSV import for companies and contacts, export for the same lists, duplicate merge | CRM | Needed to move a customer in on day one. Export exists only for Pipeline and Orders. | Sales change |
+| 9 | Activity calendar and reminders | CRM | Activities have tabs including overdue, but no calendar or reminder. | Sales change |
+| 10 | Cash flow and simple income statement | ERP | Builds on payables (3). | Billing, after 3 |
+| 11 | Cross-app deep links and one search | Hub | The SDK cannot open another app, so each app is an island inside the shell. Needs a core SDK API. | Core change, not in this repo |
+| 12 | Payment links (Pix, boleto) and tax invoices | ERP | Large integrations; out of scope for the first sale. | Later |
+| 13 | Sales targets and commissions | CRM | Nice for managers; not a blocker. | Later |
 
 ## Notes
 
-- Items 1, 3, 4, 6 and 7 are new screens. They ship as draft pull requests with demo data and screenshots, without backend wiring, until the screens are approved.
-- Items 2 and 5 improve screens that already exist and ship normally.
+- Items 1, 2, 3, 5 and 6 are new screens. They ship as draft pull requests with demo data and screenshots, without backend wiring, until the screens are approved.
+- Item 4 improves a screen that already exists and ships normally.
 - All screens reuse each app's existing layout, tokens and Portuguese copy so the hub reads as one product.
