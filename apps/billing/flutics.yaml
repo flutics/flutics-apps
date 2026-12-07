@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.11
+version: 0.3.0
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -42,6 +42,7 @@ tables:
       legal_name: { type: text, max_length: 240 }
       trade_name: { type: text, max_length: 240 }
       demo_mode: { type: boolean, default: true }
+      bill_approval_threshold_minor: { type: bigint, default: 0, min: 0 }
     hooks:
       - |
         create or replace function {schema}.fx_exponent(cur text) returns int
@@ -49,6 +50,7 @@ tables:
         select case upper(cur) when 'JPY' then 0 when 'CLP' then 0 else 2 end
         $$;
         create sequence if not exists {schema}.seq_nf;
+        create sequence if not exists {schema}.seq_nc;
         insert into {schema}.settings (singleton) values ('main') on conflict do nothing;
         create or replace view {schema}.v_billed_qty_v1 as
         select il.sales_order_line_id as order_line_id,
@@ -166,10 +168,14 @@ tables:
         end;
         $fn$;
         create or replace function {schema}.billing_net_paid(p_invoice_id uuid) returns bigint
-        language sql stable security definer set search_path = {schema}, flutics_rt, public as $net$
-          select coalesce(sum(amount_minor), 0)::bigint from {schema}.payments
-          where invoice_id = p_invoice_id and status = 'posted' and reverses_id is null and deleted_at is null
-        $net$;
+        language plpgsql stable security definer set search_path = {schema}, flutics_rt, public as $net$
+        begin
+          -- Settled amount: posted payments plus issued credit notes (both close the balance). plpgsql so it can name credit_notes before that table exists.
+          return (coalesce((select sum(amount_minor) from {schema}.payments
+                            where invoice_id = p_invoice_id and status = 'posted' and reverses_id is null and deleted_at is null), 0)
+                + coalesce((select sum(amount_minor) from {schema}.credit_notes
+                            where invoice_id = p_invoice_id and status = 'issued' and deleted_at is null), 0))::bigint;
+        end; $net$;
         -- Money pays the oldest installments first; invoice and installment status follow from the total paid.
         create or replace function {schema}.billing_apply_payments(p_invoice_id uuid) returns void
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $apply$
@@ -197,7 +203,7 @@ tables:
           perform 1 from {schema}.invoices where id = p_invoice_id and status <> 'void' and deleted_at is null for update;
           if not found then return false; end if;
           if {schema}.billing_net_paid(p_invoice_id) > 0 then
-            raise exception 'Estorne os pagamentos antes de anular a fatura.';
+            raise exception 'Estorne os pagamentos e anule as notas de crédito antes de anular a fatura.';
           end if;
           update {schema}.invoices set status = 'void', voided_at = now() where id = p_invoice_id;
           update {schema}.installments set status = 'void' where invoice_id = p_invoice_id and deleted_at is null and status <> 'void';
@@ -328,6 +334,7 @@ tables:
         create or replace function {schema}.billing_clear_sample() returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
         begin
+          delete from {schema}.credit_notes where deleted_at is null;
           delete from {schema}.payments where deleted_at is null;
           delete from {schema}.installments where deleted_at is null;
           delete from {schema}.invoice_lines where deleted_at is null;
@@ -365,6 +372,10 @@ tables:
       paid_on: { type: date }
       notes: { type: text, max_length: 2000 }
       source_key: { type: text, max_length: 200 }
+      approval: { type: enum, values: [pending, approved, rejected], default: pending }
+      decided_by: { type: user }
+      decided_at: { type: timestamp }
+      decision_reason: { type: text, max_length: 400 }
     indexes: [[status, due_date]]
     hooks:
       - "create unique index if not exists bills_source_key_uq on {schema}.bills (source_key) where source_key is not null and deleted_at is null"
@@ -408,6 +419,68 @@ tables:
           get diagnostics n = row_count;
           return n > 0;
         end; $save$;
+      - |
+        -- Bill approval (E8): bills at or above the threshold need an approver before they can be paid. 0 turns the rule off.
+        create or replace function {schema}.billing_bill_needs_approval(p_amount bigint) returns boolean
+        language sql stable security definer set search_path = {schema}, flutics_rt, public as $na$
+          select coalesce((select bill_approval_threshold_minor > 0 and p_amount >= bill_approval_threshold_minor
+                           from {schema}.settings where singleton = 'main' and deleted_at is null limit 1), false)
+        $na$;
+        -- The decision columns change only through billing_decide_bill; a changed amount voids an earlier decision.
+        create or replace function {schema}.trg_bill_approval() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ba$
+        begin
+          if tg_op = 'INSERT' then
+            new.approval := 'pending'; new.decided_by := null; new.decided_at := null; new.decision_reason := null;
+            if new.status = 'paid' and {schema}.billing_bill_needs_approval(new.amount_minor) then
+              raise exception 'Conta acima do limite precisa de aprovação antes do pagamento.';
+            end if;
+            return new;
+          end if;
+          if new.amount_minor is distinct from old.amount_minor then
+            new.approval := 'pending'; new.decided_by := null; new.decided_at := null; new.decision_reason := null;
+          elsif coalesce(current_setting('billing.decision', true), '') <> 'on' then
+            new.approval := old.approval; new.decided_by := old.decided_by; new.decided_at := old.decided_at; new.decision_reason := old.decision_reason;
+          end if;
+          if new.status = 'paid' and (old.status is distinct from 'paid' or new.amount_minor is distinct from old.amount_minor)
+             and {schema}.billing_bill_needs_approval(new.amount_minor) and new.approval <> 'approved' then
+            raise exception 'Conta acima do limite precisa de aprovação antes do pagamento.';
+          end if;
+          return new;
+        end; $ba$;
+        drop trigger if exists trg_bill_approval on {schema}.bills;
+        create trigger trg_bill_approval before insert or update on {schema}.bills for each row execute function {schema}.trg_bill_approval();
+        create or replace function {schema}.billing_decide_bill(p_id uuid, p_approve boolean, p_reason text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dec$
+        declare n int;
+        begin
+          perform set_config('billing.decision', 'on', true);
+          update {schema}.bills set approval = case when p_approve then 'approved' else 'rejected' end,
+            decided_by = flutics_rt.current_user_id(), decided_at = now(), decision_reason = nullif(trim(coalesce(p_reason, '')), '')
+          where id = p_id and status = 'open' and approval = 'pending' and deleted_at is null;
+          get diagnostics n = row_count;
+          perform set_config('billing.decision', '', true);
+          return n > 0;
+        end; $dec$;
+        -- The threshold is a control: only billing_set_threshold changes it (the settings row is otherwise writable by finance).
+        create or replace function {schema}.trg_settings_threshold() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $st$
+        begin
+          if coalesce(current_setting('billing.decision', true), '') <> 'on' then
+            new.bill_approval_threshold_minor := old.bill_approval_threshold_minor;
+          end if;
+          return new;
+        end; $st$;
+        drop trigger if exists trg_settings_threshold on {schema}.settings;
+        create trigger trg_settings_threshold before update on {schema}.settings for each row execute function {schema}.trg_settings_threshold();
+        create or replace function {schema}.billing_set_threshold(p_amount bigint) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $thr$
+        declare n int;
+        begin
+          perform set_config('billing.decision', 'on', true);
+          update {schema}.settings set bill_approval_threshold_minor = p_amount where singleton = 'main' and deleted_at is null;
+          get diagnostics n = row_count;
+          perform set_config('billing.decision', '', true);
+          return n > 0;
+        end; $thr$;
     rls:
       select: "has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
@@ -539,6 +612,64 @@ tables:
       update: "has_group('finance') or has_group('ops-admin')"
       delete: "has_group('finance')"
 
+  credit_notes:
+    columns:
+      number: { type: text, required: true, unique: true, max_length: 32 }
+      invoice_id: { type: ref, table: invoices, on_delete: restrict, required: true }
+      amount_minor: { type: bigint, required: true, min: 1 }
+      reason: { type: text, required: true, max_length: 400 }
+      status: { type: enum, values: [issued, void], default: issued }
+      issued_on: { type: date }
+      voided_at: { type: timestamp }
+      client_ref: { type: uuid }
+    indexes: [[invoice_id, status]]
+    hooks:
+      - "create unique index if not exists credit_notes_client_ref_uq on {schema}.credit_notes (client_ref) where client_ref is not null and deleted_at is null"
+      - |
+        -- Credit notes (E9): a credit lowers the open balance like a payment does; the total credited never passes the invoice total.
+        create or replace function {schema}.billing_issue_credit_note(p_invoice_id uuid, p_amount bigint, p_reason text, p_client_ref uuid) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $icn$
+        declare v_inv record; v_id uuid; v_credited bigint;
+        begin
+          select total_minor, status into v_inv from {schema}.invoices where id = p_invoice_id and deleted_at is null for update;
+          if p_client_ref is not null then
+            select id into v_id from {schema}.credit_notes where client_ref = p_client_ref and deleted_at is null limit 1;
+            if v_id is not null then return v_id; end if;
+          end if;
+          if v_inv.status is null or v_inv.status not in ('issued', 'partial', 'paid') then
+            raise exception 'Esta fatura não aceita notas de crédito.';
+          end if;
+          if coalesce(trim(p_reason), '') = '' then raise exception 'Informe o motivo da nota de crédito.'; end if;
+          select coalesce(sum(amount_minor), 0) into v_credited from {schema}.credit_notes where invoice_id = p_invoice_id and status = 'issued' and deleted_at is null;
+          if p_amount <= 0 or p_amount > v_inv.total_minor - v_credited then
+            raise exception 'O crédito precisa ser maior que zero e no máximo o valor da fatura ainda não creditado.';
+          end if;
+          insert into {schema}.credit_notes (number, invoice_id, amount_minor, reason, issued_on, client_ref)
+          values ('NC-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nc')::text, 4, '0'), p_invoice_id, p_amount, trim(p_reason),
+                  (now() at time zone 'America/Sao_Paulo')::date, p_client_ref)
+          returning id into v_id;
+          perform {schema}.billing_apply_payments(p_invoice_id);
+          return v_id;
+        end; $icn$;
+        create or replace function {schema}.billing_void_credit_note(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $vcn$
+        declare v_inv uuid; n int;
+        begin
+          select invoice_id into v_inv from {schema}.credit_notes where id = p_id and status = 'issued' and deleted_at is null;
+          if v_inv is null then return false; end if;
+          perform 1 from {schema}.invoices where id = v_inv for update;
+          update {schema}.credit_notes set status = 'void', voided_at = now() where id = p_id and status = 'issued';
+          get diagnostics n = row_count;
+          if n = 0 then return false; end if;
+          perform {schema}.billing_apply_payments(v_inv);
+          return true;
+        end; $vcn$;
+    rls:
+      select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "false"
+      update: "false"
+      delete: "false"
+
   order_payment_state:
     columns:
       sales_order_id: { type: uuid, required: true }
@@ -608,7 +739,7 @@ queries:
   - id: get_settings
     description: Configuração da empresa emissora (singleton).
     sql: |
-      select singleton, currency, locale, timezone, country, tax_id_label, legal_name, trade_name
+      select singleton, currency, locale, timezone, country, tax_id_label, legal_name, trade_name, bill_approval_threshold_minor
       from settings where singleton = 'main' and deleted_at is null
       order by singleton
     args: {}
@@ -620,8 +751,7 @@ queries:
       with owed as (
         select inst.*, least(inst.amount_minor, greatest(0,
                  sum(inst.amount_minor) over (partition by inst.invoice_id order by inst.seq, inst.id)
-                 - (select coalesce(sum(p.amount_minor), 0) from payments p
-                    where p.invoice_id = inst.invoice_id and p.status = 'posted' and p.reverses_id is null and p.deleted_at is null)
+                 - billing_net_paid(inst.invoice_id)
                ))::bigint as open_minor
         from installments inst
         where inst.deleted_at is null and inst.status <> 'void'
@@ -658,8 +788,7 @@ queries:
       with owed as (
         select inst.*, least(inst.amount_minor, greatest(0,
                  sum(inst.amount_minor) over (partition by inst.invoice_id order by inst.seq, inst.id)
-                 - (select coalesce(sum(p.amount_minor), 0) from payments p
-                    where p.invoice_id = inst.invoice_id and p.status = 'posted' and p.reverses_id is null and p.deleted_at is null)
+                 - billing_net_paid(inst.invoice_id)
                ))::bigint as open_minor
         from installments inst
         where inst.deleted_at is null and inst.status <> 'void'
@@ -685,11 +814,11 @@ queries:
     sql: |
       select i.id, i.number, i.status, i.currency, i.total_minor, i.issued_at, i.sales_order_id, i.sales_order_number,
              c.id as client_id, coalesce(c.trade_name, c.legal_name) as client_name,
-             -- Past-due installments not yet covered by money paid (payments cover the oldest installment first).
+             -- Past-due installments not yet covered by payments and credit notes (they cover the oldest installment first).
              case when i.status in ('issued', 'partial') then greatest(0,
                coalesce((select sum(t.amount_minor) from installments t where t.invoice_id = i.id and t.deleted_at is null and t.status <> 'void'
                          and t.due_date < (now() at time zone 'America/Sao_Paulo')::date), 0)
-               - coalesce((select sum(p.amount_minor) from payments p where p.invoice_id = i.id and p.status = 'posted' and p.reverses_id is null and p.deleted_at is null), 0)
+               - billing_net_paid(i.id)
              ) else 0 end::bigint as overdue_minor
       from invoices i
       join clients c on c.id = i.client_id and c.deleted_at is null
@@ -866,7 +995,8 @@ queries:
   - id: bills_list
     description: Contas a pagar de fornecedores e despesas, por vencimento.
     sql: |
-      select id, supplier, document, category, due_date as due, amount_minor, currency, status, paid_on, notes
+      select id, supplier, document, category, due_date as due, amount_minor, currency, status, paid_on, notes,
+             approval, decided_at, decision_reason, billing_bill_needs_approval(amount_minor) as needs_approval
       from bills where deleted_at is null
         and (status = 'open' or paid_on >= (now() at time zone 'America/Sao_Paulo')::date - 90)
       order by due_date, created_at
@@ -891,6 +1021,41 @@ queries:
       select sales_order_id as order_id, paid_minor, paid_at, payments from order_payment_state where deleted_at is null
       order by sales_order_id limit 1000
     rate_limit: 12/min
+
+  - id: can_approve_bills
+    description: Informa se a pessoa pode aprovar contas a pagar (finance-admin ou ops-admin).
+    sql: select has_group('finance-admin') or has_group('ops-admin') as approver
+    rate_limit: 60/min
+
+  - id: credit_note_invoices
+    description: Faturas que aceitam nota de crédito, com pago, creditado e saldo.
+    sql: |
+      select i.id, i.number, i.status, i.total_minor, coalesce(c.trade_name, c.legal_name) as client_name,
+             billing_net_paid(i.id) as settled_minor,
+             (select coalesce(sum(x.amount_minor), 0) from credit_notes x where x.invoice_id = i.id and x.status = 'issued' and x.deleted_at is null)::bigint as credited_minor
+      from invoices i join clients c on c.id = i.client_id and c.deleted_at is null
+      where i.deleted_at is null and i.status in ('issued', 'partial', 'paid')
+      order by i.issued_at desc nulls last, i.number desc
+      limit coalesce(:limit, 200)
+    args:
+      limit: { type: int, optional: true, default: 200, min: 1, max: 500 }
+    rate_limit: 60/min
+
+  - id: credit_notes_list
+    description: Notas de crédito com a fatura, o valor pago e o creditado da fatura.
+    sql: |
+      select n.id, n.number, n.status, n.reason, n.amount_minor, n.issued_on, n.invoice_id,
+             i.number as invoice_number, i.total_minor, coalesce(c.trade_name, c.legal_name) as client_name,
+             billing_net_paid(i.id) as settled_minor
+      from credit_notes n
+      join invoices i on i.id = n.invoice_id
+      join clients c on c.id = i.client_id
+      where n.deleted_at is null
+      order by n.created_at desc, n.id
+      limit coalesce(:limit, 200)
+    args:
+      limit: { type: int, optional: true, default: 200, min: 1, max: 500 }
+    rate_limit: 60/min
 
 actions:
   - id: save_settings
@@ -1136,6 +1301,79 @@ actions:
         sql: "select billing_void_bill(:id)"
         error: { code: BILL_NOT_OPEN, message: Conta não encontrada ou já paga. }
     rate_limit: 60/min
+
+  - id: approve_bill
+    description: Aprova uma conta a pagar em aberto que aguarda decisão.
+    kind: transaction
+    args:
+      id: { type: uuid, required: true }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance-admin') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Só um aprovador pode decidir contas. }
+      - id: decided
+        sql: "select billing_decide_bill(:id, true, '')"
+        error: { code: BILL_NOT_PENDING, message: Conta não encontrada ou já decidida. }
+    rate_limit: 60/min
+
+  - id: reject_bill
+    description: Rejeita uma conta a pagar em aberto que aguarda decisão; o motivo é obrigatório.
+    kind: transaction
+    args:
+      id: { type: uuid, required: true }
+      reason: { type: text, required: true, max_length: 400 }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance-admin') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Só um aprovador pode decidir contas. }
+      - id: has_reason
+        sql: "select length(trim(:reason)) > 0"
+        error: { code: REASON_REQUIRED, message: Informe o motivo da rejeição. }
+      - id: decided
+        sql: "select billing_decide_bill(:id, false, :reason)"
+        error: { code: BILL_NOT_PENDING, message: Conta não encontrada ou já decidida. }
+    rate_limit: 60/min
+
+  - id: set_bill_approval_threshold
+    description: Define o valor a partir do qual uma conta precisa de aprovação (0 desliga a regra).
+    kind: transaction
+    args:
+      amount_minor: { type: bigint, required: true, min: 0 }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance-admin') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Só um aprovador pode mudar o limite. }
+      - id: saved
+        sql: "select billing_set_threshold(:amount_minor)"
+        error: { code: SETTINGS_MISSING, message: Configuração não encontrada. }
+    rate_limit: 30/min
+
+  - id: issue_credit_note
+    description: Emite uma nota de crédito contra uma fatura (idempotente via client_ref).
+    kind: transaction
+    require: finance
+    args:
+      invoice_id: { type: uuid, required: true }
+      amount_minor: { type: bigint, required: true, min: 1 }
+      reason: { type: text, required: true, max_length: 400 }
+      client_ref: { type: text, optional: true, default: "" }
+    assertions:
+      - id: issued
+        sql: "select billing_issue_credit_note(:invoice_id, :amount_minor, :reason, nullif(:client_ref, '')::uuid) is not null"
+        error: { code: CREDIT_FAILED, message: Não foi possível emitir a nota de crédito. }
+    rate_limit: 60/min
+
+  - id: void_credit_note
+    description: Anula uma nota de crédito emitida e devolve o saldo à fatura.
+    kind: transaction
+    require: finance
+    args:
+      id: { type: uuid, required: true }
+    assertions:
+      - id: voided
+        sql: "select billing_void_credit_note(:id)"
+        error: { code: CREDIT_NOT_ISSUED, message: Nota não encontrada ou já anulada. }
+    rate_limit: 30/min
 
   - id: bill_receipts
     description: Abre a conta a pagar de cada recebimento de compra ainda sem conta (a chave é o movimento de estoque, então repetir não duplica).

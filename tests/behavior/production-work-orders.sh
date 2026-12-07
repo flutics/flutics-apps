@@ -8,7 +8,7 @@ T=$(date +%s%N | tail -c 9)
 LOC=$(qry inventory locations_list | jq -r 'select(.reservable==true)|.id' | head -1)
 ACC=$(uuid)
 act sales save_account "{\"id\":\"$ACC\",\"legal_name\":\"Conta Producao $T\"}" >/dev/null
-mk_item() { act inventory save_item "{\"sku\":\"$1-$T\",\"name\":\"Item $1 $T\",\"kind\":\"$2\",\"uom\":\"un\",\"min_qty\":5,\"reorder_qty\":10}" >/dev/null; qry inventory stock_list | jq -r "select(.sku==\"$1-$T\")|.id" | head -1; }
+mk_item() { act inventory save_item "{\"sku\":\"$1-$T\",\"name\":\"Item $1 $T\",\"kind\":\"$2\",\"uom\":\"un\",\"min_qty\":5,\"reorder_qty\":10}" >/dev/null; qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$1-$T\")|.id" | head -1; }
 set_cost() { # a purchase receipt sets the item's moving-average cost to the line price
   local sup=$(uuid) name="Forn Prod $T $RANDOM"
   act inventory save_supplier "{\"id\":\"$sup\",\"name\":\"$name\"}" >/dev/null
@@ -16,7 +16,9 @@ set_cost() { # a purchase receipt sets the item's moving-average cost to the lin
   act inventory generate_purchase_drafts "{\"scope\":\"low_stock\",\"supplier_id\":\"$sup\"}" >/dev/null
   local d=$(qry inventory drafts_list | jq -r "select(.supplier==\"$name\")|.id" | head -1)
   local l=$(qry inventory draft_lines "{\"draft_id\":\"$d\"}" | jq -r .id | head -1)
-  act inventory receive_draft_line "{\"line_id\":\"$l\",\"item_id\":\"$1\",\"qty\":20,\"location_id\":\"$LOC\"}" >/dev/null
+  # The line orders 10 and receipts are capped by the tolerance, so the other 10 units arrive as a plain receipt.
+  act inventory receive_draft_line "{\"line_id\":\"$l\",\"item_id\":\"$1\",\"qty\":10,\"location_id\":\"$LOC\"}" >/dev/null
+  act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$1\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
 }
 # new_make_order <tag> <finished item> <qty> <price>: prints "<order_id> <line_id> <order_number>"
 new_make_order() {
@@ -116,7 +118,7 @@ expect "a new order for the line is accepted" "$(qry sales production_work_order
 # 10. delivery of a make line issues the finished good the work order produced, never one of its materials
 read O3 L3 N3 < <(new_make_order PH "$FIN" 5 9000)
 act inventory post_movement "{\"kind\":\"assembly_output\",\"item_id\":\"$FIN\",\"to_location_id\":\"$LOC\",\"qty\":5,\"sales_order_line_id\":\"$L3\",\"client_ref\":\"$(uuid)\"}" >/dev/null
-fin_qty() { qry inventory stock_list | jq -r "select(.id==\"$FIN\")|.on_hand"; }
+fin_qty() { qry inventory stock_list '{"limit":200}' | jq -r "select(.id==\"$FIN\")|.on_hand"; }
 expect "make line resolves to the produced finished good" "$(qry sales line_finished_item "{\"line_id\":\"$L3\"}" | jq -r .item_id)" "$FIN"
 BEFORE=$(fin_qty)
 act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$O3\",\"revision\":0,\"source_key\":\"dlv:$L3:$(uuid)\",\"payload\":[{\"sales_order_line_id\":\"$L3\",\"item_id\":\"$(qry sales line_finished_item "{\"line_id\":\"$L3\"}" | jq -r .item_id)\",\"qty\":5}]}" >/dev/null
