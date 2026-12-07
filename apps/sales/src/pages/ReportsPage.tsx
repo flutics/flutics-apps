@@ -2,7 +2,7 @@ import { Table, theme } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
-import { PageHeader, Panel } from '../components/ui';
+import { PageHeader, Panel, queryFallback } from '../components/ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { SOURCE_LABEL } from '../utils/labels';
 
@@ -46,6 +46,8 @@ export function ReportsPage() {
   const sourceQ = useQuery<Source>('reports_by_source');
   useRefetchOnChange(forecastQ, revenueQ, funnelQ, ownerQ, sourceQ);
   const loading = forecastQ.loading || revenueQ.loading || funnelQ.loading || ownerQ.loading || sourceQ.loading;
+  const fallback = [forecastQ, revenueQ, funnelQ, ownerQ, sourceQ].map((q) => queryFallback(q, 'Relatórios')).find(Boolean);
+  if (fallback) return fallback;
   const forecastRows = forecastQ.rows;
   const revenueRows = revenueQ.rows;
   const byOwner = ownerQ.rows;

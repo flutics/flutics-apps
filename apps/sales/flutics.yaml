@@ -1339,19 +1339,19 @@ queries:
              coalesce(sum(value_minor), 0)::bigint as open_minor
       from opportunities
       where deleted_at is null and stage not in ('won', 'lost')
-        and expected_close >= date_trunc('month', current_date)
-        and expected_close < date_trunc('month', current_date) + interval '4 months'
+        and expected_close >= date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date)
+        and expected_close < date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) + interval '4 months'
       group by 1 order by 1
     rate_limit: 60/min
 
   - id: reports_revenue
     description: Receita de pedidos confirmados por mês nos últimos 6 meses.
     sql: |
-      select to_char(date_trunc('month', coalesce(confirmed_at, created_at)), 'YYYY-MM') as month,
+      select to_char(date_trunc('month', coalesce(confirmed_at, created_at) at time zone 'America/Sao_Paulo'), 'YYYY-MM') as month,
              coalesce(sum(total_minor), 0)::bigint as revenue_minor
       from sales_orders
       where deleted_at is null and status not in ('draft', 'cancelled')
-        and coalesce(confirmed_at, created_at) >= date_trunc('month', current_date) - interval '5 months'
+        and (coalesce(confirmed_at, created_at) at time zone 'America/Sao_Paulo') >= date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) - interval '5 months'
       group by 1 order by 1
     rate_limit: 60/min
 
@@ -1361,9 +1361,9 @@ queries:
       select count(*)::int as created,
              count(*) filter (where q.status in ('sent', 'accepted', 'declined'))::int as sent,
              count(*) filter (where q.status = 'accepted')::int as accepted,
-             count(*) filter (where exists (select 1 from sales_orders o where o.quote_id = q.id and o.deleted_at is null and o.status <> 'cancelled'))::int as ordered
+             count(*) filter (where (q.status = 'accepted' and exists (select 1 from sales_orders o where o.quote_id = q.id and o.deleted_at is null and o.status not in ('draft', 'cancelled'))))::int as ordered
       from quotes q
-      where q.deleted_at is null and q.created_at >= date_trunc('month', current_date) - interval '5 months'
+      where q.deleted_at is null and (q.created_at at time zone 'America/Sao_Paulo') >= date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) - interval '5 months'
     rate_limit: 60/min
 
   - id: reports_by_owner
@@ -1376,7 +1376,7 @@ queries:
              coalesce(round(avg(extract(epoch from o.stage_changed_at - o.created_at) / 86400) filter (where o.stage = 'won')), 0)::int as cycle_days
       from opportunities o left join flutics_users u on u.id = o.owner
       where o.deleted_at is null and o.stage in ('won', 'lost')
-        and o.stage_changed_at >= date_trunc('month', current_date) - interval '5 months'
+        and (o.stage_changed_at at time zone 'America/Sao_Paulo') >= date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) - interval '5 months'
       group by 1 order by won_minor desc
     rate_limit: 60/min
 
@@ -1388,7 +1388,7 @@ queries:
              count(*) filter (where stage = 'lost')::int as lost
       from opportunities
       where deleted_at is null and stage in ('won', 'lost')
-        and stage_changed_at >= date_trunc('month', current_date) - interval '5 months'
+        and (stage_changed_at at time zone 'America/Sao_Paulo') >= date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) - interval '5 months'
       group by 1 order by won desc, lost
     rate_limit: 60/min
 
