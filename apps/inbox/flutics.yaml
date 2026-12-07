@@ -363,6 +363,29 @@ tables:
     indexes: [[conversation_id, at]]
     hooks:
       - "create unique index if not exists sla_events_client_ref_uq on {schema}.sla_events (client_ref) where client_ref is not null and deleted_at is null"
+      - |
+        -- Plain (invoker) functions: the caller's row-level security still decides who may snooze or close.
+        -- client_ref is text because the platform rejects a bound optional uuid argument when it is omitted.
+        create or replace function {schema}.inbox_snooze(p_conversation_id uuid, p_until timestamptz, p_ref text) returns boolean
+        language plpgsql set search_path = {schema}, flutics_rt, public as $fn$
+        declare v_ref uuid := nullif(p_ref, '')::uuid;
+        begin
+          if v_ref is not null and exists (select 1 from {schema}.sla_events where client_ref = v_ref and deleted_at is null) then return false; end if;
+          update {schema}.conversations set status = 'snoozed', snoozed_until = p_until where id = p_conversation_id and deleted_at is null;
+          if not found then return false; end if;
+          insert into {schema}.sla_events (conversation_id, kind, detail, client_ref) values (p_conversation_id, 'snooze_started', 'Snooze até', v_ref);
+          return true;
+        end;
+        $fn$;
+        create or replace function {schema}.inbox_close(p_conversation_id uuid, p_ref text) returns boolean
+        language plpgsql set search_path = {schema}, flutics_rt, public as $fn$
+        declare v_ref uuid := nullif(p_ref, '')::uuid;
+        begin
+          if v_ref is not null and exists (select 1 from {schema}.conversations where client_ref = v_ref and deleted_at is null) then return false; end if;
+          update {schema}.conversations set status = 'closed', client_ref = v_ref where id = p_conversation_id and deleted_at is null;
+          return found;
+        end;
+        $fn$;
       - "select {schema}.inbox_seed_if_empty()"
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
@@ -702,25 +725,12 @@ actions:
     args:
       conversation_id: { type: uuid, required: true }
       snoozed_until: { type: timestamp, required: true }
-      client_ref: { type: uuid, optional: true }
+      client_ref: { type: text, optional: true, default: "", description: "Chave idempotente (UUID); omitida, não há idempotência." }
     assertions:
-      - id: fresh
-        sql: "select :client_ref is null or not exists (select 1 from sla_events where client_ref = :client_ref and deleted_at is null)"
-        error: { code: DUPLICATE, message: Snooze já aplicado. }
-    mutations:
-      - kind: update
-        table: conversations
-        where: "id = :conversation_id"
-        set:
-          status: snoozed
-          snoozed_until: ":snoozed_until"
-      - kind: insert
-        table: sla_events
-        args:
-          conversation_id: ":conversation_id"
-          kind: snooze_started
-          detail: "Snooze até"
-          client_ref: ":client_ref"
+      - id: snoozed
+        sql: "select inbox_snooze(:conversation_id, :snoozed_until, :client_ref)"
+        error: { code: SNOOZE_FAILED, message: Conversa não encontrada ou snooze já aplicado. }
+    mutations: []
     rate_limit: 60/min
 
   - id: close_conversation
@@ -728,18 +738,12 @@ actions:
     kind: transaction
     args:
       conversation_id: { type: uuid, required: true }
-      client_ref: { type: uuid, optional: true }
+      client_ref: { type: text, optional: true, default: "", description: "Chave idempotente (UUID); omitida, não há idempotência." }
     assertions:
-      - id: fresh
-        sql: "select :client_ref is null or not exists (select 1 from conversations where client_ref = :client_ref and deleted_at is null)"
-        error: { code: DUPLICATE, message: Encerramento já aplicado. }
-    mutations:
-      - kind: update
-        table: conversations
-        where: "id = :conversation_id"
-        set:
-          status: closed
-          client_ref: ":client_ref"
+      - id: closed
+        sql: "select inbox_close(:conversation_id, :client_ref)"
+        error: { code: CLOSE_FAILED, message: Conversa não encontrada ou encerramento já aplicado. }
+    mutations: []
     rate_limit: 60/min
 
   - id: reconnect_channel

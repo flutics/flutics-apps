@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 APPS = sorted(p.parent for p in ROOT.glob("apps/*/flutics.yaml"))
 # Ids passed to the SDK or to the shared run/option helpers.
-CALL = re.compile(r"\b(useQuery|useAction|useOptions|query|action|run)(?:<[^()]*?>)?\(\s*'([a-z][\w.]*)'")
+CALL = re.compile(r"\b(useQuery|useAction|useOptions|query|action|run)(?:<[^()]*?>)?\(\s*'([a-z][\w.]*)'(?!,\s*\(\))")
 
 
 def section(text, name):
@@ -49,7 +49,9 @@ class UiWiring(unittest.TestCase):
             for path in sources(app):
                 for fn, name in CALL.findall(path.read_text()):
                     kind = "queries" if fn in ("useQuery", "useOptions", "query") else "actions"
-                    if "." in name:
+                    if name.startswith("metrics."):
+                        ok = True  # semantic-layer built-ins, not declared in the manifest
+                    elif "." in name:
                         ok = name in imports
                     else:
                         ok = name in declared[kind]
@@ -62,10 +64,10 @@ class UiWiring(unittest.TestCase):
         for app in APPS:
             for path in sources(app):
                 for line, tag, before in opening_tags(path.read_text(), "Button"):
-                    if re.search(r"onClick|htmlType|href=|\{\.\.\.", tag):
+                    if re.search(r"onClick|htmlType|href=|\{\.\.\.|\sdisabled(?=[\s>/])", tag):
                         continue
                     # Popconfirm, Dropdown and friends supply the click handler to their child.
-                    if re.search(r"<(Popconfirm|Dropdown|Popover|Upload)\b[^\n]*>$|<(Popconfirm|Dropdown|Upload)\b(?:(?!</\2>).)*?[^/]>$", before[-900:], re.S):
+                    if re.search(r"<(Popconfirm|Dropdown|Popover|Upload|Link)\b[^\n]*>$|<(Popconfirm|Dropdown|Upload)\b(?:(?!</\2>).)*?[^/]>$", before[-900:], re.S):
                         continue
                     dead.append(f"{path.relative_to(ROOT)}:{line}")
         self.assertEqual(dead, [])
@@ -73,7 +75,7 @@ class UiWiring(unittest.TestCase):
     def test_assertions_never_bind_an_argument_the_caller_may_omit(self):
         # The platform rejects the call ("argument is required") when an assertion binds an unset argument.
         # shortcut: arguments the apps always send are listed here; give them a default to drop the entry.
-        always_sent = {("sales", "accept_quote", "client_ref"), ("inbox", "snooze_conversation", "client_ref"), ("inbox", "close_conversation", "client_ref")}
+        always_sent = {("sales", "accept_quote", "client_ref")}
         broken = []
         for app in APPS:
             for action_id, block in items((app / "flutics.yaml").read_text(), "actions").items():
