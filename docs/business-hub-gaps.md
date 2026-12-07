@@ -104,13 +104,23 @@ Walked end to end against a local server (lead, qualify, convert, quote, send, d
 | C4 | Sending a quote left the deal at lead or qualified. | Fixed: sending moves an early deal to proposal |
 | C5 | Accepting a quote left the company as prospect forever. | Fixed: an accepted quote makes the prospect an active customer |
 | C6 | A discarded lead could never come back. | Fixed: Reabrir returns it to new |
-| C7 | Contacts CSV import, duplicate merge for companies and contacts (also gap 8). | Open: needs new screens |
-| C8 | Activities cannot be edited, rescheduled or deleted after they are logged; no calendar or reminder (gap 9). | Open: needs an edit drawer and calendar view |
-| C9 | A quote past its validity date can still be accepted. The pipeline flags it, but nothing stops it and a sent quote cannot be revised. | Open: needs a "revise quote" flow on Quote detail |
-| C10 | A declined quote leaves the deal open with no prompt to follow up or mark it lost. | Open: needs a prompt on Quote detail |
-| C11 | Saving a company or contact by hand does not warn about a same-name or same-email record. | Open: needs a warning in the form, then merge (C7) |
+| C7 | Contacts CSV import, duplicate merge for companies and contacts (also gap 8). | Screens built with demo data (import, Duplicados); backend open, see plan below |
+| C8 | Activities cannot be edited, rescheduled or deleted after they are logged; no calendar or reminder (gap 9). | Edit drawer and week/month calendar built with demo data; backend open, see plan below |
+| C9 | A quote past its validity date can still be accepted. The pipeline flags it, but nothing stops it and a sent quote cannot be revised. | Expired state, badge and Renovar validade built with demo data; backend open, see plan below |
+| C10 | A declined quote leaves the deal open with no prompt to follow up or mark it lost. | Follow-up prompt built with demo data; backend open, see plan below |
+| C11 | Saving a company or contact by hand does not warn about a same-name or same-email record. | Inline warning built (works on the loaded lists); server-side check open, see plan below |
 
 Behavior test: `tests/behavior/sales-crm-flow.sh`.
+
+### CRM screens: backend plan
+
+The screens are in Sales and run on the lists the app already loads. Reads and detection are real; every write is demo-only (local state, marked with a "Demonstração" notice) until the items below exist. Matching rules live in `apps/sales/src/domain/crmDedupe.ts` and `quoteExpiry.ts`; move them to SQL as described so server and screen agree.
+
+- **CSV import (contacts and companies).** Action `contacts_import` / `accounts_import` taking the parsed rows plus the column mapping and a per-row decision (skip, update, create). Run it in one transaction, validate and match on the server (email, last 10 phone digits, tax id digits, normalized name) and ignore the client's verdict. Return counts and per-row errors. Cap at 1000 rows; keep the 2-step flow (review, then confirm) with an idempotency key so a retry does not double-create. Needs unique indexes on normalized email and tax id.
+- **Duplicate finder and merge.** Query `duplicate_groups` (kind, reasons) backed by indexes on the normalized keys, so the browser stops comparing pairs. Action `contacts_merge` / `accounts_merge` (winner id, loser id, field picks) that in one transaction applies the picks, repoints activities, deals, quotes, orders and `account_contacts` to the winner, writes an audit note, and soft-deletes the loser (kept recoverable). Refuse when the two belong to different tenants or when picks name a field outside the allow-list.
+- **Activity edit and calendar.** Actions `activity_update` (kind, subject, due_at, done, account, contact) and `activity_delete`, limited to the owner or a manager. The calendar needs only a range query (`activities_list` with `due_from` / `due_to`) so a month does not load every row; reminders (notification before `due_at`) need a core scheduler and are out of scope here.
+- **Quote expiry, renew and follow-up.** Derive `expired` in the quotes view (`status = 'sent' and valid_until < current_date`) instead of storing it, and make `quote_accept` refuse an expired quote. Action `quote_renew` (new `valid_until`, must be in the future) that logs a note. For a declined quote, the prompt creates a task through `activity_create` or calls the existing deal-lost action with a reason; both already exist, so only the wiring changes. Revising line items on a sent quote stays open.
+- **Duplicate warning in forms.** Reuse `duplicate_groups` logic as a query `contacts_match` / `accounts_match` (email, phone, name) called while typing, debounced. The save action should also reject an exact email or tax id match unless the caller passes `allow_duplicate: true`, so API callers get the same protection as the form.
 
 ## ERP audit: purchase to stock to sale to cash
 

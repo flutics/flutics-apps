@@ -5,6 +5,7 @@ import { Link, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../flutics-ui';
 import { QuoteForm } from '../components/orderForms';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback, tabular } from '../components/ui';
+import { daysExpired, quoteStatus } from '../domain/quoteExpiry';
 import { formatMinor } from '../utils/formatMoney';
 import { QUOTE_STATUS_LABEL, QUOTE_STATUS_TONE, formatDatePt, options } from '../utils/labels';
 
@@ -15,10 +16,11 @@ export function QuotesPage() {
   const [status, setStatus] = useState<string>();
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
-  const list = useQuery<QuoteRow>('quotes_list', { status, limit: 200 });
+  // "Expirado" is not stored: it is a sent quote past its date, so the list asks for sent and filters here.
+  const list = useQuery<QuoteRow>('quotes_list', { status: status === 'expired' ? 'sent' : status, limit: 200 });
   useRefetchOnChange(list);
   const term = q.trim().toLowerCase();
-  const rows = list.rows.filter((r) => !term || `${r.number} ${r.account_name}`.toLowerCase().includes(term));
+  const rows = list.rows.filter((r) => (!status || !['sent', 'expired'].includes(status) || quoteStatus(r.status, r.valid_until) === status) && (!term || `${r.number} ${r.account_name}`.toLowerCase().includes(term)));
 
   const fallback = queryFallback(list, 'Orçamentos');
   if (fallback) return fallback;
@@ -58,8 +60,27 @@ export function QuotesPage() {
                 ),
               },
               { title: 'Cliente', dataIndex: 'account_name' },
-              { title: 'Status', dataIndex: 'status', render: (s: string) => <Pill tone={QUOTE_STATUS_TONE[s]}>{QUOTE_STATUS_LABEL[s] ?? s}</Pill> },
-              { title: 'Validade', dataIndex: 'valid_until', render: (d: string | null) => <span style={tabular}>{formatDatePt(d)}</span> },
+              {
+                title: 'Status',
+                dataIndex: 'status',
+                render: (s: string, r) => {
+                  const shown = quoteStatus(s, r.valid_until);
+                  return <Pill tone={QUOTE_STATUS_TONE[shown]}>{QUOTE_STATUS_LABEL[shown] ?? shown}</Pill>;
+                },
+              },
+              {
+                title: 'Validade',
+                dataIndex: 'valid_until',
+                render: (d: string | null, r) => {
+                  const late = quoteStatus(r.status, d) === 'expired';
+                  return (
+                    <span style={tabular}>
+                      {formatDatePt(d)}
+                      {late && <span style={{ display: 'block', fontSize: 12, color: token.colorWarning }}>venceu há {daysExpired(d!)} {daysExpired(d!) === 1 ? 'dia' : 'dias'}</span>}
+                    </span>
+                  );
+                },
+              },
               { title: 'Total', dataIndex: 'total_minor', align: 'right', render: (v: number, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
             ]}
           />

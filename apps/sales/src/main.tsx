@@ -21,6 +21,8 @@ import { ActivitiesPage } from './pages/ActivitiesPage';
 import { ProductionPage } from './pages/production/ProductionPage';
 import { WorkOrderPage } from './pages/production/WorkOrderPage';
 import { CapacityPage } from './pages/production/CapacityPage';
+import { CsvImportPage } from './pages/CsvImportPage';
+import { DuplicatesPage } from './pages/DuplicatesPage';
 
 function decodeSeg(seg: string): string {
   try {
@@ -53,7 +55,11 @@ function Router() {
   if (p === '/producao' || p.startsWith('/producao/')) return <ProductionPage />;
   if (p === '/relatorios') return <ReportsPage />;
   if (p === '/leads') return <LeadsPage />;
+  if (p === '/atividades/calendario') return <ActivitiesPage initialView="week" />;
+  if (p === '/atividades/mes') return <ActivitiesPage initialView="month" />;
   if (p === '/atividades' || p.startsWith('/atividades/')) return <ActivitiesPage />;
+  if (p === '/duplicados/empresas') return <DuplicatesPage initial="companies" />;
+  if (p === '/duplicados' || p.startsWith('/duplicados/')) return <DuplicatesPage />;
 
   const quoteMatch = p.match(/^\/orcamentos\/([^/]+)\/?$/);
   if (quoteMatch) return <QuoteDetailPage quoteId={decodeSeg(quoteMatch[1])} />;
@@ -62,6 +68,9 @@ function Router() {
   const productMatch = p.match(/^\/produtos\/([^/]+)\/?$/);
   if (productMatch) return <ProductDetailPage productId={decodeSeg(productMatch[1])} />;
   if (p === '/produtos' || p.startsWith('/produtos/')) return <ProductsPage />;
+
+  if (p === '/empresas/importar') return <CsvImportPage kind="companies" />;
+  if (p === '/contatos/importar') return <CsvImportPage kind="contacts" />;
 
   const accountMatch = p.match(/^\/empresas\/([^/]+)\/?$/);
   if (accountMatch) return <AccountDetailPage accountId={decodeSeg(accountMatch[1])} />;
