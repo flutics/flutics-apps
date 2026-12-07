@@ -18,6 +18,7 @@ export type OverviewRow = {
   confirmed_at: string | null;
   promised_date: string | null;
   customer: string;
+  order_discount_minor: number | string;
   line_id: string;
   line_no: number | string;
   product_code: string;
@@ -68,6 +69,8 @@ export type OverviewOrder = {
   currency: string;
   confirmed_at: string | null;
   promised_date: string | null;
+  /** Order-level discount (header), on top of line discounts. */
+  discount_minor: number;
   lines: OverviewLine[];
 };
 
@@ -77,7 +80,7 @@ export function toOrders(rows: OverviewRow[]): OverviewOrder[] {
   for (const r of rows) {
     let o = by.get(r.order_id);
     if (!o) {
-      o = { id: r.order_id, number: r.number, customer: r.customer, status: r.status, currency: r.currency, confirmed_at: r.confirmed_at, promised_date: r.promised_date, lines: [] };
+      o = { id: r.order_id, number: r.number, customer: r.customer, status: r.status, currency: r.currency, confirmed_at: r.confirmed_at, promised_date: r.promised_date, discount_minor: Number(r.order_discount_minor), lines: [] };
       by.set(r.order_id, o);
     }
     o.lines.push({
@@ -158,7 +161,13 @@ export function sumMoney(rows: Money[]): Money {
   return { ...m, margin: pct(m.profit, m.revenue) };
 }
 
-export const orderMoney = (o: OverviewOrder): Money => sumMoney(lineResults(o));
+// shortcut: the order-level discount reduces order revenue and profit but is not spread over lines, so per-product totals ignore it; spread it by revenue if products need it.
+export function orderMoney(o: OverviewOrder): Money {
+  const m = sumMoney(lineResults(o));
+  const revenue = m.revenue - o.discount_minor;
+  const profit = m.profit - o.discount_minor;
+  return { ...m, revenue, profit, margin: pct(profit, revenue) };
+}
 
 export type ProductResult = Money & { code: string; name: string; qty: number };
 export function profitByProduct(orders: OverviewOrder[]): ProductResult[] {

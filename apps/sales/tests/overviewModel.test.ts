@@ -9,7 +9,7 @@ describe('order overview model', () => {
   it('groups rows into orders and reads string numbers', () => {
     expect(orders.map((o) => [o.number, o.lines.length])).toEqual([['PV-26-0001', 2], ['PV-26-0002', 2], ['PV-26-0003', 2], ['PV-26-0004', 1]]);
     const [row] = OVERVIEW_ROWS;
-    expect(toOrders([{ ...row, qty: '10.0000', unit_cost_minor: '100000', freight_minor: '100000' }])[0].lines[0]).toMatchObject({ qty: 10, unit_cost_minor: 100000, freight_minor: 100000 });
+    expect(toOrders([{ ...row, order_discount_minor: '0', qty: '10.0000', unit_cost_minor: '100000', freight_minor: '100000' }])[0].lines[0]).toMatchObject({ qty: 10, unit_cost_minor: 100000, freight_minor: 100000 });
   });
 
   it('computes known order totals', () => {
@@ -19,6 +19,13 @@ describe('order overview model', () => {
     const [a, b] = lineResults(byNumber('PV-26-0001'));
     expect([a.profit, b.profit]).toEqual([700_000, 340_000]);
     expect(a.unitMargin).toBe(100_000);
+  });
+
+  it('subtracts the order-level discount from revenue and profit', () => {
+    // 10 x 800,00 = 8000,00 revenue - 1000,00 discount; cost 4000,00, freight 200,00, tax 800,00.
+    const m = orderMoney(byNumber('PV-26-0004'));
+    expect(m).toMatchObject({ revenue: 700_000, cogs: 400_000, delivery: 20_000, taxes: 80_000, profit: 200_000 });
+    expect(m.margin).toBeCloseTo(200_000 / 700_000, 6);
   });
 
   it('flags a missing cost instead of reporting a margin', () => {
