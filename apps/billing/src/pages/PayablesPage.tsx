@@ -33,7 +33,7 @@ export function PayablesPage() {
   const late = open.filter((b) => b.due < now);
   const week = open.filter((b) => b.due >= now && b.due <= weekEnd);
   const sum = (rows: Bill[]) => rows.reduce((s, b) => s + b.amount_minor, 0);
-  const paidMonth = bills.filter((b) => b.paid_on && b.paid_on.slice(0, 7) === now.slice(0, 7));
+  const paidRecent = bills.filter((b) => b.paid_on && b.paid_on >= addDays(now, -30));
 
   const rows = useMemo(() => {
     const pick = { open, late, week, paid: bills.filter((b) => b.paid_on) }[filter];
@@ -50,18 +50,19 @@ export function PayablesPage() {
           { label: 'Total a pagar', value: formatMinor(sum(open)) },
           { label: 'Vencidas', value: formatMinor(sum(late)), emphasize: late.length ? 'danger' : 'default' },
           { label: 'Vencem em 7 dias', value: formatMinor(sum(week)), emphasize: week.length ? 'warning' : 'default' },
-          { label: 'Pago no mês', value: formatMinor(sum(paidMonth)), emphasize: 'success' },
+          { label: 'Pago em 30 dias', value: formatMinor(sum(paidRecent)), emphasize: 'success' },
         ]}
       />
       <div style={{ margin: '16px 0' }}>
         <Segmented
+          aria-label="Filtrar contas"
           value={filter}
           onChange={(v) => setFilter(v as Filter)}
           options={[
             { value: 'open', label: `Em aberto · ${open.length}` },
             { value: 'late', label: `Vencidas · ${late.length}` },
             { value: 'week', label: `Esta semana · ${week.length}` },
-            { value: 'paid', label: 'Pagas' },
+            { value: 'paid', label: `Pagas · ${bills.length - open.length}` },
           ]}
         />
       </div>
@@ -80,10 +81,10 @@ export function PayablesPage() {
             { title: 'Situação', key: 'st', render: (_: unknown, r) => { const s = situation(r, now); return <Pill tone={s.tone}>{s.label}</Pill>; } },
             { title: 'Valor', dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
             {
-              title: '',
+              title: 'Ação',
               key: 'act',
               align: 'right',
-              render: (_: unknown, r) => (r.paid_on ? <span style={{ fontSize: 12, opacity: 0.65 }}>Paga em {formatDatePt(r.paid_on)}</span> : <Button size="small" icon={<CheckOutlined />} onClick={() => pay(r.id)}>Registrar pagamento</Button>),
+              render: (_: unknown, r) => (r.paid_on ? <span style={{ fontSize: 12, opacity: 0.65 }}>Paga em {formatDatePt(r.paid_on)}</span> : <Button size="small" icon={<CheckOutlined />} aria-label={`Registrar pagamento de ${r.supplier}`} onClick={() => pay(r.id)}>Registrar pagamento</Button>),
             },
           ]}
         />
