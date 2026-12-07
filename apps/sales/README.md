@@ -35,9 +35,9 @@ npm run test:screenshots
 
 Screenshots come from a Vite harness with a mocked `@flutics/sdk` (`tests/harness/mock-sdk.tsx`, fixtures in `tests/fixtures/sampleData.ts`):
 
-- `docs/screenshots/placeholder/{populated,empty,loading,error}/{desktop|mobile}-{light|dark}-<screen>.png`: step-2 CRM approval set (`tests/placeholder.spec.ts`). Add `?state=empty|loading|error` to the harness URL to see a state; the clock is frozen at 26/11/2026 15:00 (São Paulo).
-- `docs/screenshots/*.png`: order and item-status baselines (`tests/screenshots.spec.ts`).
-- `docs/screenshots/skeleton/`: the approved step-1 skeleton, kept as a record (no longer regenerated).
+- `~/screenshots/sales/placeholder/{populated,empty,loading,error}/{desktop|mobile}-{light|dark}-<screen>.png`: step-2 CRM approval set (`tests/placeholder.spec.ts`). Add `?state=empty|loading|error` to the harness URL to see a state; the clock is frozen at 26/11/2026 15:00 (São Paulo).
+- `~/screenshots/sales/*.png`: order and item-status views (`tests/screenshots.spec.ts`).
+- Screenshots are not committed. They are written to `~/screenshots/<app>/` (override with `SHOTS_DIR`); attach the ones a pull request needs to its description.
 
 Screenshot fixtures predate the live wiring; verify behaviour against a published app, not the harness.
 
