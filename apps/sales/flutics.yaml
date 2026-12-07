@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.3.4
+version: 0.4.0
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -19,6 +19,7 @@ imports:
   - inventory.release_order_v1
   - inventory.issue_for_delivery_v1
   - shipping.shipment_line_freight_v1
+  - marketing.channel_spend_v1
 
 sequences:
   - name: or
@@ -864,6 +865,119 @@ tables:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager') or has_group('warehouse')"
 
+  # Business metrics (semantic: below). One row per confirmed order line, rebuilt by refresh_line_facts.
+  line_facts:
+    columns:
+      order_line_id: { type: uuid, required: true }
+      ordered_on: { type: date, required: true }
+      product_code: { type: text, max_length: 64 }
+      category: { type: text, max_length: 64 }
+      state: { type: text, max_length: 64 }
+      city: { type: text, max_length: 120 }
+      channel: { type: text, max_length: 32 }
+      salesperson: { type: text, max_length: 240 }
+      qty: { type: "numeric(18,4)", default: 0 }
+      revenue_minor: { type: bigint, default: 0 }
+      tax_minor: { type: bigint, default: 0 }
+      cogs_minor: { type: bigint, default: 0 }
+      freight_minor: { type: bigint, default: 0 }
+      order_flag: { type: int, default: 0 }
+      new_customer: { type: int, default: 0 }
+      cost_missing: { type: int, default: 0 }
+    indexes: [[ordered_on]]
+    rls:
+      select: "has_group('finance') or has_group('sales-manager') or has_group('ops-admin')"
+    hooks:
+      - "create unique index if not exists line_facts_uq on {schema}.line_facts (order_line_id) where deleted_at is null"
+      - |
+        -- p_freight: sales_order_line_id -> freight; p_users: user id -> name. Hooks cannot read imported views, so the action passes both in.
+        create or replace function {schema}.sales_refresh_line_facts(p_freight jsonb, p_users jsonb) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        delete from {schema}.line_facts;
+        insert into {schema}.line_facts (order_line_id, ordered_on, product_code, category, state, city, channel, salesperson,
+                                         qty, revenue_minor, tax_minor, cogs_minor, freight_minor, order_flag, new_customer, cost_missing)
+        select l.id, coalesce(o.confirmed_at, o.created_at)::date, p.code, coalesce(p.family, 'sem categoria'),
+               coalesce(nullif(o.ship_to->>'region', ''), a.region, 'N/D'), coalesce(nullif(o.ship_to->>'city', ''), a.city, 'N/D'),
+               coalesce(op.source::text, 'direto'), coalesce(p_users->>o.owner::text, 'sem vendedor'),
+               l.qty, l.line_total_minor, l.tax_minor, coalesce(round(l.qty * l.unit_cost_minor)::bigint, 0),
+               coalesce((p_freight->>l.id::text)::bigint, 0),
+               case when l.line_no = min(l.line_no) over (partition by l.order_id) then 1 else 0 end,
+               case when l.line_no = min(l.line_no) over (partition by l.order_id) and o.id = (
+                 select o2.id from {schema}.sales_orders o2
+                 where o2.account_id = o.account_id and o2.deleted_at is null and o2.status not in ('draft', 'cancelled')
+                 order by coalesce(o2.confirmed_at, o2.created_at), o2.id limit 1) then 1 else 0 end,
+               case when l.unit_cost_minor is null then 1 else 0 end
+        from {schema}.sales_order_lines l
+        join {schema}.sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status not in ('draft', 'cancelled')
+        join {schema}.products p on p.id = l.product_id
+        left join lateral (select ad.region, ad.city from {schema}.addresses ad
+                           where ad.account_id = o.account_id and ad.kind = 'shipping' and ad.deleted_at is null
+                           order by ad.is_default desc, ad.created_at limit 1) a on true
+        left join {schema}.quotes q on q.id = o.quote_id
+        left join {schema}.opportunities op on op.id = q.opportunity_id
+        where l.deleted_at is null and not l.cancelled;
+        return true;
+        end; $$;
+
+  # Fixed and overhead costs entered by finance; cost_rules spread them over revenue.
+  fixed_costs:
+    columns:
+      period: { type: date, required: true }
+      kind: { type: enum, values: [fixed, overhead], required: true }
+      label: { type: text, max_length: 120 }
+      amount_minor: { type: bigint, required: true, min: 0 }
+    indexes: [[period, kind]]
+    rls:
+      select: "has_group('finance') or has_group('ops-admin')"
+      insert: "has_group('finance')"
+      update: "has_group('finance')"
+      delete: "has_group('finance')"
+    hooks:
+      - |
+        create or replace function {schema}.sales_seed_fixed_costs() returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if not exists (select 1 from {schema}.settings where demo_mode and deleted_at is null) or exists (select 1 from {schema}.fixed_costs) then return false; end if;
+        insert into {schema}.fixed_costs (period, kind, label, amount_minor)
+        select date_trunc('month', current_date - (m || ' month')::interval)::date, k.kind, k.label, k.amount
+        from generate_series(0, 5) m
+        cross join (values ('fixed', 'Aluguel e energia', 800000), ('overhead', 'Administrativo e contabilidade', 300000)) as k(kind, label, amount);
+        return true;
+        end; $$;
+      - "select {schema}.sales_seed_fixed_costs()"
+
+  # Written by the metrics.cost_run action (finance only).
+  cost_entries:
+    columns:
+      period: { type: date, required: true }
+      kind: { type: text, required: true, max_length: 32 }
+      rule_id: { type: text, required: true, max_length: 64 }
+      run_id: { type: text, required: true, max_length: 64 }
+      amount_minor: { type: bigint, required: true }
+      product_code: { type: text, max_length: 64 }
+      category: { type: text, max_length: 64 }
+      state: { type: text, max_length: 64 }
+      city: { type: text, max_length: 120 }
+      channel: { type: text, max_length: 32 }
+      salesperson: { type: text, max_length: 240 }
+    indexes: [[period, kind]]
+    rls:
+      select: "has_group('finance') or has_group('ops-admin')"
+      insert: "has_group('finance')"
+      delete: "has_group('finance')"
+
+  cost_runs:
+    columns:
+      run_id: { type: text, required: true, max_length: 64 }
+      rule_id: { type: text, required: true, max_length: 64 }
+      period: { type: date, required: true }
+      pool_minor: { type: bigint, default: 0 }
+      driver_total: { type: bigint, default: 0 }
+      entries: { type: int, default: 0 }
+      note: { type: text, max_length: 400 }
+    rls:
+      select: "has_group('finance') or has_group('ops-admin')"
+      insert: "has_group('finance')"
+
   activities:
     columns:
       account_id: { type: ref, table: accounts, on_delete: "set null" }
@@ -891,6 +1005,11 @@ tables:
         update {schema}.sales_orders o set reserved_at = e.at from (select order_id, max(at) as at from {schema}.order_events where kind = 'reservation_result' group by order_id) e where e.order_id = o.id and o.reserved_at is null and o.reservation_state = 'full';
 
 queries:
+  - id: can_see_profit
+    description: Informa se a pessoa é do financeiro e pode atualizar as bases de lucro.
+    sql: select has_group('finance') as finance
+    rate_limit: 120/min
+
   - id: can_seed
     description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
     sql: select has_group('ops-admin') as admin
@@ -2100,6 +2219,31 @@ actions:
           kind: closed
     rate_limit: 120/min
 
+  - id: refresh_line_facts
+    description: Reconstrói line_facts (uma linha por linha de pedido confirmada) com frete rateado (shipment_line_freight_v1) e nome do vendedor. Seguro repetir; rode antes de consultar as métricas.
+    kind: transaction
+    require: finance
+    args: {}
+    assertions:
+      - id: refreshed
+        sql: "select sales_refresh_line_facts((select coalesce(jsonb_object_agg(sales_order_line_id::text, f), '{}'::jsonb) from (select sales_order_line_id, sum(freight_minor) as f from shipment_line_freight_v1 group by sales_order_line_id) x), (select coalesce(jsonb_object_agg(id::text, name), '{}'::jsonb) from flutics_users))"
+        error: { code: FACTS_FAILED, message: Falha ao atualizar a base de lucro. }
+    rate_limit: 10/min
+
+  - id: save_fixed_cost
+    description: Lança ou edita um custo fixo ou despesa geral do mês (period = primeiro dia do mês).
+    kind: merge_data
+    upsert: true
+    require: finance
+    table: fixed_costs
+    args:
+      id: { optional: true, description: "Id do lançamento; para criar, informe um UUID novo." }
+      period: { description: Primeiro dia do mês. }
+      kind: { description: fixed ou overhead. }
+      label: { optional: true, description: Descrição. }
+      amount_minor: { description: Valor em centavos. }
+    rate_limit: 60/min
+
   - id: backfill_line_costs
     description: Preenche o custo (unit_cost_minor) das linhas de pedidos já confirmados que ainda não têm, com o custo atual dos itens. Seguro repetir.
     kind: transaction
@@ -2448,3 +2592,86 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:billing]
+
+semantic:
+  models:
+    - name: sales_lines
+      table: line_facts
+      dimensions:
+        - { name: product_code, type: categorical }
+        - { name: category, type: categorical }
+        - { name: state, type: categorical }
+        - { name: city, type: categorical }
+        - { name: channel, type: categorical }
+        - { name: salesperson, type: categorical }
+        - { name: ordered_on, type: time, grain: day }
+      measures:
+        - { name: revenue_minor, agg: sum, column: revenue_minor }
+        - { name: units, agg: sum, column: qty }
+        - { name: tax_minor, agg: sum, column: tax_minor }
+        - { name: cogs_minor, agg: sum, column: cogs_minor }
+        - { name: freight_minor, agg: sum, column: freight_minor }
+        - { name: orders, agg: sum, column: order_flag }
+        - { name: new_customers, agg: sum, column: new_customer }
+        - { name: lines_without_cost, agg: sum, column: cost_missing }
+      time: ordered_on
+
+    - name: costs
+      table: cost_entries
+      dimensions:
+        - { name: product_code, type: categorical }
+        - { name: category, type: categorical }
+        - { name: state, type: categorical }
+        - { name: city, type: categorical }
+        - { name: channel, type: categorical }
+        - { name: salesperson, type: categorical }
+        - { name: kind, type: categorical }
+        - { name: period, type: time, grain: month }
+      measures:
+        - { name: cost_minor, agg: sum, column: amount_minor }
+      time: period
+
+    - name: marketing_spend
+      table: channel_spend_v1
+      columns: { day: date, channel: text, spend_minor: bigint, leads: int, orders: int }
+      dimensions:
+        - { name: day, type: time, grain: day }
+      measures:
+        - { name: spend_minor, agg: sum, column: spend_minor }
+      time: day
+
+    - name: overhead
+      table: fixed_costs
+      dimensions:
+        - { name: kind, type: categorical }
+        - { name: period, type: time, grain: month }
+      measures:
+        - { name: overhead_minor, agg: sum, column: amount_minor }
+      time: period
+
+  metrics:
+    - { name: revenue, description: "Receita das linhas de pedido confirmadas.", type: simple, measure: revenue_minor, status: certified, unit: minor, owners: ["group:finance"] }
+    - { name: units, type: simple, measure: units, status: certified, owners: ["group:finance"] }
+    - { name: order_count, description: "Pedidos confirmados.", type: simple, measure: orders, status: certified, owners: ["group:finance"] }
+    - { name: new_customers, description: "Clientes cujo primeiro pedido está no período.", type: simple, measure: new_customers, status: certified, owners: ["group:finance"] }
+    - { name: lines_without_cost, description: "Linhas sem custo unitário (COGS subestimado).", type: simple, measure: lines_without_cost, status: certified, requires: [finance], owners: ["group:finance"] }
+    - { name: avg_selling_price, description: "Receita por unidade.", type: ratio, numerator: revenue, denominator: units, status: certified, unit: minor, owners: ["group:finance"] }
+    - { name: aov, description: "Receita por pedido.", type: ratio, numerator: revenue, denominator: order_count, status: certified, unit: minor, owners: ["group:finance"] }
+    - { name: cogs, description: "Quantidade vezes unit_cost_minor da linha.", type: simple, measure: cogs_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: freight, description: "Frete rateado por linha (sales.order_line_freight).", type: simple, measure: freight_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: taxes, description: "Impostos estimados nas linhas.", type: simple, measure: tax_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: gross_profit, description: "Receita menos COGS, frete e impostos.", type: derived, expr: "revenue - cogs - freight - taxes", status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: gross_margin_pct, description: "Lucro bruto sobre receita (fração).", type: ratio, numerator: gross_profit, denominator: revenue, status: certified, requires: [finance], owners: ["group:finance"] }
+    - { name: cac_spend, description: "Investimento de marketing rateado por receita.", type: simple, measure: cost_minor, where: { kind: cac }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: cac, description: "Investimento de marketing por cliente novo.", type: ratio, numerator: cac_spend, denominator: new_customers, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: contribution_profit, description: "Lucro bruto menos CAC rateado.", type: derived, expr: "gross_profit - cac_spend", status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: fixed_costs, description: "Custos fixos rateados por receita.", type: simple, measure: cost_minor, where: { kind: fixed }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: overhead_costs, description: "Despesas gerais rateadas por receita.", type: simple, measure: cost_minor, where: { kind: overhead }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: operating_profit, description: "Contribuição menos fixos e gerais. Falta mão de obra e produção.", type: derived, expr: "contribution_profit - fixed_costs - overhead_costs", status: draft, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: marketing_spend, description: "Investimento de marketing no mês (insumo do rateio de CAC).", type: simple, measure: spend_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: fixed_pool, description: "Custos fixos lançados no mês (insumo do rateio).", type: simple, measure: overhead_minor, where: { kind: fixed }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: overhead_pool, description: "Despesas gerais lançadas no mês (insumo do rateio).", type: simple, measure: overhead_minor, where: { kind: overhead }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+  cost_rules:
+    - { id: cac_by_revenue, kind: cac, pool: marketing_spend, driver: revenue, by: [product_code, category, state, city, channel, salesperson] }
+    - { id: fixed_by_revenue, kind: fixed, pool: fixed_pool, driver: revenue, by: [product_code, category, state, city, channel, salesperson] }
+    - { id: overhead_by_revenue, kind: overhead, pool: overhead_pool, driver: revenue, by: [product_code, category, state, city, channel, salesperson] }

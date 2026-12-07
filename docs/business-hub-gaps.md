@@ -63,3 +63,29 @@ Fixed since: D1 (recording a delivery in Sales now issues the stock and consumes
 Also fixed: D5 (invoice lines carry the product code, via `sales.order_lines_v2`), D6 (clear sample data deletes only rows created by the seed; a Sales install seeded before this change has no marker, so clearing deletes nothing there), D7 (segment list gains wholesale, food service, services, industry, public sector). Behavior test: `tests/behavior/sales-sample-billing-segment.sh`.
 
 Also fixed: D4 (receiving a draft line sets the item cost, moving average at the line price, and the receive dialog opens one payable per receipt through `billing.bill_receipt_v1`; behavior test `tests/behavior/inventory-receipt-cost-payable.sh`; the bill is created by the screen, so an API caller must call that action itself, and freight is not in the cost because drafts carry none) and D9 in part: `accept_quote` no longer needs `client_ref` (without one, a retry returns the quote's existing order), `save_bill` no longer needs `id`, `post_movement` is open to agents with confirmation, and every create-capable `save_*` action says its `id` must be a new UUID (the platform requires the key and cannot generate it). Still open: `snooze_conversation` and `close_conversation` in Inbox bind an optional `client_ref` in an assertion and fail without it; CLI sessions expiring after minutes is a core setting, not an app one. Behavior test: `tests/behavior/api-agent-traps.sh`.
+
+## Business metrics (semantic layer)
+
+Shipped in Sales: `semantic:` metrics over `line_facts`, `cost_entries`, `fixed_costs` and the imported `marketing.channel_spend_v1`, plus `semantic.cost_rules` for CAC, fixed costs and overhead (each spread by revenue share over product, category, state, city, channel and salesperson). Profit per product per state is the new panel on the Reports page; `tests/behavior/business-metrics.sh` checks it with known numbers.
+
+| Metric | Definition |
+| --- | --- |
+| `revenue`, `units`, `order_count`, `aov`, `avg_selling_price` | Sums over confirmed order lines (not draft or cancelled); AOV = revenue / orders |
+| `cogs` | `qty x unit_cost_minor` of the line snapshot. `lines_without_cost` counts lines with no snapshot, which understates COGS |
+| `freight` | Per line from `shipping.shipment_line_freight_v1` (the data behind `order_line_freight`) |
+| `taxes` | Line `tax_minor` estimates, subtracted from revenue as the profit definition asks |
+| `gross_profit`, `gross_margin_pct` | revenue - cogs - freight - taxes; over revenue |
+| `cac_spend`, `cac` | Marketing spend of the month, spread by revenue; per new customer (first order of an account) |
+| `contribution_profit` | gross profit - allocated CAC |
+| `operating_profit` (draft) | contribution - fixed costs - overhead; stays draft until labor and production costs exist |
+
+Gaps and limits:
+
+1. **Labor and production costs are not in any profit.** Work orders have no start, end or minutes, and name the product as text. Needs time on work orders, a pay rate visible to HR and finance only, and an export of minutes by product. Then a `labor` cost rule and `operating_profit` can be certified.
+2. **`line_facts` is a snapshot, not live.** Finance rebuilds it (and allocates the last 3 months) with the Atualizar button, or the actions `refresh_line_facts` and `metrics.cost_run`. Hooks cannot read imported views, so freight is passed in by the action, as for the cost snapshot. A scheduled refresh needs a core scheduler.
+3. **CAC is blended.** Spend is spread by revenue share, not by channel. `opportunities.source` (inbox, web, referral...) does not match the marketing channels (instagram, google...), and orders carry no campaign. The `channel` dimension is the opportunity source of the quote, `direto` otherwise.
+4. **Fixed costs and overhead are typed into `fixed_costs`** (finance, one row per month and kind). There is no payables ledger by cost category yet; Billing payables could feed it. The demo seed fills the last six months.
+5. **State and city** come from the order `ship_to` JSON, else the account's default shipping address, else `N/D`. Shipments carry their own `destination_uf`; the two can differ.
+6. **Taxes** are the line estimates, not a tax engine; whether line totals are tax-inclusive is unconfirmed, so profit assumes revenue is what the customer pays including taxes.
+7. **Single currency (BRL).** The `<Metric>` SDK component prints raw minor units, so money on the Reports page goes through a table with the app's own formatter; `<Metric>` shows counts only.
+8. **No complete flag yet.** Core does not compare visible cost rows with `cost_runs` totals, so a user whose RLS hides rows is refused (`requires: [finance]`), not warned. Months with no spend or no revenue write no rows and say so in `cost_runs.note`.

@@ -1,7 +1,7 @@
 manifest: 1
 name: Marketing
 slug: marketing
-version: 0.1.6
+version: 0.1.7
 description: Campanhas, canais, leads e funil de conversão em um só lugar.
 category: Marketing
 color: "#B0286B"
@@ -436,6 +436,22 @@ actions:
     rate_limit: 120/min
 
 exports:
+  - name: channel_spend_v1
+    description: Investimento e resultado por canal e dia, para o rateio de CAC das métricas de Vendas. Só marketing, financeiro e ops-admin.
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select id, day, channel::text as channel, spend_minor, leads, orders
+      from channel_metrics
+      where deleted_at is null and (has_group('marketing') or has_group('finance') or has_group('ops-admin'))
+    columns:
+      id: uuid
+      day: date
+      channel: text
+      spend_minor: bigint
+      leads: int
+      orders: int
+
   - name: marketing_health_v1
     description: Sinais de saúde da área para o Centro de comando, com nome único para importação.
     visibility: protected
