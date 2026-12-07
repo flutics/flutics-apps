@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Input, Space, Table, Typography, theme } from 'antd';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
-import { Link, useQuery } from '@flutics/sdk';
+import { Link, toast, useQuery } from '@flutics/sdk';
 import { EntityAvatar } from '../components/EntityAvatar';
 import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
 import { useDebounced, useRefetchOnChange } from '../flutics-ui';
@@ -43,13 +43,14 @@ export function ContactsPage() {
             <Button
               icon={<DownloadOutlined />}
               disabled={!rows.length}
-              onClick={() =>
-                exportCsv(
+              onClick={() => {
+                if (rows.length >= 200) toast('A lista tem o limite de 200 linhas. Refine a busca para exportar o restante.');
+                void exportCsv(
                   'contatos.csv',
                   ['Nome', 'Cargo', 'E-mail', 'Telefone', 'WhatsApp', 'Responsável', 'Empresas'],
                   rows.map((r) => [r.full_name, r.job_title, r.email, r.phone, r.whatsapp, r.owner_name, r.companies_count]),
-                )
-              }
+                );
+              }}
             >
               Exportar CSV
             </Button>
