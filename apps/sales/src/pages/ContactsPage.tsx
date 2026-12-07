@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Button, Input, Space, Table, Typography, theme } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
 import { EntityAvatar } from '../components/EntityAvatar';
 import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
 import { useDebounced, useRefetchOnChange } from '../flutics-ui';
 import { ContactForm } from '../components/crmForms';
 import { useBreakpoint } from '../hooks/useBreakpoint';
+import { exportCsv } from '../utils/exportCsv';
 
 type ContactRow = {
   id: string;
@@ -38,9 +39,24 @@ export function ContactsPage() {
       <PageHeader
         title="Contatos"
         extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-            Novo contato
-          </Button>
+          <>
+            <Button
+              icon={<DownloadOutlined />}
+              disabled={!rows.length}
+              onClick={() =>
+                exportCsv(
+                  'contatos.csv',
+                  ['Nome', 'Cargo', 'E-mail', 'Telefone', 'WhatsApp', 'Responsável', 'Empresas'],
+                  rows.map((r) => [r.full_name, r.job_title, r.email, r.phone, r.whatsapp, r.owner_name, r.companies_count]),
+                )
+              }
+            >
+              Exportar CSV
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+              Novo contato
+            </Button>
+          </>
         }
       />
 

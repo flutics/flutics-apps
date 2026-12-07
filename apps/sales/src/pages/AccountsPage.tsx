@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, Typography, theme } from 'antd';
-import { PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
 import { useDebounced, useRefetchOnChange } from '../flutics-ui';
 import { AccountForm, AccountImport } from '../components/crmForms';
@@ -10,6 +10,7 @@ import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { ACCOUNT_STATUS_LABEL, SEGMENT_LABEL } from '../utils/labels';
+import { exportCsv } from '../utils/exportCsv';
 
 type AccountRow = {
   id: string;
@@ -60,6 +61,19 @@ export function AccountsPage() {
         title="Empresas"
         extra={
           <>
+            <Button
+              icon={<DownloadOutlined />}
+              disabled={!rows.length}
+              onClick={() =>
+                exportCsv(
+                  'empresas.csv',
+                  ['Razão social', 'Nome fantasia', 'Segmento', 'Situação', 'Responsável', 'Contatos', 'Pipeline aberto'],
+                  rows.map((r) => [r.legal_name, r.trade_name, SEGMENT_LABEL[r.segment] ?? r.segment, ACCOUNT_STATUS_LABEL[r.status] ?? r.status, r.owner_name, r.contacts_count, Number(r.pipeline_open_minor ?? 0) / 100]),
+                )
+              }
+            >
+              Exportar CSV
+            </Button>
             <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
               Importar CSV
             </Button>
