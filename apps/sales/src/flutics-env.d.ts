@@ -17,5 +17,9 @@ declare module '@flutics/sdk' {
   export function useAction<T = any>(id: string): {
     run: (args?: Record<string, unknown>) => Promise<Result<T>>; loading: boolean; error: FluticsError | null;
   };
+  export function Metric(props: {
+    metric: string; by?: string | string[]; time?: { from: string; to: string; grain: 'day' | 'week' | 'month' };
+    where?: Record<string, string>; limit?: number; label?: string; height?: number;
+  }): JSX.Element;
   export const config: { app: string; app_id: string; name: string; version: string; toolchain: string };
 }

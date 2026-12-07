@@ -1,7 +1,7 @@
 manifest: 1
 name: Marketing
 slug: marketing
-version: 0.1.6
+version: 0.1.8
 description: Campanhas, canais, leads e funil de conversão em um só lugar.
 category: Marketing
 color: "#B0286B"
@@ -177,7 +177,7 @@ tables:
       orders: { type: int, default: 0, min: 0 }
     indexes: [[day, channel]]
     rls:
-      select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      select: "has_group('marketing') or has_group('finance') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
       insert: "has_group('marketing') or has_group('ops-admin')"
       update: "has_group('marketing') or has_group('ops-admin')"
       delete: "has_group('marketing') or has_group('ops-admin')"
@@ -436,6 +436,22 @@ actions:
     rate_limit: 120/min
 
 exports:
+  - name: channel_spend_v1
+    description: Investimento e resultado por canal e dia, para o rateio de CAC das métricas de Vendas. Só marketing, financeiro e ops-admin.
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select id, day, channel::text as channel, spend_minor, leads, orders
+      from channel_metrics
+      where deleted_at is null and (has_group('marketing') or has_group('finance') or has_group('ops-admin'))
+    columns:
+      id: uuid
+      day: date
+      channel: text
+      spend_minor: bigint
+      leads: int
+      orders: int
+
   - name: marketing_health_v1
     description: Sinais de saúde da área para o Centro de comando, com nome único para importação.
     visibility: protected

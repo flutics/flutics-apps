@@ -188,7 +188,7 @@ tables:
 
     indexes: [[stage, owner], [due_date]]
     rls:
-      select: "has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      select: "has_group('shipping') or has_group('finance') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
       insert: "has_group('shipping') or has_group('ops-admin')"
       update: "has_group('shipping') or has_group('ops-admin')"
       delete: "has_group('shipping') or has_group('ops-admin')"
