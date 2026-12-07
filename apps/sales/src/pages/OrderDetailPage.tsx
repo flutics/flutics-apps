@@ -4,7 +4,7 @@ import { CheckOutlined, EditOutlined, RightOutlined } from '@ant-design/icons';
 import { Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange, useRun } from '../flutics-ui';
 import { releaseSourceKey } from '../domain/lineStage';
-import { reserveOrder } from '../domain/reservation';
+import { reserveOrder, shortQtyByLine } from '../domain/reservation';
 import { LinesTable, type DocLine } from '../components/LinesTable';
 import { OrderForm } from '../components/orderForms';
 import { ReservationChip } from '../components/ReservationChip';
@@ -41,6 +41,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const open = !['delivered', 'closed', 'cancelled'].includes(status);
   const stages = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
   const short = availability.rows.some((r) => Number(r.short_qty) > 0);
+  const shortByLine = shortQtyByLine(availability.rows);
 
   const confirmAndReserve = () =>
     runTask('confirm', async () => {
@@ -141,6 +142,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               : [
                   { title: 'Entregue', dataIndex: 'delivered_qty', align: 'right', render: (v, l) => <span style={tabular}>{formatQty(Number(v), l.uom)}</span> },
                   { title: 'Etapa', key: 'stage', render: (_, l) => <StageChip stage={stages.get(l.id)} /> },
+                  { title: 'Estoque', key: 'short', render: (_, l) => (open && shortByLine.get(l.id) ? <Pill tone="danger">Falta material</Pill> : null) },
                 ]
           }
         />

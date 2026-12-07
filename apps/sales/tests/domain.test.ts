@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fxExponent } from '../src/utils/formatMoney';
 import { bomQtyRequired, lineTotalMinor, roundHalfEven } from '../src/domain/bom';
+import { shortQtyByLine } from '../src/domain/reservation';
 import { deriveLineStage, reservationSourceKey } from '../src/domain/lineStage';
 
 describe('fxExponent / round_half_even', () => {
@@ -88,5 +89,17 @@ describe('activity tabs', () => {
     expect(inActivityTab(noDue, 'open', now)).toBe(true);
     expect(inActivityTab(noDue, 'today', now)).toBe(false);
     expect(isOverdue(done, now)).toBe(false);
+  });
+});
+
+describe('shortQtyByLine', () => {
+  it('sums short material per line and skips covered lines', () => {
+    const m = shortQtyByLine([
+      { order_line_id: 'a', short_qty: 2 },
+      { order_line_id: 'a', short_qty: 1.5 },
+      { order_line_id: 'b', short_qty: 0 },
+    ]);
+    expect(m.get('a')).toBe(3.5);
+    expect(m.has('b')).toBe(false);
   });
 });
