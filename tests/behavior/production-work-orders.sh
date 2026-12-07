@@ -21,7 +21,7 @@ set_cost() { # a purchase receipt sets the item's moving-average cost to the lin
 # new_make_order <tag> <finished item> <qty> <price>: prints "<order_id> <line_id> <order_number>"
 new_make_order() {
   local prod=$(uuid) q=$(uuid) ord
-  act sales save_product "{\"id\":\"$prod\",\"code\":\"$1-$T\",\"name\":\"Prod $1 $T\",\"make_policy\":\"make\",\"inventory_item_id\":\"$2\",\"list_price_minor\":$4}" >/dev/null
+  act sales save_product "{\"id\":\"$prod\",\"code\":\"$1-$T\",\"name\":\"Prod $1 $T\",\"make_policy\":\"${5:-make}\",\"inventory_item_id\":\"$2\",\"list_price_minor\":$4}" >/dev/null
   act sales save_quote "{\"id\":\"$q\",\"account_id\":\"$ACC\"}" >/dev/null
   act sales save_quote_line "{\"id\":\"$(uuid)\",\"quote_id\":\"$q\",\"line_no\":1,\"product_id\":\"$prod\",\"qty\":$3,\"unit_price_minor\":$4}" >/dev/null
   act sales send_quote "{\"quote_id\":\"$q\"}" >/dev/null
@@ -121,7 +121,8 @@ expect "make line resolves to the produced finished good" "$(qry sales line_fini
 BEFORE=$(fin_qty)
 act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$O3\",\"revision\":0,\"source_key\":\"dlv:$L3:$(uuid)\",\"payload\":[{\"sales_order_line_id\":\"$L3\",\"item_id\":\"$(qry sales line_finished_item "{\"line_id\":\"$L3\"}" | jq -r .item_id)\",\"qty\":5}]}" >/dev/null
 expect "delivery lowers the finished good stock" "$(( ${BEFORE%.*} - $(fin_qty | cut -d. -f1) ))" "5"
-expect "a line that is not make has no finished item" "$(qry sales line_finished_item "{\"line_id\":\"$(uuid)\"}" | wc -l | tr -d ' ')" "0"
+read OB LB NB < <(new_make_order PB "$FIN" 2 9000 resell)
+expect "a line that is not make has no finished item" "$(qry sales line_finished_item "{\"line_id\":\"$LB\"}" | wc -l | tr -d ' ')" "0"
 
 # 11. a board-created work order needs a quantity, and can then be taken to done
 expect "board create without qty is rejected" "$(fails production create_work_order "{\"title\":\"Board $T\",\"client_ref\":\"$(uuid)\"}")" "rejected"
