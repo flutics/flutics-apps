@@ -80,6 +80,10 @@ if [ "${BEHAVIOR:-0}" = 1 ]; then
       insert into flutics.group_members(group_id, user_id) select g.id, u.id from flutics.groups g join flutics.workspaces w on w.id = g.workspace_id and w.slug = '$WS'
         cross join flutics.users u where u.email = 'admin@acme.test' and g.slug = '$g' on conflict do nothing"
   done
+  # production-work-orders.sh also logs in as the seeded sales (alex) and finance (casey) users.
+  "$PG_BIN/psql" -q -h 127.0.0.1 -p "$PG_PORT" -U flutics flutics -c "insert into flutics.group_members(group_id, user_id)
+    select g.id, u.id from flutics.groups g join flutics.workspaces w on w.id = g.workspace_id and w.slug = '$WS'
+    join flutics.users u on (u.email, g.slug) in (('alex@acme.test', 'sales'), ('casey@acme.test', 'finance')) on conflict do nothing"
   # Sending a purchase draft needs a from address, which a fresh workspace does not have.
   "$PG_BIN/psql" -q -h 127.0.0.1 -p "$PG_PORT" -U flutics flutics -c "insert into flutics.workspace_email_settings(workspace_id, from_address)
     select id, 'noreply@fresh-install.test' from flutics.workspaces where slug = '$WS' on conflict (workspace_id) do update set from_address = excluded.from_address"
