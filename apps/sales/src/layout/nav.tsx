@@ -5,6 +5,7 @@ import {
   ContactsOutlined,
   FileTextOutlined,
   FundProjectionScreenOutlined,
+  NodeIndexOutlined,
   SettingOutlined,
   RocketOutlined,
   ScheduleOutlined,
@@ -23,6 +24,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
           { key: '/leads', label: 'Leads', icon: <RocketOutlined /> },
           { key: '/pipeline', label: 'Pipeline', icon: <FundProjectionScreenOutlined /> },
           { key: '/', label: 'Pedidos', icon: <ShoppingOutlined /> },
+          { key: '/acompanhamento', label: 'Acompanhamento', icon: <NodeIndexOutlined /> },
           { key: '/orcamentos', label: 'Orçamentos', icon: <FileTextOutlined /> },
           { key: '/atividades', label: 'Atividades', icon: <ScheduleOutlined /> },
           { key: '/relatorios', label: 'Relatórios', icon: <BarChartOutlined /> },
@@ -47,6 +49,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
 export function activeKey(path: string): string {
   const p = path || '/';
   if (p === '/' || p.startsWith('/pedidos')) return '/';
+  if (p.startsWith('/acompanhamento')) return '/acompanhamento';
   if (p.startsWith('/orcamentos')) return '/orcamentos';
   if (p.startsWith('/produtos')) return '/produtos';
   if (p.startsWith('/empresas')) return '/empresas';
