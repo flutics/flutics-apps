@@ -1,15 +1,20 @@
 import { Table, theme } from 'antd';
-import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid } from '../../components/ui';
+import { useQuery } from '@flutics/sdk';
+import { useRefetchOnChange } from '../../flutics-ui';
+import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback } from '../../components/ui';
 import { formatMinor, tabularNums } from '../../utils/formatMoney';
 import { ORDER_STATUS_LABEL, ORDER_STATUS_TONE, MAKE_POLICY_LABEL, formatDatePt, formatQty } from '../../utils/labels';
-import { DEMO_ORDERS } from './demo';
 import { MarginCell, pctText } from './OverviewPage';
-import { STAGES, currentStage, lineResults, lineStages, orderMoney, orderProgress, stageDate, type LineResult } from './model';
+import { STAGES, currentStage, lineResults, lineStages, orderMoney, orderProgress, stageDate, toOrders, type LineResult, type OverviewRow } from './model';
 import { Rail } from './Rail';
 
 export function OverviewDetailPage({ orderId }: { orderId: string }) {
   const { token } = theme.useToken();
-  const o = DEMO_ORDERS.find((x) => x.id === orderId);
+  const result = useQuery<OverviewRow>('order_overview', { order_id: orderId });
+  useRefetchOnChange(result);
+  const fallback = queryFallback(result, 'Pedido');
+  if (fallback) return fallback;
+  const o = toOrders(result.rows)[0];
   if (!o) return <EmptyState title="Pedido não encontrado" description="Ele pode ter sido removido." />;
   const m = orderMoney(o);
   const progress = orderProgress(o);
@@ -37,7 +42,7 @@ export function OverviewDetailPage({ orderId }: { orderId: string }) {
                   </div>
                   <div style={{ fontWeight: s.key === now ? 600 : 500, color: done || partial || s.key === now ? token.colorText : token.colorTextTertiary }}>{s.label}</div>
                   <div style={{ fontSize: 12, color: token.colorTextSecondary, ...tabularNums }}>
-                    {date ? formatDatePt(date) : partial ? `${Math.round(progress[s.key] * o.lines.length)} de ${o.lines.length} itens` : 'Pendente'}
+                    {date ? formatDatePt(date) : done ? 'Concluído' : partial ? `${Math.round(progress[s.key] * o.lines.length)} de ${o.lines.length} itens` : 'Pendente'}
                   </div>
                 </li>
               );

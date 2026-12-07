@@ -1,3 +1,4 @@
+import { OVERVIEW_ROWS } from '../fixtures/overviewRows';
 import { useEffect, useState, type ReactNode, type CSSProperties, type MouseEvent } from 'react';
 import { ORDER_ID, SAMPLE } from '../fixtures/sampleData';
 
@@ -34,6 +35,7 @@ function table<T>(rows: T[]): Result<T> {
 }
 
 const QUERY_MAP: Record<string, unknown> = {
+  order_overview: OVERVIEW_ROWS,
   orders_list: SAMPLE.orders_list,
   orders_without_reservation: SAMPLE.orders_without_reservation,
   order_detail: SAMPLE.order_detail,
@@ -83,6 +85,7 @@ function byRelation(rows: unknown[], args?: Record<string, unknown>): unknown[] 
 function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
   const all = (QUERY_MAP[id] as unknown[]) ?? [];
   if (id === 'order_detail' && args?.order_id) return all.filter((r) => (r as { id: string }).id === args.order_id);
+  if (id === 'order_overview' && args?.order_id) return all.filter((r) => (r as { order_id: string }).order_id === args.order_id);
   if (id === 'order_lines' && args?.order_id) return all;
   if (id === 'line_status') {
     return all.filter((r) => {

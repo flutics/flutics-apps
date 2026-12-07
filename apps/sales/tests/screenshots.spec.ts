@@ -11,7 +11,7 @@ const desktopViews = [
   { name: 'item-status', hash: `#/pedidos/${ORDER_ID}/itens/${LINE1_ID}` },
   { name: 'leads', hash: '#/leads' },
   { name: 'acompanhamento', hash: '#/acompanhamento' },
-  { name: 'acompanhamento-pedido', hash: '#/acompanhamento/o1' },
+  { name: 'acompanhamento-pedido', hash: '#/acompanhamento/oa' },
   { name: 'pipeline', hash: '#/pipeline' },
   { name: 'relatorios', hash: '#/relatorios' },
   { name: 'empresas', hash: '#/empresas' },
@@ -83,7 +83,7 @@ for (const theme of ['light', 'dark'] as const) {
   for (const { name, hash } of [
     { name: 'pedidos', hash: '#/' },
     { name: 'acompanhamento', hash: '#/acompanhamento' },
-    { name: 'acompanhamento-pedido', hash: '#/acompanhamento/o1' },
+    { name: 'acompanhamento-pedido', hash: '#/acompanhamento/oa' },
     { name: 'relatorios', hash: '#/relatorios' },
     { name: 'empresas', hash: '#/empresas' },
     { name: 'contatos', hash: '#/contatos' },
