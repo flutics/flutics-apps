@@ -223,8 +223,9 @@ export function OpportunityForm({ open, onClose, record, accountId, contactId }:
       <Form.Item name="value_minor" label="Valor estimado">
         <MoneyInput />
       </Form.Item>
+      {/* Perdida is disabled here: a loss needs a reason, asked by the pipeline. */}
       <Form.Item name="stage" label="Etapa">
-        <Select options={PIPELINE_STAGES.map((s) => ({ value: s, label: PIPELINE_STAGE_LABEL[s] }))} />
+        <Select options={PIPELINE_STAGES.map((s) => ({ value: s, label: PIPELINE_STAGE_LABEL[s], disabled: s === 'lost' }))} />
       </Form.Item>
       <Form.Item name="probability" label="Probabilidade">
         <InputNumber min={0} max={100} precision={0} addonAfter="%" style={{ width: '100%' }} />
