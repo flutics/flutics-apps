@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Popconfirm, Typography } from 'antd';
-import { CheckOutlined, EditOutlined, SendOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownloadOutlined, EditOutlined, SendOutlined } from '@ant-design/icons';
 import { Link, action, navigateApp, query, toast, useQuery } from '@flutics/sdk';
 import dayjs from 'dayjs';
 import { useRefetchOnChange, useRun } from '../flutics-ui';
@@ -8,6 +8,7 @@ import { LinesTable, type DocLine } from '../components/LinesTable';
 import { QuoteForm } from '../components/orderForms';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback } from '../components/ui';
 import { formatMinor } from '../utils/formatMoney';
+import { saveQuoteHtml } from '../utils/quoteDocument';
 import { QUOTE_STATUS_LABEL, QUOTE_STATUS_TONE, formatDatePt } from '../utils/labels';
 
 export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
@@ -50,6 +51,14 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
         }
         extra={
           <>
+            <Button
+              icon={<DownloadOutlined />}
+              disabled={!lines.rows.length}
+              title={lines.rows.length ? undefined : 'Adicione ao menos um item'}
+              onClick={() => void saveQuoteHtml({ number: String(row.number), account_name: String(row.account_name), contact_name: row.contact_name as string | null, valid_until: row.valid_until as string | null, currency, total_minor: Number(row.total_minor), notes: row.notes as string | null }, lines.rows)}
+            >
+              Baixar para imprimir
+            </Button>
             {status === 'draft' && (
               <>
                 <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>

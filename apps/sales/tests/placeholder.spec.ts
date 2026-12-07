@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
 import { ACCOUNT_ID, ARCHITECT_ID, ORDER_ID } from './fixtures/sampleData';
+import { shotsDir } from '../../../tools/shots';
 
 // Step-2 approval set: every CRM screen in four data states (mock SDK ?state=), clock frozen for stable relative dates.
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs/screenshots/placeholder');
+const dir = shotsDir('sales', 'placeholder');
 const NOW = new Date('2026-11-26T15:00:00-03:00');
 const STATES = ['populated', 'empty', 'loading', 'error'] as const;
 

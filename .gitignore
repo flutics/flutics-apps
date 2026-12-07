@@ -5,3 +5,7 @@ dist/
 test-results/
 playwright-report/
 __pycache__/
+
+# Screenshots are attached to pull requests, never committed (see tools/shots.ts)
+apps/*/docs/screenshots/
+docs/screens/
