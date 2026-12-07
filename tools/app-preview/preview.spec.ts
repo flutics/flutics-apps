@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
+import { shotsDir } from '../shots';
 
 const app = process.env.APP ?? 'marketing';
 const primary = process.env.PRIMARY ?? '#2563eb';
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../apps', app, 'docs/screenshots/mock-ui');
+const dir = shotsDir(app, 'mock-ui');
 const base = 'http://127.0.0.1:5210/';
 
 async function open(page: Page, width: number, height: number, theme: string, tab: string) {
