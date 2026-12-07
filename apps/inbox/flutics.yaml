@@ -372,6 +372,8 @@ tables:
 
 imports:
   - sales.contacts_v1
+  - sales.contact_merges_v1
+  - sales.account_merges_v1
   - sales.opportunities_v1
   - sales.accounts_v1
   - sales.create_contact_v1
@@ -397,7 +399,7 @@ queries:
                  * coalesce((select warning_at_pct from settings where singleton = 'main' and deleted_at is null), 75) / 100.0 then 'warning'
                else 'ok'
              end as sla_state, c.reply_window_ends_at,
-             c.sales_contact_id, c.sales_account_id, c.sales_opportunity_id,
+             coalesce(cm.merged_into, c.sales_contact_id) as sales_contact_id, coalesce(am.merged_into, c.sales_account_id) as sales_account_id, c.sales_opportunity_id,
              coalesce(c.tags::jsonb, '[]'::jsonb)::json as tags, c.post_ref, c.preview,
              ct.full_name as sales_contact_name,
              coalesce(ac.trade_name, ac.legal_name) as sales_account_name,
@@ -406,8 +408,10 @@ queries:
       join channels ch on ch.id = c.channel_id and ch.deleted_at is null
       join participants p on p.id = c.participant_id and p.deleted_at is null
       left join flutics_users u on u.id = c.assignee
-      left join contacts_v1 ct on ct.id = c.sales_contact_id
-      left join accounts_v1 ac on ac.id = c.sales_account_id
+      left join contact_merges_v1 cm on cm.id = c.sales_contact_id
+      left join account_merges_v1 am on am.id = c.sales_account_id
+      left join contacts_v1 ct on ct.id = coalesce(cm.merged_into, c.sales_contact_id)
+      left join accounts_v1 ac on ac.id = coalesce(am.merged_into, c.sales_account_id)
       left join opportunities_v1 op on op.id = c.sales_opportunity_id
       where c.deleted_at is null
         and (c.status = 'closed') = coalesce(:closed, false)
@@ -431,7 +435,7 @@ queries:
                  * coalesce((select warning_at_pct from settings where singleton = 'main' and deleted_at is null), 75) / 100.0 then 'warning'
                else 'ok'
              end as sla_state, c.reply_window_ends_at,
-             c.sales_contact_id, c.sales_account_id, c.sales_opportunity_id,
+             coalesce(cm.merged_into, c.sales_contact_id) as sales_contact_id, coalesce(am.merged_into, c.sales_account_id) as sales_account_id, c.sales_opportunity_id,
              coalesce(c.tags::jsonb, '[]'::jsonb)::json as tags, c.post_ref, c.preview,
              ct.full_name as sales_contact_name,
              coalesce(ac.trade_name, ac.legal_name) as sales_account_name,
@@ -440,8 +444,10 @@ queries:
       join channels ch on ch.id = c.channel_id and ch.deleted_at is null
       join participants p on p.id = c.participant_id and p.deleted_at is null
       left join flutics_users u on u.id = c.assignee
-      left join contacts_v1 ct on ct.id = c.sales_contact_id
-      left join accounts_v1 ac on ac.id = c.sales_account_id
+      left join contact_merges_v1 cm on cm.id = c.sales_contact_id
+      left join account_merges_v1 am on am.id = c.sales_account_id
+      left join contacts_v1 ct on ct.id = coalesce(cm.merged_into, c.sales_contact_id)
+      left join accounts_v1 ac on ac.id = coalesce(am.merged_into, c.sales_account_id)
       left join opportunities_v1 op on op.id = c.sales_opportunity_id
       where c.deleted_at is null
         and c.id = :conversation_id
@@ -506,8 +512,10 @@ queries:
     description: Participante (IGSID / PSID) de uma conversa.
     sql: |
       select p.id, p.channel_id, p.external_id, p.handle, p.display_name, p.avatar_url,
-             p.sales_contact_id, p.sales_account_id
+             coalesce(cm.merged_into, p.sales_contact_id) as sales_contact_id, coalesce(am.merged_into, p.sales_account_id) as sales_account_id
       from participants p
+      left join contact_merges_v1 cm on cm.id = p.sales_contact_id
+      left join account_merges_v1 am on am.id = p.sales_account_id
       where p.id = :participant_id and p.deleted_at is null
       order by p.id
       limit 1
