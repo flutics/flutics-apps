@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tooltip, theme } from 'antd';
 import { CheckOutlined, DownloadOutlined, FilePdfOutlined, FileTextOutlined, InboxOutlined, LockOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useAppRoute, useQuery } from '@flutics/sdk';
@@ -120,6 +120,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
   const { run, busy } = useRun();
   const [edits, setEdits] = useState<Record<string, number | null>>({});
   const [receiving, setReceiving] = useState<Row | null>(null);
+  const attempt = useRef('');
   const [form] = Form.useForm();
   const d = detail.rows[0];
 
@@ -176,6 +177,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
   const openReceive = (l: Row) => {
     const remaining = Math.max(0, Number(l.qty) - Number(l.received_qty ?? 0));
     form.setFieldsValue({ qty: remaining, location_id: settings.rows[0]?.default_location_id ?? locations.rows[0]?.id });
+    attempt.current = crypto.randomUUID();
     setReceiving(l);
   };
   const submitReceive = async () => {
@@ -184,10 +186,10 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
     const res = await run('receive_draft_line', { line_id: l.id, item_id: l.item_id, qty: v.qty, location_id: v.location_id }, { success: 'Recebimento registrado', flushAlerts: true, refetch: refresh });
     if (res) {
       setReceiving(null);
-      // The key repeats for a stale double submit (same received_qty), so Billing opens one bill per receipt.
+      // One key per receive dialog: a retry of the same receipt cannot double-bill, and two receipts never share a key.
       const amount = Math.round(Number(v.qty) * Number(l.unit_price_minor ?? 0));
       if (amount > 0 && d.supplier)
-        await run('billing.bill_receipt_v1', { source_key: `rcv:${String(l.id)}:${Number(l.received_qty ?? 0)}`, supplier: String(d.supplier), document: String(d.number), due_date: receiptDueDate(d.payment_terms), amount_minor: amount, currency: currency }, { success: 'Conta a pagar lançada', key: 'bill_receipt' });
+        await run('billing.bill_receipt_v1', { source_key: `rcv:${attempt.current}`, supplier: String(d.supplier), document: String(d.number), due_date: receiptDueDate(d.payment_terms), amount_minor: amount, currency: currency }, { success: 'Conta a pagar lançada', key: 'bill_receipt' });
     }
   };
 

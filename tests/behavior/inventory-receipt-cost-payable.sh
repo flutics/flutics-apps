@@ -26,4 +26,9 @@ N=$(qry billing bills_list | jq -r "select(.supplier==\"$SUPNAME\")|.amount_mino
 expect "a repeated receipt key opens one bill" "$N" "1"
 expect "the bill carries amount and due date" "$(qry billing bills_list | jq -r "select(.supplier==\"$SUPNAME\")|\"\(.amount_minor)/\(.due)/\(.status)\"")" "4000/2026-12-30/open"
 if act billing bill_receipt_v1 "{\"source_key\":\"bt-z-$T\",\"supplier\":\"X\",\"due_date\":\"2026-12-30\",\"amount_minor\":0}" >/dev/null 2>&1; then expect "zero amount is refused" "accepted" "refused"; else expect "zero amount is refused" "refused" "refused"; fi
+# A receipt movement that names another item's draft line must not move this item's cost.
+SKU2="CST2-$T"; act inventory save_item "{\"sku\":\"$SKU2\",\"name\":\"Outro $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+ITEM2=$(qry inventory stock_list | jq -r "select(.sku==\"$SKU2\")|.id" | head -1)
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$ITEM2\",\"to_location_id\":\"$LOC\",\"qty\":1,\"purchase_draft_line_id\":\"$LINE\",\"client_ref\":\"$(uuid)\"}" >/dev/null 2>&1 || true
+expect "another item's line does not set this item's cost" "$(qry inventory item_detail "{\"item_id\":\"$ITEM2\"}" | jq -r .std_cost_minor)" "null"
 finish

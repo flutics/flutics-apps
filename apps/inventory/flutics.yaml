@@ -783,7 +783,7 @@ tables:
             else round((t.prev * i.std_cost_minor + new.qty * t.price) / (t.prev + new.qty))::bigint end
           from (select pdl.unit_price_minor as price,
                        greatest(coalesce((select sum(b.on_hand) from {schema}.stock_balances b where b.item_id = new.item_id and b.deleted_at is null), 0) - new.qty, 0) as prev
-                from {schema}.purchase_draft_lines pdl where pdl.id = new.purchase_draft_line_id) t
+                from {schema}.purchase_draft_lines pdl where pdl.id = new.purchase_draft_line_id and pdl.item_id = new.item_id) t
         where i.id = new.item_id and t.price > 0;
         update {schema}.shortages set status = 'covered'
         where covered_by_draft_line_id = new.purchase_draft_line_id and status = 'open';
