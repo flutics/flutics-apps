@@ -18,7 +18,7 @@ new_order() {
   act sales confirm_order "{\"order_id\":\"$ord\"}" >/dev/null
   echo "$ord $(qry sales order_lines "{\"order_id\":\"$ord\"}" | jq -r .id | head -1)"
 }
-mk_item() { act inventory save_item "{\"sku\":\"$1-$T\",\"name\":\"Item $1 $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":5,\"reorder_qty\":10}" >/dev/null; qry inventory stock_list | jq -r "select(.sku==\"$1-$T\")|.id" | head -1; }
+mk_item() { act inventory save_item "{\"sku\":\"$1-$T\",\"name\":\"Item $1 $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":5,\"reorder_qty\":10}" >/dev/null; qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$1-$T\")|.id" | head -1; }
 set_cost() { # item cost: a purchase receipt sets the moving-average cost (D4)
   local sup=$(uuid) name="Forn BT $T $RANDOM"
   act inventory save_supplier "{\"id\":\"$sup\",\"name\":\"$name\"}" >/dev/null

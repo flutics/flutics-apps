@@ -11,7 +11,7 @@ LOC=$(qry inventory locations_list | jq -r 'select(.reservable==true)|.id' | sed
 LOC2=$(qry inventory locations_list | jq -r 'select(.reservable==true)|.id' | sed -n 2p)
 SKU="EA-$T"
 act inventory save_item "{\"sku\":\"$SKU\",\"name\":\"Auditoria $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
-ITEM=$(qry inventory stock_list | jq -r "select(.sku==\"$SKU\")|.id" | head -1)
+ITEM=$(qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$SKU\")|.id" | head -1)
 bal() { qry inventory item_balances "{\"item_id\":\"$ITEM\"}" | jq -r "select(.location_code!=null)|\"\(.on_hand)/\(.reserved)\"" | head -1; }
 mv() { act inventory post_movement "{\"kind\":\"$1\",\"item_id\":\"$ITEM\",$2,\"client_ref\":\"$(uuid)\"}"; }
 
@@ -20,7 +20,7 @@ SUP=$(uuid); SUPN="Forn Aud $T"
 act inventory save_supplier "{\"id\":\"$SUP\",\"name\":\"$SUPN\"}" >/dev/null
 act inventory save_supplier_contact "{\"id\":\"$(uuid)\",\"supplier_id\":\"$SUP\",\"full_name\":\"Contato $T\",\"email\":\"c$T@example.test\",\"receives_drafts\":true}" >/dev/null
 act inventory save_item "{\"sku\":\"EB-$T\",\"name\":\"Compra $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":5,\"reorder_qty\":10}" >/dev/null
-ITEMB=$(qry inventory stock_list | jq -r "select(.sku==\"EB-$T\")|.id" | head -1)
+ITEMB=$(qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"EB-$T\")|.id" | head -1)
 act inventory save_supplier_item "{\"supplier_id\":\"$SUP\",\"item_id\":\"$ITEMB\",\"supplier_sku\":\"X$T\",\"price_minor\":1000,\"moq\":1,\"pack_qty\":1}" >/dev/null
 act inventory generate_purchase_drafts "{\"scope\":\"low_stock\",\"supplier_id\":\"$SUP\"}" >/dev/null
 DRAFT=$(qry inventory drafts_list | jq -r "select(.supplier==\"$SUPN\")|.id" | head -1)
