@@ -1,5 +1,6 @@
 import { AppShell } from './layout/AppShell';
 import { useAppRoute } from '@flutics/sdk';
+import { ReportsPage } from './pages/ReportsPage';
 import { LeadsPage } from './pages/LeadsPage';
 import { OrdersPage } from './pages/OrdersPage';
 import { OrderDetailPage } from './pages/OrderDetailPage';
@@ -38,6 +39,7 @@ function Router() {
 
   if (p === '/pipeline/lista') return <PipelinePage view="list" />;
   if (p === '/pipeline' || p.startsWith('/pipeline/')) return <PipelinePage view="board" />;
+  if (p === '/relatorios') return <ReportsPage />;
   if (p === '/leads') return <LeadsPage />;
   if (p === '/atividades' || p.startsWith('/atividades/')) return <ActivitiesPage />;
 
