@@ -17,4 +17,8 @@ expect "account created" "$(qry sales accounts_list | jq -r "select(.legal_name=
 expect "opportunity created with the lead value" "$(qry sales pipeline | jq -r "select(.title|startswith(\"$CO\"))|.value_minor" | head -1)" "125000"
 act sales convert_lead "{\"id\":\"$ID\"}" >/dev/null
 expect "second convert creates no second account" "$(qry sales accounts_list | jq -r "select(.legal_name==\"$CO\")|.id" | wc -l)" "1"
+if act sales set_lead_status "{\"id\":\"$ID\",\"status\":\"new\"}" >/dev/null 2>&1; then expect "converted lead cannot be reopened" "reopened" "refused"; else expect "converted lead cannot be reopened" "refused" "refused"; fi
+ID2=$(uuid)
+act sales save_lead "{\"id\":\"$ID2\",\"company\":\"$CO B\"}" >/dev/null
+if act sales set_lead_status "{\"id\":\"$ID2\",\"status\":\"converted\"}" >/dev/null 2>&1; then expect "status converted only via convert_lead" "accepted" "refused"; else expect "status converted only via convert_lead" "refused" "refused"; fi
 finish

@@ -14,7 +14,7 @@ const ACTIVE: LeadStatus[] = ['new', 'contacted', 'qualified'];
 
 export function LeadsPage() {
   const { token } = theme.useToken();
-  const result = useQuery<Lead>('leads_list');
+  const result = useQuery<Lead>('leads_list', { limit: 500 });
   useRefetchOnChange(result);
   const leads = result.rows;
   const [filter, setFilter] = useState<Filter>('active');

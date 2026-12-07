@@ -1991,14 +1991,23 @@ actions:
     rate_limit: 60/min
 
   - id: set_lead_status
-    description: Muda a situação de um lead (convertido só por convert_lead).
-    kind: merge_data
+    description: Muda a situação de um lead aberto (convertido só por convert_lead; fechados não reabrem).
+    kind: transaction
     require: sales
-    table: leads
     args:
-      id: { description: Lead. }
-      status: { description: "Nova situação: new, contacted, qualified ou discarded." }
-      next_step: { optional: true, description: Próximo passo. }
+      id: { type: uuid, required: true, description: Lead. }
+      status: { type: text, required: true, description: "Nova situação: new, contacted, qualified ou discarded." }
+      next_step: { type: text, optional: true, default: "", max_length: 200, description: Próximo passo. }
+    assertions:
+      - id: allowed
+        sql: "select :status in ('new','contacted','qualified','discarded') and exists (select 1 from leads where id = :id and deleted_at is null and status in ('new','contacted','qualified'))"
+        error: { code: LEAD_STATUS_INVALID, message: Esse lead não pode mudar para essa situação. }
+    mutations:
+      - kind: update
+        table: leads
+        where: "id = :id"
+        set:
+          status: ":status"
     rate_limit: 60/min
 
   - id: convert_lead
