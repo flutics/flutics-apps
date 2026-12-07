@@ -1279,10 +1279,9 @@ queries:
     rate_limit: 120/min
 
   - id: line_finished_item
-    description: Item de estoque do produto acabado de uma linha make (o que a ordem de produção produziu, ou o item do produto); vazio para linhas que não são make.
+    description: Item de estoque do produto acabado de uma linha make (o item do produto, o mesmo que a ordem de produção lança como saída); vazio para linhas que não são make. Não lê movimentos, pois vendas não tem acesso a eles.
     sql: |
-      select l.id as order_line_id,
-             coalesce((select m.item_id from stock_movements_v2 m where m.sales_order_line_id = l.id and m.kind = 'assembly_output' order by m.created_at desc, m.id limit 1), p.inventory_item_id) as item_id
+      select l.id as order_line_id, p.inventory_item_id as item_id
       from sales_order_lines l join products p on p.id = l.product_id
       where l.id = :line_id and l.deleted_at is null and p.make_policy = 'make'
       order by l.id

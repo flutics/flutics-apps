@@ -580,7 +580,7 @@ actions:
     mutations:
       - kind: update
         table: work_orders
-        where: "id = :id"
+        where: "id = :id and stage not in ('concluida', 'cancelada')"
         set:
           stage: ":stage"
       - kind: insert
@@ -881,7 +881,7 @@ actions:
     mutations:
       - kind: update
         table: work_orders
-        where: "id = :id"
+        where: "id = :id and stage not in ('concluida', 'cancelada')"
         set:
           stage: cancelada
       - kind: insert
