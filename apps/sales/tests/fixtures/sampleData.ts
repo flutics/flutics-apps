@@ -8,6 +8,8 @@ export const QUOTE_ID = 'e1000000-0000-4000-8000-000000000091';
 export const CONTACT_ID = 'f1000000-0000-4000-8000-000000000001';
 export const OPP_ID = 'a2000000-0000-4000-8000-000000000001';
 export const ARCHITECT_ID = 'f1000000-0000-4000-8000-000000000002';
+export const QUOTE_EXPIRED_ID = 'e1000000-0000-4000-8000-000000000085';
+export const QUOTE_DECLINED_ID = 'e1000000-0000-4000-8000-000000000087';
 
 const A = (n: number) => `c1000000-0000-4000-8000-00000000000${n}`;
 const C = (n: number) => `f1000000-0000-4000-8000-00000000000${n}`;
@@ -349,6 +351,8 @@ export const SAMPLE = {
     { id: A(2), kind: 'company', legal_name: 'Studio Arquitetura Vereda Ltda', trade_name: 'Studio Vereda', tax_id_type: 'cnpj', tax_id: '56.789.012/0001-34', country: 'BR', segment: 'architect', status: 'prospect', payment_terms: null, city: 'São Paulo', region: 'SP', owner_name: 'Letícia Prado', contacts_count: 1, pipeline_open_minor: 1488000, open_orders_count: 0, last_interaction: 'há 1 dia · Instagram' },
     { id: A(6), kind: 'company', legal_name: 'Figueira Velha Restaurante Ltda', trade_name: 'Restaurante Figueira Velha', tax_id_type: 'cnpj', tax_id: '67.890.123/0001-45', country: 'BR', segment: 'end_customer', status: 'prospect', payment_terms: '30 dias', city: 'Canela', region: 'RS', owner_name: 'Diego Alves', contacts_count: 1, pipeline_open_minor: 620000, open_orders_count: 0, last_interaction: 'há 2 dias · Facebook' },
     { id: A(7), kind: 'company', legal_name: 'Distribuidora Sul Iluminação Ltda', trade_name: 'Distribuidora Sul', tax_id_type: 'cnpj', tax_id: '78.901.234/0001-56', country: 'BR', segment: 'distributor', status: 'inactive', payment_terms: '45 dias', city: 'Caxias do Sul', region: 'RS', owner_name: 'Diego Alves', contacts_count: 0, pipeline_open_minor: 0, open_orders_count: 0, last_interaction: 'há 16 dias · feira' },
+    { id: 'c1000000-0000-4000-8000-0000000000a1', kind: 'company', legal_name: 'Lâmpada Modelo Comércio Ltda', trade_name: 'Lâmpada Modelo', tax_id_type: 'cnpj', tax_id: '11.222.333/0001-81', country: 'BR', segment: 'retail', status: 'active', payment_terms: '30 dias', city: 'Pelotas', region: 'RS', owner_name: 'Diego Alves', contacts_count: 0, pipeline_open_minor: 0, open_orders_count: 0, last_interaction: 'há 8 dias · e-mail' },
+    { id: 'c1000000-0000-4000-8000-0000000000a2', kind: 'company', legal_name: 'Lampada Modelo Comercio de Iluminacao', trade_name: 'Lampada Modelo', tax_id_type: 'none', tax_id: null, country: 'BR', segment: 'other', status: 'prospect', payment_terms: null, city: 'Pelotas', region: 'RS', owner_name: 'Letícia Prado', contacts_count: 0, pipeline_open_minor: 0, open_orders_count: 0, last_interaction: 'há 20 dias · feira' },
   ],
   account_detail: [
     { id: ACCOUNT_ID, kind: 'company', legal_name: 'Hotel Serra Azul Ltda', trade_name: 'Hotel Serra Azul', tax_id_type: 'cnpj', tax_id: '12.345.678/0001-90', country: 'BR', segment: 'end_customer', status: 'active', payment_terms: '30/60/90 dias', owner_name: 'Marina Tavares', notes: 'Reforma em etapas: lobby concluído, quartos da ala nova em 2027.' },
@@ -359,6 +363,10 @@ export const SAMPLE = {
     { id: C(4), full_name: 'Beatriz Lemos', email: 'beatriz@casaipe.example.com', phone: '(41) 99654-3321', job_title: 'Arquiteta de interiores', instagram_handle: '@bialemos.arq', facebook_id: null, whatsapp: '+55 41 99654-3321', owner_name: 'Marina Tavares', marketing_opt_in: false, companies_count: 1, awaiting_reply: true, last_interaction: 'há 1 h · Instagram' },
     { id: C(3), full_name: 'Paula Mendes', email: 'paula@luzeforma.example.com', phone: '(51) 3222-4400', job_title: 'Compradora', instagram_handle: null, facebook_id: null, whatsapp: null, owner_name: 'Letícia Prado', marketing_opt_in: true, companies_count: 1, awaiting_reply: false, last_interaction: 'há 2 dias · e-mail' },
     { id: C(5), full_name: 'Rafael Costa', email: 'rafael.costa@atlantica.example.com', phone: '(48) 99111-2233', job_title: 'Engenheiro de obra', instagram_handle: null, facebook_id: null, whatsapp: '+55 48 99111-2233', owner_name: 'Diego Alves', marketing_opt_in: false, companies_count: 1, awaiting_reply: false, last_interaction: 'há 3 dias · visita' },
+    { id: 'f1000000-0000-4000-8000-0000000000a1', full_name: 'Clara Amostra', email: 'clara.amostra@example.com', phone: '(54) 99700-1001', job_title: 'Compradora', instagram_handle: null, facebook_id: null, whatsapp: null, owner_name: 'Marina Tavares', marketing_opt_in: true, companies_count: 1, awaiting_reply: false, last_interaction: 'há 4 dias · e-mail' },
+    { id: 'f1000000-0000-4000-8000-0000000000a2', full_name: 'Clara Amostra', email: 'clara.amostra@example.com', phone: null, job_title: null, instagram_handle: '@clara.amostra', facebook_id: null, whatsapp: '+55 54 99700-1001', owner_name: 'Letícia Prado', marketing_opt_in: false, companies_count: 0, awaiting_reply: false, last_interaction: 'há 9 dias · Instagram' },
+    { id: 'f1000000-0000-4000-8000-0000000000b1', full_name: 'Bruno Modelo', email: 'bruno.modelo@example.com', phone: '(51) 98000-2002', job_title: 'Arquiteto', instagram_handle: null, facebook_id: null, whatsapp: null, owner_name: 'Diego Alves', marketing_opt_in: true, companies_count: 1, awaiting_reply: false, last_interaction: 'há 6 dias · visita' },
+    { id: 'f1000000-0000-4000-8000-0000000000b2', full_name: 'BRUNO MODELO', email: 'bmodelo@example.net', phone: null, job_title: 'Arquiteto sênior', instagram_handle: '@bruno.modelo', facebook_id: null, whatsapp: null, owner_name: 'Diego Alves', marketing_opt_in: false, companies_count: 0, awaiting_reply: false, last_interaction: 'há 12 dias · feira' },
     { id: C(6), full_name: 'Helena Duarte', email: 'financeiro@serraazul.example.com', phone: '(54) 3286-1100', job_title: 'Financeiro', instagram_handle: null, facebook_id: null, whatsapp: null, owner_name: 'Marina Tavares', marketing_opt_in: false, companies_count: 1, awaiting_reply: false, last_interaction: 'há 5 dias · e-mail' },
   ],
   contact_detail: [
@@ -388,6 +396,19 @@ export const SAMPLE = {
     { id: 'ac000000-0000-4000-8000-000000000005', account_id: A(4), account_name: 'Construtora Atlântica', contact_id: C(5), contact_name: 'Rafael Costa', kind: 'visit', subject: 'Visita técnica: fachada e jardim', due_at: '2026-11-28T14:00:00-03:00', done_at: null, owner_name: 'Diego Alves' },
     { id: 'ac000000-0000-4000-8000-000000000006', account_id: ACCOUNT_ID, account_name: 'Hotel Serra Azul', contact_id: CONTACT_ID, contact_name: 'Renata Siqueira', kind: 'note', subject: 'Prefere bronze escovado em toda a ala nova', due_at: null, done_at: '2026-11-25T10:30:00-03:00', owner_name: 'Marina Tavares' },
     { id: 'ac000000-0000-4000-8000-000000000007', account_id: A(6), account_name: 'Restaurante Figueira Velha', contact_id: C(2), contact_name: 'Lucas Prates', kind: 'call', subject: 'Retorno sobre balizadores do jardim', due_at: '2026-11-21T15:00:00-03:00', done_at: '2026-11-21T15:20:00-03:00', owner_name: 'Diego Alves' },
+    { id: 'ac000000-0000-4000-8000-000000000008', account_id: A(4), account_name: 'Construtora Atlântica', contact_id: C(5), contact_name: 'Rafael Costa', kind: 'call', subject: 'Alinhar prazo de entrega com a obra', due_at: '2026-11-23T09:30:00-03:00', done_at: '2026-11-23T09:50:00-03:00', owner_name: 'Diego Alves' },
+    { id: 'ac000000-0000-4000-8000-000000000009', account_id: A(3), account_name: 'Casa Ipê Interiores', contact_id: C(4), contact_name: 'Beatriz Lemos', kind: 'visit', subject: 'Visita ao showroom com a arquiteta', due_at: '2026-11-25T14:00:00-03:00', done_at: '2026-11-25T15:10:00-03:00', owner_name: 'Marina Tavares' },
+    { id: 'ac000000-0000-4000-8000-00000000000a', account_id: A(5), account_name: 'Loja Luz & Forma', contact_id: 'f1000000-0000-4000-8000-0000000000a1', contact_name: 'Clara Amostra', kind: 'email', subject: 'Enviar catálogo de acabamentos', due_at: '2026-11-26T11:30:00-03:00', done_at: null, owner_name: 'Letícia Prado' },
+    { id: 'ac000000-0000-4000-8000-00000000000b', account_id: A(5), account_name: 'Loja Luz & Forma', contact_id: 'f1000000-0000-4000-8000-0000000000a1', contact_name: 'Clara Amostra', kind: 'task', subject: 'Confirmar contato da compradora', due_at: '2026-11-27T15:30:00-03:00', done_at: null, owner_name: 'Marina Tavares' },
+    { id: 'ac000000-0000-4000-8000-00000000000c', account_id: A(2), account_name: 'Studio Vereda', contact_id: C(2), contact_name: 'Lucas Prates', kind: 'call', subject: 'Retorno sobre arandelas externas', due_at: '2026-11-27T10:00:00-03:00', done_at: null, owner_name: 'Letícia Prado' },
+    { id: 'ac000000-0000-4000-8000-00000000000d', account_id: ACCOUNT_ID, account_name: 'Hotel Serra Azul', contact_id: C(6), contact_name: 'Helena Duarte', kind: 'task', subject: 'Conferir parcela 3 da nota fiscal', due_at: '2026-11-30T09:00:00-03:00', done_at: null, owner_name: 'Marina Tavares' },
+    { id: 'ac000000-0000-4000-8000-00000000000e', account_id: A(6), account_name: 'Restaurante Figueira Velha', contact_id: C(2), contact_name: 'Lucas Prates', kind: 'visit', subject: 'Medir varanda para balizadores', due_at: '2026-11-30T14:30:00-03:00', done_at: null, owner_name: 'Diego Alves' },
+    { id: 'ac000000-0000-4000-8000-00000000000f', account_id: A(3), account_name: 'Casa Ipê Interiores', contact_id: C(4), contact_name: 'Beatriz Lemos', kind: 'task', subject: 'Preparar orçamento revisado do mezanino', due_at: '2026-12-02T11:00:00-03:00', done_at: null, owner_name: 'Marina Tavares' },
+    { id: 'ac000000-0000-4000-8000-000000000010', account_id: A(5), account_name: 'Loja Luz & Forma', contact_id: C(3), contact_name: 'Paula Mendes', kind: 'call', subject: 'Perguntar sobre o orçamento vencido', due_at: '2026-11-18T10:00:00-03:00', done_at: '2026-11-18T10:15:00-03:00', owner_name: 'Letícia Prado' },
+    { id: 'ac000000-0000-4000-8000-000000000011', account_id: A(4), account_name: 'Construtora Atlântica', contact_id: C(5), contact_name: 'Rafael Costa', kind: 'visit', subject: 'Visita técnica: hall de entrada', due_at: '2026-11-12T09:00:00-03:00', done_at: '2026-11-12T11:00:00-03:00', owner_name: 'Diego Alves' },
+    { id: 'ac000000-0000-4000-8000-000000000012', account_id: ACCOUNT_ID, account_name: 'Hotel Serra Azul', contact_id: CONTACT_ID, contact_name: 'Renata Siqueira', kind: 'email', subject: 'Enviar amostra de bronze escovado', due_at: '2026-11-10T16:00:00-03:00', done_at: '2026-11-10T16:20:00-03:00', owner_name: 'Marina Tavares' },
+    { id: 'ac000000-0000-4000-8000-000000000013', account_id: A(2), account_name: 'Studio Vereda', contact_id: C(2), contact_name: 'Lucas Prates', kind: 'task', subject: 'Atualizar tabela de preços do estúdio', due_at: '2026-11-04T13:00:00-03:00', done_at: '2026-11-04T17:00:00-03:00', owner_name: 'Letícia Prado' },
+    { id: 'ac000000-0000-4000-8000-000000000014', account_id: A(7), account_name: 'Distribuidora Sul', contact_id: null, contact_name: null, kind: 'note', subject: 'Parou de comprar; reativar na feira', due_at: null, done_at: '2026-11-15T10:00:00-03:00', owner_name: 'Diego Alves' },
   ],
   // Sales import of inbox.conversations_v1 (shape: InboxConversationRow).
   inbox_conversations: [
@@ -397,6 +418,9 @@ export const SAMPLE = {
     { id: CV(7), channel_id: 'ch-ig', channel_kind: 'instagram', participant_id: 'pa-7', participant_name: 'Lucas Prates', participant_handle: '@lucasprates.arq', kind: 'dm', status: 'open', assignee_name: 'Letícia Prado', priority: 'normal', last_inbound_at: '2026-11-25T11:20:00-03:00', last_outbound_at: null, first_unanswered_at: '2026-11-25T11:20:00-03:00', sla_due_at: '2026-11-25T13:20:00-03:00', sla_state: 'breached', reply_window_ends_at: '2026-11-26T11:20:00-03:00', sales_contact_id: C(2), sales_account_id: A(2), sales_opportunity_id: O(10), tags: [], post_ref: null, preview: 'Vocês têm arandela para área externa coberta?', sales_contact_name: 'Lucas Prates', sales_account_name: 'Studio Vereda', sales_opportunity_title: 'Arandelas para varanda' },
   ],
   quotes_list: [
+    { id: QUOTE_EXPIRED_ID, number: 'OR-26-0085', status: 'sent', account_name: 'Loja Luz & Forma', valid_until: '2026-11-20', total_minor: 4370000, currency: 'BRL', expired: true },
+    { id: QUOTE_DECLINED_ID, number: 'OR-26-0087', status: 'declined', account_name: 'Casa Ipê Interiores', valid_until: '2026-12-05', total_minor: 6390000, currency: 'BRL', expired: false },
+    { id: 'e1000000-0000-4000-8000-000000000089', number: 'OR-26-0089', status: 'draft', account_name: 'Studio Vereda', valid_until: null, total_minor: 1488000, currency: 'BRL', expired: false },
     {
       id: QUOTE_ID,
       number: 'OR-26-0091',
@@ -405,15 +429,20 @@ export const SAMPLE = {
       valid_until: '2026-12-15',
       total_minor: 16092000,
       currency: 'BRL',
+      expired: false,
     },
   ],
   quote_detail: [
+    { id: QUOTE_EXPIRED_ID, number: 'OR-26-0085', status: 'sent', account_id: A(5), account_name: 'Loja Luz & Forma', contact_name: 'Paula Mendes', opportunity_id: O(5), opportunity_stage: 'proposal', expired: true, valid_until: '2026-11-20', subtotal_minor: 4370000, total_minor: 4370000, currency: 'BRL' },
+    { id: QUOTE_DECLINED_ID, number: 'OR-26-0087', status: 'declined', account_id: A(3), account_name: 'Casa Ipê Interiores', contact_name: 'Beatriz Lemos', opportunity_id: O(3), opportunity_stage: 'negotiation', expired: false, valid_until: '2026-12-05', subtotal_minor: 6390000, total_minor: 6390000, currency: 'BRL' },
     {
       id: QUOTE_ID,
       number: 'OR-26-0091',
       status: 'sent',
       account_name: 'Hotel Serra Azul',
       contact_name: 'Renata Siqueira',
+      opportunity_stage: 'won',
+      expired: false,
       valid_until: '2026-12-15',
       subtotal_minor: 16092000,
       total_minor: 16092000,

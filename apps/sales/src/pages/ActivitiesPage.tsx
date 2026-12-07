@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Button, Checkbox, Select, Space, Table, theme } from 'antd';
-import { PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
+import { Button, Checkbox, Segmented, Select, Space, Table, theme } from 'antd';
+import { EditOutlined, PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange, useRun, type SalesActivityRow } from '../flutics-ui';
 import { ActivityForm } from '../components/crmForms';
 import { ActivityKind } from '../components/ActivityKind';
+import { ActivityCalendar, type CalendarView } from '../components/ActivityCalendar';
+import { ActivityEditDrawer, type EditableActivity } from '../components/ActivityEditDrawer';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { useActivityColumns } from '../components/relatedColumns';
 import { EmptyState, PageHeader, Panel, RowCard, queryFallback } from '../components/ui';
@@ -19,24 +21,29 @@ const TABS: { key: ActivityTab; label: string }[] = [
   { key: 'done', label: 'Concluídas' },
 ];
 
-export function ActivitiesPage() {
+type View = 'list' | CalendarView;
+
+export function ActivitiesPage({ initialView = 'list' }: { initialView?: View }) {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);
+  const [view, setView] = useState<View>(initialView);
   const [tab, setTab] = useState<ActivityTab>('open');
   const [kind, setKind] = useState<string>();
   const [owner, setOwner] = useState<string>();
-  const list = useQuery<SalesActivityRow>('activities_list', {});
+  const query = useQuery<SalesActivityRow>('activities_list', {});
+  const [editing, setEditing] = useState<EditableActivity | null>(null);
+  const list = query;
   const columns = useActivityColumns(true);
   const [creating, setCreating] = useState(false);
   const { run, busy } = useRun();
-  useRefetchOnChange(list);
+  useRefetchOnChange(query);
 
   const now = new Date();
   const counts = Object.fromEntries(TABS.map((t) => [t.key, list.rows.filter((r) => inActivityTab(r, t.key, now)).length]));
   const rows = list.rows.filter((r) => inActivityTab(r, tab, now) && (!kind || r.kind === kind) && (!owner || r.owner_name === owner));
   const owners = [...new Set(list.rows.map((r) => r.owner_name).filter(Boolean))] as string[];
 
-  const fallback = queryFallback(list, 'Atividades');
+  const fallback = queryFallback(query, 'Atividades');
   if (fallback) return fallback;
 
   const empty = (
@@ -53,11 +60,22 @@ export function ActivitiesPage() {
       <PageHeader
         title="Atividades"
         extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-            Nova atividade
-          </Button>
+          <>
+            <Segmented
+              value={view}
+              onChange={(v) => setView(v as View)}
+              options={[{ value: 'list', label: 'Lista' }, { value: 'week', label: 'Semana' }, { value: 'month', label: 'Mês' }]}
+            />
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+              Nova atividade
+            </Button>
+          </>
         }
       />
+      {view !== 'list' ? (
+        <ActivityCalendar rows={query.rows} view={view} onOpen={setEditing} />
+      ) : (
+        <>
       <ListSegmentTabs tabs={TABS.map((t) => ({ key: t.key, label: counts[t.key] ? `${t.label} · ${counts[t.key]}` : t.label }))} active={tab} onChange={(k) => setTab(k as ActivityTab)} />
       <Space wrap>
         <Select allowClear placeholder="Tipo: todos" style={{ minWidth: 160 }} value={kind} onChange={setKind} options={Object.entries(ACTIVITY_KIND_LABEL).map(([value, label]) => ({ value, label }))} />
@@ -67,7 +85,7 @@ export function ActivitiesPage() {
         rows.length ? (
           <div style={{ display: 'grid', gap: 8 }}>
             {rows.map((r) => (
-              <RowCard key={r.id}>
+              <RowCard key={r.id} onClick={() => setEditing(r)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, color: token.colorTextSecondary }}>
                   <ActivityKind kind={r.kind} />
                   <span style={{ color: isOverdue(r, now) ? token.colorError : undefined }}>{r.done_at ? `Concluída ${formatDateTimeShort(r.done_at)}` : formatDateTimeShort(r.due_at)}</span>
@@ -76,6 +94,7 @@ export function ActivitiesPage() {
                   <Checkbox
                     checked={!!r.done_at}
                     disabled={!!busy}
+                    onClick={(e) => e.stopPropagation()}
                     onChange={(e) => run('set_activity_done', { id: r.id, done_at: e.target.checked ? new Date().toISOString() : null })}
                   >
                     {r.subject}
@@ -95,14 +114,22 @@ export function ActivitiesPage() {
         <Panel padded={false} style={{ overflow: 'hidden' }}>
           <Table
             rowKey="id"
-            columns={[...columns.slice(0, 4), { title: 'Contato', dataIndex: 'contact_name', render: (v: string | null) => v ?? '—' }, ...columns.slice(4)]}
+            columns={[
+              ...columns.slice(0, 4),
+              { title: 'Contato', dataIndex: 'contact_name', render: (v: string | null) => v ?? '—' },
+              ...columns.slice(4),
+              { title: '', key: 'edit', width: 56, render: (_, r) => <Button type="text" aria-label={`Editar ${r.subject}`} icon={<EditOutlined />} onClick={() => setEditing(r)} /> },
+            ]}
             dataSource={rows}
             pagination={false}
             locale={{ emptyText: <div style={{ color: token.colorText }}>{empty}</div> }}
           />
         </Panel>
       )}
+        </>
+      )}
       <ActivityForm open={creating} onClose={() => setCreating(false)} />
+      <ActivityEditDrawer record={editing} onClose={() => setEditing(null)} />
     </Space>
   );
 }

@@ -3,6 +3,7 @@ import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Swi
 import { UploadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, navigateApp, toast } from '@flutics/sdk';
+import { DuplicateWarning } from './DuplicateWarning';
 import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, parseCsv, useOptions } from '../flutics-ui';
 import {
   ACCOUNT_STATUS_LABEL,
@@ -48,8 +49,13 @@ const pick = <T extends object>(row: T | undefined, keys: readonly string[]) =>
   row && (Object.fromEntries(keys.map((k) => [k, (row as Record<string, unknown>)[k]])) as Record<string, unknown>);
 
 export function AccountForm({ open, onClose, record }: Editing<AccountValues>) {
+  const [form] = Form.useForm<AccountValues>();
+  const legal = Form.useWatch('legal_name', form);
+  const trade = Form.useWatch('trade_name', form);
+  const taxId = Form.useWatch('tax_id', form);
   return (
     <FormDrawer<AccountValues>
+      form={form}
       open={open}
       onClose={onClose}
       recordId={record?.id}
@@ -63,6 +69,7 @@ export function AccountForm({ open, onClose, record }: Editing<AccountValues>) {
         if (!record) navigateApp(`/empresas/${id}`);
       }}
     >
+      <DuplicateWarning kind="companies" enabled={open} excludeId={record?.id} values={{ legal_name: legal, trade_name: trade, tax_id: taxId }} />
       <Form.Item name="legal_name" label="Razão social ou nome" rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={240} autoFocus />
       </Form.Item>
@@ -125,8 +132,14 @@ const CONTACT_FIELDS = ['full_name', 'job_title', 'email', 'phone', 'whatsapp', 
 export function ContactForm({ open, onClose, record }: Editing<ContactValues>) {
   const accounts = useAccountOptions(open && !record);
   const linkId = useMemo(() => crypto.randomUUID(), [open]);
+  const [form] = Form.useForm<ContactValues>();
+  const name = Form.useWatch('full_name', form);
+  const email = Form.useWatch('email', form);
+  const phone = Form.useWatch('phone', form);
+  const whatsapp = Form.useWatch('whatsapp', form);
   return (
     <FormDrawer<ContactValues>
+      form={form}
       open={open}
       onClose={onClose}
       recordId={record?.id}
@@ -142,6 +155,7 @@ export function ContactForm({ open, onClose, record }: Editing<ContactValues>) {
         if (!record) navigateApp(`/contatos/${id}`);
       }}
     >
+      <DuplicateWarning kind="contacts" enabled={open} excludeId={record?.id} values={{ name, email, phone, whatsapp }} />
       <Form.Item name="full_name" label="Nome completo" rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={200} autoFocus />
       </Form.Item>

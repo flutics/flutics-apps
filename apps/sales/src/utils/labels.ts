@@ -107,7 +107,7 @@ export const ORDER_STATUS_TONE: Record<string, Tone> = {
   cancelled: 'danger',
 };
 
-export const QUOTE_STATUS_TONE: Record<string, Tone> = { draft: 'neutral', sent: 'info', accepted: 'success', declined: 'danger' };
+export const QUOTE_STATUS_TONE: Record<string, Tone> = { draft: 'neutral', sent: 'info', accepted: 'success', declined: 'danger', expired: 'warning' };
 
 export const SOURCE_LABEL: Record<string, string> = {
   inbox: 'Inbox',
@@ -232,4 +232,11 @@ export const MOVEMENT_KIND_LABEL: Record<string, string> = {
   ship: 'Expedição',
   count: 'Contagem',
   reserve: 'Reserva',
+};
+export const LOST_REASON_LABEL: Record<string, string> = {
+  price: 'Preço acima do esperado',
+  competitor: 'Fechou com concorrente',
+  no_response: 'Cliente parou de responder',
+  cancelled: 'Projeto cancelado ou adiado',
+  other: 'Outro motivo',
 };
