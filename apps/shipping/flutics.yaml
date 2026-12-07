@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.1.7
+version: 0.1.8
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -189,6 +189,22 @@ tables:
     indexes: [[stage, owner], [due_date]]
     rls:
       select: "has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('shipping') or has_group('ops-admin')"
+      update: "has_group('shipping') or has_group('ops-admin')"
+      delete: "has_group('shipping') or has_group('ops-admin')"
+
+  shipment_lines:
+    columns:
+      shipment_id: { type: ref, table: shipments, required: true, on_delete: cascade }
+      sales_order_line_id: { type: uuid, required: true }
+      qty: { type: "numeric(18,4)", required: true, min: 0.0001 }
+      weight_g: { type: int, min: 0 }
+      amount_minor: { type: bigint, default: 0, min: 0 }
+    indexes: [[shipment_id], [sales_order_line_id]]
+    hooks:
+      - "create unique index if not exists shipment_lines_uq on {schema}.shipment_lines (shipment_id, sales_order_line_id) where deleted_at is null"
+    rls:
+      select: "has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('finance')"
       insert: "has_group('shipping') or has_group('ops-admin')"
       update: "has_group('shipping') or has_group('ops-admin')"
       delete: "has_group('shipping') or has_group('ops-admin')"
@@ -392,6 +408,21 @@ actions:
       destination_uf: { optional: true, description: UF de destino. }
     rate_limit: 60/min
 
+  - id: save_shipment_line
+    description: Liga uma linha de pedido de venda a uma remessa (qtd, peso em gramas e valor da linha em centavos, usados para ratear o frete). Para criar, informe um UUID novo em id.
+    kind: merge_data
+    upsert: true
+    require: shipping
+    table: shipment_lines
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      shipment_id: { description: Remessa. }
+      sales_order_line_id: { description: Linha do pedido de venda (id de order_lines_v1 em Vendas). }
+      qty: { description: Quantidade enviada nesta remessa. }
+      weight_g: { optional: true, description: "Peso total desta linha na remessa, em gramas; sem peso em todas as linhas, o frete é rateado pelo valor." }
+      amount_minor: { optional: true, description: "Valor da linha enviada, em centavos (base do rateio sem peso)." }
+    rate_limit: 60/min
+
   - id: move_shipment
     description: Move uma remessa para outra etapa e registra no histórico.
     kind: transaction
@@ -430,6 +461,8 @@ actions:
       progress: { optional: true, description: Avanço de 0 a 100. }
       flag: { optional: true, description: Prioridade. }
       custom: { optional: true, description: Campos personalizados. }
+      freight_minor: { optional: true, description: Frete em centavos. }
+      weight_g: { optional: true, description: Peso total em gramas. }
     rate_limit: 120/min
 
   - id: save_stage
@@ -669,6 +702,36 @@ exports:
       delivered_at: timestamp
       issue: text
       updated_at: timestamp
+
+  - name: shipment_line_freight_v1
+    description: Frete de cada remessa rateado por linha de pedido. Base = peso se todas as linhas da remessa têm peso; senão valor da linha; senão quantidade. O resto do arredondamento vai para a linha de maior base, e a soma fecha com o frete da remessa.
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      with b as (
+        select sl.id, sl.shipment_id, sl.sales_order_line_id, sl.qty, t.freight_minor,
+               case when bool_and(coalesce(sl.weight_g, 0) > 0) over w then 'weight'
+                    when sum(sl.amount_minor) over w > 0 then 'revenue' else 'quantity' end as basis,
+               case when bool_and(coalesce(sl.weight_g, 0) > 0) over w then sl.weight_g::numeric
+                    when sum(sl.amount_minor) over w > 0 then sl.amount_minor::numeric else sl.qty end as base
+        from shipment_lines sl join shipments t on t.id = sl.shipment_id and t.deleted_at is null
+        where sl.deleted_at is null
+        window w as (partition by sl.shipment_id)
+      ), a as (
+        select b.*, floor(b.freight_minor * b.base / nullif(sum(b.base) over (partition by b.shipment_id), 0))::bigint as part
+        from b
+      )
+      select a.id as shipment_line_id, a.shipment_id, a.sales_order_line_id, a.qty, a.basis,
+             a.part + case when row_number() over (partition by a.shipment_id order by a.base desc, a.id) = 1
+                           then a.freight_minor - sum(a.part) over (partition by a.shipment_id) else 0 end as freight_minor
+      from a
+    columns:
+      shipment_line_id: uuid
+      shipment_id: uuid
+      sales_order_line_id: uuid
+      qty: number
+      basis: text
+      freight_minor: bigint
 
   - name: shipping_health_v1
     description: Sinais de saúde da área para o Centro de comando, com nome único para importação.
