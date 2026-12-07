@@ -13,7 +13,6 @@ import {
   isDarkToken,
 } from '../flutics-ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
-import { syncAllOrderPayments } from '../utils/orderPayments';
 
 const standalone = typeof window !== 'undefined' && window.parent === window;
 
@@ -29,10 +28,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [newInvoice, setNewInvoice] = useState(false);
 
-  // Best effort: users without the finance group are refused and the sync simply retries next session.
-  useEffect(() => {
-    syncAllOrderPayments().catch((e) => console.warn('order payment sync skipped', e));
-  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

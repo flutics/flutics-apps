@@ -15,6 +15,7 @@ ITEM=$(qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$SKU\")|
 bal() { qry inventory item_balances "{\"item_id\":\"$ITEM\"}" | jq -r "select(.location_code!=null)|\"\(.on_hand)/\(.reserved)\"" | head -1; }
 mv() { act inventory post_movement "{\"kind\":\"$1\",\"item_id\":\"$ITEM\",$2,\"client_ref\":\"$(uuid)\"}"; }
 
+ensure_email_from
 echo "== E1 sending a purchase draft needs no explicit recipients"
 SUP=$(uuid); SUPN="Forn Aud $T"
 act inventory save_supplier "{\"id\":\"$SUP\",\"name\":\"$SUPN\"}" >/dev/null

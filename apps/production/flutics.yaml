@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.2.0
+version: 0.2.1
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -189,6 +189,16 @@ tables:
       # One open work order per order line; cancelled ones free the line again.
       - "create unique index if not exists work_orders_line_uq on {schema}.work_orders (sales_order_line_id) where sales_order_line_id is not null and deleted_at is null and stage <> 'cancelada'"
       - "create sequence if not exists {schema}.seq_op"
+      - |
+        -- Exclusive twin of the shared lock Inventory's stock_movements trigger takes for a consumption on the line (same key); held until this transaction ends.
+        create or replace function {schema}.lock_line_consumption(p_id uuid) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_key text;
+        begin
+          select coalesce(sales_order_line_id::text, id::text) into v_key from {schema}.work_orders where id = p_id;
+          if v_key is null then return false; end if;
+          perform pg_advisory_xact_lock(hashtextextended(v_key, 0));
+          return true;
+        end; $$;
       - |
         create or replace function {schema}.trg_work_order_before() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         declare v_labor bigint; v_machine bigint; v_over bigint;
@@ -844,6 +854,10 @@ actions:
       id: { type: uuid, required: true, description: Id da ordem. }
       materials_cost_minor: { type: bigint, required: true, description: "Custo dos materiais consumidos, como mostrado por work_order_cost." }
     assertions:
+      - id: consumption_settled
+        # Waits for any consumption on this line still being committed (shared lock in Inventory's stock_movements trigger); the checks below then see it.
+        sql: "select lock_line_consumption(:id)"
+        error: { code: BAD_STATE, message: "Não foi possível conferir o consumo de material." }
       - id: is_in_qc
         sql: "select exists (select 1 from work_orders where id = :id and stage = 'inspecao' and produced_qty > 0 and deleted_at is null)"
         error: { code: BAD_STATE, message: "Só uma ordem em inspeção, com produção apurada, pode ser concluída." }
