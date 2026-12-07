@@ -1,11 +1,15 @@
 import { useMemo, useState } from 'react';
-import { Button, Segmented, Table } from 'antd';
-import { CheckOutlined } from '@ant-design/icons';
+import { Button, DatePicker, Form, Input, Segmented, Table } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
+import { CheckOutlined, PlusOutlined } from '@ant-design/icons';
+import { action, toast, useQuery } from '@flutics/sdk';
+import { FormDrawer, MoneyInput, friendlyError, notifyChanged, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { formatDatePt } from '../utils/labels';
-import { DEMO_BILLS, type Bill } from './payablesDemo';
+
+type Bill = { id: string; supplier: string; document: string | null; category: string | null; due: string; amount_minor: number; paid_on: string | null };
 
 type Filter = 'open' | 'late' | 'week' | 'paid';
 
@@ -24,8 +28,11 @@ function situation(b: Bill, now: string): { label: string; tone: 'success' | 'da
 }
 
 export function PayablesPage() {
-  const [bills, setBills] = useState(DEMO_BILLS);
+  const result = useQuery<Bill>('bills_list');
+  useRefetchOnChange(result);
+  const bills = useMemo(() => result.rows.map((b) => ({ ...b, amount_minor: Number(b.amount_minor), due: String(b.due).slice(0, 10), paid_on: b.paid_on ? String(b.paid_on).slice(0, 10) : null })), [result.rows]);
   const [filter, setFilter] = useState<Filter>('open');
+  const [creating, setCreating] = useState(false);
   const now = today();
   const weekEnd = addDays(now, 7);
 
@@ -40,11 +47,23 @@ export function PayablesPage() {
     return [...pick].sort((a, b) => a.due.localeCompare(b.due));
   }, [bills, filter, now]);
 
-  const pay = (id: string) => setBills((all) => all.map((b) => (b.id === id ? { ...b, paid_on: now } : b)));
+  const pay = async (id: string) => {
+    try {
+      await action('pay_bill', { id, paid_on: now });
+      toast('Pagamento registrado');
+      notifyChanged();
+    } catch (e) {
+      toast(friendlyError(e));
+    }
+  };
+
+  const fallback = queryFallback(result, 'Contas a pagar');
+  if (fallback) return fallback;
 
   return (
     <>
-      <PageHeader title="Contas a pagar" subtitle="Contas de fornecedores e despesas, por vencimento." />
+      <PageHeader title="Contas a pagar" subtitle="Contas de fornecedores e despesas, por vencimento." extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Nova conta</Button>} />
+      <NewBillDrawer open={creating} onClose={() => setCreating(false)} />
       <MetricStrip
         items={[
           { label: 'Total a pagar', value: formatMinor(sum(open)) },
@@ -90,5 +109,41 @@ export function PayablesPage() {
         />
       </Panel>
     </>
+  );
+}
+
+function NewBillDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <FormDrawer<{ supplier: string; document?: string; category?: string; due_date: Dayjs; amount_minor: number; notes?: string }>
+      open={open}
+      onClose={onClose}
+      title="Nova conta a pagar"
+      submitLabel="Lançar conta"
+      initialValues={{ due_date: dayjs() }}
+      onSubmit={async (v, id) => {
+        await action('save_bill', { id, ...v, due_date: v.due_date.format('YYYY-MM-DD'), amount_minor: Number(v.amount_minor) });
+        toast('Conta lançada');
+        notifyChanged();
+      }}
+    >
+      <Form.Item name="supplier" label="Fornecedor" rules={[{ required: true, whitespace: true }]}>
+        <Input maxLength={240} autoFocus />
+      </Form.Item>
+      <Form.Item name="document" label="Documento">
+        <Input maxLength={120} placeholder="NF 1234" />
+      </Form.Item>
+      <Form.Item name="category" label="Categoria">
+        <Input maxLength={80} />
+      </Form.Item>
+      <Form.Item name="due_date" label="Vencimento" rules={[{ required: true }]}>
+        <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} />
+      </Form.Item>
+      <Form.Item name="amount_minor" label="Valor" rules={[{ required: true, type: 'number', min: 1, message: 'Informe o valor' }]}>
+        <MoneyInput />
+      </Form.Item>
+      <Form.Item name="notes" label="Observações">
+        <Input.TextArea maxLength={2000} rows={2} />
+      </Form.Item>
+    </FormDrawer>
   );
 }
