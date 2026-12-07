@@ -11,6 +11,7 @@ const desktopViews = [
   { name: 'item-status', hash: `#/pedidos/${ORDER_ID}/itens/${LINE1_ID}` },
   { name: 'leads', hash: '#/leads' },
   { name: 'pipeline', hash: '#/pipeline' },
+  { name: 'relatorios', hash: '#/relatorios' },
   { name: 'empresas', hash: '#/empresas' },
   { name: 'empresa', hash: `#/empresas/${ACCOUNT_ID}` },
   { name: 'contatos', hash: '#/contatos' },
@@ -79,6 +80,7 @@ for (const theme of ['light', 'dark'] as const) {
 
   for (const { name, hash } of [
     { name: 'pedidos', hash: '#/' },
+    { name: 'relatorios', hash: '#/relatorios' },
     { name: 'empresas', hash: '#/empresas' },
     { name: 'contatos', hash: '#/contatos' },
   ]) {
