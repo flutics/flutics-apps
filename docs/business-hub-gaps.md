@@ -91,3 +91,23 @@ Gaps and limits:
 8. **No complete flag yet.** Core does not compare visible cost rows with `cost_runs` totals, so a user whose RLS hides rows is refused (`requires: [finance]`), not warned. Months with no spend or no revenue write no rows and say so in `cost_runs.note`.
 9. **Metrics are for finance and ops-admin.** `line_facts` rows are finance and ops-admin only, so a plain sales user who calls `revenue` gets 0 rather than a refusal (core enforces `requires`, not row visibility). A sales-facing revenue view needs its own non-cost table.
 10. **`clear_sample_data` does not clear** `fixed_costs`, `cost_entries`, `cost_runs` or `line_facts`; the next Atualizar rebuilds `line_facts` from the orders left, but demo fixed costs stay until finance deletes them.
+
+## CRM audit: lead to customer to quote to order
+
+Walked end to end against a local server (lead, qualify, convert, quote, send, decline or accept, order, activities). Ranked by value to a small business.
+
+| # | Finding | Status |
+| --- | --- | --- |
+| C1 | Converting a lead always created a new company and contact, so a repeat enquiry split one customer in two. | Fixed: reuses a company with the same name and a contact with the same email |
+| C2 | Conversion dropped the lead's interest and next step, and left no task, so a converted deal could sit untouched. | Fixed: a note with the enquiry and a follow-up task due in 2 days, both linked to company, contact and deal |
+| C3 | A deal could be lost with no reason through the API (only the screen asked), and kept 25% weight after loss or win. | Fixed: the database refuses loss without a reason; won sets 100%, lost 0%, reopening restores 25% |
+| C4 | Sending a quote left the deal at lead or qualified. | Fixed: sending moves an early deal to proposal |
+| C5 | Accepting a quote left the company as prospect forever. | Fixed: an accepted quote makes the prospect an active customer |
+| C6 | A discarded lead could never come back. | Fixed: Reabrir returns it to new |
+| C7 | Contacts CSV import, duplicate merge for companies and contacts (also gap 8). | Open: needs new screens |
+| C8 | Activities cannot be edited, rescheduled or deleted after they are logged; no calendar or reminder (gap 9). | Open: needs an edit drawer and calendar view |
+| C9 | A quote past its validity date can still be accepted. The pipeline flags it, but nothing stops it and a sent quote cannot be revised. | Open: needs a "revise quote" flow on Quote detail |
+| C10 | A declined quote leaves the deal open with no prompt to follow up or mark it lost. | Open: needs a prompt on Quote detail |
+| C11 | Saving a company or contact by hand does not warn about a same-name or same-email record. | Open: needs a warning in the form, then merge (C7) |
+
+Behavior test: `tests/behavior/sales-crm-flow.sh`.

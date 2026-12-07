@@ -99,7 +99,8 @@ export function LeadsPage() {
               key: 'act',
               align: 'right',
               render: (_: unknown, r) => {
-                if (r.status === 'converted' || r.status === 'discarded') return <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.received_days_ago} dias atrás</span>;
+                if (r.status === 'discarded') return <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'new')} aria-label={`Reabrir ${r.company}`}>Reabrir</Button>;
+                if (r.status === 'converted') return <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.received_days_ago} dias atrás</span>;
                 return (
                   <span style={{ display: 'inline-flex', gap: 8 }}>
                     {r.status === 'new' && <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'contacted')} aria-label={`Marcar ${r.company} como em contato`}>Em contato</Button>}
