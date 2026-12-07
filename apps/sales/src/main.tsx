@@ -1,4 +1,6 @@
 import { AppShell } from './layout/AppShell';
+import { OverviewDetailPage } from './pages/overview/OverviewDetailPage';
+import { OverviewPage } from './pages/overview/OverviewPage';
 import { useAppRoute } from '@flutics/sdk';
 import { ReportsPage } from './pages/ReportsPage';
 import { LeadsPage } from './pages/LeadsPage';
@@ -39,6 +41,9 @@ function Router() {
 
   if (p === '/pipeline/lista') return <PipelinePage view="list" />;
   if (p === '/pipeline' || p.startsWith('/pipeline/')) return <PipelinePage view="board" />;
+  const overviewMatch = p.match(/^\/acompanhamento\/([^/]+)\/?$/);
+  if (overviewMatch) return <OverviewDetailPage orderId={decodeSeg(overviewMatch[1])} />;
+  if (p === '/acompanhamento') return <OverviewPage />;
   if (p === '/relatorios') return <ReportsPage />;
   if (p === '/leads') return <LeadsPage />;
   if (p === '/atividades' || p.startsWith('/atividades/')) return <ActivitiesPage />;
