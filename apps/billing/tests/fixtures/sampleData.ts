@@ -162,7 +162,7 @@ export const SAMPLE = {
       legal_name: 'Hotel Serra Azul Ltda',
       trade_name: 'Hotel Serra Azul',
       tax_id: '12.345.678/0001-90',
-      email: 'financeiro@example.com.br',
+      email: 'financeiro@example.com',
       phone: '+55 41 98888-2100',
       payment_terms: '30/60/90',
       notes: null,
