@@ -129,6 +129,9 @@ export { initials } from '../flutics-ui';
 // Server raises a few English messages from triggers; show them in pt-BR.
 const ERROR_PT: [RegExp, string][] = [
   [/insufficient stock/i, 'Saldo insuficiente no local de saída.'],
+  [/stock reserved/i, 'Saldo reservado para pedidos: libere a reserva antes de dar baixa ou transferir.'],
+  [/same location/i, 'Escolha locais de saída e de entrada diferentes.'],
+  [/reason required/i, 'Informe o motivo do ajuste ou da contagem.'],
   [/to_location required/i, 'Informe o local de entrada.'],
   [/from_location required/i, 'Informe o local de saída.'],
   [/locations required/i, 'Informe os locais de saída e de entrada.'],

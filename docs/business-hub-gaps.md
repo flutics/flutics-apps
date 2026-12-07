@@ -111,3 +111,25 @@ Walked end to end against a local server (lead, qualify, convert, quote, send, d
 | C11 | Saving a company or contact by hand does not warn about a same-name or same-email record. | Open: needs a warning in the form, then merge (C7) |
 
 Behavior test: `tests/behavior/sales-crm-flow.sh`.
+
+## ERP audit: purchase to stock to sale to cash
+
+Walked end to end against a local server built from core main, through `flutics action` and `flutics query`: purchase draft, approve, send, receive (partial, then complete, then over), stock, sales order, delivery, invoice in two installments, partial and full payment, reversal, void; payables (bill, pay); stock adjustments, transfers, counts and alerts; billing (over-invoicing, mismatched installments, overpayment, overdue). Ranked by value to a small business buyer.
+
+| # | Finding | Status |
+| --- | --- | --- |
+| E7 | **A fresh workspace cannot install the suite.** The apps import each other in two cycles: Sales and Billing (Order overview reads `billing.order_payments_v1`, Billing reads `sales.order_lines_v2`), and Inventory, Billing and Sales (receipt bill `billing.bill_receipt_v1`, then the Sales imports of Inventory). The platform refuses an import of an app that is not published yet, so every publish order fails and `publish_order.py --all` reports "import cycle". Workspaces that were built one app at a time keep working, so CI on main does not notice. | Open: needs the dependency direction changed (for example Billing pulling receipts and payments through exports that Inventory and Sales do not need to import). Until then a new workspace needs a hand-made first publish with those imports stubbed. |
+| E1 | "Enviar ao fornecedor" always failed with "nothing to update": the send action updated `sent_to` from an argument the screen never sends. | Fixed: the argument defaults to empty and the draft takes the supplier's contacts that receive drafts |
+| E2 | A manual Saída or Transferência could take stock that orders had reserved (20 reserved, 25 on hand, issue 20 left 5 on hand and 20 reserved), so the next shipment failed or the order oversold. | Fixed: the database refuses a manual issue or transfer that leaves less than the reserved quantity; shipments and assembly still consume their own reservation |
+| E5 | A bill entered by mistake could not be removed, only paid. | Fixed: Cancelar conta on Contas a pagar (`void_bill`); only an open bill can be cancelled, a cancelled bill cannot be paid or rewritten |
+| E6 | Faturas showed no overdue signal: the list read "Emitida" for an invoice with an installment 3 months late. | Fixed: the list shows "Vencida · valor" with the past-due amount net of partial payments (`overdue_minor`) |
+| E4 | A count or an adjustment could be posted with no reason, which leaves no audit trail for a hand-set balance. | Fixed: both need a reason, in the form and in the database |
+| E3 | A transfer from a location to itself was accepted and wrote a ledger line. | Fixed: refused |
+| E8 | Bill, approve, pay: there is no approval step. Whoever enters a bill can pay it. | Open: needs a policy (who approves, from what amount) and an approver view |
+| E9 | No credit notes. A paid invoice can only be corrected by reversing every payment and then voiding; there is no partial credit or refund record. | Open: needs a credit note document, its effect on balance and aging, and a dialog on Fatura |
+| E10 | Low-stock alerts are raised only when a movement happens. An item whose minimum is set above its stock (12 below minimum on the Estoque KPIs, 2 alerts) raises nothing until it moves; Reposição covers it by hand. | Open: raise or refresh the alert when an item is saved |
+| E11 | A purchase line accepts a receipt above the ordered quantity with no warning. | Open: needs a decision (refuse, or accept with a note) |
+| E12 | Reversing a movement works only for transfers (the screen hides it elsewhere); a wrong receipt or issue is corrected with a count. | Open: needs per-kind reversal |
+| E13 | Callers outside the screens: confirming an order does not reserve, delivery does not issue stock and payment does not close the order. | Open: PR 35 (D1, D2, D8) |
+
+Behavior test: `tests/behavior/erp-audit-fixes.sh`. Checked and fine: over-invoicing is refused, installments must add up to the invoice total, overpayment is refused, a paid or partly paid invoice cannot be voided, a repeated payment key is idempotent, a receipt sets the item cost, and a partial receipt moves the draft to "partially received".
