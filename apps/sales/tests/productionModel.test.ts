@@ -1,62 +1,55 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_ORDERS } from '../src/pages/overview/demo';
-import { DEMO_WORK_ORDERS as WOS, TODAY } from '../src/pages/production/demo';
-import { RESOURCES, costOf, delayDays, filterWorkOrders, hoursInWeek, isLate, lineProduction, weekStarts, weeklyLoad, workOrderForLine } from '../src/pages/production/model';
+import { capacityGrid, delayDays, filterWorkOrders, isLate, mondayOf, toCost, toWorkOrder, unitMargin, weekStarts, type WorkOrderRow } from '../src/pages/production/model';
+
+const row = (o: Partial<WorkOrderRow> = {}): WorkOrderRow => ({
+  work_order_id: 'w1', number: 'OP-26-0001', title: 'Pendente Aurora', product: 'Pendente Aurora 40 cm', customer: 'Hotel Serra Azul', order_number: 'PV-26-0001',
+  sales_order_id: 'o1', sales_order_line_id: 'l1', stage: 'producao', qty: '10.0000', produced_qty: '0', scrap_qty: '0', due_date: null,
+  planned_start: '2026-11-02', planned_end: '2026-11-10', actual_start: '2026-11-03', actual_end: null, released_at: null, qc_at: null, created_at: '2026-11-01T10:00:00Z',
+  unit_cost_minor: null, cost_total_minor: null, line_total_minor: '2000000', line_qty: '10', ...o,
+});
 
 describe('production model', () => {
-  it('every make line has one work order and resale or bought lines have none', () => {
-    for (const o of DEMO_ORDERS) for (const l of o.lines) {
-      expect(workOrderForLine(WOS, l.id) !== null, `${o.number} ${l.product_code}`).toBe(l.make_policy === 'make');
-    }
-    expect(new Set(WOS.map((w) => w.order_line_id).filter(Boolean)).size).toBe(WOS.filter((w) => w.order_line_id).length);
+  it('maps stages to statuses and the line total to a unit price', () => {
+    expect(toWorkOrder(row({ stage: 'inspecao' })).status).toBe('qc');
+    expect(toWorkOrder(row({ stage: 'concluida' })).status).toBe('done');
+    expect(toWorkOrder(row()).line_unit_price_minor).toBe(200_000);
+    expect(toWorkOrder(row({ sales_order_id: null, line_total_minor: null, line_qty: null })).line_unit_price_minor).toBeNull();
   });
 
-  it('feeds the overview production stage: done work orders match the line, open ones leave it pending', () => {
-    for (const o of DEMO_ORDERS) for (const l of o.lines) {
-      const w = workOrderForLine(WOS, l.id);
-      if (!w) continue;
-      const p = lineProduction(w);
-      expect(p.finished_qty, `${o.number} ${l.product_code}`).toBe(l.finished_qty);
-      expect(p.finished_at?.slice(0, 10) ?? null).toBe(l.finished_at?.slice(0, 10) ?? null);
-    }
-  });
-
-  it('cost per unit of finished work orders is close to the product cost the overview uses', () => {
-    for (const w of WOS.filter((x) => x.status === 'done')) {
-      const line = DEMO_ORDERS.flatMap((o) => o.lines).find((l) => l.id === w.order_line_id)!;
-      const c = costOf(w);
-      expect(c.total).toBe(c.materials + c.labor + c.machine);
-      expect(Math.abs(c.perUnit! / line.unit_cost_minor! - 1), w.number).toBeLessThan(0.15);
-    }
-  });
-
-  it('open work orders have no unit cost until something is produced, and reserved stock is not cost', () => {
-    const planned = WOS.find((w) => w.status === 'planned')!;
-    expect(costOf(planned)).toMatchObject({ total: 0, perUnit: null });
-    expect(costOf(planned).reservedValue).toBeGreaterThan(0);
+  it('reads cost rows and computes the unit margin only with price and cost', () => {
+    const c = toCost({ frozen: true, produced_qty: '10', materials_minor: '30000', labor_minor: '9000', machine_minor: '4500', overhead_minor: '2500', total_minor: '46000', unit_cost_minor: '4600' })!;
+    expect(c).toMatchObject({ total: 46000, perUnit: 4600, frozen: true });
+    expect(unitMargin(200_000, c.perUnit)).toBe(195_400);
+    expect(unitMargin(null, 4600)).toBeNull();
+    expect(unitMargin(200_000, null)).toBeNull();
+    expect(toCost(undefined)).toBeNull();
   });
 
   it('flags only open work orders past their planned end as late', () => {
-    expect(WOS.filter((w) => isLate(w, TODAY)).map((w) => w.status)).toEqual(['qc']);
-    expect(delayDays(WOS.find((w) => w.status === 'qc')!, TODAY)).toBe(2);
-  });
-
-  it('spreads planned hours across weeks without losing any', () => {
-    const w = WOS.find((x) => x.status === 'in_production')!;
-    const weeks = weekStarts('2026-11-02', 20);
-    for (const r of RESOURCES) {
-      const planned = w.planned_hours.find((h) => h.resource === r.key)!.hours;
-      expect(weeks.reduce((s, wk) => s + hoursInWeek(w, r.key, wk), 0)).toBeCloseTo(planned, 6);
-    }
-    expect(weeklyLoad(WOS, weekStarts(TODAY, 4))[1].cells[0].pct).toBeGreaterThan(1);
+    const w = toWorkOrder(row());
+    expect(isLate(w, '2026-11-11')).toBe(true);
+    expect(isLate(w, '2026-11-10')).toBe(false);
+    expect(isLate(toWorkOrder(row({ stage: 'concluida', actual_end: '2026-11-12' })), '2026-12-01')).toBe(false);
+    expect(delayDays(w, '2026-11-12')).toBe(2);
+    expect(delayDays(toWorkOrder(row({ stage: 'concluida', actual_end: '2026-11-08' })), '2026-12-01')).toBe(-2);
   });
 
   it('filters by status, product, late and text', () => {
+    const a = toWorkOrder(row());
+    const b = toWorkOrder(row({ work_order_id: 'w2', number: 'OP-26-0002', product: 'Arandela Lis', customer: 'Studio Vereda', stage: 'planejada', planned_end: '2027-01-01' }));
     const f = { status: 'all', q: '', product: '', lateOnly: false } as const;
-    expect(filterWorkOrders(WOS, f, TODAY)).toHaveLength(WOS.length);
-    expect(filterWorkOrders(WOS, { ...f, status: 'done' }, TODAY).every((w) => w.status === 'done')).toBe(true);
-    expect(filterWorkOrders(WOS, { ...f, lateOnly: true }, TODAY)).toHaveLength(1);
-    expect(filterWorkOrders(WOS, { ...f, q: 'hotel' }, TODAY).every((w) => w.customer === 'Hotel Serra Azul')).toBe(true);
-    expect(filterWorkOrders(WOS, { ...f, product: 'PL-DUN-60' }, TODAY).every((w) => w.product_code === 'PL-DUN-60')).toBe(true);
+    expect(filterWorkOrders([a, b], f, '2026-12-01')).toHaveLength(2);
+    expect(filterWorkOrders([a, b], { ...f, status: 'planned' }, '2026-12-01').map((w) => w.number)).toEqual(['OP-26-0002']);
+    expect(filterWorkOrders([a, b], { ...f, lateOnly: true }, '2026-12-01').map((w) => w.number)).toEqual(['OP-26-0001']);
+    expect(filterWorkOrders([a, b], { ...f, q: 'vereda' }, '2026-12-01').map((w) => w.number)).toEqual(['OP-26-0002']);
+    expect(filterWorkOrders([a, b], { ...f, product: 'Arandela Lis' }, '2026-12-01')).toHaveLength(1);
+  });
+
+  it('builds the capacity grid from logged hours per week', () => {
+    expect(mondayOf('2026-11-12')).toBe('2026-11-09');
+    const weeks = weekStarts('2026-11-09', 2);
+    expect(weeks).toEqual(['2026-11-09', '2026-11-16']);
+    const [r] = capacityGrid([{ key: 'cut', name: 'Corte', weekly_hours: '40', week: '2026-11-09', hours: '50' }, { key: 'cut', name: 'Corte', weekly_hours: '40', week: null, hours: '0' }], weeks);
+    expect(r.cells.map((c) => [c.hours, c.pct])).toEqual([[50, 1.25], [0, 0]]);
   });
 });
