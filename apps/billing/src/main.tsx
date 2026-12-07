@@ -8,6 +8,7 @@ import { ClientDetailPage } from './pages/ClientDetailPage';
 import { PaymentsPage } from './pages/PaymentsPage';
 import { ImportPage } from './pages/ImportPage';
 import { InvoiceFromOrderPage } from './pages/InvoiceFromOrderPage';
+import { PayablesPage } from './pages/PayablesPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 function decodeSeg(seg: string): string {
@@ -33,6 +34,7 @@ function Router() {
 
   if (p === '/faturas' || p.startsWith('/faturas/')) return <InvoicesPage />;
   if (p === '/clientes' || p.startsWith('/clientes/')) return <ClientsPage />;
+  if (p === '/pagar') return <PayablesPage />;
   if (p === '/pagamentos') return <PaymentsPage />;
   if (p === '/importar' || p.startsWith('/importar/')) return <ImportPage />;
   if (p === '/ajustes') return <SettingsPage />;
