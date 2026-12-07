@@ -2,7 +2,8 @@
 export type Bill = { id: string; supplier: string; document: string; category: string; due: string; amount_minor: number; paid_on: string | null };
 
 const day = (offset: number) => {
-  const d = new Date();
+  // Same calendar as the page: Brasília date, not UTC.
+  const d = new Date(`${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + offset);
   return d.toISOString().slice(0, 10);
 };
