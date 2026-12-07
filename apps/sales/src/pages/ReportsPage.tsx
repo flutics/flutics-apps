@@ -1,5 +1,6 @@
-import { Table, theme } from 'antd';
-import { useQuery } from '@flutics/sdk';
+import { useState } from 'react';
+import { Alert, Button, Table, theme } from 'antd';
+import { Metric, action, toast, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { PageHeader, Panel, queryFallback } from '../components/ui';
@@ -14,6 +15,102 @@ type Source = { source: string; won: number; lost: number };
 
 const MONTH_NAMES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const monthLabel = (ym: string) => MONTH_NAMES[Number(ym.slice(5, 7)) - 1] ?? ym;
+
+type ProfitRow = Record<'product_code' | 'state' | 'revenue' | 'cogs' | 'freight' | 'taxes' | 'gross_profit' | 'cac_spend' | 'contribution_profit', string | number>;
+const PROFIT_KEYS = ['revenue', 'cogs', 'freight', 'taxes', 'gross_profit', 'cac_spend', 'contribution_profit'] as const;
+
+/** First day of the month `offset` months from now, as YYYY-MM-DD. */
+function monthStart(offset: number) {
+  const m = new Date(new Date().getFullYear(), new Date().getMonth() + offset, 1);
+  return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
+/** Profit per product per state from the governed metrics (manifest `semantic:`); the API returns one row per month, summed here. */
+function ProfitPanel() {
+  const time = { from: monthStart(-11), to: monthStart(1), grain: 'month' as const }; // last 12 whole months, half-open
+  const thisMonth = { from: monthStart(0), to: monthStart(1), grain: 'month' as const };
+  const canQ = useQuery<{ finance: boolean }>('can_see_profit', {});
+  const profitQ = useQuery<ProfitRow>('metrics.query', { metrics: [...PROFIT_KEYS], group_by: ['product_code', 'state'], time, limit: 5000 });
+  const [busy, setBusy] = useState(false);
+  const refresh = async () => {
+    setBusy(true);
+    try {
+      await action('refresh_line_facts', {});
+      for (let offset = -11; offset <= 0; offset++) await action('metrics.cost_run', { period: monthStart(offset) }); // allocate every month the table shows
+      await profitQ.refetch();
+      toast('Lucro atualizado.', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Falha ao atualizar o lucro.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const byKey = new Map<string, Record<string, number | string>>();
+  for (const r of profitQ.rows) {
+    const key = `${r.product_code}|${r.state}`;
+    const acc = byKey.get(key) ?? { key, product_code: r.product_code, state: r.state };
+    for (const k of PROFIT_KEYS) acc[k] = Number(acc[k] ?? 0) + Number(r[k] ?? 0);
+    byKey.set(key, acc);
+  }
+  const rows = [...byKey.values()].sort((a, b) => Number(b.contribution_profit) - Number(a.contribution_profit));
+  const sum = (k: string) => rows.reduce((s, r) => s + Number(r[k] ?? 0), 0);
+  const money = { align: 'right' as const, onCell: () => ({ style: tabularNums }) };
+  const fmt = (v: number) => formatMinor(Number(v));
+  return (
+    <Panel
+      title="Lucro por produto e estado"
+      extra={canQ.rows[0]?.finance ? <Button size="small" loading={busy} onClick={refresh}>Atualizar</Button> : undefined}
+      padded={false}
+      style={{ overflow: 'hidden' }}
+    >
+      {profitQ.error ? (
+        <Alert type="warning" showIcon style={{ margin: 16 }} message="O lucro por produto e estado é do financeiro." description={profitQ.error.message} />
+      ) : (
+        <>
+          {profitQ.data?.truncated && <Alert type="warning" showIcon style={{ margin: 16 }} message="Resultado truncado: os totais abaixo estão incompletos." />}
+          <div style={{ display: 'flex', gap: 32, padding: '12px 16px', flexWrap: 'wrap' }}>
+            <Metric metric="order_count" label="Pedidos no mês" time={thisMonth} />
+            <Metric metric="new_customers" label="Clientes novos no mês" time={thisMonth} />
+          </div>
+          <Table
+            loading={profitQ.loading}
+            size="middle"
+            pagination={false}
+            scroll={{ x: 900 }}
+            rowKey="key"
+            dataSource={rows}
+            columns={[
+              { title: 'Produto', dataIndex: 'product_code' },
+              { title: 'Estado', dataIndex: 'state' },
+              { title: 'Receita', dataIndex: 'revenue', ...money, render: fmt },
+              { title: 'Custo (COGS)', dataIndex: 'cogs', ...money, render: fmt },
+              { title: 'Frete', dataIndex: 'freight', ...money, render: fmt },
+              { title: 'Impostos', dataIndex: 'taxes', ...money, render: fmt },
+              { title: 'Lucro bruto', dataIndex: 'gross_profit', ...money, render: fmt },
+              { title: 'Margem', key: 'margin', ...money, render: (_: unknown, r) => (Number(r.revenue) ? `${Math.round((Number(r.gross_profit) / Number(r.revenue)) * 100)}%` : '–') },
+              { title: 'CAC rateado', dataIndex: 'cac_spend', ...money, render: fmt },
+              { title: 'Lucro de contribuição', dataIndex: 'contribution_profit', ...money, render: fmt },
+            ]}
+            summary={() => (
+              <Table.Summary.Row>
+                <Table.Summary.Cell index={0} colSpan={2}>Total</Table.Summary.Cell>
+                {['revenue', 'cogs', 'freight', 'taxes', 'gross_profit'].map((k, i) => (
+                  <Table.Summary.Cell key={k} index={i + 2} align="right">{formatMinor(sum(k))}</Table.Summary.Cell>
+                ))}
+                <Table.Summary.Cell index={7} align="right">{sum('revenue') ? `${Math.round((sum('gross_profit') / sum('revenue')) * 100)}%` : '–'}</Table.Summary.Cell>
+                <Table.Summary.Cell index={8} align="right">{formatMinor(sum('cac_spend'))}</Table.Summary.Cell>
+                <Table.Summary.Cell index={9} align="right">{formatMinor(sum('contribution_profit'))}</Table.Summary.Cell>
+              </Table.Summary.Row>
+            )}
+          />
+          <div style={{ fontSize: 12, padding: '8px 16px 12px' }}>
+            Últimos 12 meses. CAC é o investimento de marketing rateado pela receita. Mão de obra e produção ainda não entram no lucro.
+          </div>
+        </>
+      )}
+    </Panel>
+  );
+}
 
 const pct = (a: number, b: number) => (a + b ? Math.round((a / (a + b)) * 100) : 0);
 
@@ -89,6 +186,7 @@ export function ReportsPage() {
           <Bars color={token.colorPrimary} rows={quoteFunnel.map((q) => ({ label: q.label, value: q.count }))} />
         </Panel>
       </div>
+      <ProfitPanel />
       <Panel title="Desempenho por vendedor" padded={false} style={{ overflow: 'hidden' }}>
         <Table
           loading={loading}

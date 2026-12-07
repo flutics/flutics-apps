@@ -139,6 +139,9 @@ export function useAction() {
   return { run: async () => table([]), loading: false, error: null };
 }
 
+export function Metric({ label, metric }: { label?: string; metric: string }) {
+  return <div>{label ?? metric}</div>;
+}
 export function toast() {}
 export function getUser() {
   return { id: 'u1', name: 'Marina Tavares', email: 'marina@lumina-bronze.example.com' };
