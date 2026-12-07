@@ -43,7 +43,7 @@ export type SalesAccountRow = {
   tax_id_type: 'cnpj' | 'cpf' | 'ein' | 'vat' | 'other' | 'none';
   tax_id: string | null;
   country: string;
-  segment: 'architect' | 'distributor' | 'contractor' | 'retail' | 'end_customer' | 'other';
+  segment: 'architect' | 'distributor' | 'contractor' | 'retail' | 'end_customer' | 'wholesale' | 'food_service' | 'services' | 'industry' | 'public_sector' | 'other';
   status: 'prospect' | 'active' | 'inactive';
   payment_terms: string | null;
   owner_name: string | null;
