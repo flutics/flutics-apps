@@ -9,9 +9,6 @@ toolchain: "2026.10"
 owners: [group:ops-admin]
 agent: all
 
-imports:
-  - billing.bill_receipt_v1
-
 sequences:
   - name: mc
     mask: "MC-{yy}-{0000}"
@@ -2073,6 +2070,31 @@ exports:
       overdue: int
       due_soon: int
       updated_at: timestamp
+
+  - name: receipts_v1
+    description: Recebimentos de minutas de compra com valor e vencimento, para Billing abrir a conta a pagar.
+    visibility: protected
+    share_with: [app:billing]
+    sql: |
+      -- shortcut: receipts before 2026-12-07 were billed by the old screen call and are skipped; drop the cutoff once no old bill can collide.
+      select m.id as movement_id, s.name as supplier, d.number as document, coalesce(d.currency, 'BRL') as currency,
+             round(m.qty * l.unit_price_minor)::bigint as amount_minor,
+             ((m.created_at at time zone 'America/Sao_Paulo')::date + coalesce(substring(s.payment_terms from '\d+')::int, 0)) as due_date,
+             m.created_at as received_at
+      from stock_movements m
+      join purchase_draft_lines l on l.id = m.purchase_draft_line_id and l.item_id = m.item_id and l.deleted_at is null
+      join purchase_drafts d on d.id = l.draft_id and d.deleted_at is null
+      join suppliers s on s.id = d.supplier_id
+      where m.kind = 'receipt' and m.deleted_at is null and m.created_at >= '2026-12-07'
+        and round(m.qty * l.unit_price_minor) > 0
+    columns:
+      movement_id: uuid
+      supplier: text
+      document: text
+      currency: text
+      amount_minor: bigint
+      due_date: date
+      received_at: timestamp
 
   - name: items_v1
     description: Itens de estoque para apps consumidores.

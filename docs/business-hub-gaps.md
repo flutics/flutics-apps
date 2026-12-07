@@ -62,7 +62,7 @@ Fixed since: D1 (recording a delivery in Sales now issues the stock and consumes
 
 Also fixed: D5 (invoice lines carry the product code, via `sales.order_lines_v2`), D6 (clear sample data deletes only rows created by the seed; a Sales install seeded before this change has no marker, so clearing deletes nothing there), D7 (segment list gains wholesale, food service, services, industry, public sector). Behavior test: `tests/behavior/sales-sample-billing-segment.sh`.
 
-Also fixed: D4 (receiving a draft line sets the item cost, moving average at the line price, and the receive dialog opens one payable per receipt through `billing.bill_receipt_v1`; behavior test `tests/behavior/inventory-receipt-cost-payable.sh`; the bill is created by the screen, so an API caller must call that action itself, and freight is not in the cost because drafts carry none) and D9 in part: `accept_quote` no longer needs `client_ref` (without one, a retry returns the quote's existing order), `save_bill` no longer needs `id`, `post_movement` is open to agents with confirmation, and every create-capable `save_*` action says its `id` must be a new UUID (the platform requires the key and cannot generate it). Still open: `snooze_conversation` and `close_conversation` in Inbox bind an optional `client_ref` in an assertion and fail without it; CLI sessions expiring after minutes is a core setting, not an app one. Behavior test: `tests/behavior/api-agent-traps.sh`.
+Also fixed: D4 (receiving a draft line sets the item cost, moving average at the line price, and each receipt opens one payable when Billing pulls `inventory.receipts_v1` (`bill_receipts`; behavior test `tests/behavior/inventory-receipt-cost-payable.sh`), and freight is not in the cost because drafts carry none) and D9 in part: `accept_quote` no longer needs `client_ref` (without one, a retry returns the quote's existing order), `save_bill` no longer needs `id`, `post_movement` is open to agents with confirmation, and every create-capable `save_*` action says its `id` must be a new UUID (the platform requires the key and cannot generate it). Still open: `snooze_conversation` and `close_conversation` in Inbox bind an optional `client_ref` in an assertion and fail without it; CLI sessions expiring after minutes is a core setting, not an app one. Behavior test: `tests/behavior/api-agent-traps.sh`.
 
 ## Business metrics (semantic layer)
 
@@ -118,7 +118,7 @@ Walked end to end against a local server built from core main, through `flutics 
 
 | # | Finding | Status |
 | --- | --- | --- |
-| E7 | **A fresh workspace cannot install the suite.** The apps import each other in two cycles: Sales and Billing (Order overview reads `billing.order_payments_v1`, Billing reads `sales.order_lines_v2`), and Inventory, Billing and Sales (receipt bill `billing.bill_receipt_v1`, then the Sales imports of Inventory). The platform refuses an import of an app that is not published yet, so every publish order fails and `publish_order.py --all` reports "import cycle". Workspaces that were built one app at a time keep working, so CI on main does not notice. | Open: needs the dependency direction changed (for example Billing pulling receipts and payments through exports that Inventory and Sales do not need to import). Until then a new workspace needs a hand-made first publish with those imports stubbed. |
+| E7 | **A fresh workspace could not install the suite.** Sales and Billing imported each other, and Inventory imported Billing, which imports Sales, which imports Inventory. The platform refuses an import of an app that is not published yet (`internal/core/apps.go` resolves every import against a live app; the manifest has no optional or deferred import), so no publish order worked and `publish_order.py --all` reported "import cycle". | Fixed: imports now run one way, see "Import graph" below. `scripts/fresh-install.sh` builds core from main, starts an empty workspace and publishes the whole suite in order (`BEHAVIOR=1` also runs `tests/behavior`). |
 | E1 | "Enviar ao fornecedor" always failed with "nothing to update": the send action updated `sent_to` from an argument the screen never sends. | Fixed: the argument defaults to empty and the draft takes the supplier's contacts that receive drafts |
 | E2 | A manual Saída or Transferência could take stock that orders had reserved (20 reserved, 25 on hand, issue 20 left 5 on hand and 20 reserved), so the next shipment failed or the order oversold. | Fixed: the database refuses a manual issue or transfer that leaves less than the reserved quantity; shipments and assembly still consume their own reservation |
 | E5 | A bill entered by mistake could not be removed, only paid. | Fixed: Cancelar conta on Contas a pagar (`void_bill`); only an open bill can be cancelled, a cancelled bill cannot be paid or rewritten |
@@ -133,3 +133,30 @@ Walked end to end against a local server built from core main, through `flutics 
 | E13 | Callers outside the screens: confirming an order does not reserve, delivery does not issue stock and payment does not close the order. | Open: PR 35 (D1, D2, D8) |
 
 Behavior test: `tests/behavior/erp-audit-fixes.sh`. Checked and fine: over-invoicing is refused, installments must add up to the invoice total, overpayment is refused, a paid or partly paid invoice cannot be voided, a repeated payment key is idempotent, a receipt sets the item cost, and a partial receipt moves the draft to "partially received".
+
+## Import graph
+
+Arrow = "imports from"; the number is how many exports the app imports. The graph has no cycle, so `publish_order.py --all` and `scripts/fresh-install.sh` can install a fresh workspace. Core has no optional or deferred import, so the rule is: **an app imports only apps below it** (inventory, shipping, marketing, production, sales, then billing, inbox and command-center). Data that has to flow upward goes through a call in the app that sits higher:
+
+- Receipts: Inventory exports the view `receipts_v1`; Billing pulls it with `bill_receipts` (one bill per stock movement, repeat-safe), run when Contas a pagar opens or by an API caller. Receipts before 2026-12-07 were billed by the old screen call and are skipped; receipts the old screen billed on or after that date, in a workspace that upgrades later, would be billed twice (void the duplicate).
+- Payments: Sales keeps `order_payments`; Billing's payment and reversal screens push the paid total with `sales.set_order_payment_v1` after `record_payment` / `reverse_payment`. A payment recorded through the API alone does not reach Sales until that call is made (same limit as E13); each browser session re-sends every order total once, which also fills orders paid before this change.
+
+```mermaid
+flowchart LR
+  billing["billing"] -->|1| inventory["inventory"]
+  billing["billing"] -->|3| sales["sales"]
+  command_center["command-center"] -->|1| billing["billing"]
+  command_center["command-center"] -->|2| inventory["inventory"]
+  command_center["command-center"] -->|1| legal["legal"]
+  command_center["command-center"] -->|1| marketing["marketing"]
+  command_center["command-center"] -->|1| people["people"]
+  command_center["command-center"] -->|2| production["production"]
+  command_center["command-center"] -->|2| sales["sales"]
+  command_center["command-center"] -->|2| shipping["shipping"]
+  inbox["inbox"] -->|5| sales["sales"]
+  production["production"] -->|1| inventory["inventory"]
+  sales["sales"] -->|9| inventory["inventory"]
+  sales["sales"] -->|1| marketing["marketing"]
+  sales["sales"] -->|11| production["production"]
+  sales["sales"] -->|1| shipping["shipping"]
+```
