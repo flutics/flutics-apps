@@ -7,6 +7,10 @@ import { buildQuoteHtml } from '../src/utils/quoteDocument';
 const header = { number: 'OR-0001', account_name: 'Loja <Aurora> & Filhos', contact_name: null, valid_until: '2026-12-31', currency: 'BRL', total_minor: 150000, notes: 'Entrega em 10 dias' };
 
 describe('buildQuoteHtml', () => {
+  it('keeps the validity day of a bare date', () => {
+    expect(buildQuoteHtml({ ...header, valid_until: '2026-12-10' }, [])).toContain('10/12/2026');
+  });
+
   it('escapes customer-controlled text', () => {
     const html = buildQuoteHtml({ ...header, notes: '<script>x()</script>' }, []);
     expect(html).not.toContain('<script>');

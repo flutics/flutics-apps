@@ -28,7 +28,7 @@ ${h.notes ? `<p class="muted" style="white-space:pre-wrap">${esc(h.notes)}</p>` 
 
 export async function saveQuoteHtml(h: QuoteDocHeader, lines: QuoteDocLine[]) {
   try {
-    await files.save(buildQuoteHtml(h, lines), { filename: `orcamento-${h.number}.html`, contentType: 'text/html' });
+    await files.save(buildQuoteHtml(h, lines), { filename: `orcamento-${h.number.replace(/[^\w.-]/g, '-')}.html`, contentType: 'text/html' });
     toast('Orçamento salvo. Abra o arquivo e imprima ou salve como PDF.');
   } catch {
     toast('Não foi possível salvar o orçamento', 'error');
