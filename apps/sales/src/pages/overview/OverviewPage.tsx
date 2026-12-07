@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Segmented, Table, theme } from 'antd';
+import { Alert, Segmented, Table, theme } from 'antd';
 import { Link, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../../flutics-ui';
 import { MetricStrip } from '../../components/MetricStrip';
@@ -10,6 +10,7 @@ import { formatDateShort } from '../../utils/labels';
 import { STAGES, orderMoney, orderProgress, ordersAtStage, profitByProduct, toOrders, type OverviewOrder, type OverviewRow, type StageKey } from './model';
 import { Rail } from './Rail';
 
+const ORDER_LIMIT = 200; // query maximum
 export const pctText = (m: number | null) => (m == null ? '—' : `${(m * 100).toFixed(1).replace('.', ',')}%`);
 
 export function MarginCell({ profit, margin, unknown }: { profit: number; margin: number | null; unknown?: boolean }) {
@@ -27,7 +28,7 @@ export function OverviewPage() {
   const { token } = theme.useToken();
   const [stage, setStage] = useState<StageKey | 'all'>('all');
   const [profitBy, setProfitBy] = useState<'order' | 'product'>('order');
-  const result = useQuery<OverviewRow>('order_overview', { limit: 200 });
+  const result = useQuery<OverviewRow>('order_overview', { limit: ORDER_LIMIT });
   useRefetchOnChange(result);
   const orders = useMemo(() => toOrders(result.rows), [result.rows]);
   const rows = useMemo(() => ordersAtStage(orders, stage), [orders, stage]);
@@ -40,6 +41,7 @@ export function OverviewPage() {
   return (
     <>
       <PageHeader title="Acompanhamento" subtitle="Cada pedido da venda até a entrega, com o resultado de cada item." />
+      {orders.length >= ORDER_LIMIT && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={`Mostrando os ${ORDER_LIMIT} pedidos mais recentes. Totais e lucro cobrem só esses.`} />}
       <MetricStrip
         items={[
           { label: 'Pedidos em andamento', value: String(open.length) },

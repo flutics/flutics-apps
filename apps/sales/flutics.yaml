@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.3.5
+version: 0.3.6
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -958,18 +958,18 @@ queries:
         order by x.confirmed_at desc nulls last, x.number desc, x.id
         limit coalesce(:limit, 100)
       )
-      select o.id as order_id, o.number, o.status, o.currency, o.confirmed_at, o.promised_date,
+      select o.id as order_id, o.number, o.status, o.currency, o.confirmed_at, o.promised_date, o.discount_minor as order_discount_minor,
              coalesce(a.trade_name, a.legal_name) as customer,
              l.id as line_id, l.line_no, p.code as product_code, p.name as product_name, p.make_policy,
              l.qty, l.unit_price_minor, l.tax_minor, l.line_total_minor, l.unit_cost_minor,
              coalesce(f.freight_minor, 0)::bigint as freight_minor,
-             (o.paid_at is not null or (o.total_minor > 0 and coalesce(pay.paid_minor, 0) >= o.total_minor)) as paid,
-             coalesce(o.paid_at, case when o.total_minor > 0 and coalesce(pay.paid_minor, 0) >= o.total_minor then pay.paid_at end) as paid_at,
+             coalesce(o.paid_at is not null or (o.subtotal_minor - o.discount_minor > 0 and coalesce(pay.paid_minor, 0) >= o.subtotal_minor - o.discount_minor), false) as paid,
+             coalesce(o.paid_at, case when o.subtotal_minor - o.discount_minor > 0 and coalesce(pay.paid_minor, 0) >= o.subtotal_minor - o.discount_minor then pay.paid_at end) as paid_at,
              (o.reserved_at is not null or lp.reserved_complete_at is not null) as reserved,
              coalesce(o.reserved_at, lp.reserved_complete_at) as reserved_at,
-             o.shipped_at,
-             (l.delivered_qty >= l.qty) as delivered,
-             case when l.delivered_qty >= l.qty then o.delivered_at end as delivered_at
+             coalesce(o.shipped_at, lp.shipped_at) as shipped_at,
+             (coalesce(l.delivered_qty, 0) >= l.qty or o.delivered_at is not null) as delivered,
+             case when coalesce(l.delivered_qty, 0) >= l.qty or o.delivered_at is not null then o.delivered_at end as delivered_at
       from o
       join accounts a on a.id = o.account_id
       join sales_order_lines l on l.order_id = o.id and l.deleted_at is null and l.cancelled is not true

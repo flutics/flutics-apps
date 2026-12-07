@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.9
+version: 0.2.10
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -523,7 +523,7 @@ tables:
         drop trigger if exists trg_payment_order_link on {schema}.payments;
         create trigger trg_payment_order_link before insert on {schema}.payments for each row execute function {schema}.trg_payment_order_link();
     rls:
-      select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      select: "has_group('finance') or has_group('sales-manager') or has_group('sales') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
       update: "has_group('finance') or has_group('ops-admin')"
       delete: "has_group('finance')"

@@ -65,8 +65,9 @@ act sales set_reservation_result "{\"order_id\":\"$O\",\"reservation_state\":\"f
 expect "reserved when fully reserved" "$(ov "$O" '.reserved and .reserved_at != null')" "true"
 act sales mark_shipped_v1 "{\"order_id\":\"$O\"}" >/dev/null
 expect "shipped_at set" "$(ov "$O" '.shipped_at != null')" "true"
+expect "flags are never null" "$(ov "$O" '[.paid,.reserved,.delivered]|map(type)|unique|join(",")')" "boolean"
 act sales mark_delivered_v1 "{\"order_id\":\"$O\"}" >/dev/null
-expect "delivered order keeps its line" "$(ov "$O" '.line_id' | wc -l | tr -d ' ')" "1"
+expect "delivery by the shipping contract marks the line delivered" "$(ov "$O" '.delivered and .delivered_at != null')" "true"
 
 # 5. no cost snapshot -> null (not zero); drafts are not listed
 B=$(mk_item OB)
