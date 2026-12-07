@@ -1269,7 +1269,11 @@ tables:
             email = case when p_fields ? 'email' then p_fields->>'email' else email end,
             phone = case when p_fields ? 'phone' then p_fields->>'phone' else phone end,
             whatsapp = case when p_fields ? 'whatsapp' then p_fields->>'whatsapp' else whatsapp end,
-            instagram_handle = case when p_fields ? 'instagram_handle' then p_fields->>'instagram_handle' else instagram_handle end
+            instagram_handle = case when p_fields ? 'instagram_handle' then p_fields->>'instagram_handle' else instagram_handle end,
+            -- Identity from other channels moves over so later Inbox events for the dropped contact find the kept one.
+            facebook_id = coalesce(facebook_id, d.facebook_id),
+            source_key = coalesce(source_key, d.source_key),
+            marketing_opt_in = marketing_opt_in or d.marketing_opt_in
           where id = p_keep;
           update {schema}.activities set contact_id = p_keep where contact_id = p_drop and deleted_at is null;
           update {schema}.opportunities set contact_id = p_keep where contact_id = p_drop and deleted_at is null;
@@ -1315,11 +1319,18 @@ tables:
           update {schema}.quotes set account_id = p_keep where account_id = p_drop and deleted_at is null;
           update {schema}.sales_orders set account_id = p_keep where account_id = p_drop and deleted_at is null;
           update {schema}.leads set converted_account_id = p_keep where converted_account_id = p_drop and deleted_at is null;
-          update {schema}.addresses set account_id = p_keep, is_default = false where account_id = p_drop and deleted_at is null;
+          -- The kept company's default address and primary contact win; otherwise the dropped one's carry over.
+          update {schema}.addresses set account_id = p_keep,
+            is_default = is_default and not exists (select 1 from {schema}.addresses w where w.account_id = p_keep and w.is_default and w.deleted_at is null)
+          where account_id = p_drop and deleted_at is null;
+          update {schema}.account_contacts w set is_primary = true
+          where w.account_id = p_keep and w.deleted_at is null
+            and not exists (select 1 from {schema}.account_contacts x where x.account_id = p_keep and x.is_primary and x.deleted_at is null)
+            and exists (select 1 from {schema}.account_contacts l where l.account_id = p_drop and l.contact_id = w.contact_id and l.is_primary and l.deleted_at is null);
           update {schema}.account_contacts l set deleted_at = now(), is_primary = false
           where l.account_id = p_drop and l.deleted_at is null
             and exists (select 1 from {schema}.account_contacts w where w.account_id = p_keep and w.contact_id = l.contact_id and w.deleted_at is null);
-          update {schema}.account_contacts set is_primary = false where account_id = p_drop and deleted_at is null;
+          update {schema}.account_contacts set is_primary = is_primary and not exists (select 1 from {schema}.account_contacts w where w.account_id = p_keep and w.is_primary and w.deleted_at is null) where account_id = p_drop and deleted_at is null;
           update {schema}.account_contacts set account_id = p_keep where account_id = p_drop and deleted_at is null;
           insert into {schema}.activities (account_id, kind, subject, notes, done_at, owner)
           values (p_keep, 'note', 'Empresas mescladas', 'Incorporou a empresa "' || d.legal_name || '"' || coalesce(' (' || nullif(d.tax_id, '') || ')', ''), now(), flutics_rt.current_user_id());
