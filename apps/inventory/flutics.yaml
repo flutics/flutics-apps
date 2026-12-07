@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.1.9
+version: 0.2.0
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -429,7 +429,7 @@ tables:
       std_cost_minor: { type: bigint, min: 0 }
       active: { type: boolean, default: true }
     rls:
-      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer') or has_group('production')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
       update: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
 
@@ -803,8 +803,19 @@ tables:
         $$;
         drop trigger if exists trg_trg_stock_movement on {schema}.stock_movements;
         create trigger trg_trg_stock_movement after insert on {schema}.stock_movements for each row execute function {schema}.trg_stock_movement();
+      - |
+        -- Material taken out of stock carries the item's cost at that moment, so Production can cost a work order without typing prices.
+        create or replace function {schema}.trg_stock_movement_cost() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if new.unit_cost_minor is null and new.kind in ('issue', 'assembly_consume', 'ship') then
+            select std_cost_minor into new.unit_cost_minor from {schema}.items where id = new.item_id;
+          end if;
+          return new;
+        end; $$;
+        drop trigger if exists trg_stock_movement_cost on {schema}.stock_movements;
+        create trigger trg_stock_movement_cost before insert on {schema}.stock_movements for each row execute function {schema}.trg_stock_movement_cost();
     rls:
-      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('viewer')"
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('production')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
       update: "false"
       delete: "false"
@@ -842,7 +853,7 @@ tables:
       source_key: { type: text, unique: true, max_length: 200 }
     indexes: [[sales_order_line_id]]
     rls:
-      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('viewer')"
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('production')"
       insert: "false"
       update: "false"
       delete: "false"
@@ -2147,6 +2158,24 @@ exports:
       kind: text
       item_id: uuid
       qty: number
+      sales_order_line_id: uuid
+      created_at: timestamp
+      reason: text
+
+  - name: stock_movements_v2
+    description: Movimentos de estoque com o custo unitário do momento (saídas levam o custo do item), para custear ordens de produção.
+    visibility: protected
+    share_with: [app:sales, app:production]
+    sql: |
+      select id, number, kind, item_id, qty, unit_cost_minor, sales_order_line_id, created_at, reason
+      from stock_movements where deleted_at is null
+    columns:
+      id: uuid
+      number: text
+      kind: text
+      item_id: uuid
+      qty: number
+      unit_cost_minor: bigint
       sales_order_line_id: uuid
       created_at: timestamp
       reason: text

@@ -15,12 +15,24 @@ imports:
   - inventory.reservations_v1
   - inventory.line_progress_v1
   - inventory.stock_movements_v1
+  - inventory.stock_movements_v2
   - inventory.reserve_for_order_v1
   - inventory.release_order_v1
   - inventory.issue_for_delivery_v1
   - shipping.shipment_line_freight_v1
   - marketing.channel_spend_v1
   - billing.order_payments_v1
+  - production.work_order_progress_v1
+  - production.work_order_time_v1
+  - production.resources_v1
+  - production.release_work_order
+  - production.start_work_order
+  - production.send_to_qc
+  - production.complete_work_order
+  - production.cancel_work_order
+  - production.log_time
+  - production.report_output
+  - production.create_for_line_v1
 
 sequences:
   - name: or
@@ -1103,7 +1115,7 @@ queries:
     rate_limit: 120/min
 
   - id: order_overview
-    description: "Acompanhamento: uma linha por item de pedido confirmado, com etapas (vendido, pago, reservado, enviado, entregue), datas, custo e frete rateado. Pago vem dos pagamentos do pedido; custo é o snapshot da linha (nulo se o item não tinha custo)."
+    description: "Acompanhamento: uma linha por item de pedido confirmado, com etapas (vendido, pago, reservado, em produção, enviado, entregue), datas, custo e frete rateado. Pago vem dos pagamentos do pedido; custo é o snapshot da linha (nulo se o item não tinha custo)."
     sql: |
       with o as (
         select x.* from sales_orders x
@@ -1123,18 +1135,117 @@ queries:
              coalesce(o.reserved_at, lp.reserved_complete_at) as reserved_at,
              coalesce(o.shipped_at, lp.shipped_at) as shipped_at,
              (coalesce(l.delivered_qty, 0) >= l.qty or o.delivered_at is not null) as delivered,
-             case when coalesce(l.delivered_qty, 0) >= l.qty or o.delivered_at is not null then o.delivered_at end as delivered_at
+             case when coalesce(l.delivered_qty, 0) >= l.qty or o.delivered_at is not null then o.delivered_at end as delivered_at,
+             (p.make_policy = 'make') as needs_production,
+             coalesce(wo.stage = 'concluida' or coalesce(lp.finished_qty, 0) >= l.qty, false) as produced,
+             coalesce(wo.actual_end::timestamp, lp.finished_at) as produced_at,
+             wo.work_order_id, wo.number as work_order_number, wo.stage as work_order_stage
       from o
       join accounts a on a.id = o.account_id
       join sales_order_lines l on l.order_id = o.id and l.deleted_at is null and l.cancelled is not true
       join products p on p.id = l.product_id
       left join order_payments_v1 pay on pay.sales_order_id = o.id
       left join line_progress_v1 lp on lp.sales_order_line_id = l.id
+      left join work_order_progress_v1 wo on wo.sales_order_line_id = l.id
       left join (select sales_order_line_id, sum(freight_minor) as freight_minor from shipment_line_freight_v1 group by sales_order_line_id) f on f.sales_order_line_id = l.id
       order by o.confirmed_at desc nulls last, o.number desc, o.id, l.line_no, l.id
     args:
       order_id: { type: uuid, optional: true, description: Filtrar por pedido. }
       limit: { type: int, optional: true, default: 100, min: 1, max: 200, description: Quantidade máxima de pedidos. }
+    rate_limit: 60/min
+
+  - id: production_work_orders
+    description: Ordens de produção (sem canceladas) com a linha de pedido de origem, da mais urgente para a mais recente.
+    sql: |
+      select w.work_order_id, w.number, w.title, w.product, coalesce(w.customer, a.trade_name, a.legal_name) as customer, w.sales_order_ref as order_number,
+             w.sales_order_id, w.sales_order_line_id, w.stage, w.qty, w.produced_qty, w.scrap_qty, w.due_date, w.planned_start, w.planned_end,
+             w.actual_start, w.actual_end, w.released_at, w.qc_at, w.created_at, w.unit_cost_minor, w.cost_total_minor,
+             l.line_total_minor, l.qty as line_qty
+      from work_order_progress_v1 w
+      left join sales_order_lines l on l.id = w.sales_order_line_id
+      left join sales_orders o on o.id = w.sales_order_id
+      left join accounts a on a.id = o.account_id
+      where (:work_order_id is null or w.work_order_id = :work_order_id)
+      order by w.planned_end nulls last, w.number, w.work_order_id
+      limit coalesce(:limit, 200)
+    args:
+      work_order_id: { type: uuid, optional: true, description: Uma ordem. }
+      limit: { type: int, optional: true, default: 200, min: 1, max: 500, description: Quantidade máxima. }
+    rate_limit: 120/min
+
+  - id: production_time
+    description: Horas apontadas de uma ordem com taxas; só quem trabalha com produção, administração ou diretoria vê.
+    sql: |
+      select t.id, t.resource_key, r.name as resource_name, t.kind, t.work_date, t.hours, t.rate_minor, t.overhead_minor
+      from work_order_time_v1 t left join resources_v1 r on r.key = t.resource_key
+      where t.work_order_id = :work_order_id and (has_group('production') or has_group('ops-admin') or has_group('exec'))
+      order by t.work_date, t.id
+    args:
+      work_order_id: { type: uuid, required: true, description: Id da ordem. }
+    rate_limit: 120/min
+
+  - id: production_materials
+    description: Materiais de uma ordem; reservado vem das reservas e consumido dos movimentos de montagem do Estoque, ambos pela linha do pedido.
+    sql: |
+      with w as (select sales_order_line_id from work_order_progress_v1 where work_order_id = :work_order_id),
+      res as (select r.item_id, sum(r.qty) as qty from reservations_v1 r join w on r.sales_order_line_id = w.sales_order_line_id where r.status in ('active', 'consumed') group by r.item_id),
+      con as (select m.item_id, sum(m.qty) as qty, round(sum(m.qty * coalesce(m.unit_cost_minor, 0)))::bigint as cost from stock_movements_v2 m join w on m.sales_order_line_id = w.sales_order_line_id where m.kind = 'assembly_consume' group by m.item_id)
+      select i.id as item_id, i.sku, i.name, i.uom, coalesce(res.qty, 0) as reserved_qty, coalesce(con.qty, 0) as consumed_qty,
+             coalesce(round(con.cost / nullif(con.qty, 0)), i.std_cost_minor, 0)::bigint as unit_cost_minor, coalesce(con.cost, 0)::bigint as cost_minor
+      from items_v1 i
+      left join res on res.item_id = i.id left join con on con.item_id = i.id
+      where (res.item_id is not null or con.item_id is not null) and (has_group('production') or has_group('ops-admin') or has_group('exec'))
+      order by i.name, i.id
+    args:
+      work_order_id: { type: uuid, required: true, description: Id da ordem. }
+    rate_limit: 120/min
+
+  - id: production_cost
+    description: Custo real da ordem (materiais, mão de obra, máquina, rateio); concluída devolve o valor congelado.
+    sql: |
+      with w as (select * from work_order_progress_v1 where work_order_id = :work_order_id),
+      mat as (select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint as v from w join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume'),
+      tm as (
+        select coalesce(sum(case when kind = 'labor' then round(hours * rate_minor) end), 0)::bigint as labor,
+               coalesce(sum(case when kind = 'machine' then round(hours * rate_minor) end), 0)::bigint as machine,
+               coalesce(sum(round(hours * overhead_minor)), 0)::bigint as overhead
+        from work_order_time_v1 where work_order_id = :work_order_id
+      )
+      select w.work_order_id, (w.stage = 'concluida') as frozen, w.produced_qty,
+             coalesce(w.materials_cost_minor, mat.v) as materials_minor, coalesce(w.labor_cost_minor, tm.labor) as labor_minor,
+             coalesce(w.machine_cost_minor, tm.machine) as machine_minor, coalesce(w.overhead_cost_minor, tm.overhead) as overhead_minor,
+             coalesce(w.cost_total_minor, mat.v + tm.labor + tm.machine + tm.overhead) as total_minor,
+             coalesce(w.unit_cost_minor, case when w.produced_qty > 0 then round((mat.v + tm.labor + tm.machine + tm.overhead)::numeric / w.produced_qty)::bigint end) as unit_cost_minor
+      from w, mat, tm where (has_group('production') or has_group('ops-admin') or has_group('exec'))
+      order by w.work_order_id
+    args:
+      work_order_id: { type: uuid, required: true, description: Id da ordem. }
+    rate_limit: 120/min
+
+  - id: production_capacity
+    description: Horas apontadas por semana e recurso (semana começa na segunda) contra a capacidade semanal do recurso.
+    sql: |
+      select r.key, r.name, r.weekly_hours, w.week, coalesce(w.hours, 0) as hours
+      from resources_v1 r
+      left join (select resource_key, date_trunc('week', work_date)::date as week, sum(hours) as hours from work_order_time_v1
+                 where work_date >= current_date - 56 and work_date < current_date + 28 group by 1, 2) w on w.resource_key = r.key
+      where (has_group('production') or has_group('ops-admin') or has_group('exec'))
+      order by r.position, r.key, w.week
+    rate_limit: 60/min
+
+  - id: make_lines_without_work_order
+    description: Linhas de pedidos confirmados com política make que ainda não têm ordem de produção aberta.
+    sql: |
+      select l.id as line_id, l.line_no, o.id as order_id, o.number as order_number, o.promised_date,
+             coalesce(a.trade_name, a.legal_name) as customer, p.code as product_code, p.name as product_name, l.qty
+      from sales_order_lines l
+      join sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status in ('confirmed', 'in_fulfillment')
+      join products p on p.id = l.product_id and p.make_policy = 'make'
+      join accounts a on a.id = o.account_id
+      where l.deleted_at is null and l.cancelled is not true
+        and not exists (select 1 from work_order_progress_v1 w where w.sales_order_line_id = l.id)
+      order by o.promised_date nulls last, o.number, l.line_no, l.id
+      limit 200
     rate_limit: 60/min
 
   - id: order_line_freight
