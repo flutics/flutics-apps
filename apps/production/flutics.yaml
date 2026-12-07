@@ -518,6 +518,9 @@ actions:
       - id: not_done_by_drag
         sql: "select :stage <> 'concluida' or not exists (select 1 from work_orders where id = :id and sales_order_line_id is not null)"
         error: { code: USE_COMPLETE, message: "Ordens de pedido são concluídas com complete_work_order, que congela o custo." }
+      - id: not_reopened
+        sql: "select not exists (select 1 from work_orders where id = :id and stage in ('concluida', 'cancelada') and stage <> :stage)"
+        error: { code: FINISHED, message: "Ordem concluída ou cancelada não muda de etapa; o custo já foi congelado." }
     mutations:
       - kind: update
         table: work_orders
