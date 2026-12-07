@@ -135,6 +135,8 @@ tables:
           update {schema}.quotes set status = 'accepted' where id = p_quote_id;
           update {schema}.opportunities set stage = 'won', stage_changed_at = now()
           where id = (select opportunity_id from {schema}.quotes where id = p_quote_id) and deleted_at is null;
+          update {schema}.accounts set status = 'active' where status = 'prospect' and deleted_at is null
+          and id = (select account_id from {schema}.quotes where id = p_quote_id);
           v_num := 'PV-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_pv')::text, 4, '0');
           insert into {schema}.sales_orders (number, account_id, quote_id, status, currency, subtotal_minor, tax_minor, discount_minor, total_minor, client_ref)
           select v_num, account_id, id, 'draft', currency, subtotal_minor, tax_minor, discount_minor, total_minor, p_client_ref
@@ -421,7 +423,13 @@ tables:
       - |
         create or replace function {schema}.trg_opportunity_stage() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
-        if new.stage is distinct from old.stage then new.stage_changed_at := now(); end if;
+        if new.stage is distinct from old.stage then
+          new.stage_changed_at := now();
+          if new.stage = 'lost' and coalesce(trim(new.lost_reason), '') = '' then raise exception 'Informe o motivo da perda'; end if;
+          if new.stage = 'won' then new.probability := 100; end if;
+          if new.stage = 'lost' then new.probability := 0; end if;
+          if old.stage in ('won', 'lost') and new.stage not in ('won', 'lost') and new.probability is not distinct from old.probability then new.probability := 25; end if;
+        end if;
         return new;
         end; $$;
         drop trigger if exists trg_opportunity_stage on {schema}.opportunities;
@@ -459,13 +467,29 @@ tables:
           if not found then return false; end if;
           if v_l.status = 'converted' then return true; end if;
           if v_l.status <> 'qualified' then return false; end if;
-          insert into {schema}.accounts (legal_name, status, kind) values (v_l.company, 'prospect', 'company') returning id into v_acc;
+          -- A customer that already exists (same name, ignoring case and spaces) is reused, so a repeat enquiry does not split its history.
+          select id into v_acc from {schema}.accounts where deleted_at is null and lower(trim(legal_name)) = lower(trim(v_l.company)) order by created_at limit 1;
+          if v_acc is null then
+            insert into {schema}.accounts (legal_name, status, kind) values (v_l.company, 'prospect', 'company') returning id into v_acc;
+          end if;
           if coalesce(trim(v_l.contact_name), '') <> '' then
-            insert into {schema}.contacts (full_name, email, phone, job_title) values (v_l.contact_name, v_l.email, v_l.phone, v_l.contact_role) returning id into v_con;
-            insert into {schema}.account_contacts (account_id, contact_id, is_primary) values (v_acc, v_con, true);
+            if coalesce(trim(v_l.email), '') <> '' then
+              select id into v_con from {schema}.contacts where deleted_at is null and lower(trim(email)) = lower(trim(v_l.email)) order by created_at limit 1;
+            end if;
+            if v_con is null then
+              insert into {schema}.contacts (full_name, email, phone, job_title) values (v_l.contact_name, v_l.email, v_l.phone, v_l.contact_role) returning id into v_con;
+            end if;
+            insert into {schema}.account_contacts (account_id, contact_id, is_primary)
+            values (v_acc, v_con, not exists (select 1 from {schema}.account_contacts where account_id = v_acc and is_primary and deleted_at is null))
+            on conflict do nothing;
           end if;
           insert into {schema}.opportunities (title, account_id, contact_id, stage, value_minor, source)
           values (left(v_l.company || coalesce(' - ' || v_l.interest, ''), 240), v_acc, v_con, 'qualified', v_l.est_value_minor, v_l.source) returning id into v_opp;
+          -- History and a next step travel with the lead: what they asked for, and a call to make.
+          insert into {schema}.activities (account_id, contact_id, opportunity_id, kind, subject, notes)
+          values (v_acc, v_con, v_opp, 'note', 'Lead convertido', nullif(concat_ws(E'\n', 'Interesse: ' || nullif(v_l.interest, ''), 'Próximo passo: ' || nullif(v_l.next_step, '')), ''));
+          insert into {schema}.activities (account_id, contact_id, opportunity_id, kind, subject, due_at)
+          values (v_acc, v_con, v_opp, 'task', 'Retornar contato: ' || left(v_l.company, 200), now() + interval '2 days');
           update {schema}.leads set status = 'converted', next_step = 'Oportunidade criada', converted_account_id = v_acc, converted_opportunity_id = v_opp where id = p_lead;
           return true;
         end; $conv$;
@@ -542,6 +566,17 @@ tables:
         end; $$;
         drop trigger if exists trg_quote_number on {schema}.quotes;
         create trigger trg_quote_number before insert on {schema}.quotes for each row execute function {schema}.trg_quote_number();
+      - |
+        -- Sending a quote is the proposal stage: an early deal moves there so the pipeline matches what the customer holds.
+        create or replace function {schema}.trg_quote_sent() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if new.status = 'sent' and old.status is distinct from 'sent' and new.opportunity_id is not null then
+          update {schema}.opportunities set stage = 'proposal' where id = new.opportunity_id and stage in ('lead', 'qualified') and deleted_at is null;
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_quote_sent on {schema}.quotes;
+        create trigger trg_quote_sent after update of status on {schema}.quotes for each row execute function {schema}.trg_quote_sent();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -2321,7 +2356,7 @@ actions:
       next_step: { type: text, optional: true, default: "", max_length: 200, description: Próximo passo. }
     assertions:
       - id: allowed
-        sql: "select :status in ('new','contacted','qualified','discarded') and exists (select 1 from leads where id = :id and deleted_at is null and status in ('new','contacted','qualified'))"
+        sql: "select :status in ('new','contacted','qualified','discarded') and exists (select 1 from leads where id = :id and deleted_at is null and (status in ('new','contacted','qualified') or (status = 'discarded' and :status = 'new')))"
         error: { code: LEAD_STATUS_INVALID, message: Esse lead não pode mudar para essa situação. }
     mutations:
       - kind: update
