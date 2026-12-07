@@ -26,6 +26,20 @@ expect "stock not changed by the rejected repeat" "$(stock)" "6/0"
 act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$SO\",\"revision\":0,\"source_key\":\"bt-dlv3-$T\",\"payload\":[{\"sales_order_line_id\":\"$(uuid)\",\"item_id\":\"$ITEM\",\"qty\":100}]}" >/dev/null
 expect "delivery above stock issues only what exists" "$(stock)" "0/0"
 
+echo "== D1 delivering a line must not release another order's reservation"
+SKU3="BT3-$T"
+act inventory save_item "{\"sku\":\"$SKU3\",\"name\":\"Teste3 $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+ITEM3=$(qry inventory stock_list | jq -r "select(.sku==\"$SKU3\")|.id" | head -1)
+stock3() { qry inventory stock_list | jq -r "select(.sku==\"$SKU3\")|\"\(.on_hand)/\(.reserved)\""; }
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$ITEM3\",\"to_location_id\":\"$LOC\",\"qty\":2,\"client_ref\":\"$(uuid)\"}" >/dev/null
+L1=$(uuid); L2=$(uuid); SO1=$(uuid); SO2=$(uuid)
+act inventory reserve_for_order_v1 "{\"sales_order_id\":\"$SO1\",\"revision\":1,\"source_key\":\"bt-r1-$T\",\"payload\":[{\"sales_order_line_id\":\"$L1\",\"item_id\":\"$ITEM3\",\"qty\":5}]}" >/dev/null
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$ITEM3\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
+act inventory reserve_for_order_v1 "{\"sales_order_id\":\"$SO2\",\"revision\":1,\"source_key\":\"bt-r2-$T\",\"payload\":[{\"sales_order_line_id\":\"$L2\",\"item_id\":\"$ITEM3\",\"qty\":4}]}" >/dev/null
+expect "two orders reserved (on_hand/reserved)" "$(stock3)" "12/6"
+act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$SO1\",\"revision\":0,\"source_key\":\"bt-d3-$T\",\"payload\":[{\"sales_order_line_id\":\"$L1\",\"item_id\":\"$ITEM3\",\"qty\":5}]}" >/dev/null
+expect "order 1 delivered; order 2 keeps its 4 reserved" "$(stock3)" "7/4"
+
 echo "== D3 purchase draft carries the supplier without a preferred flag"
 SUPNAME="Forn $T"
 SUP=$(uuid)
