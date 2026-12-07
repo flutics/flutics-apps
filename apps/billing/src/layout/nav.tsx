@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import {
   AccountBookOutlined,
+  AuditOutlined,
+  FileDoneOutlined,
   DollarOutlined,
   ImportOutlined,
   SettingOutlined,
@@ -21,6 +23,8 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
           { key: '/faturas', label: 'Faturas', icon: <UnorderedListOutlined /> },
           { key: '/clientes', label: 'Clientes', icon: <TeamOutlined /> },
           { key: '/pagar', label: 'Contas a pagar', icon: <SolutionOutlined /> },
+          { key: '/aprovacoes', label: 'Aprovações', icon: <AuditOutlined /> },
+          { key: '/creditos', label: 'Notas de crédito', icon: <FileDoneOutlined /> },
           { key: '/pagamentos', label: 'Pagamentos', icon: <AccountBookOutlined /> },
         ],
       },
