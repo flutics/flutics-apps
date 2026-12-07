@@ -26,7 +26,7 @@ export function LeadsPage() {
       toast(message);
       notifyChanged();
     } catch (e) {
-      toast(friendlyError(e));
+      toast(friendlyError(e), 'error');
     }
   };
   const setStatus = (id: string, status: LeadStatus) => run(() => action('set_lead_status', { id, status }), 'Lead atualizado');

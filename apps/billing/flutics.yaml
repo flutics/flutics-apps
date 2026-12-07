@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.4
+version: 0.2.5
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -349,6 +349,47 @@ tables:
       select: "true"
       insert: "has_group('ops-admin') or has_group('finance')"
       update: "has_group('ops-admin') or has_group('finance')"
+      delete: "false"
+
+  bills:
+    columns:
+      supplier: { type: text, required: true, max_length: 240 }
+      document: { type: text, max_length: 120 }
+      category: { type: text, max_length: 80 }
+      due_date: { type: date, required: true }
+      amount_minor: { type: bigint, required: true, min: 1 }
+      currency: { type: text, default: BRL, max_length: 3 }
+      status: { type: enum, values: [open, paid], default: open }
+      paid_on: { type: date }
+      notes: { type: text, max_length: 2000 }
+    indexes: [[status, due_date]]
+    hooks:
+      - |
+        create or replace function {schema}.billing_pay_bill(p_id uuid, p_paid_on text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $pay$
+        begin
+          update {schema}.bills
+          set status = 'paid', paid_on = coalesce(nullif(p_paid_on, '')::date, (now() at time zone 'America/Sao_Paulo')::date)
+          where id = p_id and status = 'open' and deleted_at is null;
+          return found;
+        end; $pay$;
+        create or replace function {schema}.billing_save_bill(p_id uuid, p_supplier text, p_document text, p_category text, p_due text, p_amount bigint, p_notes text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $save$
+        declare n int;
+        begin
+          -- A paid bill is settled: it can no longer be rewritten.
+          insert into {schema}.bills (id, supplier, document, category, due_date, amount_minor, notes)
+          values (coalesce(p_id, gen_random_uuid()), p_supplier, nullif(p_document, ''), nullif(p_category, ''), p_due::date, p_amount, nullif(p_notes, ''))
+          on conflict (id) do update set supplier = excluded.supplier, document = excluded.document, category = excluded.category,
+            due_date = excluded.due_date, amount_minor = excluded.amount_minor, notes = excluded.notes
+          where bills.status = 'open' and bills.deleted_at is null;
+          get diagnostics n = row_count;
+          return n > 0;
+        end; $save$;
+    rls:
+      select: "has_group('finance') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('finance') or has_group('ops-admin')"
+      update: "has_group('finance') or has_group('ops-admin')"
       delete: "false"
 
   clients:
@@ -738,6 +779,18 @@ queries:
       q: { type: text, required: true, max_length: 120 }
     rate_limit: 120/min
 
+  - id: bills_list
+    description: Contas a pagar de fornecedores e despesas, por vencimento.
+    sql: |
+      select id, supplier, document, category, due_date as due, amount_minor, currency, status, paid_on, notes
+      from bills where deleted_at is null
+        and (status = 'open' or paid_on >= (now() at time zone 'America/Sao_Paulo')::date - 90)
+      order by due_date, created_at
+      limit coalesce(:limit, 500)
+    args:
+      limit: { type: int, optional: true, default: 500, min: 1, max: 1000 }
+    rate_limit: 60/min
+
 actions:
   - id: save_settings
     description: Atualiza dados da empresa emissora.
@@ -939,6 +992,37 @@ actions:
         set:
           status: void
     rate_limit: 120/min
+
+  - id: save_bill
+    description: Lança uma conta a pagar ou edita uma ainda em aberto.
+    kind: transaction
+    require: finance
+    args:
+      id: { type: uuid, optional: true }
+      supplier: { type: text, required: true, max_length: 240 }
+      document: { type: text, optional: true, default: "", max_length: 120 }
+      category: { type: text, optional: true, default: "", max_length: 80 }
+      due_date: { type: text, required: true }
+      amount_minor: { type: bigint, required: true, min: 1 }
+      notes: { type: text, optional: true, default: "", max_length: 2000 }
+    assertions:
+      - id: saved
+        sql: "select billing_save_bill(:id, :supplier, :document, :category, :due_date, :amount_minor, :notes)"
+        error: { code: BILL_SETTLED, message: Conta já paga não pode ser alterada. }
+    rate_limit: 60/min
+
+  - id: pay_bill
+    description: Registra o pagamento de uma conta a pagar em aberto.
+    kind: transaction
+    require: finance
+    args:
+      id: { type: uuid, required: true }
+      paid_on: { type: text, optional: true, default: "" }
+    assertions:
+      - id: paid
+        sql: "select billing_pay_bill(:id, :paid_on)"
+        error: { code: BILL_NOT_OPEN, message: Conta não encontrada ou já paga. }
+    rate_limit: 60/min
 
 exports:
   - name: billing_health_v1
