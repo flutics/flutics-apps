@@ -12,6 +12,7 @@ import { LineTimeline } from '../components/LineTimeline';
 import { PageHeader } from '../components/ui';
 import { StageChip } from '../components/StageChip';
 import { assemblyUnitsInProgress } from '../domain/assemblyProgress';
+import { issueDelivery } from '../domain/reservation';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { MOVEMENT_KIND_LABEL, formatDatePt, formatDateShort, formatDateTimeShort, formatQty } from '../utils/labels';
@@ -119,7 +120,12 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
       initialValues={{ qty: remaining, delivered_on: dayjs() }}
       onSubmit={async (v, clientRef) => {
         await action('record_delivery', { order_line_id: lineId, client_ref: clientRef, ...blankToNull({ ...v, delivered_on: v.delivered_on.format('YYYY-MM-DD') }) });
-        toast('Entrega registrada');
+        try {
+          await issueDelivery(orderId, lineId, Number(v.qty), clientRef);
+          toast('Entrega registrada');
+        } catch (e) {
+          toast(`Entrega registrada, mas o estoque não foi baixado: ${e instanceof Error ? e.message : 'erro'}`);
+        }
         notifyChanged();
       }}
     >
