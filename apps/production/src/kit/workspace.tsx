@@ -16,7 +16,7 @@ import { SeedButton } from './seed';
 
 export interface Stage { id?: string; key: string; label: string; color: string; wip?: number; done?: boolean }
 export interface Item {
-  id: string; title: string; sub?: string; stage: string; owner?: string; ownerId?: string; due?: string; amount?: number; progress?: number;
+  id: string; title: string; sub?: string; stage: string; owner?: string; ownerId?: string; due?: string; amount?: number; qty?: number; progress?: number;
   tags?: string[]; flag?: 'high' | 'low'; fields?: Record<string, string | number>; custom?: Record<string, string>;
 }
 export interface CustomField { id?: string; key: string; label: string; type: 'text' | 'number' | 'date' }
@@ -89,7 +89,7 @@ function Due({ date, done }: { date?: string; done?: boolean }) {
   return <span className={late ? 'k-late' : 'k-due'} title={late ? 'Atrasado' : undefined}>{fmtDate(date)}{late && <small> atrasado</small>}</span>;
 }
 
-export interface Noun { one: string; many: string; add: string; amount?: string }
+export interface Noun { one: string; many: string; add: string; amount?: string; qty?: string }
 
 export function Collection({ store, config, noun, phone, doneStage, extra, onOpen, initialView = 'board' }: {
   store: Board; config: Config; noun: Noun; phone: boolean; doneStage?: string; initialView?: 'board' | 'list';
@@ -290,15 +290,16 @@ function NewModal({ open, onClose, noun, stages, owners, onCreate }: {
     <Modal
       open={open} title={noun.add} okText="Criar" cancelText="Cancelar" onCancel={onClose} destroyOnHidden centered
       onOk={() => form.validateFields().then((v) => {
-        onCreate({ id: `n-${Date.now()}`, title: v.title.trim(), stage: v.stage, owner: v.owner, due: v.due?.format('YYYY-MM-DD'), amount: v.amount !== undefined ? Math.round(v.amount * 100) : undefined });
+        onCreate({ id: `n-${Date.now()}`, title: v.title.trim(), stage: v.stage, owner: v.owner, due: v.due?.format('YYYY-MM-DD'), amount: v.amount !== undefined ? Math.round(v.amount * 100) : undefined, qty: v.qty });
         form.resetFields(); onClose();
-      }).catch(() => message.warning('Preencha o título'))}
+      }).catch(() => message.warning(noun.qty ? 'Preencha o título e a quantidade' : 'Preencha o título'))}
     >
       <Form form={form} layout="vertical" initialValues={{ stage: stages[0]?.key }} requiredMark={false}>
         <Form.Item name="title" label="Título" rules={[{ required: true, whitespace: true, message: 'Informe um título' }]}><Input maxLength={120} autoFocus /></Form.Item>
         <Form.Item name="stage" label="Etapa"><Select options={stages.map((s) => ({ value: s.key, label: s.label }))} /></Form.Item>
         <Form.Item name="owner" label="Responsável"><Select allowClear options={owners.map((o) => ({ value: o, label: o }))} /></Form.Item>
         <Form.Item name="due" label="Prazo"><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} /></Form.Item>
+        {noun.qty && <Form.Item name="qty" label={noun.qty} rules={[{ required: true, type: 'number', min: 1, message: 'Informe a quantidade' }]}><InputNumber min={1} precision={0} style={{ width: '100%' }} /></Form.Item>}
         {noun.amount && <Form.Item name="amount" label={`${noun.amount} (R$)`}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>}
       </Form>
     </Modal>

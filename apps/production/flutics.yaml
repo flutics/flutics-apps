@@ -215,10 +215,63 @@ tables:
         drop trigger if exists trg_work_order_before on {schema}.work_orders;
         create trigger trg_work_order_before before insert or update on {schema}.work_orders for each row execute function {schema}.trg_work_order_before();
     rls:
-      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer') or has_group('finance')"
       insert: "has_group('production') or has_group('ops-admin')"
       update: "has_group('production') or has_group('ops-admin')"
       delete: "has_group('production') or has_group('ops-admin')"
+
+  work_order_status:
+    columns:
+      work_order_id: { type: uuid, required: true }
+      sales_order_line_id: { type: uuid }
+      sales_order_id: { type: uuid }
+      sales_order_ref: { type: text, max_length: 64 }
+      number: { type: text, max_length: 32 }
+      title: { type: text, max_length: 240 }
+      product: { type: text, max_length: 240 }
+      customer: { type: text, max_length: 240 }
+      stage: { type: text, max_length: 48 }
+      qty: { type: int }
+      produced_qty: { type: int }
+      scrap_qty: { type: int }
+      due_date: { type: date }
+      planned_start: { type: date }
+      planned_end: { type: date }
+      actual_start: { type: date }
+      actual_end: { type: date }
+      released_at: { type: timestamp }
+      qc_at: { type: timestamp }
+      order_created_at: { type: timestamp }
+    hooks:
+      - "create unique index if not exists work_order_status_wo_uq on {schema}.work_order_status (work_order_id)"
+      - |
+        -- Status and dates only, kept by a trigger, so Sales can follow a work order (export work_order_progress_v2) without any right on work_orders, which holds cost and amounts.
+        create or replace function {schema}.refresh_work_order_status(p_id uuid) returns void language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          insert into {schema}.work_order_status (work_order_id, sales_order_line_id, sales_order_id, sales_order_ref, number, title, product, customer, stage, qty, produced_qty, scrap_qty,
+                                                  due_date, planned_start, planned_end, actual_start, actual_end, released_at, qc_at, order_created_at, deleted_at)
+          select w.id, w.sales_order_line_id, w.sales_order_id, w.sales_order_ref, w.number, w.title, w.product, w.customer, w.stage, w.qty, w.produced_qty, w.scrap_qty,
+                 w.due_date, w.planned_start, w.planned_end, w.actual_start, w.actual_end, w.released_at, w.qc_at, w.created_at, w.deleted_at
+          from {schema}.work_orders w where w.id = p_id
+          on conflict (work_order_id) do update set
+            sales_order_line_id = excluded.sales_order_line_id, sales_order_id = excluded.sales_order_id, sales_order_ref = excluded.sales_order_ref, number = excluded.number,
+            title = excluded.title, product = excluded.product, customer = excluded.customer, stage = excluded.stage, qty = excluded.qty, produced_qty = excluded.produced_qty,
+            scrap_qty = excluded.scrap_qty, due_date = excluded.due_date, planned_start = excluded.planned_start, planned_end = excluded.planned_end, actual_start = excluded.actual_start,
+            actual_end = excluded.actual_end, released_at = excluded.released_at, qc_at = excluded.qc_at, order_created_at = excluded.order_created_at, deleted_at = excluded.deleted_at;
+        end; $$;
+        create or replace function {schema}.trg_work_order_status() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          perform {schema}.refresh_work_order_status(new.id);
+          return new;
+        end; $$;
+        drop trigger if exists trg_work_order_status on {schema}.work_orders;
+        create trigger trg_work_order_status after insert or update on {schema}.work_orders for each row execute function {schema}.trg_work_order_status();
+      - "select {schema}.refresh_work_order_status(x.id) from (select id from {schema}.work_orders) x"
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
+      insert: "false"
+      update: "false"
+      delete: "false"
 
   work_orders_events:
     columns:
@@ -268,6 +321,9 @@ tables:
         create or replace function {schema}.trg_work_order_time_before() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         declare r record;
         begin
+          -- Share-lock the order: completion (which freezes the cost) updates the same row, so an entry either lands before the freeze or is refused.
+          perform 1 from {schema}.work_orders where id = new.work_order_id and deleted_at is null and stage <> 'concluida' for share;
+          if not found then raise exception 'work order is closed or unknown'; end if;
           select kind, rate_minor, overhead_minor into r from {schema}.resources where key = new.resource_key and deleted_at is null;
           if not found then raise exception 'unknown resource %', new.resource_key; end if;
           new.kind := r.kind; new.rate_minor := r.rate_minor; new.overhead_minor := r.overhead_minor;
@@ -503,7 +559,7 @@ actions:
       client_ref: { optional: true, description: Chave idempotente do cliente. }
       product: { optional: true, description: Produto. }
       station: { optional: true, description: Estação principal. }
-      qty: { optional: true, description: Quantidade planejada. }
+      qty: { min: 1, description: Quantidade planejada. }
       sales_order_ref: { optional: true, description: Número do pedido de venda. }
     rate_limit: 60/min
 
@@ -684,9 +740,11 @@ actions:
     args:
       title: { description: Título da ordem. }
       product: { optional: true, description: Produto a fabricar. }
-      qty: { optional: true, description: Quantidade planejada. }
+      qty: { min: 1, description: Quantidade da linha do pedido. }
       due_date: { optional: true, description: Prazo prometido no pedido. }
       sales_order_ref: { description: Número do pedido de venda. }
+      sales_order_id: { description: Id do pedido de venda. }
+      sales_order_line_id: { description: Id da linha do pedido; uma linha só tem uma ordem aberta. }
       client_ref: { description: Chave idempotente derivada do evento e da linha. }
     rate_limit: 120/min
 
@@ -795,7 +853,8 @@ actions:
     mutations:
       - kind: update
         table: work_orders
-        where: "id = :id"
+        # State and material cost are re-checked in the update itself: a movement or cancellation landing after the assertions makes it match no row, and the call fails.
+        where: "id = :id and stage = 'inspecao' and :materials_cost_minor = (select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint from work_orders w join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume' where w.id = :id)"
         set:
           stage: concluida
           progress: "100"
@@ -962,6 +1021,56 @@ exports:
       cost_total_minor: bigint
       unit_cost_minor: bigint
       updated_at: timestamp
+
+  - name: work_order_progress_v2
+    description: Status e datas das ordens de produção (sem canceladas) para o app Vendas; sem custos nem valores.
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select t.work_order_id, t.sales_order_line_id, t.sales_order_id, t.sales_order_ref, t.number, t.title, t.product, t.customer,
+             t.stage, t.qty, t.produced_qty, t.scrap_qty, t.due_date, t.planned_start, t.planned_end, t.actual_start, t.actual_end,
+             t.released_at, t.qc_at, t.order_created_at as created_at, t.updated_at
+      from work_order_status t
+      where t.deleted_at is null and t.stage <> 'cancelada'
+    columns:
+      work_order_id: uuid
+      sales_order_line_id: uuid
+      sales_order_id: uuid
+      sales_order_ref: text
+      number: text
+      title: text
+      product: text
+      customer: text
+      stage: text
+      qty: int
+      produced_qty: int
+      scrap_qty: int
+      due_date: date
+      planned_start: date
+      planned_end: date
+      actual_start: date
+      actual_end: date
+      released_at: timestamp
+      qc_at: timestamp
+      created_at: timestamp
+      updated_at: timestamp
+
+  - name: work_order_cost_v1
+    description: Custo congelado das ordens concluídas. Lê work_orders, então só quem tem acesso a ela (produção, administração, diretoria, financeiro) recebe linhas.
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select t.id as work_order_id, t.materials_cost_minor, t.labor_cost_minor, t.machine_cost_minor, t.overhead_cost_minor, t.cost_total_minor, t.unit_cost_minor
+      from work_orders t
+      where t.deleted_at is null and t.stage = 'concluida'
+    columns:
+      work_order_id: uuid
+      materials_cost_minor: bigint
+      labor_cost_minor: bigint
+      machine_cost_minor: bigint
+      overhead_cost_minor: bigint
+      cost_total_minor: bigint
+      unit_cost_minor: bigint
 
   - name: work_order_time_v1
     description: Horas apontadas por ordem, com as taxas copiadas no apontamento. Contém taxas, por isso o app consumidor deve restringir quem lê.

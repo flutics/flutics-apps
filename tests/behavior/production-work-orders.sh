@@ -2,6 +2,7 @@
 # Behavior: a work order is created from a confirmed make line, moves through its stages, takes material from Inventory
 # and time from the shop floor, freezes its real cost at completion, and feeds the "Em produção" stage of sales.order_overview.
 # Run after publishing apps/inventory, billing, shipping, production and sales to the local server.
+# Section 13 logs in as alex@acme.test (only in sales and sales-manager) and casey@acme.test (finance); it is skipped when they cannot sign in.
 source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
 LOC=$(qry inventory locations_list | jq -r 'select(.reservable==true)|.id' | head -1)
@@ -111,4 +112,57 @@ expect "cancelled order is not listed" "$(qry sales production_work_orders | jq 
 expect "line is waiting again" "$(qry sales make_lines_without_work_order | jq -r "select(.line_id==\"$L2\")|.line_id" | wc -l | tr -d ' ')" "1"
 act production create_for_line_v1 "{\"title\":\"Prod PG $T bis\",\"qty\":4,\"sales_order_ref\":\"$N2\",\"sales_order_id\":\"$O2\",\"sales_order_line_id\":\"$L2\",\"client_ref\":\"$(uuid)\"}" >/dev/null
 expect "a new order for the line is accepted" "$(qry sales production_work_orders | jq -r "select(.sales_order_line_id==\"$L2\")|.work_order_id" | wc -l | tr -d ' ')" "1"
+
+# 10. delivery of a make line issues the finished good the work order produced, never one of its materials
+read O3 L3 N3 < <(new_make_order PH "$FIN" 5 9000)
+act inventory post_movement "{\"kind\":\"assembly_output\",\"item_id\":\"$FIN\",\"to_location_id\":\"$LOC\",\"qty\":5,\"sales_order_line_id\":\"$L3\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+fin_qty() { qry inventory stock_list | jq -r "select(.id==\"$FIN\")|.on_hand"; }
+expect "make line resolves to the produced finished good" "$(qry sales line_finished_item "{\"line_id\":\"$L3\"}" | jq -r .item_id)" "$FIN"
+BEFORE=$(fin_qty)
+act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$O3\",\"revision\":0,\"source_key\":\"dlv:$L3:$(uuid)\",\"payload\":[{\"sales_order_line_id\":\"$L3\",\"item_id\":\"$(qry sales line_finished_item "{\"line_id\":\"$L3\"}" | jq -r .item_id)\",\"qty\":5}]}" >/dev/null
+expect "delivery lowers the finished good stock" "$(( ${BEFORE%.*} - $(fin_qty | cut -d. -f1) ))" "5"
+expect "a line that is not make has no finished item" "$(qry sales line_finished_item "{\"line_id\":\"$(uuid)\"}" | wc -l | tr -d ' ')" "0"
+
+# 11. a board-created work order needs a quantity, and can then be taken to done
+expect "board create without qty is rejected" "$(fails production create_work_order "{\"title\":\"Board $T\",\"client_ref\":\"$(uuid)\"}")" "rejected"
+expect "board create with qty 0 is rejected" "$(fails production create_work_order "{\"title\":\"Board $T\",\"qty\":0,\"client_ref\":\"$(uuid)\"}")" "rejected"
+BC=$(uuid)
+act production create_work_order "{\"title\":\"Board $T\",\"qty\":3,\"client_ref\":\"$BC\"}" >/dev/null
+WB=$(qry production work_orders_list '{"limit":500}' | jq -r "select(.title==\"Board $T\")|.id")
+expect "board order keeps its qty" "$(qry production work_orders_list '{"limit":500}' | jq -r "select(.id==\"$WB\")|.qty")" "3"
+for s in release_work_order start_work_order; do act production $s "{\"id\":\"$WB\"}" >/dev/null; done
+act production report_output "{\"id\":\"$WB\",\"produced_qty\":3}" >/dev/null
+act production send_to_qc "{\"id\":\"$WB\"}" >/dev/null
+act production complete_work_order "{\"id\":\"$WB\",\"materials_cost_minor\":0}" >/dev/null
+expect "board order completes" "$(qry production work_orders_list '{"limit":500}' | jq -r "select(.id==\"$WB\")|.stage")" "concluida"
+
+# 12. the cost freeze: no hours after completion; intake stores the order and line ids
+expect "hours cannot be logged after the cost is frozen" "$(fails production log_time "{\"work_order_id\":\"$WB\",\"resource_key\":\"cut\",\"hours\":1,\"client_ref\":\"$(uuid)\"}")" "rejected"
+read O4 L4 N4 < <(new_make_order PI "$FIN" 6 9000)
+IC=$(uuid)
+INTAKE="\"title\":\"Intake $T\",\"qty\":6,\"sales_order_ref\":\"$N4\",\"sales_order_id\":\"$O4\",\"sales_order_line_id\":\"$L4\""
+act production intake_order_v1 "{$INTAKE,\"client_ref\":\"$IC\"}" >/dev/null
+W4=$(qry sales production_work_orders | jq -r "select(.sales_order_line_id==\"$L4\")|.work_order_id")
+expect "intake stores order and line ids" "$(wo "$W4" '[.sales_order_id,.sales_order_line_id,.qty]|join(",")')" "$O4,$L4,6"
+expect "line is no longer waiting for a work order" "$(qry sales make_lines_without_work_order | jq -r "select(.line_id==\"$L4\")|.line_id" | wc -l | tr -d ' ')" "0"
+expect "a second intake for the line is rejected" "$(fails production intake_order_v1 "{$INTAKE,\"client_ref\":\"$(uuid)\"}")" "rejected"
+expect "intake without the line id is rejected" "$(fails production intake_order_v1 "{\"title\":\"x\",\"qty\":1,\"sales_order_ref\":\"$N4\",\"sales_order_id\":\"$O4\",\"client_ref\":\"$(uuid)\"}")" "rejected"
+expect "intake without qty is rejected" "$(fails production intake_order_v1 "{\"title\":\"x\",\"sales_order_ref\":\"$N4\",\"sales_order_id\":\"$O4\",\"sales_order_line_id\":\"$(uuid)\",\"client_ref\":\"$(uuid)\"}")" "rejected"
+
+# 13. Sales sees status and dates, not cost or amounts; finance and production keep the full row
+expect "production sees the frozen cost through Sales" "$(cost "$W" '.total_minor|tonumber')" "46000"
+if FLUTICS_EMAIL=alex@acme.test login; then
+  export FLUTICS_EMAIL=alex@acme.test
+  expect "sales sees the work order stage and dates" "$(wo "$W" '[.stage,(.actual_end!=null),(.planned_end!=null or .due_date==null)]|join(",")')" "concluida,true,true"
+  expect "sales gets no frozen cost" "$(wo "$W" '[.cost_total_minor,.unit_cost_minor]|join(",")')" ","
+  expect "sales gets no cost breakdown" "$(qry sales production_cost "{\"work_order_id\":\"$W\"}" | wc -l | tr -d ' ')" "0"
+  expect "sales cannot read the raw work orders" "$(qry production work_orders_list '{"limit":500}' | wc -l | tr -d ' ')" "0"
+  expect "sales cannot read the cost export" "$(qry production work_order_cost "{\"work_order_id\":\"$W\"}" | wc -l | tr -d ' ')" "0"
+  expect "sales cannot create or move work orders" "$(fails production move_work_order "{\"id\":\"$W4\",\"stage\":\"separacao\"}")" "rejected"
+  export FLUTICS_EMAIL=casey@acme.test; login
+  expect "finance reads the raw work order" "$(qry production work_orders_list '{"limit":500}' | jq -r "select(.id==\"$W\")|.id" | wc -l | tr -d ' ')" "1"
+  export FLUTICS_EMAIL=admin@acme.test; login
+else
+  echo "skip: alex@acme.test cannot sign in"
+fi
 finish

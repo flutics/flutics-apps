@@ -22,7 +22,7 @@ export const orderApi: BoardApi<OrderRow> = {
     amount: n(r.amount_minor) || undefined, progress: r.progress, flag: r.flag === 'normal' ? undefined : r.flag, tags: r.tags ?? undefined, custom: r.custom ?? undefined,
     fields: { Produto: r.product ?? '—', Estação: r.station ?? '—', Planejado: n(r.qty), Produzido: n(r.produced_qty), Refugo: n(r.scrap_qty) },
   }),
-  createArgs: (i, owner) => ({ title: i.title, stage: i.stage, owner, due_date: i.due, amount_minor: i.amount, client_ref: crypto.randomUUID() }),
+  createArgs: (i, owner) => ({ title: i.title, stage: i.stage, owner, due_date: i.due, qty: i.qty, amount_minor: i.amount, client_ref: crypto.randomUUID() }),
   patchArgs: (p, owner) => ({ ...(p.owner !== undefined && { owner }), due_date: p.due, custom: p.custom }),
 };
 
