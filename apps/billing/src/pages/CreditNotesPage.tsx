@@ -85,7 +85,7 @@ export function CreditNotesPage() {
 }
 
 function NewCreditDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const invoices = useQuery<InvoiceOpt>('credit_note_invoices', { enabled: open });
+  const invoices = useQuery<InvoiceOpt>('credit_note_invoices', {}, { enabled: open });
   const [form] = Form.useForm<FormValues>();
   const ref = useRef<string>(crypto.randomUUID()); // one key per drawer session so a double submit issues one note
   const invoiceId = Form.useWatch('invoice_id', form);
