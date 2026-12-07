@@ -21,13 +21,13 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 | # | Gap | Area | Why it sells | Plan |
 | --- | --- | --- | --- | --- |
 | 1 | Sales reports over time: forecast by close month, revenue by month, win rate by owner and source, quote conversion | CRM | Every buyer asks "what will we close this quarter". The Pipeline shows open value, weighted value, month won and conversion, but nothing over time or by owner. | New Sales screen (draft with demo data) |
-| 2 | Leads: capture, qualify, convert to company, contact and deal | CRM | A deal starts as a lead, not as a company. Marketing only counts leads per campaign; there is no lead record to hand to Sales. | New Sales screen (draft) |
+| 2 | Leads: a lead record that is captured, qualified and converted into company, contact and deal | CRM | A deal can start at the `lead` stage, but it needs a company first. There is no lead record for a web form or a campaign to feed, and Marketing only counts leads per campaign. | New Sales screen (draft) |
 | 3 | Accounts payable: supplier bills, due dates, payment run | ERP | Billing only covers receivables. A finance buyer needs both sides of cash. | New Billing screen (draft) |
 | 4 | Printable quote | CRM | The customer receives a document, not a screen. Quote detail has no print view. | Improve the existing quote page |
-| 5 | Purchase orders list with receiving status | ERP | Drafts and receiving exist but there is no list of what is on order and late. | New Inventory screen |
+| 5 | Late deliveries on purchase orders | ERP | Minutas already lists open orders with received quantity and expected date, but nothing marks an order as late. | Improve the existing Minutas page |
 | 6 | Count sheet: count many items in one session | ERP | One item at a time can be counted in Movimentar; a warehouse counts a shelf. | New Inventory screen |
 | 7 | Product categories and price lists | ERP | Catalog is flat; distributors expect tiered prices. | Manifest and Sales change |
-| 8 | CSV import for companies and contacts, export for the same lists, duplicate merge | CRM | Needed to move a customer in on day one. Export exists only for Pipeline and Orders. | Sales change |
+| 8 | Contacts CSV import, Sales exports for companies and contacts, duplicate merge | CRM | Companies already import from CSV. Sales exports only Pipeline and Orders (Inventory and Billing have more). | Sales change |
 | 9 | Activity calendar and reminders | CRM | Activities have tabs including overdue, but no calendar or reminder. | Sales change |
 | 10 | Cash flow and simple income statement | ERP | Builds on payables (3). | Billing, after 3 |
 | 11 | Cross-app deep links and one search | Hub | The SDK cannot open another app, so each app is an island inside the shell. Needs a core SDK API. | Core change, not in this repo |
@@ -36,6 +36,6 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 
 ## Notes
 
-- Items 1, 2, 3, 5 and 6 are new screens. They ship as draft pull requests with demo data and screenshots, without backend wiring, until the screens are approved.
-- Item 4 improves a screen that already exists and ships normally.
+- Items 1, 2, 3 and 6 are new screens. They ship as draft pull requests with demo data and screenshots, without backend wiring, until the screens are approved.
+- Items 4 and 5 improve screens that already exist and ship normally.
 - All screens reuse each app's existing layout, tokens and Portuguese copy so the hub reads as one product.
