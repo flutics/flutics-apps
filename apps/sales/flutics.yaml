@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.2.8
+version: 0.2.9
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -268,26 +268,21 @@ tables:
         end; $seed$;
         create or replace function {schema}.vendas_clear_sample() returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
-        declare v_at timestamptz;
+        declare v_at timestamptz; v_tbl text; v_id uuid;
         begin
           -- Sample rows share the seed transaction's created_at; rows typed by users have their own.
           select sample_at into v_at from {schema}.settings where singleton = 'main' and deleted_at is null;
           if v_at is not null then
-          delete from {schema}.deliveries where deleted_at is null and created_at = v_at;
-          delete from {schema}.order_events where deleted_at is null and created_at = v_at;
-          delete from {schema}.order_line_requirements where deleted_at is null and created_at = v_at;
-          delete from {schema}.sales_order_lines where deleted_at is null and created_at = v_at;
-          delete from {schema}.sales_orders where deleted_at is null and created_at = v_at;
-          delete from {schema}.quote_lines where deleted_at is null and created_at = v_at;
-          delete from {schema}.quotes where deleted_at is null and created_at = v_at;
-          delete from {schema}.activities where deleted_at is null and created_at = v_at;
-          delete from {schema}.opportunities where deleted_at is null and created_at = v_at;
-          delete from {schema}.account_contacts where deleted_at is null and created_at = v_at;
-          delete from {schema}.addresses where deleted_at is null and created_at = v_at;
-          delete from {schema}.bom_lines where deleted_at is null and created_at = v_at;
-          delete from {schema}.contacts where deleted_at is null and created_at = v_at;
-          delete from {schema}.accounts where deleted_at is null and created_at = v_at;
-          delete from {schema}.products where deleted_at is null and created_at = v_at;
+          -- Row by row: a sample row that real data still points at is kept instead of failing the whole clear.
+          foreach v_tbl in array array['deliveries','order_events','order_line_requirements','sales_order_lines','sales_orders',
+            'quote_lines','quotes','activities','opportunities','account_contacts','addresses','bom_lines','contacts','accounts','products'] loop
+            for v_id in execute format('select id from {schema}.%I where deleted_at is null and created_at = $1', v_tbl) using v_at loop
+              begin
+                execute format('delete from {schema}.%I where id = $1', v_tbl) using v_id;
+              exception when foreign_key_violation then null;
+              end;
+            end loop;
+          end loop;
           end if;
           insert into {schema}.settings (singleton, demo_mode) values ('main', false)
           on conflict (singleton) where deleted_at is null do update set demo_mode = false, sample_at = null;
@@ -324,6 +319,7 @@ tables:
       notes: { type: text, max_length: 4000 }
     indexes: [[segment, status], [owner]]
     hooks:
+      - "update {schema}.settings set sample_at = (select created_at from {schema}.accounts where legal_name = 'Hotel Serra Azul Ltda' and deleted_at is null limit 1) where sample_at is null and demo_mode and deleted_at is null"
       - "create unique index if not exists accounts_tax_uq on {schema}.accounts (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
