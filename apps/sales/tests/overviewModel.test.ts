@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { OVERVIEW_ROWS } from './fixtures/overviewRows';
-import { currentStage, lineResults, orderMoney, orderProgress, ordersAtStage, profitByProduct, stageDate, toOrders } from '../src/pages/overview/model';
+import { currentStage, lineStages, lineResults, orderMoney, orderProgress, ordersAtStage, profitByProduct, stageDate, toOrders } from '../src/pages/overview/model';
 
 describe('order overview model', () => {
   const orders = toOrders(OVERVIEW_ROWS);
+  const lineStagesOf = (n: string, i: number) => lineStages(byNumber(n).lines[i]);
   const byNumber = (n: string) => orders.find((o) => o.number === n)!;
 
   it('groups rows into orders and reads string numbers', () => {
@@ -35,11 +36,15 @@ describe('order overview model', () => {
     expect(orderMoney(byNumber('PV-26-0003')).missingCost).toBe(1);
   });
 
-  it('derives stages without a production stage', () => {
-    expect(orderProgress(byNumber('PV-26-0001'))).toEqual({ sold: 1, paid: 1, reserved: 0.5, awaiting: 0, delivered: 0 });
+  it('derives stages, passing production for lines that are not made or are already produced or shipped', () => {
+    expect(orderProgress(byNumber('PV-26-0001'))).toEqual({ sold: 1, paid: 1, reserved: 0.5, production: 0.5, awaiting: 0, delivered: 0 });
     expect(currentStage(byNumber('PV-26-0001').lines[0])).toBe('awaiting');
     expect(currentStage(byNumber('PV-26-0001').lines[1])).toBe('reserved');
     expect(currentStage(byNumber('PV-26-0003').lines[0])).toBe('paid');
+    expect(orderProgress(byNumber('PV-26-0003')).production).toBe(0.5);
+    expect(orderProgress(byNumber('PV-26-0002')).production).toBe(1);
+    expect(stageDate(byNumber('PV-26-0002'), 'production')).toBeNull();
+    expect(lineStagesOf('PV-26-0001', 1).production).toBe('pending');
     expect(currentStage(byNumber('PV-26-0002').lines[1])).toBe('awaiting');
     expect(currentStage(byNumber('PV-26-0004').lines[0])).toBeNull();
   });
