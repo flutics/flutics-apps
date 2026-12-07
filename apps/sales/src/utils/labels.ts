@@ -155,6 +155,11 @@ export const SEGMENT_LABEL: Record<string, string> = {
   contractor: 'Construtora',
   retail: 'Varejo',
   end_customer: 'Cliente final',
+  wholesale: 'Atacado',
+  food_service: 'Alimentação',
+  services: 'Serviços',
+  industry: 'Indústria',
+  public_sector: 'Setor público',
   other: 'Outro',
 };
 
@@ -187,7 +192,8 @@ export function formatInstagram(handle: string | null | undefined): string {
 export function formatDatePt(iso: string | null | undefined): string {
   if (!iso) return '—';
   try {
-    return new Date(iso).toLocaleDateString('pt-BR');
+    // A bare date is a calendar day: format it in UTC so it does not show the day before.
+    return new Date(iso).toLocaleDateString('pt-BR', iso.length === 10 ? { timeZone: 'UTC' } : undefined);
   } catch {
     return iso;
   }

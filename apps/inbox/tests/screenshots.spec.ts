@@ -1,10 +1,10 @@
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
 import { CONVERSATION_ID, NOW } from './fixtures/sampleData';
+import { shotsDir } from '../../../tools/shots';
 
 // Step-2 approval set: every screen in four data states (mock SDK ?state=), clock frozen so SLA and reply-window text is stable.
-const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../docs/screenshots/placeholder');
+const dir = shotsDir('inbox');
 const STATES = ['populated', 'empty', 'loading', 'error'] as const;
 
 const views = [
