@@ -2432,7 +2432,7 @@ actions:
       - id: stored
         sql: "select sales_set_order_payment(:order_id, :paid_minor, nullif(:paid_at, '')::timestamptz, :payments)"
         error: { code: ORDER_NOT_FOUND, message: Pedido não encontrado. }
-    rate_limit: 120/min
+    rate_limit: 600/min
 
   - id: close_order_v1
     description: Encerra o pedido depois do pagamento (contrato v1).
