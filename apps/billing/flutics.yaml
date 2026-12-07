@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.7
+version: 0.2.8
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -505,8 +505,23 @@ tables:
       reversal_reason: { type: text, max_length: 400 }
       pix_e2e_id: { type: text, max_length: 64 }
       boleto_nosso_numero: { type: text, max_length: 32 }
+      sales_order_id: { type: uuid }
+      sales_order_line_id: { type: uuid }
     hooks:
       - "create unique index if not exists payments_client_ref_uq on {schema}.payments (client_ref) where client_ref is not null and deleted_at is null"
+      - |
+        create or replace function {schema}.trg_payment_order_link() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        new.sales_order_id := coalesce(new.sales_order_id, (select i.sales_order_id from {schema}.invoices i where i.id = new.invoice_id));
+        -- shortcut: a line is linked only when the invoice has exactly one line; split payments across lines are not allocated.
+        if new.sales_order_line_id is null then
+          select (array_agg(il.sales_order_line_id))[1] into new.sales_order_line_id from {schema}.invoice_lines il
+          where il.invoice_id = new.invoice_id and il.deleted_at is null having count(*) = 1;
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_payment_order_link on {schema}.payments;
+        create trigger trg_payment_order_link before insert on {schema}.payments for each row execute function {schema}.trg_payment_order_link();
     rls:
       select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
@@ -526,6 +541,12 @@ tables:
     hooks:
       - "create unique index if not exists receivables_order_uq on {schema}.receivables (sales_order_id) where deleted_at is null"
       - "select {schema}.billing_seed_if_empty()"
+      - |
+        -- Link payments that predate the columns. Idempotent: only fills nulls.
+        update {schema}.payments p set sales_order_id = i.sales_order_id from {schema}.invoices i where i.id = p.invoice_id and p.sales_order_id is null and i.sales_order_id is not null;
+        update {schema}.payments p set sales_order_line_id = x.line_id from (
+          select il.invoice_id, (array_agg(il.sales_order_line_id))[1] as line_id from {schema}.invoice_lines il where il.deleted_at is null group by il.invoice_id having count(*) = 1
+        ) x where x.invoice_id = p.invoice_id and p.sales_order_line_id is null and x.line_id is not null;
     rls:
       select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
@@ -674,7 +695,7 @@ queries:
   - id: payments_list
     description: Pagamentos registrados (filtro opcional por fatura).
     sql: |
-      select p.id, p.invoice_id, p.installment_id, p.amount_minor, p.method, p.paid_at, p.status,
+      select p.id, p.invoice_id, p.installment_id, p.amount_minor, p.method, p.paid_at, p.status, p.sales_order_id, p.sales_order_line_id,
              i.number as invoice_number, i.currency,
              coalesce(c.trade_name, c.legal_name) as client_name
       from payments p

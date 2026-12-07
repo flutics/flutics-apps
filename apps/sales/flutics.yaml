@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.3.3
+version: 0.3.4
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -18,6 +18,7 @@ imports:
   - inventory.reserve_for_order_v1
   - inventory.release_order_v1
   - inventory.issue_for_delivery_v1
+  - shipping.shipment_line_freight_v1
 
 sequences:
   - name: or
@@ -614,6 +615,10 @@ tables:
       tax_minor: { type: bigint, default: 0, min: 0 }
       total_minor: { type: bigint, default: 0, min: 0 }
       confirmed_at: { type: timestamp }
+      reserved_at: { type: timestamp }
+      shipped_at: { type: timestamp }
+      delivered_at: { type: timestamp }
+      paid_at: { type: timestamp }
       reservation_state: { type: enum, values: [none, pending, partial, full], default: none }
       notes: { type: text, max_length: 4000 }
       owner: { type: user, default: $user_id }
@@ -663,6 +668,22 @@ tables:
         drop trigger if exists trg_trg_order_confirm_bom on {schema}.sales_orders;
         create trigger trg_trg_order_confirm_bom after update of status, revision on {schema}.sales_orders for each row execute function {schema}.trg_order_confirm_bom();
       - |
+        create or replace function {schema}.trg_order_stamps() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if new.reservation_state is distinct from old.reservation_state then
+          new.reserved_at := case when new.reservation_state = 'full' then coalesce(old.reserved_at, now()) else null end;
+        end if;
+        if new.status is distinct from old.status then
+          if new.status = 'shipped' then new.shipped_at := coalesce(old.shipped_at, now()); end if;
+          if new.status = 'delivered' then new.delivered_at := coalesce(old.delivered_at, now()); end if;
+          -- closed is the payment event today (billing.invoice_paid.v1 calls close_order_v1).
+          if new.status = 'closed' then new.paid_at := coalesce(old.paid_at, now()); end if;
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_order_stamps on {schema}.sales_orders;
+        create trigger trg_order_stamps before update of status, reservation_state on {schema}.sales_orders for each row execute function {schema}.trg_order_stamps();
+      - |
         create or replace function {schema}.trg_order_number() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
         if new.number is null or new.number = '' then
@@ -694,6 +715,7 @@ tables:
       bom_revision: { type: int, default: 1, min: 1 }
       delivered_qty: { type: "numeric(18,4)", default: 0, min: 0 }
       delivered_at: { type: timestamp }
+      unit_cost_minor: { type: bigint, min: 0 }
       cancelled: { type: boolean, default: false }
     hooks:
       - |
@@ -720,6 +742,31 @@ tables:
         drop trigger if exists trg_trg_order_retotal on {schema}.sales_order_lines;
         create trigger trg_trg_order_retotal after insert or update or delete on {schema}.sales_order_lines for each row execute function {schema}.trg_order_retotal();
         create unique index if not exists sales_order_lines_uq on {schema}.sales_order_lines (order_id, line_no) where deleted_at is null;
+      - |
+        -- Cost snapshot per unit. p_costs maps item id -> std_cost_minor; hooks cannot read imported views, so the action passes it in.
+        -- p_order null backfills every confirmed line still without a cost. A line stays null when any needed item has no cost.
+        create or replace function {schema}.sales_snapshot_costs(p_order uuid, p_costs jsonb) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        update {schema}.sales_order_lines l set unit_cost_minor = c.cost
+        from (
+          select l2.id,
+            case when p.make_policy in ('buy','resell') or p.inventory_item_id is not null
+              then round((p_costs->>p.inventory_item_id::text)::numeric)::bigint
+              else (select round(sum(bl.qty_per * (1 + bl.scrap_pct / 100.0) * (p_costs->>bl.component_item_id::text)::numeric))::bigint
+                    from {schema}.bom_lines bl
+                    where bl.product_id = p.id and bl.revision = coalesce(l2.bom_revision, p.bom_revision, 1) and bl.deleted_at is null
+                    having count(*) = count(p_costs->>bl.component_item_id::text))
+            end as cost
+          from {schema}.sales_order_lines l2
+          join {schema}.sales_orders o on o.id = l2.order_id and o.deleted_at is null
+          join {schema}.products p on p.id = l2.product_id
+          where l2.deleted_at is null
+            and ((p_order is not null and l2.order_id = p_order)
+              or (p_order is null and l2.unit_cost_minor is null and o.status not in ('draft','cancelled')))
+        ) c
+        where l.id = c.id and c.cost is not null;
+        return true;
+        end; $$;
       - |
         create or replace function {schema}.trg_order_line_draft() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
@@ -836,6 +883,12 @@ tables:
       delete: "has_group('sales') or has_group('sales-manager')"
     hooks:
       - "select {schema}.sales_seed_if_empty()"
+      - |
+        -- Stage dates for orders that predate the columns, from order_events. Idempotent: only fills nulls.
+        update {schema}.sales_orders o set shipped_at = e.at from (select order_id, min(at) as at from {schema}.order_events where kind = 'shipped' group by order_id) e where e.order_id = o.id and o.shipped_at is null;
+        update {schema}.sales_orders o set delivered_at = e.at from (select order_id, max(at) as at from {schema}.order_events where kind = 'delivered' group by order_id) e where e.order_id = o.id and o.delivered_at is null and o.status in ('delivered','closed');
+        update {schema}.sales_orders o set paid_at = e.at from (select order_id, max(at) as at from {schema}.order_events where kind = 'closed' group by order_id) e where e.order_id = o.id and o.paid_at is null and o.status = 'closed';
+        update {schema}.sales_orders o set reserved_at = e.at from (select order_id, max(at) as at from {schema}.order_events where kind = 'reservation_result' group by order_id) e where e.order_id = o.id and o.reserved_at is null and o.reservation_state = 'full';
 
 queries:
   - id: can_seed
@@ -885,11 +938,23 @@ queries:
     sql: |
       select l.id, l.order_id, l.line_no, l.product_id, p.code as product_code, p.name as product_name,
              l.description, l.qty, l.uom, l.unit_price_minor, l.discount_bp, l.line_total_minor,
-             l.promised_date, l.delivered_qty, l.cancelled, l.bom_revision
+             l.promised_date, l.delivered_qty, l.cancelled, l.bom_revision, l.unit_cost_minor
       from sales_order_lines l
       left join products p on p.id = l.product_id
       where l.order_id = :order_id and l.deleted_at is null
       order by l.line_no, l.id
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    rate_limit: 120/min
+
+  - id: order_line_freight
+    description: Frete rateado por linha do pedido, vindo das linhas de remessa (base peso, valor ou quantidade).
+    sql: |
+      select l.id as order_line_id, f.shipment_id, f.basis, f.qty, f.freight_minor
+      from shipment_line_freight_v1 f
+      join sales_order_lines l on l.id = f.sales_order_line_id and l.deleted_at is null
+      where l.order_id = :order_id
+      order by l.line_no, f.shipment_id
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
     rate_limit: 120/min
@@ -1563,6 +1628,9 @@ actions:
               and p.inventory_item_id is null and coalesce(bl.c, 0) = 0
           )
         error: { code: NO_MATERIAL, message: Linha sem item de estoque ou BOM para reserva. }
+      - id: snapshot_cost
+        sql: "select sales_snapshot_costs(:order_id, (select coalesce(jsonb_object_agg(id::text, std_cost_minor), '{}'::jsonb) from items_v1 where std_cost_minor > 0))"
+        error: { code: COST_SNAPSHOT_FAILED, message: Falha ao registrar o custo das linhas. }
     mutations:
       - kind: transition
         machine: sales_order
@@ -2031,6 +2099,17 @@ actions:
           order_id: ":order_id"
           kind: closed
     rate_limit: 120/min
+
+  - id: backfill_line_costs
+    description: Preenche o custo (unit_cost_minor) das linhas de pedidos já confirmados que ainda não têm, com o custo atual dos itens. Seguro repetir.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    assertions:
+      - id: backfill_ok
+        sql: "select sales_snapshot_costs(null::uuid, (select coalesce(jsonb_object_agg(id::text, std_cost_minor), '{}'::jsonb) from items_v1 where std_cost_minor > 0))"
+        error: { code: BACKFILL_FAILED, message: Falha ao preencher os custos. }
+    rate_limit: 5/min
 
   - id: save_lead
     description: Cria ou edita um lead.
