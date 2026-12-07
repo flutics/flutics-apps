@@ -141,3 +141,10 @@ export function friendlyError(err: unknown): string {
   for (const [re, pt] of ERROR_PT) if (re.test(msg)) return pt;
   return msg || 'Não foi possível concluir. Tente novamente.';
 }
+
+const ON_ORDER = ['sent', 'partially_received'];
+
+/** An order already sent to the supplier whose expected date has passed. Dates are yyyy-mm-dd, so string order is date order. */
+export function isLateOrder(status: unknown, expectedOn: unknown, today: string): boolean {
+  return ON_ORDER.includes(String(status)) && typeof expectedOn === 'string' && expectedOn.slice(0, 10) < today;
+}
