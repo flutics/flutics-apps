@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.1.8
+version: 0.1.9
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -1505,7 +1505,7 @@ actions:
   - id: post_movement
     description: Registra uma movimentação de estoque no ledger append-only.
     kind: transaction
-    agent: false
+    agent: { enabled: true, confirm: true }
     args:
       kind: { type: enum, ref: stock_movements.kind, required: true, description: Tipo de movimento. }
       item_id: { type: uuid, required: true, description: Item movimentado. }
@@ -1937,7 +1937,7 @@ actions:
     key: [id]
     upsert: true
     args:
-      id: { optional: true, description: Id para atualização. }
+      id: { optional: true, description: "Id para atualização; para criar, informe um UUID novo." }
       name: { description: Nome do fornecedor. }
       trade_name: { optional: true, description: Nome fantasia. }
       category: { optional: true, description: Categoria. }
@@ -1953,7 +1953,7 @@ actions:
     key: [id]
     upsert: true
     args:
-      id: { optional: true, description: Id do contato. }
+      id: { optional: true, description: "Id do contato; para criar, informe um UUID novo." }
       supplier_id: { description: Fornecedor. }
       full_name: { description: Nome. }
       email: { optional: true, description: E-mail. }

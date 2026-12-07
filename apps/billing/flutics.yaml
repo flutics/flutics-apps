@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.2.6
+version: 0.2.7
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -827,7 +827,7 @@ actions:
     require: finance
     table: clients
     args:
-      id: { optional: true }
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       legal_name: {}
       trade_name: { optional: true }
       tax_id_type: { optional: true }
@@ -1009,7 +1009,7 @@ actions:
     kind: transaction
     require: finance
     args:
-      id: { type: uuid, optional: true }
+      id: { type: text, optional: true, default: "", description: "Id da conta (UUID); omitido, cria uma conta nova." }
       supplier: { type: text, required: true, max_length: 240 }
       document: { type: text, optional: true, default: "", max_length: 120 }
       category: { type: text, optional: true, default: "", max_length: 80 }
@@ -1018,7 +1018,7 @@ actions:
       notes: { type: text, optional: true, default: "", max_length: 2000 }
     assertions:
       - id: saved
-        sql: "select billing_save_bill(:id, :supplier, :document, :category, :due_date, :amount_minor, :notes)"
+        sql: "select billing_save_bill(nullif(:id, '')::uuid, :supplier, :document, :category, :due_date, :amount_minor, :notes)"
         error: { code: BILL_SETTLED, message: Conta já paga não pode ser alterada. }
     rate_limit: 60/min
 
