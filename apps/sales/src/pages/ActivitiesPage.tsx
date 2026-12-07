@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Button, Checkbox, Segmented, Select, Space, Table, theme } from 'antd';
 import { EditOutlined, PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
@@ -6,8 +6,7 @@ import { useRefetchOnChange, useRun, type SalesActivityRow } from '../flutics-ui
 import { ActivityForm } from '../components/crmForms';
 import { ActivityKind } from '../components/ActivityKind';
 import { ActivityCalendar, type CalendarView } from '../components/ActivityCalendar';
-import { ActivityEditDrawer } from '../components/ActivityEditDrawer';
-import { DemoNotice } from '../components/DemoNotice';
+import { ActivityEditDrawer, type EditableActivity } from '../components/ActivityEditDrawer';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { useActivityColumns } from '../components/relatedColumns';
 import { EmptyState, PageHeader, Panel, RowCard, queryFallback } from '../components/ui';
@@ -32,12 +31,8 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
   const [kind, setKind] = useState<string>();
   const [owner, setOwner] = useState<string>();
   const query = useQuery<SalesActivityRow>('activities_list', {});
-  // Demo state: edits and deletions stay on this screen until the backend saves them.
-  const [edits, setEdits] = useState<Record<string, Partial<SalesActivityRow>>>({});
-  const [removed, setRemoved] = useState<Set<string>>(new Set());
-  const [editing, setEditing] = useState<SalesActivityRow | null>(null);
-  const all = useMemo(() => query.rows.filter((r) => !removed.has(r.id)).map((r) => ({ ...r, ...edits[r.id] })), [query.rows, edits, removed]);
-  const list = { ...query, rows: all };
+  const [editing, setEditing] = useState<EditableActivity | null>(null);
+  const list = query;
   const columns = useActivityColumns(true);
   const [creating, setCreating] = useState(false);
   const { run, busy } = useRun();
@@ -77,9 +72,8 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
           </>
         }
       />
-      <DemoNotice>Editar, reagendar e excluir só mudam esta tela por enquanto. O calendário já mostra as atividades e tarefas carregadas.</DemoNotice>
       {view !== 'list' ? (
-        <ActivityCalendar rows={all} view={view} onOpen={setEditing} />
+        <ActivityCalendar rows={query.rows} view={view} onOpen={setEditing} />
       ) : (
         <>
       <ListSegmentTabs tabs={TABS.map((t) => ({ key: t.key, label: counts[t.key] ? `${t.label} · ${counts[t.key]}` : t.label }))} active={tab} onChange={(k) => setTab(k as ActivityTab)} />
@@ -135,12 +129,7 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
         </>
       )}
       <ActivityForm open={creating} onClose={() => setCreating(false)} />
-      <ActivityEditDrawer
-        record={editing}
-        onClose={() => setEditing(null)}
-        onSave={(id, patch) => setEdits((e) => ({ ...e, [id]: { ...e[id], ...patch } }))}
-        onDelete={(id) => setRemoved((r) => new Set([...r, id]))}
-      />
+      <ActivityEditDrawer record={editing} onClose={() => setEditing(null)} />
     </Space>
   );
 }

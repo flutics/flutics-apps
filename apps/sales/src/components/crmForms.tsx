@@ -2,9 +2,8 @@ import { useMemo, useState } from 'react';
 import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Switch, Table, Upload } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
-import { action, navigateApp, toast, useQuery } from '@flutics/sdk';
+import { action, navigateApp, toast } from '@flutics/sdk';
 import { DuplicateWarning } from './DuplicateWarning';
-import { findAccountMatches, findContactMatches } from '../domain/crmDedupe';
 import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, parseCsv, useOptions } from '../flutics-ui';
 import {
   ACCOUNT_STATUS_LABEL,
@@ -51,11 +50,9 @@ const pick = <T extends object>(row: T | undefined, keys: readonly string[]) =>
 
 export function AccountForm({ open, onClose, record }: Editing<AccountValues>) {
   const [form] = Form.useForm<AccountValues>();
-  const existing = useQuery<AccountOpt & { tax_id?: string | null }>('accounts_list', { limit: 200 }, { enabled: open });
   const legal = Form.useWatch('legal_name', form);
   const trade = Form.useWatch('trade_name', form);
   const taxId = Form.useWatch('tax_id', form);
-  const matches = useMemo(() => (open ? findAccountMatches({ legal_name: legal, trade_name: trade, tax_id: taxId }, existing.rows, record?.id) : []), [open, legal, trade, taxId, existing.rows, record?.id]);
   return (
     <FormDrawer<AccountValues>
       form={form}
@@ -72,7 +69,7 @@ export function AccountForm({ open, onClose, record }: Editing<AccountValues>) {
         if (!record) navigateApp(`/empresas/${id}`);
       }}
     >
-      <DuplicateWarning matches={matches} kind="companies" />
+      <DuplicateWarning kind="companies" enabled={open} excludeId={record?.id} values={{ legal_name: legal, trade_name: trade, tax_id: taxId }} />
       <Form.Item name="legal_name" label="Razão social ou nome" rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={240} autoFocus />
       </Form.Item>
@@ -136,12 +133,10 @@ export function ContactForm({ open, onClose, record }: Editing<ContactValues>) {
   const accounts = useAccountOptions(open && !record);
   const linkId = useMemo(() => crypto.randomUUID(), [open]);
   const [form] = Form.useForm<ContactValues>();
-  const existing = useQuery<ContactOpt & { email?: string | null; phone?: string | null; whatsapp?: string | null }>('contacts_list', { limit: 200 }, { enabled: open });
   const name = Form.useWatch('full_name', form);
   const email = Form.useWatch('email', form);
   const phone = Form.useWatch('phone', form);
   const whatsapp = Form.useWatch('whatsapp', form);
-  const matches = useMemo(() => (open ? findContactMatches({ full_name: name, email, phone, whatsapp }, existing.rows, record?.id) : []), [open, name, email, phone, whatsapp, existing.rows, record?.id]);
   return (
     <FormDrawer<ContactValues>
       form={form}
@@ -160,7 +155,7 @@ export function ContactForm({ open, onClose, record }: Editing<ContactValues>) {
         if (!record) navigateApp(`/contatos/${id}`);
       }}
     >
-      <DuplicateWarning matches={matches} kind="contacts" />
+      <DuplicateWarning kind="contacts" enabled={open} excludeId={record?.id} values={{ name, email, phone, whatsapp }} />
       <Form.Item name="full_name" label="Nome completo" rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={200} autoFocus />
       </Form.Item>

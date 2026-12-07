@@ -1,6 +1,7 @@
-// Duplicate matching, CSV import review and field-by-field merge for contacts and companies.
-// Pure functions: the screens call them on rows they already loaded, so the same code serves the
-// future backend checks (see docs/business-hub-gaps.md, "CRM screens: backend plan").
+// CSV import review, duplicate grouping and field-by-field merge for contacts and companies.
+// Matching against saved records happens on the server (sales_contact_matches / sales_account_matches);
+// the reason rules below only compare rows of the same file, and mirror the SQL so both agree.
+import { SEGMENT_LABEL } from '../utils/labels';
 
 export type ImportKind = 'contacts' | 'companies';
 type Row = Record<string, unknown>;
@@ -19,8 +20,6 @@ const phoneKey = (s: string | null | undefined) => {
   const d = digits(s);
   return d.length >= 10 ? d.slice(-10) : '';
 };
-
-export type Match<T> = { row: T; reasons: string[] };
 
 export type ContactLike = { id?: string; full_name?: string | null; email?: string | null; phone?: string | null; whatsapp?: string | null };
 export type AccountLike = { id?: string; legal_name?: string | null; trade_name?: string | null; tax_id?: string | null };
@@ -44,36 +43,35 @@ export function accountReasons(a: AccountLike, b: AccountLike): string[] {
   return out;
 }
 
-function matches<T extends { id?: string }, C>(candidate: C, rows: T[], reasons: (a: C, b: T) => string[], ignoreId?: string): Match<T>[] {
-  return rows.flatMap((row) => {
-    if (ignoreId && row.id === ignoreId) return [];
-    const r = reasons(candidate, row);
-    return r.length ? [{ row, reasons: r }] : [];
-  });
-}
-export const findContactMatches = <T extends ContactLike>(c: ContactLike, rows: T[], ignoreId?: string) => matches(c, rows, contactReasons, ignoreId);
-export const findAccountMatches = <T extends AccountLike>(a: AccountLike, rows: T[], ignoreId?: string) => matches(a, rows, accountReasons, ignoreId);
+/** A pair as the server lists it: the two records side by side and why they look alike. */
+export type DuplicatePair<T> = { a: T; b: T; reasons: string[] };
 
-/** Groups rows that match each other, directly or through a third row. */
-// shortcut: compares every pair in the browser (fine for the 200 rows the lists load), move to the database past that.
-export function duplicateGroups<T extends { id: string }>(rows: T[], reasons: (a: T, b: T) => string[]): { rows: T[]; reasons: string[] }[] {
-  const parent = rows.map((_, i) => i);
-  const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i])));
-  const why = new Map<number, Set<string>>();
-  for (let i = 0; i < rows.length; i++) {
-    for (let j = i + 1; j < rows.length; j++) {
-      const r = reasons(rows[i], rows[j]);
-      if (!r.length) continue;
-      parent[find(j)] = find(i);
-      const root = find(i);
-      why.set(root, new Set([...(why.get(root) ?? []), ...r]));
-    }
+/** Groups pairs that share a record, so three copies of one person show as one group. */
+export function groupPairs<T extends { id: string }>(pairs: DuplicatePair<T>[]): { rows: T[]; reasons: string[] }[] {
+  const rows = new Map<string, T>();
+  const parent = new Map<string, string>();
+  const find = (id: string): string => {
+    const p = parent.get(id) ?? id;
+    if (p === id) return id;
+    const root = find(p);
+    parent.set(id, root);
+    return root;
+  };
+  for (const { a, b } of pairs) {
+    for (const r of [a, b]) if (!rows.has(r.id)) rows.set(r.id, r);
+    parent.set(find(b.id), find(a.id));
   }
-  const byRoot = new Map<number, T[]>();
-  rows.forEach((row, i) => byRoot.set(find(i), [...(byRoot.get(find(i)) ?? []), row]));
-  return [...byRoot.entries()]
-    .filter(([, g]) => g.length > 1)
-    .map(([root, g]) => ({ rows: g, reasons: [...(why.get(root) ?? new Set([...why.entries()].flatMap(([, s]) => [...s])))] }));
+  const groups = new Map<string, { rows: T[]; reasons: string[] }>();
+  for (const [id, row] of rows) {
+    const g = groups.get(find(id)) ?? { rows: [], reasons: [] };
+    g.rows.push(row);
+    groups.set(find(id), g);
+  }
+  for (const { a, reasons } of pairs) {
+    const g = groups.get(find(a.id))!;
+    for (const r of reasons) if (!g.reasons.includes(r)) g.reasons.push(r);
+  }
+  return [...groups.values()];
 }
 
 // ---- CSV import ----
@@ -123,13 +121,18 @@ export type ImportReview = {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Saved record a row repeats, as the server's import_*_matches queries report it. */
+export type KnownMatch = { id: string; label: string; reasons: string[] };
+
+// Accepts the segment's saved value or its label, in any case or accent.
+const SEGMENT_BY_NAME = new Map(Object.entries(SEGMENT_LABEL).flatMap(([key, label]) => [[fold(key), key], [fold(label), key]] as const));
+
 export function reviewImport(
   kind: ImportKind,
   rows: Record<string, string>[],
   mapping: Record<string, string | null>,
-  existing: (ContactLike & AccountLike)[],
+  known: Record<number, KnownMatch> = {},
 ): ImportReview[] {
-  const label = (r: ContactLike & AccountLike) => (kind === 'contacts' ? r.full_name : r.trade_name || r.legal_name) ?? '';
   const seen: { line: number; values: Record<string, string> }[] = [];
   return rows.map((raw, i) => {
     const values: Record<string, string> = {};
@@ -143,16 +146,19 @@ export function reviewImport(
     } else {
       if (!values.legal_name) issues.push('Informe a razão social ou o nome');
       if (values.tax_id && ![11, 14].includes(digits(values.tax_id).length)) issues.push('Documento deve ter 11 (CPF) ou 14 (CNPJ) dígitos');
+      if (values.segment) {
+        const key = SEGMENT_BY_NAME.get(fold(values.segment));
+        if (key) values.segment = key;
+        else issues.push('Segmento desconhecido');
+      }
     }
     if (issues.length) return { line, values, status: 'error', issues };
 
-    const find = kind === 'contacts' ? findContactMatches(values, existing) : findAccountMatches(values, existing);
     const reasons = kind === 'contacts' ? contactReasons : accountReasons;
     const earlier = seen.find((s) => reasons(values, s.values).length);
     seen.push({ line, values });
-    if (find[0]) {
-      return { line, values, status: 'duplicate', issues: [`Já cadastrado: ${label(find[0].row)} (${find[0].reasons.join(', ')})`], existing: { id: find[0].row.id ?? '', label: label(find[0].row) } };
-    }
+    const match = known[line];
+    if (match) return { line, values, status: 'duplicate', issues: [`Já cadastrado: ${match.label} (${match.reasons.join(', ')})`], existing: { id: match.id, label: match.label } };
     if (earlier) return { line, values, status: 'duplicate', issues: [`Repete a linha ${earlier.line} do arquivo`] };
     return { line, values, status: 'ok', issues: [] };
   });
@@ -186,7 +192,6 @@ export const CONTACT_MERGE_FIELDS: MergeField[] = [
   { key: 'phone', label: 'Telefone' },
   { key: 'whatsapp', label: 'WhatsApp' },
   { key: 'instagram_handle', label: 'Instagram' },
-  { key: 'owner_name', label: 'Responsável' },
 ];
 export const ACCOUNT_MERGE_FIELDS: MergeField[] = [
   { key: 'legal_name', label: 'Razão social' },
@@ -195,8 +200,6 @@ export const ACCOUNT_MERGE_FIELDS: MergeField[] = [
   { key: 'segment', label: 'Segmento' },
   { key: 'status', label: 'Situação' },
   { key: 'payment_terms', label: 'Condições de pagamento' },
-  { key: 'city', label: 'Cidade' },
-  { key: 'owner_name', label: 'Responsável' },
 ];
 
 const has = (v: unknown) => v != null && String(v).trim() !== '';
@@ -210,4 +213,9 @@ export const isConflict = (f: MergeField, a: Row, b: Row) => has(a[f.key]) && ha
 
 export function mergeRecords(fields: MergeField[], a: Row, b: Row, picks: Record<string, Pick>): Record<string, string | null> {
   return Object.fromEntries(fields.map((f) => [f.key, (((picks[f.key] === 'b' ? b : a)[f.key] as string | null | undefined) ?? null)]));
+}
+
+/** What the server must change on the kept record: only the values taken from the duplicate. */
+export function pickedFromDuplicate(fields: MergeField[], b: Row, picks: Record<string, Pick>): Record<string, string> {
+  return Object.fromEntries(fields.filter((f) => picks[f.key] === 'b' && has(b[f.key])).map((f) => [f.key, String(b[f.key])]));
 }

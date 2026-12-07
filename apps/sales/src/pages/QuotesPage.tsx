@@ -5,22 +5,24 @@ import { Link, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../flutics-ui';
 import { QuoteForm } from '../components/orderForms';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback, tabular } from '../components/ui';
-import { daysExpired, quoteStatus } from '../domain/quoteExpiry';
+import { daysExpired } from '../domain/quoteExpiry';
 import { formatMinor } from '../utils/formatMoney';
 import { QUOTE_STATUS_LABEL, QUOTE_STATUS_TONE, formatDatePt, options } from '../utils/labels';
 
-type QuoteRow = { id: string; number: string; status: string; valid_until: string | null; total_minor: number; currency: string; account_name: string };
+type QuoteRow = { id: string; number: string; status: string; valid_until: string | null; total_minor: number; currency: string; account_name: string; expired: boolean };
+
+const shownStatus = (r: QuoteRow) => (r.expired ? 'expired' : r.status);
 
 export function QuotesPage() {
   const { token } = theme.useToken();
   const [status, setStatus] = useState<string>();
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
-  // "Expirado" is not stored: it is a sent quote past its date, so the list asks for sent and filters here.
+  // "Expirado" is not stored: the server flags a sent quote past its date, so the list asks for sent and filters on the flag.
   const list = useQuery<QuoteRow>('quotes_list', { status: status === 'expired' ? 'sent' : status, limit: 200 });
   useRefetchOnChange(list);
   const term = q.trim().toLowerCase();
-  const rows = list.rows.filter((r) => (!status || !['sent', 'expired'].includes(status) || quoteStatus(r.status, r.valid_until) === status) && (!term || `${r.number} ${r.account_name}`.toLowerCase().includes(term)));
+  const rows = list.rows.filter((r) => (!status || !['sent', 'expired'].includes(status) || shownStatus(r) === status) && (!term || `${r.number} ${r.account_name}`.toLowerCase().includes(term)));
 
   const fallback = queryFallback(list, 'Orçamentos');
   if (fallback) return fallback;
@@ -63,8 +65,8 @@ export function QuotesPage() {
               {
                 title: 'Status',
                 dataIndex: 'status',
-                render: (s: string, r) => {
-                  const shown = quoteStatus(s, r.valid_until);
+                render: (_: string, r) => {
+                  const shown = shownStatus(r);
                   return <Pill tone={QUOTE_STATUS_TONE[shown]}>{QUOTE_STATUS_LABEL[shown] ?? shown}</Pill>;
                 },
               },
@@ -72,7 +74,7 @@ export function QuotesPage() {
                 title: 'Validade',
                 dataIndex: 'valid_until',
                 render: (d: string | null, r) => {
-                  const late = quoteStatus(r.status, d) === 'expired';
+                  const late = r.expired;
                   return (
                     <span style={tabular}>
                       {formatDatePt(d)}

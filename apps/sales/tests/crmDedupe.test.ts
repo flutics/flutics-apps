@@ -5,14 +5,14 @@ import {
   accountReasons,
   contactReasons,
   defaultPicks,
-  duplicateGroups,
-  findContactMatches,
+  groupPairs,
   importTotals,
   mergeRecords,
+  pickedFromDuplicate,
   reviewImport,
   suggestMapping,
 } from '../src/domain/crmDedupe';
-import { daysExpired, quoteStatus } from '../src/domain/quoteExpiry';
+import { daysExpired } from '../src/domain/quoteExpiry';
 
 describe('matching', () => {
   it('matches contacts by e-mail, phone digits and accent-insensitive name', () => {
@@ -26,20 +26,15 @@ describe('matching', () => {
     expect(accountReasons({ legal_name: 'Lâmpada Modelo Ltda' }, { trade_name: 'Lampada Modelo' })).toEqual(['mesmo nome']);
     expect(accountReasons({ tax_id: '123' }, { tax_id: '123' })).toEqual([]);
   });
-  it('ignores the record being edited', () => {
-    const rows = [{ id: '1', email: 'a@x.com' }, { id: '2', email: 'a@x.com' }];
-    expect(findContactMatches({ email: 'a@x.com' }, rows, '1').map((m) => m.row.id)).toEqual(['2']);
-  });
-  it('chains matches into one group', () => {
-    const rows = [
-      { id: '1', email: 'a@x.com', full_name: 'Ana' },
-      { id: '2', email: 'a@x.com', full_name: 'Ana B' },
-      { id: '3', email: 'z@x.com', full_name: 'ana b' },
-      { id: '4', email: 'q@x.com', full_name: 'Outra' },
-    ];
-    const groups = duplicateGroups(rows, contactReasons);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].rows.map((r) => r.id)).toEqual(['1', '2', '3']);
+  it('chains pairs that share a record into one group', () => {
+    const r = (id: string) => ({ id });
+    const groups = groupPairs([
+      { a: r('1'), b: r('2'), reasons: ['mesmo e-mail'] },
+      { a: r('2'), b: r('3'), reasons: ['mesmo nome'] },
+      { a: r('4'), b: r('5'), reasons: ['mesmo e-mail'] },
+    ]);
+    expect(groups.map((g) => g.rows.map((x) => x.id))).toEqual([['1', '2', '3'], ['4', '5']]);
+    expect(groups[0].reasons).toEqual(['mesmo e-mail', 'mesmo nome']);
   });
 });
 
@@ -57,7 +52,8 @@ describe('import review', () => {
       { 'Nome completo': 'Ana Nova', 'E-mail': 'ana@x.com', Telefone: '', Empresa: '', Obs: '' },
       { 'Nome completo': 'Caio', 'E-mail': 'caio@x.com', Telefone: '', Empresa: '', Obs: '' },
     ];
-    const review = reviewImport('contacts', rows, mapping, [{ id: 'c1', full_name: 'Caio Antigo', email: 'CAIO@x.com' }]);
+    // Line 6 repeats a saved contact: the server reports it (import_contact_matches).
+    const review = reviewImport('contacts', rows, mapping, { 6: { id: 'c1', label: 'Caio Antigo', reasons: ['mesmo e-mail'] } });
     expect(review.map((r) => r.status)).toEqual(['ok', 'error', 'error', 'duplicate', 'duplicate']);
     expect(review[3].issues[0]).toBe('Repete a linha 2 do arquivo');
     expect(review[4].existing?.id).toBe('c1');
@@ -65,8 +61,17 @@ describe('import review', () => {
   });
   it('validates company documents', () => {
     const mapping = suggestMapping(['Razão social', 'CNPJ'], 'companies');
-    const review = reviewImport('companies', [{ 'razão social': 'X', cnpj: '123' }, { 'razão social': 'Y', cnpj: '11.222.333/0001-81' }].map((r) => ({ 'Razão social': r['razão social'], CNPJ: r.cnpj })), mapping, []);
+    const review = reviewImport('companies', [{ 'Razão social': 'X', CNPJ: '123' }, { 'Razão social': 'Y', CNPJ: '11.222.333/0001-81' }], mapping);
     expect(review.map((r) => r.status)).toEqual(['error', 'ok']);
+  });
+});
+
+describe('company segment', () => {
+  it('accepts the saved value or the label, and rejects anything else', () => {
+    const mapping = suggestMapping(['Razão social', 'Segmento'], 'companies');
+    const review = reviewImport('companies', [{ 'Razão social': 'A', Segmento: 'Arquitetura' }, { 'Razão social': 'B', Segmento: 'end_customer' }, { 'Razão social': 'C', Segmento: 'Foguetes' }], mapping);
+    expect(review.map((r) => r.status)).toEqual(['ok', 'ok', 'error']);
+    expect(review.map((r) => r.values.segment)).toEqual(['architect', 'end_customer', 'Foguetes']);
   });
 });
 
@@ -79,16 +84,16 @@ describe('merge', () => {
     expect(picks.job_title).toBe('a');
     expect(mergeRecords(CONTACT_MERGE_FIELDS, a, b, { ...picks, job_title: 'b' })).toMatchObject({ phone: '(54) 1', job_title: 'Gerente' });
     expect(Object.keys(mergeRecords(ACCOUNT_MERGE_FIELDS, {}, {}, {}))).toHaveLength(ACCOUNT_MERGE_FIELDS.length);
+    // Only values taken from the duplicate go to the server, and only when the duplicate has one.
+    expect(pickedFromDuplicate(CONTACT_MERGE_FIELDS, b, { ...picks, job_title: 'b' })).toEqual({ phone: '(54) 1', job_title: 'Gerente' });
+    expect(pickedFromDuplicate(CONTACT_MERGE_FIELDS, { ...b, phone: null }, picks)).toEqual({});
   });
 });
 
 describe('quote expiry', () => {
-  const now = new Date('2026-11-26T15:00:00-03:00');
-  it('expires only sent quotes past their date', () => {
-    expect(quoteStatus('sent', '2026-11-25', now)).toBe('expired');
-    expect(quoteStatus('sent', '2026-11-26', now)).toBe('sent');
-    expect(quoteStatus('declined', '2026-11-01', now)).toBe('declined');
-    expect(quoteStatus('sent', null, now)).toBe('sent');
+  it('counts whole days since the validity date', () => {
+    const now = new Date('2026-11-26T15:00:00-03:00');
     expect(daysExpired('2026-11-20', now)).toBe(6);
+    expect(daysExpired('2026-11-26', now)).toBe(0);
   });
 });

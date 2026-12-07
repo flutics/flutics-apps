@@ -1,6 +1,7 @@
 import { OVERVIEW_ROWS } from '../fixtures/overviewRows';
 import { useEffect, useState, type ReactNode, type CSSProperties, type MouseEvent } from 'react';
 import { ORDER_ID, SAMPLE } from '../fixtures/sampleData';
+import { accountReasons, contactReasons } from '../../src/domain/crmDedupe';
 
 type Result<T> = { columns: { name: string; type: string }[]; rows: T[]; row_count: number; ms: number };
 
@@ -62,7 +63,25 @@ const QUERY_MAP: Record<string, unknown> = {
   addresses_list: SAMPLE.addresses_list,
   activities_list: SAMPLE.activities_list,
   inbox_conversations: SAMPLE.inbox_conversations,
+  can_merge: [{ merge: true }],
+  import_result: [{ id: 'imp-1', kind: 'contacts', created: 5, updated: 1, skipped: 2, failed: 0, details: [] }],
 };
+
+// The server computes these from saved records; the harness mirrors them with the same reason rules.
+type Rec = { id: string } & Record<string, string | null | undefined>;
+const pairs = (rows: Rec[], reasons: (a: Rec, b: Rec) => string[], fields: string[]) =>
+  rows.flatMap((a, i) =>
+    rows.slice(i + 1).flatMap((b) => {
+      const r = reasons(a, b);
+      const pick = (x: Rec) => Object.fromEntries(['id', ...fields].map((k) => [k, x[k] ?? null]));
+      return r.length ? [{ a: pick(a), b: pick(b), reasons: r }] : [];
+    }),
+  );
+const labelOf = (r: Rec) => String(r.full_name ?? r.trade_name ?? r.legal_name ?? '');
+const matchesFor = (probe: Rec, rows: Rec[], reasons: (a: Rec, b: Rec) => string[], exclude?: unknown) =>
+  rows.flatMap((r) => (r.id === exclude ? [] : [{ id: r.id, label: labelOf(r), reasons: reasons(probe, r) }])).filter((m) => m.reasons.length).slice(0, 5);
+const CONTACT_FIELDS = ['full_name', 'job_title', 'email', 'phone', 'whatsapp', 'instagram_handle', 'owner_name'];
+const ACCOUNT_FIELDS = ['legal_name', 'trade_name', 'tax_id', 'segment', 'status', 'payment_terms', 'owner_name'];
 
 // Screenshot states: ?state=empty|loading|error. Empty keeps the record itself so detail pages show empty related lists.
 const STATE = new URLSearchParams(window.location.search).get('state');
@@ -84,6 +103,22 @@ function byRelation(rows: unknown[], args?: Record<string, unknown>): unknown[] 
 
 function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
   const all = (QUERY_MAP[id] as unknown[]) ?? [];
+  const contacts = SAMPLE.contacts_list as Rec[];
+  const accounts = SAMPLE.accounts_list as Rec[];
+  if (id === 'contact_duplicate_pairs') return pairs(contacts, contactReasons, CONTACT_FIELDS);
+  if (id === 'account_duplicate_pairs') return pairs(accounts, accountReasons, ACCOUNT_FIELDS);
+  if (id === 'contacts_match') return matchesFor({ id: '', full_name: args?.name as string, email: args?.email as string, phone: args?.phone as string, whatsapp: args?.whatsapp as string }, contacts, contactReasons, args?.exclude_id);
+  if (id === 'accounts_match') return matchesFor({ id: '', legal_name: args?.legal_name as string, trade_name: args?.trade_name as string, tax_id: args?.tax_id as string }, accounts, accountReasons, args?.exclude_id);
+  if (id === 'import_contact_matches' || id === 'import_account_matches') {
+    const isContact = id === 'import_contact_matches';
+    return ((args?.rows as (Rec & { line: number })[]) ?? []).flatMap((r) => {
+      const m = matchesFor(r, isContact ? contacts : accounts, isContact ? contactReasons : accountReasons)[0];
+      return m ? [{ line: r.line, ...m }] : [];
+    });
+  }
+  if (id === 'activities_list' && (args?.due_from || args?.due_to)) {
+    return (all as { due_at: string | null }[]).filter((r) => r.due_at && (!args.due_from || r.due_at >= String(args.due_from)) && (!args.due_to || r.due_at < String(args.due_to)));
+  }
   if (id === 'order_detail' && args?.order_id) return all.filter((r) => (r as { id: string }).id === args.order_id);
   if (id === 'order_overview' && args?.order_id) return all.filter((r) => (r as { order_id: string }).order_id === args.order_id);
   if (id === 'order_lines' && args?.order_id) return all;
