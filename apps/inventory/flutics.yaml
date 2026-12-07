@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.2.1
+version: 0.3.0
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -37,6 +37,7 @@ tables:
       auto_draft_on_alert: { type: boolean, default: true }
       draft_approval_required: { type: boolean, default: true }
       demo_mode: { type: boolean, default: true }
+      receipt_tolerance_pct: { type: "numeric(5,2)", default: 5, min: 0, max: 100 }
     hooks:
       - |
         create or replace function {schema}.fx_exponent(cur text) returns int
@@ -176,7 +177,7 @@ tables:
                 perform {schema}.maybe_enqueue_stock_alert_email(v_event_id, p_movement_id, p_reservation_request_id);
               end if;
             end if;
-            if coalesce(v_auto, true) then
+            if coalesce(v_auto, true) and coalesce(current_setting('inventory.no_draft', true), '') <> 'on' then
               select si.supplier_id, si.id, si.moq, si.pack_qty, si.price_minor
               into v_pref_sup, v_sup_item, v_moq, v_pack, v_price
               from {schema}.supplier_items si
@@ -238,6 +239,8 @@ tables:
           v_loc uuid; v_loc2 uuid; v_sup1 uuid; v_sup2 uuid; v_sup3 uuid;
           v_item uuid; v_draft uuid; v_line uuid; v_mv text;
         begin
+          -- Sample items are saved before their stock exists; keep the item alert trigger quiet during the seed.
+          perform set_config('inventory.seeding', 'on', true);
           insert into {schema}.settings (singleton, currency, locale, timezone, alert_email_enabled, auto_draft_on_alert, draft_approval_required)
           values ('main', 'BRL', 'pt-BR', 'America/Sao_Paulo', true, true, true)
           on conflict (singleton) where deleted_at is null do update set currency = excluded.currency, locale = excluded.locale, timezone = excluded.timezone;
@@ -425,6 +428,22 @@ tables:
       preferred_supplier_id: { type: ref, table: suppliers }
       std_cost_minor: { type: bigint, min: 0 }
       active: { type: boolean, default: true }
+    hooks:
+      - |
+        -- E10: saving an item with a new minimum re-evaluates its stock alert right away (no purchase draft is created).
+        create or replace function {schema}.trg_item_alert() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ia$
+        begin
+          if coalesce(current_setting('inventory.seeding', true), '') = 'on' then return new; end if;
+          if tg_op = 'UPDATE' and new.min_qty is not distinct from old.min_qty and new.reorder_qty is not distinct from old.reorder_qty then return new; end if;
+          if tg_op = 'INSERT' and coalesce(new.min_qty, 0) = 0 then return new; end if;
+          -- Saving an item form opens or resolves the alert only; purchase drafts still come from movements or generate_purchase_drafts.
+          perform set_config('inventory.no_draft', 'on', true);
+          perform {schema}.apply_stock_alert_for_item(new.id, null, null);
+          perform set_config('inventory.no_draft', '', true);
+          return new;
+        end; $ia$;
+        drop trigger if exists trg_item_alert on {schema}.items;
+        create trigger trg_item_alert after insert or update of min_qty, reorder_qty on {schema}.items for each row execute function {schema}.trg_item_alert();
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer') or has_group('production')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
@@ -817,6 +836,50 @@ tables:
         end; $$;
         drop trigger if exists trg_stock_movement_cost on {schema}.stock_movements;
         create trigger trg_stock_movement_cost before insert on {schema}.stock_movements for each row execute function {schema}.trg_stock_movement_cost();
+      - |
+        -- E11: a receipt may pass the ordered quantity only up to the tolerance (percent of the line quantity).
+        create or replace function {schema}.trg_receipt_tolerance() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rt$
+        declare v_qty numeric; v_recv numeric; v_tol numeric;
+        begin
+          if new.kind <> 'receipt' or new.purchase_draft_line_id is null or new.reverses_id is not null then return new; end if;
+          select qty, received_qty into v_qty, v_recv from {schema}.purchase_draft_lines where id = new.purchase_draft_line_id for update;
+          select coalesce(receipt_tolerance_pct, 0) into v_tol from {schema}.settings where singleton = 'main' and deleted_at is null limit 1;
+          if v_qty is not null and v_recv + new.qty > v_qty * (1 + coalesce(v_tol, 0) / 100) then
+            raise exception 'Recebimento acima da tolerância de % %% do pedido.', coalesce(v_tol, 0);
+          end if;
+          return new;
+        end; $rt$;
+        drop trigger if exists trg_receipt_tolerance on {schema}.stock_movements;
+        create trigger trg_receipt_tolerance before insert on {schema}.stock_movements for each row execute function {schema}.trg_receipt_tolerance();
+      - |
+        -- E12: reverse a receipt, issue or transfer with the opposite ledger row (a receipt also gives back its purchase line quantity).
+        create or replace function {schema}.inventory_reverse_movement(p_id uuid, p_reason text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rv$
+        declare m record; v_kind text; v_from uuid; v_to uuid; v_draft uuid; v_left boolean;
+        begin
+          select * into m from {schema}.stock_movements where id = p_id and deleted_at is null for update;
+          if m.id is null then return false; end if;
+          if m.reverses_id is not null or m.kind not in ('receipt', 'issue', 'transfer') then
+            raise exception 'Só entrada, saída e transferência podem ser estornadas.';
+          end if;
+          if exists (select 1 from {schema}.stock_movements where reverses_id = p_id) then
+            raise exception 'Movimento já estornado.';
+          end if;
+          if m.kind = 'receipt' then v_kind := 'issue'; v_from := m.to_location_id; v_to := null;
+          elsif m.kind = 'issue' then v_kind := 'receipt'; v_from := null; v_to := m.from_location_id;
+          else v_kind := 'transfer'; v_from := m.to_location_id; v_to := m.from_location_id; end if;
+          insert into {schema}.stock_movements (number, kind, item_id, from_location_id, to_location_id, lot_id, qty, unit_cost_minor, reason, reverses_id)
+          values ('MV-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), v_kind, m.item_id, v_from, v_to, m.lot_id, m.qty, m.unit_cost_minor,
+                  coalesce(nullif(trim(coalesce(p_reason, '')), ''), 'Estorno'), p_id);
+          if m.kind = 'receipt' and m.purchase_draft_line_id is not null then
+            update {schema}.purchase_draft_lines set received_qty = greatest(0, received_qty - m.qty) where id = m.purchase_draft_line_id
+            returning draft_id into v_draft;
+            select bool_or(received_qty > 0) into v_left from {schema}.purchase_draft_lines where draft_id = v_draft and deleted_at is null;
+            update {schema}.purchase_drafts set status = case when v_left then 'partially_received' else 'sent' end
+            where id = v_draft and status in ('received', 'partially_received');
+          end if;
+          return true;
+        end; $rv$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('production')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
@@ -1157,7 +1220,7 @@ queries:
         from stock_alerts where status in ('open','acknowledged') and deleted_at is null
         order by item_id, last_triggered_at desc
       )
-      select i.id, i.sku, i.name, i.kind, i.uom, i.min_qty,
+      select i.id, i.sku, i.name, i.kind, i.uom, i.min_qty, i.reorder_qty,
              coalesce(bal.on_hand,0) as on_hand, coalesce(bal.reserved,0) as reserved,
              coalesce(bal.available,0) as available, coalesce(inc.incoming_qty,0) as incoming_qty,
              a.severity as alert_severity,
@@ -1456,11 +1519,42 @@ queries:
       scope: { type: enum, ref: replenishment_runs.scope, optional: true, description: Escopo da reposição. }
     rate_limit: 60/min
 
+  - id: receiving_lines
+    description: Linhas de compra em aberto para recebimento, com quantidade pedida e já recebida.
+    sql: |
+      select l.id, l.item_id, d.number as po, i.sku, i.name as item, l.uom, l.qty as ordered, l.received_qty as received
+      from purchase_draft_lines l
+      join purchase_drafts d on d.id = l.draft_id and d.deleted_at is null
+      join items i on i.id = l.item_id
+      where l.deleted_at is null and d.status in ('sent', 'partially_received')
+      order by d.number, i.name, l.id
+      limit coalesce(:limit, 200)
+    args:
+      limit: { type: int, optional: true, default: 200, min: 1, max: 500 }
+    rate_limit: 120/min
+
+  - id: reversible_movements
+    description: Entradas, saídas e transferências com indicação de estorno já feito.
+    sql: |
+      select m.id, m.number, m.kind, m.qty, m.created_at, i.sku, i.name as item, i.uom,
+             fl.name as from_location, tl.name as to_location,
+             exists (select 1 from stock_movements r where r.reverses_id = m.id and r.deleted_at is null) as reversed
+      from stock_movements m
+      join items i on i.id = m.item_id
+      left join locations fl on fl.id = m.from_location_id
+      left join locations tl on tl.id = m.to_location_id
+      where m.deleted_at is null and m.reverses_id is null and m.kind in ('receipt', 'issue', 'transfer')
+      order by m.created_at desc, m.id desc
+      limit coalesce(:limit, 100)
+    args:
+      limit: { type: int, optional: true, default: 100, min: 1, max: 300 }
+    rate_limit: 120/min
+
   - id: get_settings
     description: Configurações globais do app Estoque.
     sql: |
       select id, singleton, currency, locale, timezone, default_location_id,
-             alert_email_enabled, auto_draft_on_alert, draft_approval_required
+             alert_email_enabled, auto_draft_on_alert, draft_approval_required, receipt_tolerance_pct
       from settings where singleton = 'main' and deleted_at is null
       order by singleton, id
     rate_limit: 60/min
@@ -1555,50 +1649,19 @@ actions:
     rate_limit: 120/min
 
   - id: reverse_movement
-    description: Estorna uma movimentação criando linha reversa no ledger.
+    description: Estorna uma entrada, saída ou transferência com uma linha oposta no ledger.
     kind: transaction
     agent: false
     args:
       movement_id: { type: uuid, required: true, description: Movimento original. }
-      reason: { type: text, optional: true, max_length: 400, description: Motivo do estorno. }
+      reason: { type: text, optional: true, default: "", max_length: 400, description: Motivo do estorno. }
     assertions:
-      - id: exists
-        sql: "select reverses_id is null from stock_movements where id = :movement_id for update"
-        error: { code: ALREADY_REVERSED, message: Movimento já estornado. }
-    mutations:
-      - kind: update
-        table: stock_movements
-        where: "id = :movement_id"
-        capture:
-          kind: kind
-          item_id: item_id
-          from_location_id: from_location_id
-          to_location_id: to_location_id
-          lot_id: lot_id
-          qty: qty
-          unit_cost_minor: unit_cost_minor
-          sales_order_line_id: sales_order_line_id
-          purchase_draft_line_id: purchase_draft_line_id
-        set:
-          reason: reason
-      - kind: sequence.next
-        sequence: mv
-        into: rev_number
-      - kind: insert
-        table: stock_movements
-        args:
-          number: ":rev_number"
-          kind: ":kind"
-          item_id: ":item_id"
-          from_location_id: ":to_location_id"
-          to_location_id: ":from_location_id"
-          lot_id: ":lot_id"
-          qty: ":qty"
-          unit_cost_minor: ":unit_cost_minor"
-          sales_order_line_id: ":sales_order_line_id"
-          purchase_draft_line_id: ":purchase_draft_line_id"
-          reason: ":reason"
-          reverses_id: ":movement_id"
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para estornar movimentos. }
+      - id: reversed
+        sql: "select inventory_reverse_movement(:movement_id, :reason)"
+        error: { code: MOVEMENT_NOT_FOUND, message: Movimento não encontrado. }
     rate_limit: 60/min
 
   - id: reserve_for_order_v1
@@ -2014,6 +2077,7 @@ actions:
       currency: { optional: true, description: Moeda padrão. }
       locale: { optional: true, description: Locale. }
       auto_draft_on_alert: { optional: true, description: Gera minuta ao alertar. }
+      receipt_tolerance_pct: { optional: true, description: Tolerância de recebimento acima do pedido (percentual). }
     rate_limit: 30/min
 
   - id: seed_sample_data
