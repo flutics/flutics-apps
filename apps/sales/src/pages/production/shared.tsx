@@ -6,4 +6,4 @@ export const WoPill = ({ status }: { status: WoStatus }) => <Pill tone={WO_TONE[
 export const STATUS_KEYS = WO_STATUS.map((s) => s.key);
 export const workOrderPath = (id: string) => `/producao/ordens/${id}`;
 /** dd/mm for a bare YYYY-MM-DD; formatDateShort would apply the shop timezone and show the day before. */
-export const dm = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+export const dm = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : '—');

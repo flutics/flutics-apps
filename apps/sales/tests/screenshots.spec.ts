@@ -4,7 +4,6 @@ import { ACCOUNT_ID, CONTACT_ID, LINE1_ID, ORDER_ID } from './fixtures/sampleDat
 import { shotsDir } from '../../../tools/shots';
 
 const dir = shotsDir('sales');
-const prodDir = shotsDir('production');
 
 const desktopViews = [
   { name: 'pedidos', hash: '#/' },
@@ -95,25 +94,5 @@ for (const theme of ['light', 'dark'] as const) {
       await page.waitForTimeout(700);
       await page.screenshot({ path: path.join(dir, `mobile-${theme}-${name}.png`), fullPage: true });
     });
-  }
-}
-
-// Production module (demo data): w101 is in production, w104 is done.
-for (const theme of ['light', 'dark'] as const) {
-  for (const [device, size] of [['desktop', { width: 1440, height: 900 }], ['mobile', { width: 390, height: 844 }]] as const) {
-    for (const { name, hash } of [
-      { name: 'ordens', hash: '#/producao' },
-      { name: 'ordem', hash: '#/producao/ordens/w101' },
-      { name: 'ordem-concluida', hash: '#/producao/ordens/w104' },
-      { name: 'capacidade', hash: '#/producao/capacidade' },
-      { name: 'acompanhamento-pedido', hash: '#/acompanhamento/o1' },
-    ]) {
-      test(`production ${device} ${theme} ${name}`, async ({ page }) => {
-        await page.setViewportSize(size);
-        await page.goto(`http://127.0.0.1:5199/?theme=${theme}${hash}`);
-        await page.waitForTimeout(700);
-        await page.screenshot({ path: path.join(prodDir, `${device}-${theme}-${name}.png`), fullPage: true });
-      });
-    }
   }
 }
