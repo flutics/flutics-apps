@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import {
   ApartmentOutlined,
   BarChartOutlined,
+  CalendarOutlined,
+  ToolOutlined,
   ContactsOutlined,
   FileTextOutlined,
   FundProjectionScreenOutlined,
@@ -31,6 +33,13 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
         ],
       },
       {
+        title: 'Produção',
+        items: [
+          { key: '/producao', label: 'Ordens de produção', icon: <ToolOutlined /> },
+          { key: '/producao/capacidade', label: 'Capacidade', icon: <CalendarOutlined /> },
+        ],
+      },
+      {
         title: 'Cadastros',
         items: [
           { key: '/empresas', label: 'Empresas', icon: <ApartmentOutlined /> },
@@ -49,6 +58,8 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
 export function activeKey(path: string): string {
   const p = path || '/';
   if (p === '/' || p.startsWith('/pedidos')) return '/';
+  if (p.startsWith('/producao/capacidade')) return '/producao/capacidade';
+  if (p.startsWith('/producao')) return '/producao';
   if (p.startsWith('/acompanhamento')) return '/acompanhamento';
   if (p.startsWith('/orcamentos')) return '/orcamentos';
   if (p.startsWith('/produtos')) return '/produtos';
