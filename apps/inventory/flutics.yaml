@@ -300,11 +300,11 @@ tables:
           values ('MC-26-0028', v_sup3, 'sent', 'manual', 'BRL', 250000, now() - interval '3 days', now() - interval '2 days', 'fernanda@example.com', 'Pedido LED enviado')
           on conflict (number) where deleted_at is null do nothing;
           update {schema}.purchase_drafts set total_minor = (select coalesce(sum(line_total_minor),0) from {schema}.purchase_draft_lines where draft_id = v_draft and deleted_at is null) where id = v_draft;
-          v_mv := 'MV-'||to_char(now(),'YY')||to_char(now(),'MM')||'-'||lpad(nextval('{schema}.seq_mv')::text,5,'0');
+          v_mv := 'MV-DEMO-001'; -- own prefix: the platform sequence issues MV-yymm-nnnnn and would collide
           select id into v_item from {schema}.items where sku = 'LG-CUSN10' and deleted_at is null;
           insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason) values (v_mv, 'receipt', v_item, v_loc, 412, 'Saldo inicial demo')
           on conflict do nothing;
-          v_mv := 'MV-'||to_char(now(),'YY')||to_char(now(),'MM')||'-'||lpad(nextval('{schema}.seq_mv')::text,5,'0');
+          v_mv := 'MV-DEMO-002';
           select id into v_item from {schema}.items where sku = 'DV-LIS' and deleted_at is null;
           insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason) values (v_mv, 'receipt', v_item, v_loc, 22, 'Saldo inicial demo')
           on conflict do nothing;
