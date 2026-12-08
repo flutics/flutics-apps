@@ -33,7 +33,8 @@ export default function ProductionApp() {
   const { path } = useAppRoute();
   const phone = usePhone();
   const { config, update, reset, refetch: reloadConfig } = useConfig('work_orders');
-  const focusId = path.match(/^\/orders\/([^/]+)/)?.[1];
+  // A mistyped id must not reach the uuid query arg, which would fail the whole board.
+  const focusId = path.match(/^\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
   const store = useBoard(orderApi, focusId);
   const stationsQ = useQuery<StationRow>('stations_status', {});
   const downtimeQ = useQuery<DowntimeRow>('downtime_by_cause', {});
