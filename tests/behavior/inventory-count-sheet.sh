@@ -26,4 +26,10 @@ expect "the good line of a refused sheet did not post" "$(onhand CC)" "6"
 refused "a negative count is refused" sheet "[{\"item_id\":\"$A\",\"qty\":-1}]"
 refused "an empty sheet is refused" sheet "[]"
 refused "a sheet needs a reason" act inventory post_count_sheet "{\"location_id\":\"$LOC\",\"reason\":\" \",\"lines\":[{\"item_id\":\"$A\",\"qty\":1}],\"client_ref\":\"$(uuid)\"}"
+# Stock reserved by an order cannot be counted away.
+RES=$(mk "CR-$T")
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$RES\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
+act inventory reserve_for_order_v1 "{\"sales_order_id\":\"$(uuid)\",\"revision\":1,\"source_key\":\"cnt-$T\",\"payload\":[{\"item_id\":\"$RES\",\"qty\":8,\"sales_order_line_id\":\"$(uuid)\",\"order_number\":\"CNT-$T\"}]}" >/dev/null
+refused "a count below the reserved quantity is refused" sheet "[{\"item_id\":\"$RES\",\"qty\":2}]"
+expect "the reserved item kept its stock" "$(onhand CR)" "10"
 finish

@@ -830,20 +830,21 @@ queries:
         select greatest(date_trunc('month', o.due_date)::date, date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date)::date) as month,
                sum(o.open_minor)::bigint as minor
         from owed o join invoices i on i.id = o.invoice_id and i.deleted_at is null
-        where o.open_minor > 0 and i.status in ('issued','partial')
+        where o.open_minor > 0 and i.status in ('issued','partial') and i.currency = 'BRL'
         group by 1
       ), exp_out as (
         select greatest(date_trunc('month', b.due_date)::date, date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date)::date) as month,
                sum(b.amount_minor)::bigint as minor
-        from bills b where b.deleted_at is null and b.status = 'open' and b.approval <> 'rejected'
+        from bills b where b.deleted_at is null and b.status = 'open' and b.approval <> 'rejected' and coalesce(b.currency, 'BRL') = 'BRL'
         group by 1
       ), act_in as (
         select date_trunc('month', p.paid_at at time zone 'America/Sao_Paulo')::date as month, sum(p.amount_minor)::bigint as minor
-        from payments p where p.deleted_at is null and p.status = 'posted' and p.reverses_id is null
+        from payments p join invoices i on i.id = p.invoice_id
+        where p.deleted_at is null and p.status = 'posted' and p.reverses_id is null and i.currency = 'BRL'
         group by 1
       ), act_out as (
         select date_trunc('month', b.paid_on)::date as month, sum(b.amount_minor)::bigint as minor
-        from bills b where b.deleted_at is null and b.status = 'paid' and b.paid_on is not null
+        from bills b where b.deleted_at is null and b.status = 'paid' and b.paid_on is not null and coalesce(b.currency, 'BRL') = 'BRL'
         group by 1
       )
       select m.month, coalesce(ai.minor, 0) as in_actual, coalesce(ao.minor, 0) as out_actual,
