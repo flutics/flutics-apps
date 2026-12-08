@@ -19,7 +19,7 @@ export function CashFlowPage() {
 
   // A month is "past" until it is the current one; the current month shows both what happened and what is still due.
   const rows = useMemo(() => {
-    const now = new Date().toISOString().slice(0, 7);
+    const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7); // same zone as the query
     let balance = 0;
     return flow.rows.map((r) => {
       const past = String(r.month).slice(0, 7) < now;
@@ -66,7 +66,7 @@ export function CashFlowPage() {
         />
       </Panel>
       <p style={{ marginTop: 12, opacity: 0.65, fontSize: 13 }}>
-        Meses passados mostram o que foi recebido e pago. O mês atual e os próximos somam o que está previsto em parcelas e contas em aberto; o atrasado entra no mês atual. Regime de caixa, só em reais.
+        Meses passados mostram o que foi recebido e pago. O mês atual e os próximos somam o que está previsto em parcelas e contas em aberto; o atrasado entra no mês atual. Regime de caixa, só em reais; precisa de acesso ao financeiro.
       </p>
     </>
   );

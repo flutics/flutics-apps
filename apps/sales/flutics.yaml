@@ -1012,6 +1012,15 @@ tables:
       amount_minor: { type: bigint, required: true, min: 0 }
     hooks:
       - "create unique index if not exists sales_targets_owner_period_uq on {schema}.sales_targets (owner, period) where deleted_at is null"
+      - |
+        -- A target belongs to a month: any date saves as the first day, so the unique index holds one target per month.
+        create or replace function {schema}.trg_sales_target_period() returns trigger language plpgsql as $$
+        begin
+          new.period := date_trunc('month', new.period)::date;
+          return new;
+        end; $$;
+        drop trigger if exists trg_sales_target_period on {schema}.sales_targets;
+        create trigger trg_sales_target_period before insert or update on {schema}.sales_targets for each row execute function {schema}.trg_sales_target_period();
     rls:
       select: "has_group('sales-manager') or has_group('ops-admin') or owner = flutics_rt.current_user_id()"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
