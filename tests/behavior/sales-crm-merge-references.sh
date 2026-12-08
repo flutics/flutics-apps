@@ -5,9 +5,9 @@ source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
 KA=$(uuid); DA=$(uuid); KC=$(uuid); DC=$(uuid)
 act sales save_account "{\"id\":\"$KA\",\"legal_name\":\"Referencia Principal $T Ltda\",\"status\":\"active\"}" >/dev/null
-act sales save_account "{\"id\":\"$DA\",\"legal_name\":\"Referencia Principal $T\",\"status\":\"active\"}" >/dev/null
+act sales save_account "{\"id\":\"$DA\",\"allow_duplicate\":true,\"legal_name\":\"Referencia Principal $T\",\"status\":\"active\"}" >/dev/null
 act sales save_contact "{\"id\":\"$KC\",\"full_name\":\"Referencia Contato $T\",\"email\":\"ref.$T@example.test\"}" >/dev/null
-act sales save_contact "{\"id\":\"$DC\",\"full_name\":\"Referencia Contato $T\",\"email\":\"ref.$T@example.test\"}" >/dev/null
+act sales save_contact "{\"id\":\"$DC\",\"allow_duplicate\":true,\"full_name\":\"Referencia Contato $T\",\"email\":\"ref.$T@example.test\"}" >/dev/null
 
 # Billing: a client imported from the company that is later merged away
 act billing import_client_from_sales "{\"sales_account_id\":\"$DA\"}" >/dev/null
@@ -28,7 +28,7 @@ expect "the conversation shows the kept contact and company" "$(qry inbox conver
 expect "the queue shows them too" "$(qry inbox conversations_queue | jq -r "select(.id==\"$CONV\")|[.sales_contact_id,.sales_account_id]|join(\",\")")" "$KC,$KA"
 # a company merged away twice still resolves in one hop
 K2=$(uuid)
-act sales save_account "{\"id\":\"$K2\",\"legal_name\":\"Referencia Principal $T S.A.\",\"status\":\"active\"}" >/dev/null
+act sales save_account "{\"id\":\"$K2\",\"allow_duplicate\":true,\"legal_name\":\"Referencia Principal $T S.A.\",\"status\":\"active\"}" >/dev/null
 act sales merge_accounts "{\"keep_id\":\"$K2\",\"drop_id\":\"$KA\",\"fields\":{}}" >/dev/null
 expect "a second merge keeps the chain to one hop" "$(clients)" "$K2 "
 finish
