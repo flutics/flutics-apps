@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Form, Input, Popconfirm, Select, Table, theme } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
-import { FormDrawer, MoneyInput, notifyChanged, useOptions, useRefetchOnChange } from '../flutics-ui';
+import { FormDrawer, MoneyInput, friendlyError, notifyChanged, useOptions, useRefetchOnChange } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { formatMinor } from '../utils/formatMoney';
 
@@ -160,9 +160,13 @@ export function PriceListDetailPage({ listId }: { listId: string }) {
                       okText="Remover"
                       cancelText="Manter"
                       onConfirm={async () => {
-                        await action('delete_price_list_item', { item_id: r.id });
-                        toast('Preço removido');
-                        notifyChanged();
+                        try {
+                          await action('delete_price_list_item', { item_id: r.id });
+                          toast('Preço removido');
+                          notifyChanged();
+                        } catch (err) {
+                          toast(friendlyError(err));
+                        }
                       }}
                     >
                       <Button size="small" type="link" danger>

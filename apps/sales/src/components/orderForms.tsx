@@ -186,15 +186,15 @@ export function LineForm({
           loading={products.loading}
           options={products.options}
           onChange={async (id) => {
-            form.setFieldValue('unit_price_minor', Number(products.rows.find((p) => p.id === id)?.list_price_minor ?? 0));
-            // A quote prices the product for its company (price list, else list price); the field stays editable.
+            // A quote prices the product for its company (price list, else list price). The price starts empty: if the lookup fails, the server prices a new line with 0 the same way.
+            form.setFieldValue('unit_price_minor', kind === 'quote' ? 0 : Number(products.rows.find((p) => p.id === id)?.list_price_minor ?? 0));
             if (kind !== 'quote') return;
             try {
               const quote = (await query<{ account_id: string }>('quote_detail', { quote_id: parentId })).rows[0];
               const price = quote && (await query<{ unit_price_minor: number | string }>('product_price', { account_id: quote.account_id, product_id: id })).rows[0];
-              if (price && form.getFieldValue('product_id') === id) form.setFieldValue('unit_price_minor', Number(price.unit_price_minor));
+              if (price && form.getFieldValue('product_id') === id && !form.getFieldValue('unit_price_minor')) form.setFieldValue('unit_price_minor', Number(price.unit_price_minor));
             } catch {
-              /* keep the list price already filled in */
+              /* left at 0: the server fills it in on save */
             }
           }}
         />
