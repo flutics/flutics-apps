@@ -43,8 +43,9 @@ export type AccountValues = {
   tax_id?: string | null;
   payment_terms?: string | null;
   notes?: string | null;
+  price_list_id?: string | null;
 };
-const ACCOUNT_FIELDS = ['legal_name', 'trade_name', 'status', 'segment', 'tax_id_type', 'tax_id', 'payment_terms', 'notes'] as const;
+const ACCOUNT_FIELDS = ['legal_name', 'trade_name', 'status', 'segment', 'tax_id_type', 'tax_id', 'payment_terms', 'notes', 'price_list_id'] as const;
 const pick = <T extends object>(row: T | undefined, keys: readonly string[]) =>
   row && (Object.fromEntries(keys.map((k) => [k, (row as Record<string, unknown>)[k]])) as Record<string, unknown>);
 
@@ -53,6 +54,7 @@ export function AccountForm({ open, onClose, record }: Editing<AccountValues>) {
   const legal = Form.useWatch('legal_name', form);
   const trade = Form.useWatch('trade_name', form);
   const taxId = Form.useWatch('tax_id', form);
+  const lists = useOptions<{ id: string; name: string; status: string }>('price_lists_list', open ? {} : null, (l) => ({ value: l.id, label: l.name}));
   return (
     <FormDrawer<AccountValues>
       form={form}
@@ -105,6 +107,9 @@ export function AccountForm({ open, onClose, record }: Editing<AccountValues>) {
         ]}
       >
         <Input maxLength={32} />
+      </Form.Item>
+      <Form.Item name="price_list_id" label="Tabela de preços" normalize={(v) => v ?? null} extra="Os orçamentos desta empresa usam os preços da tabela; o que ela não lista segue o preço de lista.">
+        <Select allowClear loading={lists.loading} options={lists.rows.filter((l) => l.status === 'active' || l.id === record?.price_list_id).map((l) => ({ value: l.id, label: l.status === 'active' ? l.name : `${l.name} (arquivada)` }))} placeholder="Preço de lista" />
       </Form.Item>
       <Form.Item name="payment_terms" label="Condições de pagamento">
         <Input maxLength={120} placeholder="30/60/90" />
