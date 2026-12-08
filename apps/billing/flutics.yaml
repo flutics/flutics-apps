@@ -881,6 +881,7 @@ queries:
         select date_trunc('month', c.issued_on)::date as month, sum(c.amount_minor)::bigint as minor
         from credit_notes c join invoices i on i.id = c.invoice_id
         where c.deleted_at is null and c.status = 'issued' and c.issued_on is not null and i.currency = 'BRL'
+          and i.deleted_at is null and i.status <> 'void'
         group by 1
       ), exp as (
         -- shortcut: the bill's creation day stands in for its date (bills have no issue date; receipts open theirs at receipt), upgrade when bills get one.
@@ -902,6 +903,8 @@ queries:
       from months m
       left join rev on rev.month = m.month left join cred on cred.month = m.month left join exp on exp.month = m.month
       left join cash_in on cash_in.month = m.month left join cash_out on cash_out.month = m.month
+      -- Bills and payments are hidden from sales managers by RLS, so without this gate they would see revenue with no expenses.
+      where has_group('finance') or has_group('viewer') or has_group('ops-admin')
       order by m.month
     rate_limit: 60/min
 
