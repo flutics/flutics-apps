@@ -34,7 +34,8 @@ export default function ShippingApp() {
   const { path } = useAppRoute();
   const phone = usePhone();
   const { config, update, reset, refetch: reloadConfig } = useConfig('shipments');
-  const focusId = path.match(/^\/shipments\/([^/]+)/)?.[1];
+  // A mistyped id must not reach the uuid query arg, which would fail the whole board.
+  const focusId = path.match(/^\/shipments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
   const store = useBoard(shipmentApi, focusId);
   const departures = useQuery<DepartureRow>('departures_board', {});
   const perf = useQuery<PerfRow>('carrier_performance', {});
