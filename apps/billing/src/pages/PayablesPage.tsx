@@ -9,7 +9,7 @@ import { MetricStrip } from '../components/MetricStrip';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { formatDatePt } from '../utils/labels';
 
-type Bill = { id: string; supplier: string; document: string | null; category: string | null; due: string; amount_minor: number; paid_on: string | null; receipt_reversed?: boolean };
+type Bill = { id: string; supplier: string; document: string | null; category: string | null; due: string; issued_on?: string | null; amount_minor: number; paid_on: string | null; receipt_reversed?: boolean };
 
 type Filter = 'open' | 'late' | 'week' | 'paid';
 
@@ -114,11 +114,12 @@ export function PayablesPage() {
           pagination={false}
           dataSource={rows}
           rowKey="id"
-          scroll={{ x: 760 }}
+          scroll={{ x: 840 }}
           locale={{ emptyText: <EmptyState title="Nenhuma conta aqui" description="Contas lançadas aparecem neste filtro conforme o vencimento." /> }}
           columns={[
             { title: 'Fornecedor', dataIndex: 'supplier' },
             { title: 'Documento', dataIndex: 'document', render: (d: string, r) => (<><div>{d}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.category}</div></>) },
+            { title: 'Emissão', dataIndex: 'issued_on', render: (d: string | null) => (d ? formatDatePt(String(d).slice(0, 10)) : '–') },
             { title: 'Vencimento', dataIndex: 'due', render: (d: string) => formatDatePt(d) },
             { title: 'Situação', key: 'st', render: (_: unknown, r) => { const s = situation(r, now); return <><Pill tone={s.tone}>{s.label}</Pill>{r.receipt_reversed && <div style={{ fontSize: 12, marginTop: 4 }}>Recebimento estornado: recupere o valor com o fornecedor</div>}</>; } },
             { title: 'Valor', dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
@@ -142,14 +143,14 @@ export function PayablesPage() {
 
 function NewBillDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
-    <FormDrawer<{ supplier: string; document?: string; category?: string; due_date: Dayjs; amount_minor: number; notes?: string }>
+    <FormDrawer<{ supplier: string; document?: string; category?: string; due_date: Dayjs; issued_on: Dayjs; amount_minor: number; notes?: string }>
       open={open}
       onClose={onClose}
       title="Nova conta a pagar"
       submitLabel="Lançar conta"
-      initialValues={{ due_date: dayjs() }}
+      initialValues={{ due_date: dayjs(), issued_on: dayjs() }}
       onSubmit={async (v, id) => {
-        await action('save_bill', { id, ...v, due_date: v.due_date.format('YYYY-MM-DD'), amount_minor: Number(v.amount_minor) });
+        await action('save_bill', { id, ...v, due_date: v.due_date.format('YYYY-MM-DD'), issued_on: v.issued_on.format('YYYY-MM-DD'), amount_minor: Number(v.amount_minor) });
         toast('Conta lançada');
         notifyChanged();
       }}
@@ -162,6 +163,9 @@ function NewBillDrawer({ open, onClose }: { open: boolean; onClose: () => void }
       </Form.Item>
       <Form.Item name="category" label="Categoria">
         <Input maxLength={80} />
+      </Form.Item>
+      <Form.Item name="issued_on" label="Emissão" extra="Define o mês da despesa no Resultado por competência." rules={[{ required: true }]}>
+        <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} />
       </Form.Item>
       <Form.Item name="due_date" label="Vencimento" rules={[{ required: true }]}>
         <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} />

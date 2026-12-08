@@ -370,6 +370,7 @@ tables:
       document: { type: text, max_length: 120 }
       category: { type: text, max_length: 80 }
       due_date: { type: date, required: true }
+      issued_on: { type: date }
       amount_minor: { type: bigint, required: true, min: 1 }
       currency: { type: text, default: BRL, max_length: 3 }
       status: { type: enum, values: [open, paid, void], default: open }
@@ -384,6 +385,16 @@ tables:
     indexes: [[status, due_date]]
     hooks:
       - "create unique index if not exists bills_source_key_uq on {schema}.bills (source_key) where source_key is not null and deleted_at is null"
+      - |
+        -- Issue date: today (Brasília) unless given; bills made before the column existed take their creation day.
+        create or replace function {schema}.trg_bill_issued_on() returns trigger language plpgsql as $io$
+        begin
+          new.issued_on := coalesce(new.issued_on, (now() at time zone 'America/Sao_Paulo')::date);
+          return new;
+        end; $io$;
+        drop trigger if exists trg_bill_issued_on on {schema}.bills;
+        create trigger trg_bill_issued_on before insert on {schema}.bills for each row execute function {schema}.trg_bill_issued_on();
+        update {schema}.bills set issued_on = (created_at at time zone 'America/Sao_Paulo')::date where issued_on is null;
       - |
         create or replace function {schema}.billing_bill_receipts(p_receipts jsonb, p_reversed jsonb) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rcpt$
@@ -419,15 +430,16 @@ tables:
           update {schema}.bills set status = 'void' where id = p_id and status = 'open' and deleted_at is null;
           return found;
         end; $vb$;
-        create or replace function {schema}.billing_save_bill(p_id uuid, p_supplier text, p_document text, p_category text, p_due text, p_amount bigint, p_notes text) returns boolean
+        drop function if exists {schema}.billing_save_bill(uuid, text, text, text, text, bigint, text);
+        create or replace function {schema}.billing_save_bill(p_id uuid, p_supplier text, p_document text, p_category text, p_due text, p_amount bigint, p_notes text, p_issued text) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $save$
         declare n int;
         begin
-          -- A paid bill is settled: it can no longer be rewritten.
-          insert into {schema}.bills (id, supplier, document, category, due_date, amount_minor, notes)
-          values (coalesce(p_id, gen_random_uuid()), p_supplier, nullif(p_document, ''), nullif(p_category, ''), p_due::date, p_amount, nullif(p_notes, ''))
+          -- A paid bill is settled: it can no longer be rewritten. An empty issue date means today on create and "keep" on edit.
+          insert into {schema}.bills (id, supplier, document, category, due_date, amount_minor, notes, issued_on)
+          values (coalesce(p_id, gen_random_uuid()), p_supplier, nullif(p_document, ''), nullif(p_category, ''), p_due::date, p_amount, nullif(p_notes, ''), nullif(p_issued, '')::date)
           on conflict (id) do update set supplier = excluded.supplier, document = excluded.document, category = excluded.category,
-            due_date = excluded.due_date, amount_minor = excluded.amount_minor, notes = excluded.notes
+            due_date = excluded.due_date, amount_minor = excluded.amount_minor, notes = excluded.notes, issued_on = coalesce(nullif(p_issued, '')::date, bills.issued_on)
           where bills.status = 'open' and bills.deleted_at is null;
           get diagnostics n = row_count;
           return n > 0;
@@ -868,7 +880,7 @@ queries:
     rate_limit: 60/min
 
   - id: income_statement
-    description: Resultado por mês, seis meses até o atual, em dois regimes - competência (receita na emissão da fatura, despesa na data da conta ou do recebimento de compra) e caixa (recebido e pago de fato, igual ao fluxo de caixa).
+    description: Resultado por mês, seis meses até o atual, em dois regimes - competência (receita na emissão da fatura, despesa na data de emissão da conta (compra recebida, o dia do recebimento)) e caixa (recebido e pago de fato, igual ao fluxo de caixa).
     sql: |
       with months as (
         select (date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) + make_interval(months => g))::date as month
@@ -884,8 +896,7 @@ queries:
           and i.deleted_at is null and i.status <> 'void'
         group by 1
       ), exp as (
-        -- shortcut: the bill's creation day stands in for its date (bills have no issue date; receipts open theirs at receipt), upgrade when bills get one.
-        select date_trunc('month', b.created_at at time zone 'America/Sao_Paulo')::date as month, sum(b.amount_minor)::bigint as minor
+        select date_trunc('month', coalesce(b.issued_on, (b.created_at at time zone 'America/Sao_Paulo')::date))::date as month, sum(b.amount_minor)::bigint as minor
         from bills b where b.deleted_at is null and b.status <> 'void' and b.approval <> 'rejected' and coalesce(b.currency, 'BRL') = 'BRL'
         group by 1
       ), cash_in as (
@@ -1099,7 +1110,7 @@ queries:
   - id: bills_list
     description: Contas a pagar de fornecedores e despesas, por vencimento.
     sql: |
-      select id, supplier, document, category, due_date as due, amount_minor, currency, status, paid_on, notes,
+      select id, supplier, document, category, due_date as due, issued_on, amount_minor, currency, status, paid_on, notes,
              approval, decided_at, decision_reason, billing_bill_needs_approval(amount_minor) as needs_approval, receipt_reversed
       from bills where deleted_at is null
         and (status = 'open' or paid_on >= (now() at time zone 'America/Sao_Paulo')::date - 90)
@@ -1374,9 +1385,10 @@ actions:
       due_date: { type: text, required: true }
       amount_minor: { type: bigint, required: true, min: 1 }
       notes: { type: text, optional: true, default: "", max_length: 2000 }
+      issued_on: { type: text, optional: true, default: "", description: "Data de emissão (AAAA-MM-DD); vazio, hoje ao criar e mantém a atual ao editar." }
     assertions:
       - id: saved
-        sql: "select billing_save_bill(nullif(:id, '')::uuid, :supplier, :document, :category, :due_date, :amount_minor, :notes)"
+        sql: "select billing_save_bill(nullif(:id, '')::uuid, :supplier, :document, :category, :due_date, :amount_minor, :notes, :issued_on)"
         error: { code: BILL_SETTLED, message: Conta já paga não pode ser alterada. }
     rate_limit: 60/min
 
