@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.5.0
+version: 0.6.0
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -1115,6 +1115,66 @@ tables:
         end; $$;
         drop trigger if exists trg_sales_target_period on {schema}.sales_targets;
         create trigger trg_sales_target_period before insert or update on {schema}.sales_targets for each row execute function {schema}.trg_sales_target_period();
+    rls:
+      select: "has_group('sales-manager') or has_group('ops-admin') or owner = flutics_rt.current_user_id()"
+      insert: "has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
+
+  # In-app reminders written once a day by the crm_reminders schedule: only the person they are for reads or clears them.
+  reminders:
+    columns:
+      owner: { type: user, required: true }
+      kind: { type: enum, values: [activity_due, activity_overdue, quote_expiring], required: true }
+      ref_id: { type: uuid, required: true }
+      remind_on: { type: date, required: true }
+      message: { type: text, required: true, max_length: 300 }
+      read_at: { type: timestamp }
+    indexes: [[owner, remind_on]]
+    hooks:
+      - "create unique index if not exists reminders_day_uq on {schema}.reminders (kind, ref_id, remind_on) where deleted_at is null"
+      - |
+        -- Reminders for activities due today or overdue and quotes that expire within p_window days. One per item and day, so a rerun adds nothing.
+        create or replace function {schema}.sales_send_reminders(p_window bigint) returns bigint
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_today date := (now() at time zone 'America/Sao_Paulo')::date; v_n bigint;
+        begin
+        with ins as (
+          insert into {schema}.reminders (owner, kind, ref_id, remind_on, message)
+          select a.owner, case when (a.due_at at time zone 'America/Sao_Paulo')::date < v_today then 'activity_overdue' else 'activity_due' end, a.id, v_today,
+                 case when (a.due_at at time zone 'America/Sao_Paulo')::date < v_today then 'Atividade atrasada: ' else 'Atividade para hoje: ' end || a.subject
+          from {schema}.activities a
+          where a.deleted_at is null and a.done_at is null and a.owner is not null and a.due_at is not null
+            and (a.due_at at time zone 'America/Sao_Paulo')::date <= v_today
+          union all
+          select q.owner, 'quote_expiring', q.id, v_today, 'Orçamento ' || q.number || ' vence em ' || to_char(q.valid_until, 'DD/MM')
+          from {schema}.quotes q
+          where q.deleted_at is null and q.status = 'sent' and q.owner is not null
+            and q.valid_until between v_today and v_today + greatest(coalesce(p_window, 3), 0)::int
+          on conflict do nothing
+          returning 1)
+        select count(*) into v_n from ins;
+        return v_n;
+        end; $$;
+        create or replace function {schema}.sales_read_reminders() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        update {schema}.reminders set read_at = now() where owner = flutics_rt.current_user_id() and read_at is null and deleted_at is null;
+        return true;
+        end; $$;
+    rls:
+      select: "owner = flutics_rt.current_user_id()"
+      insert: "false"
+      update: "false"
+      delete: "has_group('ops-admin')"
+
+  # A rate in basis points on what a salesperson's paid orders brought in; shown on Reports beside the targets.
+  commission_rates:
+    columns:
+      owner: { type: user, required: true }
+      rate_bp: { type: int, required: true, min: 0, max: 10000 }
+    hooks:
+      - "create unique index if not exists commission_rates_owner_uq on {schema}.commission_rates (owner) where deleted_at is null"
     rls:
       select: "has_group('sales-manager') or has_group('ops-admin') or owner = flutics_rt.current_user_id()"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
@@ -2302,6 +2362,38 @@ queries:
       month: { type: date, optional: true, description: Qualquer dia do mês consultado. }
     rate_limit: 60/min
 
+  - id: reminders_list
+    description: Lembretes de quem chama, os não lidos primeiro.
+    sql: |
+      select id, kind, ref_id, remind_on, message, read_at
+      from reminders where deleted_at is null
+      order by (read_at is null) desc, remind_on desc, created_at desc, id
+      limit coalesce(:limit, 50)
+    args:
+      limit: { type: int, optional: true, default: 50, min: 1, max: 200, description: Limite. }
+    rate_limit: 120/min
+
+  - id: commission_month
+    description: Comissão do mês por vendedor (taxa sobre pedidos pagos no mês, líquidos de desconto). Cada pessoa vê só a própria; o gerente vê todas.
+    sql: |
+      with m as (select date_trunc('month', coalesce(:month, (now() at time zone 'America/Sao_Paulo')::date))::date as month),
+      paid as (
+        select o.owner, sum(o.subtotal_minor - o.discount_minor)::bigint as paid_minor
+        from sales_orders o
+        left join order_payments pay on pay.sales_order_id = o.id and pay.deleted_at is null, m
+        where o.deleted_at is null and o.status <> 'cancelled'
+          and date_trunc('month', coalesce(o.paid_at, case when o.subtotal_minor - o.discount_minor > 0 and coalesce(pay.paid_minor, 0) >= o.subtotal_minor - o.discount_minor then pay.paid_at end) at time zone 'America/Sao_Paulo')::date = m.month
+        group by o.owner
+      )
+      select r.owner, r.id as rate_id, r.rate_bp, coalesce(p.paid_minor, 0)::bigint as paid_minor,
+             round(coalesce(p.paid_minor, 0)::numeric * r.rate_bp / 10000)::bigint as commission_minor
+      from commission_rates r left join paid p on p.owner = r.owner
+      where r.deleted_at is null
+      order by r.owner
+    args:
+      month: { type: date, optional: true, description: Qualquer dia do mês consultado. }
+    rate_limit: 60/min
+
   - id: target_owners
     description: Vendedores que já têm oportunidades ou meta (para escolher de quem é a meta).
     sql: |
@@ -3139,7 +3231,7 @@ actions:
     rate_limit: 120/min
 
   - id: refresh_line_facts
-    description: Reconstrói line_facts (uma linha por linha de pedido confirmada) com frete rateado (shipment_line_freight_v1) e nome do vendedor. Seguro repetir; rode antes de consultar as métricas.
+    description: Reconstrói line_facts (uma linha por linha de pedido confirmada) com frete rateado (shipment_line_freight_v1) e nome do vendedor. Seguro repetir; o agendamento refresh_line_facts já roda a cada 30 minutos.
     kind: transaction
     require: finance
     args: {}
@@ -3148,6 +3240,41 @@ actions:
         sql: "select sales_refresh_line_facts((select coalesce(jsonb_object_agg(sales_order_line_id::text, f), '{}'::jsonb) from (select sales_order_line_id, sum(freight_minor) as f from shipment_line_freight_v1 group by sales_order_line_id) x), (select coalesce(jsonb_object_agg(id::text, name), '{}'::jsonb) from flutics_users))"
         error: { code: FACTS_FAILED, message: Falha ao atualizar a base de lucro. }
     rate_limit: 10/min
+
+  - id: send_reminders
+    description: Cria os lembretes do dia (atividades de hoje e atrasadas, orçamentos que vencem em window_days). Roda sozinho em dias úteis; repetir no mesmo dia não duplica.
+    kind: transaction
+    require: sales
+    args:
+      window_days: { type: int, optional: true, default: 3, min: 0, max: 30, description: Quantos dias antes do vencimento avisar sobre orçamentos. }
+    assertions:
+      - id: sent
+        sql: "select sales_send_reminders(:window_days) >= 0"
+        error: { code: REMINDERS_FAILED, message: Falha ao criar os lembretes. }
+    rate_limit: 10/min
+
+  - id: read_reminders
+    description: Marca como lidos os lembretes de quem chama.
+    kind: transaction
+    require: sales
+    args: {}
+    assertions:
+      - id: read
+        sql: "select sales_read_reminders()"
+        error: { code: REMINDERS_FAILED, message: Falha ao marcar os lembretes. }
+    rate_limit: 60/min
+
+  - id: save_commission_rate
+    description: Define a comissão de um vendedor, em pontos base sobre pedidos pagos (100 = 1%). Só gerente de vendas.
+    kind: merge_data
+    upsert: true
+    require: sales-manager
+    table: commission_rates
+    args:
+      id: { optional: true, description: "Id da comissão; para criar, informe um UUID novo; para alterar, o id existente." }
+      owner: { description: Vendedor (id do usuário). }
+      rate_bp: { description: "Percentual em pontos base, de 0 a 10000." }
+    rate_limit: 60/min
 
   - id: save_target
     description: Define ou altera a meta de vendas de um vendedor num mês (period = primeiro dia do mês). Só gerente de vendas.
@@ -3693,6 +3820,10 @@ exports:
     visibility: protected
     share_with: [app:billing]
 
+schedules:
+  - { name: crm_reminders, cron: "0 10 * * 1-5", action: send_reminders, groups: [sales], args: { window_days: 3 } }
+  - { name: refresh_line_facts, every: 30m, action: refresh_line_facts, groups: [finance] }
+
 semantic:
   models:
     - name: sales_lines
@@ -3772,6 +3903,6 @@ semantic:
     - { name: fixed_pool, description: "Custos fixos lançados no mês (insumo do rateio).", type: simple, measure: overhead_minor, where: { kind: fixed }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: overhead_pool, description: "Despesas gerais lançadas no mês (insumo do rateio).", type: simple, measure: overhead_minor, where: { kind: overhead }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
   cost_rules:
-    - { id: cac_by_revenue, kind: cac, pool: marketing_spend, driver: revenue, by: [product_code, category, state, city, channel, salesperson] }
-    - { id: fixed_by_revenue, kind: fixed, pool: fixed_pool, driver: revenue, by: [product_code, category, state, city, channel, salesperson] }
-    - { id: overhead_by_revenue, kind: overhead, pool: overhead_pool, driver: revenue, by: [product_code, category, state, city, channel, salesperson] }
+    - { id: cac_by_revenue, kind: cac, pool: marketing_spend, driver: revenue, by: [product_code, category, state, city, channel, salesperson], schedule: hourly }
+    - { id: fixed_by_revenue, kind: fixed, pool: fixed_pool, driver: revenue, by: [product_code, category, state, city, channel, salesperson], schedule: hourly }
+    - { id: overhead_by_revenue, kind: overhead, pool: overhead_pool, driver: revenue, by: [product_code, category, state, city, channel, salesperson], schedule: hourly }
