@@ -13,6 +13,7 @@ import {
   RocketOutlined,
   ScheduleOutlined,
   ShoppingOutlined,
+  PercentageOutlined,
   TagOutlined,
 } from '@ant-design/icons';
 
@@ -46,6 +47,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
           { key: '/empresas', label: 'Empresas', icon: <ApartmentOutlined /> },
           { key: '/contatos', label: 'Contatos', icon: <ContactsOutlined /> },
           { key: '/produtos', label: 'Produtos', icon: <TagOutlined /> },
+          { key: '/tabelas-de-preco', label: 'Tabelas de preços', icon: <PercentageOutlined /> },
           { key: '/duplicados', label: 'Duplicados', icon: <MergeCellsOutlined /> },
         ],
       },
@@ -65,6 +67,7 @@ export function activeKey(path: string): string {
   if (p.startsWith('/acompanhamento')) return '/acompanhamento';
   if (p.startsWith('/orcamentos')) return '/orcamentos';
   if (p.startsWith('/produtos')) return '/produtos';
+  if (p.startsWith('/tabelas-de-preco')) return '/tabelas-de-preco';
   if (p.startsWith('/empresas')) return '/empresas';
   if (p.startsWith('/contatos')) return '/contatos';
   if (p.startsWith('/duplicados')) return '/duplicados';
