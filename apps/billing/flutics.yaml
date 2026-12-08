@@ -400,9 +400,9 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rcpt$
         begin
           -- One bill per receipt movement: a repeated call finds the key and does nothing. A reversed receipt opens no bill.
-          insert into {schema}.bills (supplier, document, category, due_date, amount_minor, currency, source_key)
-          select r.supplier, nullif(r.document, ''), 'Compras', r.due_date, r.amount_minor, coalesce(nullif(r.currency, ''), 'BRL'), 'rcv:' || r.movement_id
-          from jsonb_to_recordset(p_receipts) as r(movement_id uuid, supplier text, document text, currency text, amount_minor bigint, due_date date)
+          insert into {schema}.bills (supplier, document, category, due_date, amount_minor, currency, source_key, issued_on)
+          select r.supplier, nullif(r.document, ''), 'Compras', r.due_date, r.amount_minor, coalesce(nullif(r.currency, ''), 'BRL'), 'rcv:' || r.movement_id, (r.received_at at time zone 'America/Sao_Paulo')::date
+          from jsonb_to_recordset(p_receipts) as r(movement_id uuid, supplier text, document text, currency text, amount_minor bigint, due_date date, received_at timestamptz)
           where not exists (select 1 from jsonb_array_elements_text(p_reversed) x where x = r.movement_id::text) and not exists (select 1 from {schema}.bills b where b.source_key = 'rcv:' || r.movement_id)
           on conflict (source_key) where source_key is not null and deleted_at is null do nothing;
           -- Stock reversed after the bill was opened: an open bill is cancelled; a paid one is flagged so finance recovers the money.
