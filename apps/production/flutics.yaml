@@ -320,6 +320,7 @@ tables:
       resource_key: { type: text, required: true, max_length: 32 }
       kind: { type: enum, values: [labor, machine] }
       work_date: { type: date, default: $today }
+      worker: { type: user, default: $user_id }
       hours: { type: "numeric(8,2)", required: true, min: 0.01 }
       rate_minor: { type: bigint, min: 0 }
       overhead_minor: { type: bigint, min: 0 }
@@ -472,8 +473,9 @@ queries:
   - id: work_order_time_list
     description: Horas apontadas de uma ordem de produção, com as taxas copiadas no apontamento.
     sql: |
-      select t.id, t.resource_key, r.name as resource_name, t.kind, t.work_date, t.hours, t.rate_minor, t.overhead_minor
+      select t.id, t.resource_key, r.name as resource_name, t.kind, t.work_date, t.worker, u.name as worker_name, t.hours, t.rate_minor, t.overhead_minor
       from work_order_time t left join resources r on r.key = t.resource_key and r.deleted_at is null
+      left join flutics_users u on u.id = t.worker
       where t.work_order_id = :work_order_id and t.deleted_at is null
       order by t.work_date, t.created_at, t.id
     args:
@@ -768,6 +770,7 @@ actions:
       resource_key: { description: "Chave do recurso: cut, assembly, paint ou qc." }
       hours: { description: Horas trabalhadas. }
       work_date: { optional: true, description: Dia do trabalho; padrão hoje. }
+      worker: { optional: true, description: Quem trabalhou; padrão quem aponta. }
       client_ref: { optional: true, description: Chave idempotente. }
     rate_limit: 120/min
 
@@ -1091,7 +1094,7 @@ exports:
     visibility: protected
     share_with: [app:sales]
     sql: |
-      select t.id, t.work_order_id, t.resource_key, t.kind, t.work_date, t.hours, t.rate_minor, t.overhead_minor
+      select t.id, t.work_order_id, t.resource_key, t.kind, t.work_date, t.worker, t.hours, t.rate_minor, t.overhead_minor
       from work_order_time t where t.deleted_at is null
     columns:
       id: uuid
@@ -1099,6 +1102,7 @@ exports:
       resource_key: text
       kind: text
       work_date: date
+      worker: uuid
       hours: number
       rate_minor: bigint
       overhead_minor: bigint

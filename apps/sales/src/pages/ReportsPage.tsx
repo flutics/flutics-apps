@@ -105,11 +105,11 @@ function TargetsPanel() {
   const ownersQ = useQuery<{ id: string; name: string }>('target_owners');
   const commissionQ = useQuery<Commission>('commission_month', {});
   const [rate, setRate] = useState<number | null>(null);
-  const canQ = useQuery<{ merge: boolean }>('can_merge'); // same group check: sales-manager or ops-admin
+  const canQ = useQuery<{ allowed: boolean }>('can_set_targets'); // save_target and save_commission_rate require sales-manager
   const [owner, setOwner] = useState<string>();
   const [amount, setAmount] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
-  const canSet = Boolean(canQ.rows[0]?.merge);
+  const canSet = Boolean(canQ.rows[0]?.allowed);
   const save = async () => {
     if (!owner || amount == null) return;
     setBusy(true);

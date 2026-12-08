@@ -867,6 +867,47 @@ queries:
       order by m.month
     rate_limit: 60/min
 
+  - id: income_statement
+    description: Resultado por mês, seis meses até o atual, em dois regimes - competência (receita na emissão da fatura, despesa na data da conta ou do recebimento de compra) e caixa (recebido e pago de fato, igual ao fluxo de caixa).
+    sql: |
+      with months as (
+        select (date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) + make_interval(months => g))::date as month
+        from generate_series(-5, 0) g
+      ), rev as (
+        select date_trunc('month', i.issued_at at time zone 'America/Sao_Paulo')::date as month, sum(i.total_minor)::bigint as minor
+        from invoices i where i.deleted_at is null and i.status in ('issued','partial','paid') and i.issued_at is not null and i.currency = 'BRL'
+        group by 1
+      ), cred as (
+        select date_trunc('month', c.issued_on)::date as month, sum(c.amount_minor)::bigint as minor
+        from credit_notes c join invoices i on i.id = c.invoice_id
+        where c.deleted_at is null and c.status = 'issued' and c.issued_on is not null and i.currency = 'BRL'
+          and i.deleted_at is null and i.status <> 'void'
+        group by 1
+      ), exp as (
+        -- shortcut: the bill's creation day stands in for its date (bills have no issue date; receipts open theirs at receipt), upgrade when bills get one.
+        select date_trunc('month', b.created_at at time zone 'America/Sao_Paulo')::date as month, sum(b.amount_minor)::bigint as minor
+        from bills b where b.deleted_at is null and b.status <> 'void' and b.approval <> 'rejected' and coalesce(b.currency, 'BRL') = 'BRL'
+        group by 1
+      ), cash_in as (
+        select date_trunc('month', p.paid_at at time zone 'America/Sao_Paulo')::date as month, sum(p.amount_minor)::bigint as minor
+        from payments p join invoices i on i.id = p.invoice_id
+        where p.deleted_at is null and p.status = 'posted' and p.reverses_id is null and i.currency = 'BRL'
+        group by 1
+      ), cash_out as (
+        select date_trunc('month', b.paid_on)::date as month, sum(b.amount_minor)::bigint as minor
+        from bills b where b.deleted_at is null and b.status = 'paid' and b.paid_on is not null and coalesce(b.currency, 'BRL') = 'BRL'
+        group by 1
+      )
+      select m.month, coalesce(rev.minor, 0) as revenue_accrual, coalesce(cred.minor, 0) as credits_accrual, coalesce(exp.minor, 0) as expense_accrual,
+             coalesce(cash_in.minor, 0) as revenue_cash, coalesce(cash_out.minor, 0) as expense_cash
+      from months m
+      left join rev on rev.month = m.month left join cred on cred.month = m.month left join exp on exp.month = m.month
+      left join cash_in on cash_in.month = m.month left join cash_out on cash_out.month = m.month
+      -- Bills and payments are hidden from sales managers by RLS, so without this gate they would see revenue with no expenses.
+      where has_group('finance') or has_group('viewer') or has_group('ops-admin')
+      order by m.month
+    rate_limit: 60/min
+
   - id: invoices_list
     description: Lista de faturas com filtros.
     sql: |
