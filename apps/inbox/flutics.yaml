@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.5.2
+version: 0.6.0
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -402,7 +402,22 @@ imports:
   - sales.create_contact_v1
   - sales.create_opportunity_v1
 
+links:
+  conversation: "/conversas/{id}"
+search:
+  query: search_all
+
 queries:
+  - id: search_all
+    description: Busca única do workspace (Flutics Search); roda como a pessoa, então as regras de acesso valem.
+    sql: |
+      select * from (
+        (select 'conversation' as type, c.id::text as id, p.display_name as title, left(coalesce(c.preview, ''), 80) as subtitle from conversations c join channels ch on ch.id = c.channel_id and ch.deleted_at is null join participants p on p.id = c.participant_id and p.deleted_at is null where c.deleted_at is null and (p.display_name ilike '%'||:q||'%' or p.handle ilike '%'||:q||'%') limit 10)
+      ) r order by r.title, r.id limit 10
+    args:
+      q: { type: text, required: true, max_length: 120, description: Texto buscado. }
+    rate_limit: 120/min
+
   - id: can_seed
     description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
     sql: select has_group('ops-admin') as admin

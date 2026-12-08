@@ -1,6 +1,6 @@
 import { Table, theme } from 'antd';
 import { Link } from '@flutics/sdk';
-import { openApp } from '../flutics-ui';
+import { openRecordTab } from '../flutics-ui';
 import { InvoiceStatusChip } from './InvoiceStatusChip';
 import { Pill, tabular } from './ui';
 import { formatMinor } from '../utils/formatMoney';
@@ -46,7 +46,7 @@ export function InvoiceTable({ rows, loading, showClient = true }: { rows: Invoi
           key: 'order',
           render: (_, r) =>
             r.sales_order_number && r.sales_order_id ? (
-              <Typography.Link onClick={() => openApp('sales', `/pedidos/${r.sales_order_id}`)}>{r.sales_order_number}</Typography.Link>
+              <Typography.Link onClick={() => openRecordTab('sales', 'order', r.sales_order_id!)}>{r.sales_order_number}</Typography.Link>
             ) : (
               (r.sales_order_number ?? '—')
             ),

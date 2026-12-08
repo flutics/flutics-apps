@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.6.0
+version: 0.7.0
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -1579,7 +1579,37 @@ tables:
       update: "false"
       delete: "false"
 
+links:
+  account: "/empresas/{id}"
+  contact: "/contatos/{id}"
+  quote: "/orcamentos/{id}"
+  order: "/pedidos/{id}"
+  product: "/produtos/{id}"
+  price_list: "/tabelas-de-preco/{id}"
+search:
+  query: search_all
+
 queries:
+  - id: search_all
+    description: Busca única do workspace (Flutics Search); roda como a pessoa, então as regras de acesso valem.
+    sql: |
+      select * from (
+        (select 'account' as type, a.id::text as id, coalesce(a.trade_name, a.legal_name) as title, a.legal_name as subtitle from accounts a where a.deleted_at is null and (a.legal_name ilike '%'||:q||'%' or coalesce(a.trade_name,'') ilike '%'||:q||'%' or coalesce(a.tax_id,'') ilike '%'||:q||'%') limit 10)
+      union all
+        (select 'contact', c.id::text, c.full_name, c.email from contacts c where c.deleted_at is null and (c.full_name ilike '%'||:q||'%' or coalesce(c.email,'') ilike '%'||:q||'%') limit 10)
+      union all
+        (select 'quote', o.id::text, o.number, coalesce(a.trade_name, a.legal_name) from quotes o join accounts a on a.id = o.account_id and a.deleted_at is null where o.deleted_at is null and (o.number ilike '%'||:q||'%' or a.legal_name ilike '%'||:q||'%' or coalesce(a.trade_name,'') ilike '%'||:q||'%') limit 10)
+      union all
+        (select 'order', o.id::text, o.number, coalesce(a.trade_name, a.legal_name) from sales_orders o join accounts a on a.id = o.account_id and a.deleted_at is null where o.deleted_at is null and (o.number ilike '%'||:q||'%' or a.legal_name ilike '%'||:q||'%' or coalesce(a.trade_name,'') ilike '%'||:q||'%') limit 10)
+      union all
+        (select 'product', p.id::text, p.name, p.code from products p where p.deleted_at is null and (p.name ilike '%'||:q||'%' or p.code ilike '%'||:q||'%') limit 10)
+      union all
+        (select 'price_list', l.id::text, l.name, null::text from price_lists l where l.deleted_at is null and l.name ilike '%'||:q||'%' limit 10)
+      ) r order by r.title, r.id limit 10
+    args:
+      q: { type: text, required: true, max_length: 120, description: Texto buscado. }
+    rate_limit: 120/min
+
   - id: can_see_profit
     description: Informa se a pessoa é do financeiro e pode atualizar as bases de lucro.
     sql: select has_group('finance') as finance

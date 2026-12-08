@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Button, Table } from 'antd';
+import { Button, Table, Typography } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { navigateApp, useQuery } from '@flutics/sdk';
-import { useRefetchOnChange } from '../flutics-ui';
+import { openRecordTab, useRefetchOnChange } from '../flutics-ui';
 import { BomForm, ProductForm } from '../components/orderForms';
 import { EmptyState, Field, PageHeader, Panel, Pill, Sku, StatGrid, queryFallback, tabular } from '../components/ui';
 import { formatMinor } from '../utils/formatMoney';
@@ -47,7 +47,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             <Field label="Família">{String(row.family ?? '—')}</Field>
             <Field label="Acabamento">{String(row.finish ?? '—')}</Field>
             <Field label="Prazo">{Number(row.lead_time_days)} dias</Field>
-            <Field label="Item no Estoque">{row.inventory_item_id ? 'Vinculado' : 'Sem vínculo'}</Field>
+            <Field label="Item no Estoque">{row.inventory_item_id ? <Typography.Link onClick={() => openRecordTab('inventory', 'item', String(row.inventory_item_id))}>Abrir no Estoque</Typography.Link> : 'Sem vínculo'}</Field>
           </StatGrid>
         </Panel>
         <Panel

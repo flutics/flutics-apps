@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Form, Select, Tag, Typography, theme } from 'antd';
 import { LinkOutlined, PlusOutlined } from '@ant-design/icons';
 import { action, query, toast, useQuery } from '@flutics/sdk';
-import { Avatar, Field, FormDrawer, notifyChanged, openApp, useOptions, useRun } from '../flutics-ui';
+import { Avatar, Field, FormDrawer, notifyChanged, openApp, openRecordTab, useOptions, useRun } from '../flutics-ui';
 import type { InboxConversationRow, InboxParticipantRow } from '../flutics-ui';
 import { ChannelIcon } from './ChannelIcon';
 import { CHANNEL_LABEL } from '../utils/labels';
@@ -32,7 +32,7 @@ export function ContactDetails({ c }: { c: InboxConversationRow }) {
   }));
   const accounts = useOptions<{ id: string; legal_name: string; trade_name: string | null }>('sales_accounts', linking === 'contact' ? {} : null, (r) => ({ value: r.id, label: r.trade_name || r.legal_name }));
   const opps = useOptions<{ id: string; title: string }>('sales_opportunities', linking === 'opportunity' ? {} : null, (r) => ({ value: r.id, label: r.title }));
-  const link = (path: string, label: string) => <Typography.Link onClick={() => openApp('sales', path)}>{label}</Typography.Link>;
+  const link = (open: () => void, label: string) => <Typography.Link onClick={open}>{label}</Typography.Link>;
 
   const createContact = () =>
     runTask(
@@ -78,9 +78,9 @@ export function ContactDetails({ c }: { c: InboxConversationRow }) {
           </div>
         </div>
       </div>
-      <Field label="Contato em Vendas">{c.sales_contact_id ? link(`/contatos/${c.sales_contact_id}`, c.sales_contact_name ?? 'Abrir contato') : '—'}</Field>
-      <Field label="Empresa">{c.sales_account_id ? link(`/empresas/${c.sales_account_id}`, c.sales_account_name ?? 'Abrir empresa') : '—'}</Field>
-      <Field label="Oportunidade">{c.sales_opportunity_id ? link('/pipeline', c.sales_opportunity_title ?? 'Abrir no pipeline') : '—'}</Field>
+      <Field label="Contato em Vendas">{c.sales_contact_id ? link(() => openRecordTab('sales', 'contact', c.sales_contact_id!), c.sales_contact_name ?? 'Abrir contato') : '—'}</Field>
+      <Field label="Empresa">{c.sales_account_id ? link(() => openRecordTab('sales', 'account', c.sales_account_id!), c.sales_account_name ?? 'Abrir empresa') : '—'}</Field>
+      <Field label="Oportunidade">{c.sales_opportunity_id ? link(() => openApp('sales', '/pipeline'), c.sales_opportunity_title ?? 'Abrir no pipeline') : '—'}</Field>
       <Field label="Etiquetas">{c.tags.length ? c.tags.map((t) => <Tag key={t}>{t}</Tag>) : '—'}</Field>
       {p && <Field label="Id na plataforma">{p.external_id}</Field>}
       <div style={{ display: 'grid', gap: 8 }}>

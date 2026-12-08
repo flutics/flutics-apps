@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, Drawer, Form, InputNumber, type FormInstance, type InputNumberProps } from 'antd';
-import { action, getShellOrigin, query, shellHref, config, toast } from '@flutics/sdk';
+import { action, getShellOrigin, query, recordHref, shellHref, config, toast } from '@flutics/sdk';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { friendlyError, fromMinor, toMinor } from './format';
 
@@ -187,11 +187,23 @@ export function useOptions<T>(id: string, args: Record<string, unknown> | null, 
   return { rows: state.rows, loading: state.loading, options: state.rows.map(toOption) };
 }
 
-/** Opens a page of another Flutics app in a new tab (the iframe cannot navigate the shell). */
-export function openApp(app: string, path = '/') {
+function openUrl(url: string) {
   const origin = getShellOrigin();
-  const own = shellHref('/');
-  const url = own.includes(`/apps/${config.app}`) ? own.replace(`/apps/${config.app}`, `/apps/${app}`).replace(/\/$/, '') + path : `/apps/${app}${path}`;
   if (origin && window.parent !== window) window.parent.postMessage({ type: 'flutics:open', url }, origin);
   else window.open(url, '_blank', 'noopener');
+}
+
+/** Opens a page of another Flutics app in a new tab (the iframe cannot navigate the shell). */
+export function openApp(app: string, path = '/') {
+  const own = shellHref('/');
+  openUrl(own.includes(`/apps/${config.app}`) ? own.replace(`/apps/${config.app}`, `/apps/${app}`).replace(/\/$/, '') + path : `/apps/${app}${path}`);
+}
+
+/** Opens a record of another app (its manifest `links:`) in a new tab. */
+export async function openRecordTab(app: string, type: string, id: string | number) {
+  try {
+    openUrl(await recordHref(app, type, id));
+  } catch (e) {
+    toast(e instanceof Error ? e.message : 'Não foi possível abrir o registro', 'error');
+  }
 }
