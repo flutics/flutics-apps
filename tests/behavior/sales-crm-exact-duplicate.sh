@@ -24,5 +24,11 @@ L=$(uuid)
 act sales save_lead "{\"id\":\"$L\",\"company\":\"DUP EMPRESA $T S.A.\",\"contact_name\":\"Lead $T\",\"email\":\"dup.$T@example.test\"}" >/dev/null
 act sales set_lead_status "{\"id\":\"$L\",\"status\":\"qualified\"}" >/dev/null
 act sales convert_lead "{\"id\":\"$L\"}" >/dev/null
+expect "a lead reuses the company the duplicate check matches (no third copy)" "$(qry sales accounts_list "{\"q\":\"dup empresa $T\"}" | jq -s length)" "2"
 expect "a qualified lead still converts" "$(qry sales leads_list | jq -r "select(.id==\"$L\")|.status")" "converted"
+# Merging with a third live duplicate around must not trip the duplicate check.
+M1=$(uuid); M2=$(uuid); M3=$(uuid)
+for m in $M1 $M2 $M3; do act sales save_account "{\"id\":\"$m\",\"legal_name\":\"Trio $T\",\"allow_duplicate\":true}" >/dev/null; done
+act sales merge_accounts "{\"keep_id\":\"$M1\",\"drop_id\":\"$M2\",\"fields\":{\"legal_name\":\"Trio $T\"}}" >/dev/null
+expect "a merge works with a third duplicate live (two remain listed)" "$(qry sales accounts_list "{\"q\":\"trio $T\"}" | jq -s "length")" "2"
 finish
