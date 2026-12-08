@@ -34,4 +34,19 @@ act billing invoice_from_order "{\"client_id\":\"$CL\",\"order_number\":\"RV-$T\
 act billing void_invoice "{\"invoice_id\":\"$(qry billing invoices_list "{\"q\":\"RV-$T\"}" | jq -r .id | head -1)\"}" >/dev/null
 expect "a voided invoice is no revenue" "$(d revenue_accrual "$R0")" "50000"
 expect "the window is six months, ending this month" "$(qry billing income_statement | jq -rs '"\(length),\(.[-1].month)"')" "6,$THIS"
+# The issue date, not the day the bill was typed in, picks the accrual month; it defaults to today and can be edited
+PREV=$(date -d "$THIS -2 month" +%F)
+PX0=$(qry billing income_statement | jq -r "select(.month==\"$PREV\")|.expense_accrual")
+BI=$(uuid)
+act billing save_bill "{\"id\":\"$BI\",\"supplier\":\"Emissao $T\",\"due_date\":\"$(date -d '+30 days' +%F)\",\"amount_minor\":1100,\"issued_on\":\"$(date -d "$PREV +14 days" +%F)\"}" >/dev/null
+expect "a bill issued two months ago is that month's expense" "$(qry billing income_statement | jq -r "select(.month==\"$PREV\")|.expense_accrual - $PX0")" "1100"
+expect "and not this month's" "$(d expense_accrual "$E0")" "7000"
+expect "the issue date is stored" "$(qry billing bills_list | jq -r "select(.id==\"$BI\")|.issued_on")" "$(date -d "$PREV +14 days" +%F)"
+act billing save_bill "{\"id\":\"$BI\",\"supplier\":\"Emissao $T\",\"due_date\":\"$(date -d '+30 days' +%F)\",\"amount_minor\":1100}" >/dev/null
+expect "an edit without a date keeps the issue date" "$(qry billing bills_list | jq -r "select(.id==\"$BI\")|.issued_on")" "$(date -d "$PREV +14 days" +%F)"
+act billing save_bill "{\"id\":\"$BI\",\"supplier\":\"Emissao $T\",\"due_date\":\"$(date -d '+30 days' +%F)\",\"amount_minor\":1100,\"issued_on\":\"$(date +%F)\"}" >/dev/null
+expect "editing the issue date moves the expense" "$(d expense_accrual "$E0"),$(qry billing income_statement | jq -r "select(.month==\"$PREV\")|.expense_accrual - $PX0")" "8100,0"
+BD=$(uuid)
+act billing save_bill "{\"id\":\"$BD\",\"supplier\":\"Emissao $T\",\"due_date\":\"$(date -d '+30 days' +%F)\",\"amount_minor\":500}" >/dev/null
+expect "no issue date means today" "$(qry billing bills_list | jq -r "select(.id==\"$BD\")|.issued_on")" "$(TZ=America/Sao_Paulo date +%F)"
 finish
