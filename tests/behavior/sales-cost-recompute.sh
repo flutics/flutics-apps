@@ -31,6 +31,7 @@ n() { jq -r "[.rows[]|(.$1 // 0)|tonumber]|add // 0" <<<"$OP"; }
 expect "operating profit = contribution - machine - fixed - overhead" "$(( $(n contribution_profit) - $(n machine_costs) - $(n fixed_costs) - $(n overhead_costs) == $(n operating_profit) ? 1 : 0 ))" "1"
 expect "operating_profit is a column of the answer" "$(jq -r '.columns|index("operating_profit")!=null' <<<"$OP")" "true"
 
+act sales save_fixed_cost "{\"id\":\"$FC\",\"period\":\"$OLD\",\"kind\":\"fixed\",\"label\":\"Aluguel $T\",\"amount_minor\":0}" >/dev/null   # leave the month neutral
 if [[ -n "${FLUTICS_LIMITED_EMAIL:-}" ]]; then
   export FLUTICS_CONFIG_DIR=$(mktemp -d)
   "$FLUTICS_CLI" login --url "$FLUTICS_URL" --email "$FLUTICS_LIMITED_EMAIL" --password-stdin < "$FLUTICS_PASSWORD_FILE" >/dev/null 2>&1
@@ -38,5 +39,4 @@ if [[ -n "${FLUTICS_LIMITED_EMAIL:-}" ]]; then
   expect "nor enter a fixed cost" "$("$FLUTICS_CLI" action sales save_fixed_cost --args "{\"id\":\"$(uuid)\",\"period\":\"$OLD\",\"kind\":\"fixed\",\"amount_minor\":1}" >/dev/null 2>&1 && echo accepted || echo refused)" "refused"
   rm -rf "$FLUTICS_CONFIG_DIR"
 fi
-act sales save_fixed_cost "{\"id\":\"$FC\",\"period\":\"$OLD\",\"kind\":\"fixed\",\"label\":\"Aluguel $T\",\"amount_minor\":0}" >/dev/null   # leave the month neutral
 finish

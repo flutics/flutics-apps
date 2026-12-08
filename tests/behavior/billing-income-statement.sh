@@ -44,7 +44,7 @@ expect "and not this month's" "$(d expense_accrual "$E0")" "7000"
 expect "the issue date is stored" "$(qry billing bills_list | jq -r "select(.id==\"$BI\")|.issued_on")" "$(date -d "$PREV +14 days" +%F)"
 act billing save_bill "{\"id\":\"$BI\",\"supplier\":\"Emissao $T\",\"due_date\":\"$(date -d '+30 days' +%F)\",\"amount_minor\":1100}" >/dev/null
 expect "an edit without a date keeps the issue date" "$(qry billing bills_list | jq -r "select(.id==\"$BI\")|.issued_on")" "$(date -d "$PREV +14 days" +%F)"
-act billing save_bill "{\"id\":\"$BI\",\"supplier\":\"Emissao $T\",\"due_date\":\"$(date -d '+30 days' +%F)\",\"amount_minor\":1100,\"issued_on\":\"$(date +%F)\"}" >/dev/null
+act billing save_bill "{\"id\":\"$BI\",\"supplier\":\"Emissao $T\",\"due_date\":\"$(date -d '+30 days' +%F)\",\"amount_minor\":1100,\"issued_on\":\"$(TZ=America/Sao_Paulo date +%F)\"}" >/dev/null
 expect "editing the issue date moves the expense" "$(d expense_accrual "$E0"),$(qry billing income_statement | jq -r "select(.month==\"$PREV\")|.expense_accrual - $PX0")" "8100,0"
 BD=$(uuid)
 act billing save_bill "{\"id\":\"$BD\",\"supplier\":\"Emissao $T\",\"due_date\":\"$(date -d '+30 days' +%F)\",\"amount_minor\":500}" >/dev/null

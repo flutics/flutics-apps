@@ -24,6 +24,7 @@ act billing bill_receipts "{}" >/dev/null
 N=$(qry billing bills_list | jq -r "select(.supplier==\"$SUPNAME\")|.amount_minor" | wc -l)
 expect "a repeated pull opens one bill" "$N" "1"
 expect "the bill carries amount and open status" "$(qry billing bills_list | jq -r "select(.supplier==\"$SUPNAME\")|\"\(.amount_minor)/\(.status)\"")" "4000/open"
+expect "the bill is issued on the receipt day" "$(qry billing bills_list | jq -r "select(.supplier==\"$SUPNAME\")|.issued_on")" "$(TZ=America/Sao_Paulo date +%F)"
 # A receipt movement that names another item's draft line must not move this item's cost.
 SKU2="CST2-$T"; act inventory save_item "{\"sku\":\"$SKU2\",\"name\":\"Outro $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
 ITEM2=$(qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$SKU2\")|.id" | head -1)
