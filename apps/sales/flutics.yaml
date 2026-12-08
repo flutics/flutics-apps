@@ -1060,6 +1060,7 @@ tables:
       tax_minor: { type: bigint, default: 0 }
       cogs_minor: { type: bigint, default: 0 }
       freight_minor: { type: bigint, default: 0 }
+      labor_minor: { type: bigint, default: 0 }
       order_flag: { type: int, default: 0 }
       new_customer: { type: int, default: 0 }
       cost_missing: { type: int, default: 0 }
@@ -1069,17 +1070,18 @@ tables:
     hooks:
       - "create unique index if not exists line_facts_uq on {schema}.line_facts (order_line_id) where deleted_at is null"
       - |
-        -- p_freight: sales_order_line_id -> freight; p_users: user id -> name. Hooks cannot read imported views, so the action passes both in.
-        create or replace function {schema}.sales_refresh_line_facts(p_freight jsonb, p_users jsonb) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        -- p_freight / p_labor: sales_order_line_id -> amount; p_users: user id -> name. Hooks cannot read imported views, so the action passes them in.
+        drop function if exists {schema}.sales_refresh_line_facts(jsonb, jsonb);
+        create or replace function {schema}.sales_refresh_line_facts(p_freight jsonb, p_users jsonb, p_labor jsonb) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
         delete from {schema}.line_facts;
         insert into {schema}.line_facts (order_line_id, ordered_on, product_code, category, state, city, channel, salesperson,
-                                         qty, revenue_minor, tax_minor, cogs_minor, freight_minor, order_flag, new_customer, cost_missing)
+                                         qty, revenue_minor, tax_minor, cogs_minor, freight_minor, labor_minor, order_flag, new_customer, cost_missing)
         select l.id, coalesce(o.confirmed_at, o.created_at)::date, p.code, coalesce(p.family, 'sem categoria'),
                coalesce(nullif(o.ship_to->>'region', ''), a.region, 'N/D'), coalesce(nullif(o.ship_to->>'city', ''), a.city, 'N/D'),
                coalesce(op.source::text, 'direto'), coalesce(p_users->>o.owner::text, 'sem vendedor'),
                l.qty, l.line_total_minor, l.tax_minor, coalesce(round(l.qty * l.unit_cost_minor)::bigint, 0),
-               coalesce((p_freight->>l.id::text)::bigint, 0),
+               coalesce((p_freight->>l.id::text)::bigint, 0), coalesce((p_labor->>l.id::text)::bigint, 0),
                case when l.line_no = min(l.line_no) over (partition by l.order_id) then 1 else 0 end,
                case when l.line_no = min(l.line_no) over (partition by l.order_id) and o.id = (
                  select o2.id from {schema}.sales_orders o2
@@ -1700,8 +1702,9 @@ queries:
   - id: production_time
     description: Horas apontadas de uma ordem com taxas; só quem trabalha com produção, administração ou diretoria vê.
     sql: |
-      select t.id, t.resource_key, r.name as resource_name, t.kind, t.work_date, t.hours, t.rate_minor, t.overhead_minor
+      select t.id, t.resource_key, r.name as resource_name, t.kind, t.work_date, u.name as worker_name, t.hours, t.rate_minor, t.overhead_minor
       from work_order_time_v1 t left join resources_v1 r on r.key = t.resource_key
+      left join flutics_users u on u.id = t.worker
       where t.work_order_id = :work_order_id and (has_group('production') or has_group('ops-admin') or has_group('exec'))
       order by t.work_date, t.id
     args:
@@ -2420,6 +2423,11 @@ queries:
   - id: can_merge
     description: Informa se a pessoa pode mesclar cadastros duplicados (gerente de vendas ou ops-admin).
     sql: select (has_group('sales-manager') or has_group('ops-admin')) as merge
+    rate_limit: 120/min
+
+  - id: can_set_targets
+    description: Informa se a pessoa pode definir metas e comissões (só gerente de vendas; ops-admin não passa nas ações).
+    sql: select has_group('sales-manager') as allowed
     rate_limit: 120/min
 
   - id: contacts_match
@@ -3233,13 +3241,13 @@ actions:
     rate_limit: 120/min
 
   - id: refresh_line_facts
-    description: Reconstrói line_facts (uma linha por linha de pedido confirmada) com frete rateado (shipment_line_freight_v1) e nome do vendedor. Seguro repetir; o agendamento refresh_line_facts já roda a cada 30 minutos.
+    description: Reconstrói line_facts (uma linha por linha de pedido confirmada) com frete rateado (shipment_line_freight_v1), mão de obra das ordens concluídas (work_order_cost_v1) e nome do vendedor. Seguro repetir; o agendamento refresh_line_facts já roda a cada 30 minutos.
     kind: transaction
     require: finance
     args: {}
     assertions:
       - id: refreshed
-        sql: "select sales_refresh_line_facts((select coalesce(jsonb_object_agg(sales_order_line_id::text, f), '{}'::jsonb) from (select sales_order_line_id, sum(freight_minor) as f from shipment_line_freight_v1 group by sales_order_line_id) x), (select coalesce(jsonb_object_agg(id::text, name), '{}'::jsonb) from flutics_users))"
+        sql: "select sales_refresh_line_facts((select coalesce(jsonb_object_agg(sales_order_line_id::text, f), '{}'::jsonb) from (select sales_order_line_id, sum(freight_minor) as f from shipment_line_freight_v1 group by sales_order_line_id) x), (select coalesce(jsonb_object_agg(id::text, name), '{}'::jsonb) from flutics_users), (select coalesce(jsonb_object_agg(sales_order_line_id::text, l), '{}'::jsonb) from (select p.sales_order_line_id, sum(c.labor_cost_minor) as l from work_order_progress_v2 p join work_order_cost_v1 c on c.work_order_id = p.work_order_id where p.sales_order_line_id is not null group by 1) x))"
         error: { code: FACTS_FAILED, message: Falha ao atualizar a base de lucro. }
     rate_limit: 10/min
 
@@ -3844,6 +3852,7 @@ semantic:
         - { name: tax_minor, agg: sum, column: tax_minor }
         - { name: cogs_minor, agg: sum, column: cogs_minor }
         - { name: freight_minor, agg: sum, column: freight_minor }
+        - { name: labor_minor, agg: sum, column: labor_minor }
         - { name: orders, agg: sum, column: order_flag }
         - { name: new_customers, agg: sum, column: new_customer }
         - { name: lines_without_cost, agg: sum, column: cost_missing }
@@ -3892,15 +3901,16 @@ semantic:
     - { name: aov, description: "Receita por pedido.", type: ratio, numerator: revenue, denominator: order_count, status: certified, unit: minor, owners: ["group:finance"] }
     - { name: cogs, description: "Quantidade vezes unit_cost_minor da linha.", type: simple, measure: cogs_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: freight, description: "Frete rateado por linha (sales.order_line_freight).", type: simple, measure: freight_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: labor, description: "Mão de obra apontada nas ordens de produção concluídas da linha (horas vezes taxa do recurso).", type: simple, measure: labor_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: taxes, description: "Impostos estimados nas linhas.", type: simple, measure: tax_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
-    - { name: gross_profit, description: "Receita menos COGS, frete e impostos.", type: derived, expr: "revenue - cogs - freight - taxes", status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: gross_profit, description: "Receita menos COGS, frete, impostos e mão de obra.", type: derived, expr: "revenue - cogs - freight - taxes - labor", status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: gross_margin_pct, description: "Lucro bruto sobre receita (fração).", type: ratio, numerator: gross_profit, denominator: revenue, status: certified, requires: [finance], owners: ["group:finance"] }
     - { name: cac_spend, description: "Investimento de marketing rateado por receita.", type: simple, measure: cost_minor, where: { kind: cac }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: cac, description: "Investimento de marketing por cliente novo.", type: ratio, numerator: cac_spend, denominator: new_customers, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: contribution_profit, description: "Lucro bruto menos CAC rateado.", type: derived, expr: "gross_profit - cac_spend", status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: fixed_costs, description: "Custos fixos rateados por receita.", type: simple, measure: cost_minor, where: { kind: fixed }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: overhead_costs, description: "Despesas gerais rateadas por receita.", type: simple, measure: cost_minor, where: { kind: overhead }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
-    - { name: operating_profit, description: "Contribuição menos fixos e gerais. Falta mão de obra e produção.", type: derived, expr: "contribution_profit - fixed_costs - overhead_costs", status: draft, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: operating_profit, description: "Contribuição menos fixos e gerais. Falta máquina e rateio de produção.", type: derived, expr: "contribution_profit - fixed_costs - overhead_costs", status: draft, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: marketing_spend, description: "Investimento de marketing no mês (insumo do rateio de CAC).", type: simple, measure: spend_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: fixed_pool, description: "Custos fixos lançados no mês (insumo do rateio).", type: simple, measure: overhead_minor, where: { kind: fixed }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: overhead_pool, description: "Despesas gerais lançadas no mês (insumo do rateio).", type: simple, measure: overhead_minor, where: { kind: overhead }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }

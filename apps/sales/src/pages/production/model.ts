@@ -105,7 +105,7 @@ export type Cost = { materials: number; labor: number; machine: number; overhead
 export const toCost = (r: CostRow | undefined): Cost | null =>
   r ? { materials: Number(r.materials_minor), labor: Number(r.labor_minor), machine: Number(r.machine_minor), overhead: Number(r.overhead_minor), total: Number(r.total_minor), perUnit: n(r.unit_cost_minor), frozen: r.frozen } : null;
 
-export type TimeRow = { id: string; resource_key: string; resource_name: string | null; kind: 'labor' | 'machine'; work_date: string; hours: number | string; rate_minor: number | string; overhead_minor: number | string };
+export type TimeRow = { id: string; resource_key: string; resource_name: string | null; worker_name: string | null; kind: 'labor' | 'machine'; work_date: string; hours: number | string; rate_minor: number | string; overhead_minor: number | string };
 export type MaterialRow = { item_id: string; sku: string; name: string; uom: string; reserved_qty: number | string; consumed_qty: number | string; unit_cost_minor: number | string; cost_minor: number | string };
 export type CapacityRow = { key: string; name: string; weekly_hours: number | string; week: string | null; hours: number | string };
 

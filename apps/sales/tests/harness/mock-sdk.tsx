@@ -64,6 +64,7 @@ const QUERY_MAP: Record<string, unknown> = {
   activities_list: SAMPLE.activities_list,
   inbox_conversations: SAMPLE.inbox_conversations,
   can_merge: [{ merge: true }],
+  can_set_targets: [{ allowed: true }],
   import_result: [{ id: 'imp-1', kind: 'contacts', created: 5, updated: 1, skipped: 2, failed: 0, details: [] }],
 };
 

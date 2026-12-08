@@ -105,7 +105,7 @@ export function WorkOrderPage({ id }: { id: string }) {
             pagination={false}
             rowKey="item_id"
             dataSource={matQ.rows}
-            scroll={{ x: 720 }}
+            scroll={{ x: 800 }}
             locale={{ emptyText: <EmptyState title="Sem material reservado ou consumido" description="Reservas e saídas de montagem do Estoque ligadas à linha do pedido aparecem aqui." /> }}
             columns={[
               { title: 'Item', key: 'i', render: (_: unknown, m) => (<><div style={{ fontWeight: 600 }}>{m.name}</div><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{m.sku}</div></>) },
@@ -187,6 +187,7 @@ function TimePanel({ w, rows, cost }: { w: WorkOrder; rows: TimeRow[]; cost: Ret
         locale={{ emptyText: <EmptyState title="Sem horas apontadas" description="As horas de mão de obra e de máquina entram aqui com as taxas do momento." /> }}
         columns={[
           { title: 'Recurso', key: 'n', render: (_: unknown, t) => t.resource_name ?? t.resource_key },
+          { title: 'Quem', key: 'w', render: (_: unknown, t) => t.worker_name ?? '—' },
           { title: 'Tipo', key: 'k', render: (_: unknown, t) => (t.kind === 'machine' ? 'Máquina' : 'Mão de obra') },
           { title: 'Data', key: 'd', render: (_: unknown, t) => dash(t.work_date) },
           { title: 'Horas', key: 'h', ...num, render: (_: unknown, t) => formatQty(Number(t.hours)) },
@@ -194,7 +195,7 @@ function TimePanel({ w, rows, cost }: { w: WorkOrder; rows: TimeRow[]; cost: Ret
           { title: 'Indireto por hora', key: 'o', ...num, render: (_: unknown, t) => formatMinor(Number(t.overhead_minor)) },
           { title: 'Custo', key: 't', ...num, render: (_: unknown, t) => formatMinor(Math.round(Number(t.hours) * (Number(t.rate_minor) + Number(t.overhead_minor)))) },
         ]}
-        summary={cost && rows.length ? () => <SummaryRow cols={6} label="Mão de obra, máquinas e indiretos" value={formatMinor(cost.labor + cost.machine + cost.overhead)} /> : undefined}
+        summary={cost && rows.length ? () => <SummaryRow cols={7} label="Mão de obra, máquinas e indiretos" value={formatMinor(cost.labor + cost.machine + cost.overhead)} /> : undefined}
       />
       {open && (
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: 12, borderTop: `1px solid ${token.colorBorderSecondary}` }}>
