@@ -33,7 +33,9 @@ export default function ProductionApp() {
   const { path } = useAppRoute();
   const phone = usePhone();
   const { config, update, reset, refetch: reloadConfig } = useConfig('work_orders');
-  const store = useBoard(orderApi);
+  // A mistyped id must not reach the uuid query arg, which would fail the whole board.
+  const focusId = path.match(/^\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
+  const store = useBoard(orderApi, focusId);
   const stationsQ = useQuery<StationRow>('stations_status', {});
   const downtimeQ = useQuery<DowntimeRow>('downtime_by_cause', {});
   const stations = useMemo(() => stationsQ.rows.map(toStation), [stationsQ.rows]);
@@ -102,7 +104,7 @@ export default function ProductionApp() {
               )}
             </>
           )}
-          {current === '/orders' && <Collection initialOpen={path.match(/^\/orders\/([^/]+)/)?.[1]} store={store} config={config} noun={NOUN} phone={phone} doneStage="concluida" />}
+          {current === '/orders' && <Collection initialOpen={focusId} store={store} config={config} noun={NOUN} phone={phone} doneStage="concluida" />}
           {current === '/analytics' && (
             <>
               <Panel title="Refugo por ordem (% do produzido)">

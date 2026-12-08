@@ -34,7 +34,9 @@ export default function ShippingApp() {
   const { path } = useAppRoute();
   const phone = usePhone();
   const { config, update, reset, refetch: reloadConfig } = useConfig('shipments');
-  const store = useBoard(shipmentApi);
+  // A mistyped id must not reach the uuid query arg, which would fail the whole board.
+  const focusId = path.match(/^\/shipments\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
+  const store = useBoard(shipmentApi, focusId);
   const departures = useQuery<DepartureRow>('departures_board', {});
   const perf = useQuery<PerfRow>('carrier_performance', {});
   const mine = useQuery<DeliveryRow>('my_deliveries', {});
@@ -95,7 +97,7 @@ export default function ShippingApp() {
               )}
             </>
           )}
-          {current === '/shipments' && <Collection initialOpen={path.match(/^\/shipments\/([^/]+)/)?.[1]} store={store} config={config} noun={NOUN} phone={phone} doneStage="entregue" extra={(i) => (isOwnFleet(i) ? <TrackingTimeline item={i} /> : <CarrierFields row={rows.find((r) => r.id === i.id)} refetch={store.refetch} />)} />}
+          {current === '/shipments' && <Collection initialOpen={focusId} store={store} config={config} noun={NOUN} phone={phone} doneStage="entregue" extra={(i) => (isOwnFleet(i) ? <TrackingTimeline item={i} /> : <CarrierFields row={rows.find((r) => r.id === i.id)} refetch={store.refetch} />)} />}
           {current === '/deliveries' && <Deliveries rows={mine.rows} reload={reload} />}
           {current === '/analytics' && (
             <>

@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.3.0
+version: 0.3.1
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -449,13 +449,14 @@ queries:
         and (:owner is null or t.owner = :owner)
         and (:overdue is null or :overdue = false or (t.due_date < current_date and coalesce(s.is_done, false) = false))
         and (:q is null or t.title ilike '%'||:q||'%' or coalesce(t.subtitle,'') ilike '%'||:q||'%')
-      order by t.due_date nulls last, t.title, t.id
+      order by (t.id = :focus_id) desc nulls last, t.due_date nulls last, t.title, t.id
       limit coalesce(:limit, 100) offset coalesce(:offset, 0)
     args:
       stage: { type: text, optional: true, max_length: 48, description: Filtrar por etapa (chave). }
       owner: { type: uuid, optional: true, description: Filtrar por responsável. }
       overdue: { type: boolean, optional: true, description: Somente itens atrasados. }
       q: { type: text, optional: true, max_length: 120, description: Busca por título ou subtítulo. }
+      focus_id: { type: uuid, optional: true, description: Id de um registro a trazer na primeira página (link direto). }
       limit: { type: int, optional: true, default: 100, min: 1, max: 500, description: Tamanho da página. }
       offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
     rate_limit: 120/min
