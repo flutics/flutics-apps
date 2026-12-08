@@ -26,7 +26,7 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 | 4 | Printable quote | CRM | The customer receives a document, not a screen. Quote detail has no print view. | Done (PR 58) |
 | 5 | Late deliveries on purchase orders | ERP | Minutas already lists open orders with received quantity and expected date, but nothing marks an order as late. | Done (PR 55) |
 | 6 | Count sheet: count many items in one session | ERP | One item at a time can be counted in Movimentar; a warehouse counts a shelf. | Done: Contagem page, `post_count_sheet` (`tests/behavior/inventory-count-sheet.sh`). Limits: a count below the reserved quantity is refused; lot balances are counted per lot (PR A) |
-| 7 | Product categories and price lists | ERP | Catalog is flat; distributors expect tiered prices. | Manifest and Sales change |
+| 7 | Product categories and price lists | ERP | Catalog is flat; distributors expect tiered prices. | Done: `product_categories`, `price_lists`, `price_list_items`, `accounts.price_list_id` (`tests/behavior/sales-price-list.sh`). One currency per list (BRL); no per-quantity tiers. |
 | 8 | Contacts CSV import, Sales exports for companies and contacts, duplicate merge | CRM | Companies already import from CSV. Sales exports only Pipeline and Orders (Inventory and Billing have more). | Done: export (PR 60); contacts and companies import and duplicate merge (C7) |
 | 9 | Activity calendar and reminders | CRM | Activities have tabs including overdue, but no calendar or reminder. | Calendar done (C8); reminders need a core scheduler |
 | 10 | Cash flow and simple income statement | ERP | Builds on payables (3). | Done: Fluxo de caixa page, `cash_flow` (`tests/behavior/billing-cash-flow.sh`). Cash basis, BRL only; needs finance, viewer or ops-admin (a sales manager sees zeros for received and paid). No accrual income statement |
@@ -51,6 +51,13 @@ Four limits the earlier audits left open. Each is one change in an existing app,
 - **Reversing a receipt and its payable (E12).** Inventory exports `receipt_reversals_v1`; Billing's `bill_receipts` cancels the still-open bill of a reversed receipt and opens none for a receipt reversed before it was billed. A bill already paid stays paid and shows "Recebimento estornado" so finance recovers the money. The reversal itself is not blocked: Inventory cannot see Billing (imports run one way), so a paid payable is flagged on the next pull instead. `tests/behavior/billing-receipt-reversal.sh`.
 - **Count sheet and lots (row 6).** `count_sheet_lines` returns one row per lot with stock; a line may carry `lot_key` (the lot code) and posts the count or issue against that lot. An unknown lot refuses the whole sheet. No action creates lots yet, so the test inserts one directly. `tests/behavior/inventory-count-sheet.sh`.
 - **Revising a sent quote (C9).** `revise_quote` (idempotent by the caller's new id) copies a sent quote and its lines into a draft numbered `<number>-R2`, `-R3` and so on, and marks the sent one `revised` (kept, cannot be accepted or revised again). Quote detail links both ways; the funnel does not count revised quotes. `tests/behavior/sales-crm-quote-revision.sh`.
+
+## Plan for PR B: categories and price lists (row 7, done)
+
+- **Categories.** `product_categories` (unique name, case-insensitive) and `products.category_id`; `save_category`, `categories_list`, a category filter and column on Products, and a Categorias dialog there. The free-text `family` stays as it was.
+- **Price lists.** `price_lists` (active or archived), `price_list_items` (one price per product per list) and `accounts.price_list_id`. `sales_unit_price(account, product)` returns the list's price, else the product's list price. Pages: Tabelas de preços (list) and its detail with the prices.
+- **Quote time (the one pricing-path change).** A new quote line saved with price 0 or none takes `sales_unit_price` for the quote's company; an explicit price is kept, an edit never reprices, a revised quote copies prices untouched (`sales.keep_price`), and to give an item away use a 100% discount. The line form calls `product_price` on product pick and leaves the price editable. Order lines are not touched: they copy the quote's prices.
+- **Not done.** Per-quantity tiers, per-category percentages and currencies other than BRL.
 
 ## Notes
 

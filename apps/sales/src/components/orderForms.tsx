@@ -185,7 +185,18 @@ export function LineForm({
           optionFilterProp="label"
           loading={products.loading}
           options={products.options}
-          onChange={(id) => form.setFieldValue('unit_price_minor', Number(products.rows.find((p) => p.id === id)?.list_price_minor ?? 0))}
+          onChange={async (id) => {
+            form.setFieldValue('unit_price_minor', Number(products.rows.find((p) => p.id === id)?.list_price_minor ?? 0));
+            // A quote prices the product for its company (price list, else list price); the field stays editable.
+            if (kind !== 'quote') return;
+            try {
+              const quote = (await query<{ account_id: string }>('quote_detail', { quote_id: parentId })).rows[0];
+              const price = quote && (await query<{ unit_price_minor: number | string }>('product_price', { account_id: quote.account_id, product_id: id })).rows[0];
+              if (price && form.getFieldValue('product_id') === id) form.setFieldValue('unit_price_minor', Number(price.unit_price_minor));
+            } catch {
+              /* keep the list price already filled in */
+            }
+          }}
         />
       </Form.Item>
       <Form.Item name="description" label="Descrição ou acabamento">
@@ -209,12 +220,13 @@ export function LineForm({
 }
 
 type ProductValues = Record<string, unknown>;
-const PRODUCT_FIELDS = ['code', 'name', 'family', 'finish', 'uom', 'make_policy', 'inventory_item_id', 'list_price_minor', 'lead_time_days', 'status'];
+const PRODUCT_FIELDS = ['code', 'name', 'family', 'finish', 'uom', 'make_policy', 'inventory_item_id', 'list_price_minor', 'lead_time_days', 'status', 'category_id'];
 type StockItem = { id: string; sku: string; name: string; uom: string };
 export const useStockItems = (on: boolean) => useOptions<StockItem>('stock_items', on ? {} : null, (i) => ({ value: i.id, label: `${i.sku} ${i.name}` }));
 
 export function ProductForm({ open, onClose, record }: { open: boolean; onClose: () => void; record?: ProductValues }) {
   const items = useStockItems(open);
+  const categories = useOptions<{ id: string; name: string }>('categories_list', open ? {} : null, (c) => ({ value: c.id, label: c.name }));
   return (
     <FormDrawer<ProductValues>
       open={open}
@@ -238,6 +250,9 @@ export function ProductForm({ open, onClose, record }: { open: boolean; onClose:
       </Form.Item>
       <Form.Item name="name" label="Nome" rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={240} />
+      </Form.Item>
+      <Form.Item name="category_id" label="Categoria">
+        <Select allowClear showSearch optionFilterProp="label" loading={categories.loading} options={categories.options} />
       </Form.Item>
       <Form.Item name="family" label="Família">
         <Input maxLength={64} />

@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.4.2
+version: 0.5.0
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -322,6 +322,30 @@ tables:
       update: "has_group('ops-admin')"
       delete: "false"
 
+  product_categories:
+    columns:
+      name: { type: text, required: true, max_length: 80 }
+    hooks:
+      - "create unique index if not exists product_categories_name_uq on {schema}.product_categories (lower(name)) where deleted_at is null"
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer') or has_group('warehouse') or has_group('purchasing') or has_group('ops-admin')"
+      insert: "has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
+
+  # A named price per product; an account with a price list gets these prices at quote time, any other product keeps its list price.
+  price_lists:
+    columns:
+      name: { type: text, required: true, max_length: 80 }
+      status: { type: enum, values: [active, archived], default: active }
+    hooks:
+      - "create unique index if not exists price_lists_name_uq on {schema}.price_lists (lower(name)) where deleted_at is null"
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
+      insert: "has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
+
   accounts:
     columns:
       kind: { type: enum, values: [company, person], default: company }
@@ -337,6 +361,7 @@ tables:
       payment_terms: { type: text, max_length: 120 }
       notes: { type: text, max_length: 4000 }
       allow_duplicate: { type: boolean, default: false }
+      price_list_id: { type: ref, table: price_lists, on_delete: "set null" }
     indexes: [[segment, status], [owner]]
     hooks:
       - |
@@ -576,12 +601,38 @@ tables:
       bom_revision: { type: int, default: 1, min: 1 }
       status: { type: enum, values: [draft, active, discontinued], default: active }
       image_file: { type: text, max_length: 400 }
+      category_id: { type: ref, table: product_categories, on_delete: "set null" }
     indexes: [[family, status]]
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
       update: "has_group('sales-manager') or has_group('ops-admin')"
       delete: "has_group('ops-admin')"
+
+  price_list_items:
+    columns:
+      price_list_id: { type: ref, table: price_lists, on_delete: cascade, required: true }
+      product_id: { type: ref, table: products, on_delete: cascade, required: true }
+      unit_price_minor: { type: bigint, required: true, min: 0 }
+    hooks:
+      - "create unique index if not exists price_list_items_uq on {schema}.price_list_items (price_list_id, product_id) where deleted_at is null"
+      - |
+        -- What an account pays for a product: its price list entry, else the product's list price. Used by quote lines and the price query.
+        create or replace function {schema}.sales_unit_price(p_account uuid, p_product uuid) returns bigint
+        language sql stable set search_path = {schema}, flutics_rt, public as $$
+          select coalesce(
+            (select i.unit_price_minor from {schema}.accounts a
+               join {schema}.price_lists l on l.id = a.price_list_id and l.status = 'active' and l.deleted_at is null
+               join {schema}.price_list_items i on i.price_list_id = l.id and i.product_id = p_product and i.deleted_at is null
+              where a.id = p_account and a.deleted_at is null),
+            (select list_price_minor from {schema}.products where id = p_product and deleted_at is null),
+            0)
+        $$;
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
+      insert: "has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales-manager') or has_group('ops-admin')"
+      delete: "has_group('sales-manager') or has_group('ops-admin')"
 
   bom_lines:
     columns:
@@ -662,9 +713,13 @@ tables:
     hooks:
       - |
         create or replace function {schema}.trg_quote_line_biu() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
-        declare v_cur text; v_exp int;
+        declare v_cur text; v_exp int; v_acc uuid;
         begin
-        select coalesce(currency, 'BRL') into v_cur from {schema}.quotes where id = new.quote_id and deleted_at is null;
+        select coalesce(currency, 'BRL'), account_id into v_cur, v_acc from {schema}.quotes where id = new.quote_id and deleted_at is null;
+        -- A new line with no price takes the account's price (price list, else list price). To give an item away use a 100% discount.
+        if tg_op = 'INSERT' and new.unit_price_minor = 0 and coalesce(current_setting('sales.keep_price', true), '') <> '1' then
+          new.unit_price_minor := {schema}.sales_unit_price(v_acc, new.product_id);
+        end if;
         v_exp := {schema}.fx_exponent(v_cur);
         new.line_total_minor := ({schema}.round_half_even(new.qty::numeric * new.unit_price_minor::numeric * (1 - new.discount_bp::numeric / 10000.0), v_exp))::bigint;
         return new;
@@ -1432,6 +1487,7 @@ tables:
           v_rev := o.revision + 1;
           insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, currency, discount_minor, tax_minor, notes, owner, revision, revises_id)
           values (p_new, split_part(o.number, '-R', 1) || '-R' || v_rev, o.account_id, o.contact_id, o.opportunity_id, 'draft', o.currency, o.discount_minor, o.tax_minor, o.notes, o.owner, v_rev, p_old);
+          perform set_config('sales.keep_price', '1', true);
           insert into {schema}.quote_lines (quote_id, line_no, product_id, description, qty, uom, unit_price_minor, discount_bp, tax_minor)
           select p_new, line_no, product_id, description, qty, uom, unit_price_minor, discount_bp, tax_minor
           from {schema}.quote_lines where quote_id = p_old and deleted_at is null;
@@ -1854,20 +1910,59 @@ queries:
       contact_id: { type: uuid, optional: true, description: Filtrar por contato. }
     rate_limit: 120/min
 
+  - id: categories_list
+    description: Categorias de produto, com quantos produtos ativos cada uma tem.
+    sql: |
+      select c.id, c.name, (select count(*)::int from products p where p.category_id = c.id and p.deleted_at is null) as products_count
+      from product_categories c where c.deleted_at is null order by lower(c.name), c.id
+    rate_limit: 120/min
+
+  - id: price_lists_list
+    description: Tabelas de preços, com itens e contas que usam cada uma.
+    sql: |
+      select l.id, l.name, l.status,
+             (select count(*)::int from price_list_items i where i.price_list_id = l.id and i.deleted_at is null) as items_count,
+             (select count(*)::int from accounts a where a.price_list_id = l.id and a.deleted_at is null) as accounts_count
+      from price_lists l where l.deleted_at is null order by lower(l.name), l.id
+    rate_limit: 120/min
+
+  - id: price_list_items
+    description: Preços de uma tabela, com o preço de lista para comparar.
+    sql: |
+      select i.id, i.product_id, p.code, p.name, i.unit_price_minor, p.list_price_minor
+      from price_list_items i join products p on p.id = i.product_id
+      where i.price_list_id = :price_list_id and i.deleted_at is null
+      order by p.code, i.id
+    args:
+      price_list_id: { type: uuid, required: true, description: Tabela de preços. }
+    rate_limit: 120/min
+
+  - id: product_price
+    description: Preço que a conta paga pelo produto (tabela de preços da conta, senão preço de lista).
+    sql: |
+      select sales_unit_price(:account_id, :product_id) as unit_price_minor
+    args:
+      account_id: { type: uuid, required: true, description: Conta do orçamento. }
+      product_id: { type: uuid, required: true, description: Produto. }
+    rate_limit: 240/min
+
   - id: products_list
     description: Catálogo de produtos com filtros de família, status e texto.
     sql: |
       select p.id, p.code, p.name, p.family, p.finish, p.uom, p.make_policy, p.list_price_minor,
-             p.currency, p.status, p.bom_revision, p.inventory_item_id
+             p.currency, p.status, p.bom_revision, p.inventory_item_id, p.category_id, pc.name as category_name
       from products p
+      left join product_categories pc on pc.id = p.category_id and pc.deleted_at is null
       where p.deleted_at is null
         and (:family is null or p.family = :family)
+        and (:category_id is null or p.category_id = :category_id)
         and (:status is null or p.status = :status)
         and (:q is null or p.code ilike '%'||:q||'%' or p.name ilike '%'||:q||'%')
       order by p.family nulls last, p.name, p.id
       limit coalesce(:limit, 100)
     args:
       family: { type: text, optional: true, max_length: 64, description: Família de produto. }
+      category_id: { type: uuid, optional: true, description: Categoria de produto. }
       status: { type: enum, ref: products.status, optional: true, description: Status do catálogo. }
       q: { type: text, optional: true, max_length: 120, description: Busca por código ou nome. }
       limit: { type: int, optional: true, default: 100, min: 1, max: 200, description: Limite de linhas. }
@@ -1877,7 +1972,7 @@ queries:
     description: Detalhe de produto do catálogo comercial (BOM em product_bom_list).
     sql: |
       select p.id, p.code, p.name, p.family, p.finish, p.uom, p.make_policy, p.bom_revision, p.inventory_item_id,
-             p.list_price_minor, p.currency, p.lead_time_days, p.status
+             p.list_price_minor, p.currency, p.lead_time_days, p.status, p.category_id
       from products p where p.id = :product_id and p.deleted_at is null
       order by p.code, p.id
     args:
@@ -1913,7 +2008,8 @@ queries:
   - id: account_detail
     description: Detalhe de uma conta comercial.
     sql: |
-      select a.*, u.name as owner_name from accounts a left join flutics_users u on u.id = a.owner
+      select a.*, u.name as owner_name, pl.name as price_list_name from accounts a left join flutics_users u on u.id = a.owner
+      left join price_lists pl on pl.id = a.price_list_id and pl.deleted_at is null
       where a.id = :account_id and a.deleted_at is null
       order by a.legal_name, a.id
     args:
@@ -2394,7 +2490,7 @@ actions:
       description: { optional: true, description: Descrição. }
       qty: { description: Quantidade. }
       uom: { optional: true, description: Unidade. }
-      unit_price_minor: { optional: true, description: Preço unitário. }
+      unit_price_minor: { optional: true, description: "Preço unitário. Omitido ou 0 em linha nova usa o preço da conta (tabela de preços, senão preço de lista)." }
       discount_bp: { optional: true, description: Desconto em pontos base. }
       tax_minor: { optional: true, description: Imposto da linha. }
     rate_limit: 120/min
@@ -2635,6 +2731,7 @@ actions:
       payment_terms: { optional: true, description: Condições de pagamento. }
       notes: { optional: true, description: Observações. }
       allow_duplicate: { optional: true, description: "true confirma criar mesmo com empresa de mesmo nome (sem isso, é recusado). Documento repetido nunca é aceito." }
+      price_list_id: { optional: true, description: Tabela de preços da conta (vazio usa o preço de lista). }
     rate_limit: 300/min
 
   - id: save_contact
@@ -2703,6 +2800,54 @@ actions:
       due_at: { optional: true, description: Prazo. }
     rate_limit: 60/min
 
+  - id: save_category
+    description: Cria ou renomeia categoria de produto.
+    kind: merge_data
+    upsert: true
+    require: sales-manager
+    table: product_categories
+    args:
+      id: { optional: true, description: "Id da categoria; para criar, informe um UUID novo." }
+      name: { description: Nome da categoria. }
+    rate_limit: 30/min
+
+  - id: save_price_list
+    description: Cria, renomeia ou arquiva tabela de preços.
+    kind: merge_data
+    upsert: true
+    require: sales-manager
+    table: price_lists
+    args:
+      id: { optional: true, description: "Id da tabela; para criar, informe um UUID novo." }
+      name: { description: Nome da tabela. }
+      status: { optional: true, description: Ativa ou arquivada (arquivada deixa de valer nos orçamentos). }
+    rate_limit: 30/min
+
+  - id: save_price_list_item
+    description: Define o preço de um produto numa tabela de preços.
+    kind: merge_data
+    upsert: true
+    require: sales-manager
+    table: price_list_items
+    args:
+      id: { optional: true, description: "Id do item; para criar, informe um UUID novo." }
+      price_list_id: { description: Tabela de preços. }
+      product_id: { description: Produto. }
+      unit_price_minor: { description: Preço unitário em centavos. }
+    rate_limit: 120/min
+
+  - id: delete_price_list_item
+    description: Remove o preço de um produto da tabela (volta ao preço de lista).
+    kind: transaction
+    require: sales-manager
+    args:
+      item_id: { type: uuid, required: true, description: Item da tabela. }
+    mutations:
+      - kind: delete
+        table: price_list_items
+        where: "id = :item_id"
+    rate_limit: 120/min
+
   - id: save_product
     description: Cria ou atualiza produto do catálogo.
     kind: merge_data
@@ -2722,6 +2867,7 @@ actions:
       lead_time_days: { optional: true, description: Prazo de entrega. }
       bom_revision: { optional: true, description: Revisão de BOM. }
       status: { optional: true, description: Status do catálogo. }
+      category_id: { optional: true, description: Categoria do produto. }
     rate_limit: 30/min
 
   - id: save_bom_line

@@ -11,6 +11,7 @@ import { PipelinePage } from './pages/PipelinePage';
 import { QuotesPage } from './pages/QuotesPage';
 import { QuoteDetailPage } from './pages/QuoteDetailPage';
 import { ProductsPage } from './pages/ProductsPage';
+import { PriceListDetailPage, PriceListsPage } from './pages/PriceListsPage';
 import { ProductDetailPage } from './pages/ProductDetailPage';
 import { AccountsPage } from './pages/AccountsPage';
 import { AccountDetailPage } from './pages/AccountDetailPage';
@@ -64,6 +65,10 @@ function Router() {
   const quoteMatch = p.match(/^\/orcamentos\/([^/]+)\/?$/);
   if (quoteMatch) return <QuoteDetailPage quoteId={decodeSeg(quoteMatch[1])} />;
   if (p === '/orcamentos' || p.startsWith('/orcamentos/')) return <QuotesPage />;
+
+  const priceMatch = p.match(/^\/tabelas-de-preco\/([^/]+)\/?$/);
+  if (priceMatch) return <PriceListDetailPage listId={decodeSeg(priceMatch[1])} />;
+  if (p === '/tabelas-de-preco') return <PriceListsPage />;
 
   const productMatch = p.match(/^\/produtos\/([^/]+)\/?$/);
   if (productMatch) return <ProductDetailPage productId={decodeSeg(productMatch[1])} />;
