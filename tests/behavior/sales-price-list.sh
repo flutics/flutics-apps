@@ -47,11 +47,14 @@ expect "the next line takes the new price" "$(line "$Q1" 4)" "6000"
 # Revising a quote keeps its prices, even a zero one
 Q3=$(uuid); N3=$(uuid)
 act sales save_quote "{\"id\":\"$Q3\",\"account_id\":\"$A1\"}" >/dev/null
-act sales save_quote_line "{\"id\":\"$(uuid)\",\"quote_id\":\"$Q3\",\"line_no\":1,\"product_id\":\"$P1\",\"qty\":1,\"discount_bp\":10000}" >/dev/null
+Z=$(uuid)
+act sales save_quote_line "{\"id\":\"$Z\",\"quote_id\":\"$Q3\",\"line_no\":1,\"product_id\":\"$P1\",\"qty\":1}" >/dev/null
+act sales save_quote_line "{\"id\":\"$Z\",\"unit_price_minor\":0}" >/dev/null
+expect "editing a line to price 0 stays 0" "$(line "$Q3" 1)" "0"
 act sales save_quote_line "{\"id\":\"$(uuid)\",\"quote_id\":\"$Q3\",\"line_no\":2,\"product_id\":\"$P2\",\"qty\":1,\"unit_price_minor\":1}" >/dev/null
 act sales send_quote "{\"quote_id\":\"$Q3\"}" >/dev/null
 act sales revise_quote "{\"quote_id\":\"$Q3\",\"new_id\":\"$N3\"}" >/dev/null
-expect "a revision keeps the prices as they were" "$(line "$N3" 1)/$(line "$N3" 2)" "6000/1"
+expect "a revision keeps the prices as they were" "$(line "$N3" 1)/$(line "$N3" 2)" "0/1"
 # Archived list stops applying; removing an item falls back
 act sales save_price_list "{\"id\":\"$L\",\"status\":\"archived\"}" >/dev/null
 expect "an archived list no longer applies" "$(price "$A1" "$P1")" "10000"

@@ -341,7 +341,7 @@ tables:
     hooks:
       - "create unique index if not exists price_lists_name_uq on {schema}.price_lists (lower(name)) where deleted_at is null"
     rls:
-      select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
+      select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
       update: "has_group('sales-manager') or has_group('ops-admin')"
       delete: "has_group('sales-manager') or has_group('ops-admin')"
@@ -629,7 +629,7 @@ tables:
             0)
         $$;
     rls:
-      select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
+      select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
       update: "has_group('sales-manager') or has_group('ops-admin')"
       delete: "has_group('sales-manager') or has_group('ops-admin')"
