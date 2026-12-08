@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Table, theme } from 'antd';
+import { Alert, Button, InputNumber, Select, Table, theme } from 'antd';
 import { Metric, action, toast, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
@@ -112,6 +112,61 @@ function ProfitPanel() {
   );
 }
 
+type Attain = { owner: string; owner_name: string; month: string; target_id: string | null; target_minor: number; won_minor: number };
+
+/** Monthly target per salesperson against deals won this month; managers set the targets. */
+function TargetsPanel() {
+  const attainQ = useQuery<Attain>('target_attainment', {});
+  const ownersQ = useQuery<{ id: string; name: string }>('target_owners');
+  const canQ = useQuery<{ merge: boolean }>('can_merge'); // same group check: sales-manager or ops-admin
+  const [owner, setOwner] = useState<string>();
+  const [amount, setAmount] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canSet = Boolean(canQ.rows[0]?.merge);
+  const save = async () => {
+    if (!owner || amount == null) return;
+    setBusy(true);
+    try {
+      // The month's existing target keeps its id, so saving again changes it instead of adding a second one.
+      const existing = attainQ.rows.find((r) => r.owner === owner)?.target_id;
+      await action('save_target', { id: existing ?? crypto.randomUUID(), owner, period: monthStart(0), amount_minor: Math.round(amount * 100) });
+      toast('Meta salva.', 'success');
+      setAmount(null);
+      await Promise.all([attainQ.refetch(), ownersQ.refetch()]);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Não foi possível salvar a meta.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Panel title="Metas do mês" padded={false} style={{ overflow: 'hidden' }}>
+      <Table
+        loading={attainQ.loading}
+        size="middle"
+        pagination={false}
+        scroll={{ x: 520 }}
+        rowKey="owner"
+        dataSource={attainQ.rows}
+        locale={{ emptyText: 'Nenhuma meta definida para este mês.' }}
+        columns={[
+          { title: 'Vendedor', dataIndex: 'owner_name' },
+          { title: 'Meta', dataIndex: 'target_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => (Number(v) ? formatMinor(Number(v)) : '—') },
+          { title: 'Ganho', dataIndex: 'won_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
+          { title: 'Atingido', key: 'pct', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => (Number(r.target_minor) ? `${Math.round((Number(r.won_minor) / Number(r.target_minor)) * 100)}%` : '—') },
+        ]}
+      />
+      {canSet && (
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: 16 }}>
+          <Select style={{ minWidth: 200 }} placeholder="Vendedor" value={owner} onChange={setOwner} options={ownersQ.rows.map((u) => ({ value: u.id, label: u.name }))} />
+          <InputNumber min={0} aria-label="Meta do mês em reais" placeholder="Meta (R$)" value={amount} onChange={setAmount} style={{ width: 160 }} />
+          <Button type="primary" loading={busy} disabled={!owner || amount == null} onClick={save}>Salvar meta</Button>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 const pct = (a: number, b: number) => (a + b ? Math.round((a / (a + b)) * 100) : 0);
 
 /** Horizontal bars sized against the largest value; the number sits at the end of the bar. */
@@ -186,6 +241,7 @@ export function ReportsPage() {
           <Bars color={token.colorPrimary} rows={quoteFunnel.map((q) => ({ label: q.label, value: q.count }))} />
         </Panel>
       </div>
+      <TargetsPanel />
       <ProfitPanel />
       <Panel title="Desempenho por vendedor" padded={false} style={{ overflow: 'hidden' }}>
         <Table

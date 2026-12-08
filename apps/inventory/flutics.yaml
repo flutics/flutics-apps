@@ -929,6 +929,62 @@ tables:
       update: "false"
       delete: "false"
 
+  count_sheets:
+    columns:
+      location_id: { type: ref, table: locations, on_delete: restrict, required: true }
+      reason: { type: text, required: true, max_length: 400 }
+      lines: { type: json, required: true }
+      result: { type: json }
+      client_ref: { type: uuid, required: true, unique: true }
+    hooks:
+      - |
+        -- One count per shelf: every line that differs from the stock now becomes a count (or, for 0, an issue) movement.
+        -- All in the insert's transaction, so one bad line posts nothing.
+        -- shortcut: lot-tracked balances are not counted here (lot_key ''); count lots one by one in Movimentar.
+        create or replace function {schema}.trg_count_sheet() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare
+        v_line jsonb;
+        v_item uuid;
+        v_qty numeric(18,4);
+        v_on numeric(18,4);
+        v_res numeric(18,4);
+        v_changed int := 0;
+        begin
+        if jsonb_typeof(new.lines::jsonb) <> 'array' or jsonb_array_length(new.lines::jsonb) = 0 or jsonb_array_length(new.lines::jsonb) > 500 then
+          raise exception 'lines must be 1 to 500 items';
+        end if;
+        if coalesce(trim(new.reason), '') = '' then raise exception 'reason required'; end if;
+        for v_line in select * from jsonb_array_elements(new.lines::jsonb) loop
+          v_item := (v_line->>'item_id')::uuid;
+          v_qty := (v_line->>'qty')::numeric;
+          if v_qty is null or v_qty < 0 then raise exception 'counted quantity must be 0 or more'; end if;
+          if not exists (select 1 from {schema}.items where id = v_item and deleted_at is null) then raise exception 'unknown item'; end if;
+          select coalesce(sum(on_hand), 0), coalesce(sum(reserved), 0) into v_on, v_res from {schema}.stock_balances
+            where item_id = v_item and location_id = new.location_id and lot_key = '' and deleted_at is null;
+          continue when v_qty = v_on;
+          -- Like a manual issue, a count cannot take stock that orders reserved.
+          if v_qty < v_res then raise exception 'stock reserved'; end if;
+          if v_qty = 0 then
+            insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, reason)
+            values ('MV-CNT-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'issue', v_item, new.location_id, v_on, new.reason);
+          else
+            insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason)
+            values ('MV-CNT-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'count', v_item, new.location_id, v_qty, new.reason);
+          end if;
+          v_changed := v_changed + 1;
+        end loop;
+        update {schema}.count_sheets set result = json_build_object('lines', jsonb_array_length(new.lines::jsonb), 'changed', v_changed) where id = new.id;
+        return new;
+        end;
+        $$;
+        drop trigger if exists trg_trg_count_sheet on {schema}.count_sheets;
+        create trigger trg_trg_count_sheet after insert on {schema}.count_sheets for each row execute function {schema}.trg_count_sheet();
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin') or has_group('viewer')"
+      insert: "has_group('warehouse') or has_group('ops-admin')"
+      update: "false"
+      delete: "false"
+
   reservation_requests:
     columns:
       sales_order_id: { type: uuid, required: true }
@@ -1555,6 +1611,32 @@ queries:
       limit: { type: int, optional: true, default: 100, min: 1, max: 300 }
     rate_limit: 120/min
 
+  - id: count_sheet_lines
+    description: Itens com o saldo atual de um local, para conferir uma prateleira de uma vez.
+    sql: |
+      select i.id, i.sku, i.name, i.uom, coalesce(b.on_hand, 0) as on_hand, coalesce(b.reserved, 0) as reserved
+      from items i
+      left join stock_balances b on b.item_id = i.id and b.location_id = :location_id and b.lot_key = '' and b.deleted_at is null
+      where i.active and i.deleted_at is null
+        and (:q is null or i.sku ilike '%' || :q || '%' or i.name ilike '%' || :q || '%')
+      order by i.sku, i.id
+      limit :limit
+    args:
+      location_id: { type: uuid, required: true, description: Local contado. }
+      q: { type: text, optional: true, max_length: 80, description: Busca por SKU ou nome. }
+      limit: { type: int, default: 200, min: 1, max: 500, description: Quantidade de linhas. }
+    rate_limit: 120/min
+
+  - id: count_sheets_recent
+    description: Contagens em lote recentes.
+    sql: |
+      select c.id, c.created_at, l.name as location, c.reason, (c.result->>'lines')::int as lines, (c.result->>'changed')::int as changed
+      from count_sheets c join locations l on l.id = c.location_id
+      where c.deleted_at is null
+      order by c.created_at desc, c.id desc
+      limit 20
+    rate_limit: 120/min
+
   - id: get_settings
     description: Configurações globais do app Estoque.
     sql: |
@@ -1652,6 +1734,25 @@ actions:
           reason: ":reason"
           client_ref: ":client_ref"
     rate_limit: 120/min
+
+  - id: post_count_sheet
+    description: Registra a contagem de vários itens de um local; só as linhas diferentes do saldo geram movimento.
+    kind: transaction
+    agent: { enabled: true, confirm: true }
+    args:
+      location_id: { type: uuid, required: true, description: Local contado. }
+      reason: { type: text, required: true, max_length: 400, description: Motivo da contagem. }
+      lines: { type: json, required: true, description: "Lista JSON de linhas com item_id e qty contada (0 baixa o saldo todo)." }
+      client_ref: { type: uuid, required: true, description: Chave idempotente (UUID novo por folha). }
+    mutations:
+      - kind: insert
+        table: count_sheets
+        args:
+          location_id: ":location_id"
+          reason: ":reason"
+          lines: ":lines"
+          client_ref: ":client_ref"
+    rate_limit: 20/min
 
   - id: reverse_movement
     description: Estorna uma entrada, saída ou transferência com uma linha oposta no ledger.

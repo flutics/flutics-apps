@@ -20,19 +20,28 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 
 | # | Gap | Area | Why it sells | Plan |
 | --- | --- | --- | --- | --- |
-| 1 | Sales reports over time: forecast by close month, revenue by month, win rate by owner and source, quote conversion | CRM | Every buyer asks "what will we close this quarter". The Pipeline shows open value, weighted value, month won and conversion, but nothing over time or by owner. | New Sales screen (draft with demo data) |
-| 2 | Leads: a lead record that is captured, qualified and converted into company, contact and deal | CRM | A deal can start at the `lead` stage, but it needs a company first. There is no lead record for a web form or a campaign to feed, and Marketing only counts leads per campaign. | New Sales screen (draft) |
-| 3 | Accounts payable: supplier bills, due dates, payment run | ERP | Billing only covers receivables. A finance buyer needs both sides of cash. | New Billing screen (draft) |
+| 1 | Sales reports over time: forecast by close month, revenue by month, win rate by owner and source, quote conversion | CRM | Every buyer asks "what will we close this quarter". The Pipeline shows open value, weighted value, month won and conversion, but nothing over time or by owner. | Done: Reports page (`reports_forecast`, `reports_by_owner`, `reports_by_source`, `reports_funnel`, `reports_revenue`; `tests/behavior/sales-reports.sh`) |
+| 2 | Leads: a lead record that is captured, qualified and converted into company, contact and deal | CRM | A deal can start at the `lead` stage, but it needs a company first. There is no lead record for a web form or a campaign to feed, and Marketing only counts leads per campaign. | Done: Leads page (`tests/behavior/sales-leads.sh`) |
+| 3 | Accounts payable: supplier bills, due dates, payment run | ERP | Billing only covers receivables. A finance buyer needs both sides of cash. | Done: Contas a pagar (`tests/behavior/billing-payables.sh`) |
 | 4 | Printable quote | CRM | The customer receives a document, not a screen. Quote detail has no print view. | Done (PR 58) |
 | 5 | Late deliveries on purchase orders | ERP | Minutas already lists open orders with received quantity and expected date, but nothing marks an order as late. | Done (PR 55) |
-| 6 | Count sheet: count many items in one session | ERP | One item at a time can be counted in Movimentar; a warehouse counts a shelf. | New Inventory screen |
+| 6 | Count sheet: count many items in one session | ERP | One item at a time can be counted in Movimentar; a warehouse counts a shelf. | Done: Contagem page, `post_count_sheet` (`tests/behavior/inventory-count-sheet.sh`). Limits: lot-tracked balances are not counted here; a count below the reserved quantity is refused |
 | 7 | Product categories and price lists | ERP | Catalog is flat; distributors expect tiered prices. | Manifest and Sales change |
 | 8 | Contacts CSV import, Sales exports for companies and contacts, duplicate merge | CRM | Companies already import from CSV. Sales exports only Pipeline and Orders (Inventory and Billing have more). | Export done (PR 60); import and merge open |
 | 9 | Activity calendar and reminders | CRM | Activities have tabs including overdue, but no calendar or reminder. | Sales change |
-| 10 | Cash flow and simple income statement | ERP | Builds on payables (3). | Billing, after 3 |
+| 10 | Cash flow and simple income statement | ERP | Builds on payables (3). | Done: Fluxo de caixa page, `cash_flow` (`tests/behavior/billing-cash-flow.sh`). Cash basis, BRL only; needs finance, viewer or ops-admin (a sales manager sees zeros for received and paid). No accrual income statement |
 | 11 | Cross-app deep links and one search | Hub | The SDK cannot open another app, so each app is an island inside the shell. Needs a core SDK API. | Core change, not in this repo |
 | 12 | Payment links (Pix, boleto) and tax invoices | ERP | Large integrations; out of scope for the first sale. | Later |
 | 13 | Sales targets and commissions | CRM | Nice for managers; not a blocker. | Later |
+
+## Plan for this round (rows 6, 10, 13 and the Inbox leftover of D9; all done)
+
+Chosen for daily use by a company: a warehouse counts shelves, the owner reads cash by month, a sales manager sets a target. Each is one query or action plus one page in an existing app; tight RLS; one behavior test each. Not chosen: row 7 (price lists change the quote pricing path, too large for one review), rows 9 reminders and 11 (core), row 12 (integrations).
+
+- **Row 6, count sheet (Inventory).** `count_sheets` request table (`warehouse`, `ops-admin` insert only; no update or delete) with a security definer trigger that posts one `count` movement per line that differs from the stock now (a counted 0 posts an `issue`, so reserved stock still refuses it), all in one transaction, so a bad line posts nothing. Needs a reason, like a single count. Action `post_count_sheet` (idempotent by `client_ref`); queries `count_sheet_lines` (items with the balance at a location) and `count_sheets_recent`. Page Contagem, a table with an input per item.
+- **Row 10, cash flow (Billing).** Query `cash_flow` by month: expected in (open installments by due month, net of payments and credit), expected out (open bills by due month, approved or under threshold only is not needed: all open), received and paid in the month, running balance. Page Fluxo de caixa with a simple income statement per month (received, paid, result). Read only; visible to `finance` and `ops-admin` through the tables' existing RLS.
+- **Row 13, targets (Sales).** `sales_targets` (owner, month, amount; unique per owner and month) saved by `sales-manager` only; the query `target_attainment` compares the target to the value of deals won in the month by owner. Shown as a panel on Reports. Commissions stay out: no rate is defined in the product yet.
+- **D9 leftover (Inbox).** `snooze_conversation` and `close_conversation` bind an optional `client_ref`; give it a default so API callers work and drop the allow-list entries in `test_ui_wiring.py`.
 
 ## Notes
 
@@ -62,7 +71,7 @@ Fixed since: D1 (recording a delivery in Sales now issues the stock and consumes
 
 Also fixed: D5 (invoice lines carry the product code, via `sales.order_lines_v2`), D6 (clear sample data deletes only rows created by the seed; a Sales install seeded before this change has no marker, so clearing deletes nothing there), D7 (segment list gains wholesale, food service, services, industry, public sector). Behavior test: `tests/behavior/sales-sample-billing-segment.sh`.
 
-Also fixed: D4 (receiving a draft line sets the item cost, moving average at the line price, and each receipt opens one payable when Billing pulls `inventory.receipts_v1` (`bill_receipts`; behavior test `tests/behavior/inventory-receipt-cost-payable.sh`), and freight is not in the cost because drafts carry none) and D9 in part: `accept_quote` no longer needs `client_ref` (without one, a retry returns the quote's existing order), `save_bill` no longer needs `id`, `post_movement` is open to agents with confirmation, and every create-capable `save_*` action says its `id` must be a new UUID (the platform requires the key and cannot generate it). Still open: `snooze_conversation` and `close_conversation` in Inbox bind an optional `client_ref` in an assertion and fail without it; CLI sessions expiring after minutes is a core setting, not an app one. Behavior test: `tests/behavior/api-agent-traps.sh`.
+Also fixed: D4 (receiving a draft line sets the item cost, moving average at the line price, and each receipt opens one payable when Billing pulls `inventory.receipts_v1` (`bill_receipts`; behavior test `tests/behavior/inventory-receipt-cost-payable.sh`), and freight is not in the cost because drafts carry none) and D9 in part: `accept_quote` no longer needs `client_ref` (without one, a retry returns the quote's existing order), `save_bill` no longer needs `id`, `post_movement` is open to agents with confirmation, and every create-capable `save_*` action says its `id` must be a new UUID (the platform requires the key and cannot generate it). Fixed since: `snooze_conversation` and `close_conversation` in Inbox work without a `client_ref` (`tests/behavior/inbox-optional-client-ref.sh`). Still open: CLI sessions expiring after minutes is a core setting, not an app one. Behavior test: `tests/behavior/api-agent-traps.sh`.
 
 ## Business metrics (semantic layer)
 
