@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Button, Checkbox, Segmented, Select, Space, Table, theme } from 'antd';
+import { Alert, Button, Checkbox, Segmented, Select, Space, Table, theme } from 'antd';
 import { EditOutlined, PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
-import { Link, useQuery } from '@flutics/sdk';
+import { Link, action, toast, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange, useRun, type SalesActivityRow } from '../flutics-ui';
 import { ActivityForm } from '../components/crmForms';
 import { ActivityKind } from '../components/ActivityKind';
@@ -22,6 +22,45 @@ const TABS: { key: ActivityTab; label: string }[] = [
 ];
 
 type View = 'list' | CalendarView;
+
+type ReminderRow = { id: string; message: string; read_at: string | null };
+
+/** Today's reminders for the signed-in person (written by the weekday schedule); one click clears them. */
+function RemindersPanel() {
+  const reminders = useQuery<ReminderRow>('reminders_list', { limit: 20 });
+  useRefetchOnChange(reminders);
+  const unread = reminders.rows.filter((r) => !r.read_at);
+  if (!unread.length) return null;
+  return (
+    <Alert
+      type="info"
+      showIcon
+      message={`${unread.length} ${unread.length === 1 ? 'lembrete' : 'lembretes'}`}
+      description={
+        <ul style={{ margin: 0, paddingLeft: 18 }}>
+          {unread.slice(0, 8).map((r) => (
+            <li key={r.id}>{r.message}</li>
+          ))}
+        </ul>
+      }
+      action={
+        <Button
+          size="small"
+          onClick={async () => {
+            try {
+              await action('read_reminders', {});
+              await reminders.refetch();
+            } catch (e) {
+              toast(e instanceof Error ? e.message : 'Não foi possível marcar os lembretes.', 'error');
+            }
+          }}
+        >
+          Marcar como lidos
+        </Button>
+      }
+    />
+  );
+}
 
 export function ActivitiesPage({ initialView = 'list' }: { initialView?: View }) {
   const { token } = theme.useToken();
@@ -72,6 +111,7 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
           </>
         }
       />
+      <RemindersPanel />
       {view !== 'list' ? (
         <ActivityCalendar rows={query.rows} view={view} onOpen={setEditing} />
       ) : (

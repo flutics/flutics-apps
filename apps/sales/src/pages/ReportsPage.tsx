@@ -29,22 +29,7 @@ function monthStart(offset: number) {
 function ProfitPanel() {
   const time = { from: monthStart(-11), to: monthStart(1), grain: 'month' as const }; // last 12 whole months, half-open
   const thisMonth = { from: monthStart(0), to: monthStart(1), grain: 'month' as const };
-  const canQ = useQuery<{ finance: boolean }>('can_see_profit', {});
   const profitQ = useQuery<ProfitRow>('metrics.query', { metrics: [...PROFIT_KEYS], group_by: ['product_code', 'state'], time, limit: 5000 });
-  const [busy, setBusy] = useState(false);
-  const refresh = async () => {
-    setBusy(true);
-    try {
-      await action('refresh_line_facts', {});
-      for (let offset = -11; offset <= 0; offset++) await action('metrics.cost_run', { period: monthStart(offset) }); // allocate every month the table shows
-      await profitQ.refetch();
-      toast('Lucro atualizado.', 'success');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Falha ao atualizar o lucro.', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
   const byKey = new Map<string, Record<string, number | string>>();
   for (const r of profitQ.rows) {
     const key = `${r.product_code}|${r.state}`;
@@ -59,7 +44,6 @@ function ProfitPanel() {
   return (
     <Panel
       title="Lucro por produto e estado"
-      extra={canQ.rows[0]?.finance ? <Button size="small" loading={busy} onClick={refresh}>Atualizar</Button> : undefined}
       padded={false}
       style={{ overflow: 'hidden' }}
     >
@@ -104,7 +88,7 @@ function ProfitPanel() {
             )}
           />
           <div style={{ fontSize: 12, padding: '8px 16px 12px' }}>
-            Últimos 12 meses. CAC é o investimento de marketing rateado pela receita. Mão de obra e produção ainda não entram no lucro.
+            Últimos 12 meses, atualizado sozinho a cada 30 minutos. CAC é o investimento de marketing rateado pela receita. Mão de obra e produção ainda não entram no lucro.
           </div>
         </>
       )}
@@ -112,12 +96,15 @@ function ProfitPanel() {
   );
 }
 
+type Commission = { owner: string; rate_id: string; rate_bp: number; paid_minor: number; commission_minor: number };
 type Attain = { owner: string; owner_name: string; month: string; target_id: string | null; target_minor: number; won_minor: number };
 
 /** Monthly target per salesperson against deals won this month; managers set the targets. */
 function TargetsPanel() {
   const attainQ = useQuery<Attain>('target_attainment', {});
   const ownersQ = useQuery<{ id: string; name: string }>('target_owners');
+  const commissionQ = useQuery<Commission>('commission_month', {});
+  const [rate, setRate] = useState<number | null>(null);
   const canQ = useQuery<{ merge: boolean }>('can_merge'); // same group check: sales-manager or ops-admin
   const [owner, setOwner] = useState<string>();
   const [amount, setAmount] = useState<number | null>(null);
@@ -139,8 +126,23 @@ function TargetsPanel() {
       setBusy(false);
     }
   };
+  const commissionOf = (ownerId: string) => commissionQ.rows.find((c) => c.owner === ownerId);
+  const saveRate = async () => {
+    if (!owner || rate == null) return;
+    setBusy(true);
+    try {
+      await action('save_commission_rate', { id: commissionOf(owner)?.rate_id ?? crypto.randomUUID(), owner, rate_bp: Math.round(rate * 100) });
+      toast('Comissão salva.', 'success');
+      setRate(null);
+      await commissionQ.refetch();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Não foi possível salvar a comissão.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Panel title="Metas do mês" padded={false} style={{ overflow: 'hidden' }}>
+    <Panel title="Metas e comissões do mês" padded={false} style={{ overflow: 'hidden' }}>
       <Table
         loading={attainQ.loading}
         size="middle"
@@ -153,6 +155,8 @@ function TargetsPanel() {
           { title: 'Vendedor', dataIndex: 'owner_name' },
           { title: 'Meta', dataIndex: 'target_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => (Number(v) ? formatMinor(Number(v)) : '—') },
           { title: 'Ganho', dataIndex: 'won_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
+          { title: 'Pago no mês', key: 'paid', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r: Attain) => (commissionOf(r.owner) ? formatMinor(Number(commissionOf(r.owner)?.paid_minor)) : '—') },
+          { title: 'Comissão', key: 'commission', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r: Attain) => { const c = commissionOf(r.owner); return c ? `${formatMinor(Number(c.commission_minor))} (${Number(c.rate_bp) / 100}%)` : '—'; } },
           { title: 'Atingido', key: 'pct', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => (Number(r.target_minor) ? `${Math.round((Number(r.won_minor) / Number(r.target_minor)) * 100)}%` : '—') },
         ]}
       />
@@ -161,6 +165,8 @@ function TargetsPanel() {
           <Select style={{ minWidth: 200 }} placeholder="Vendedor" value={owner} onChange={setOwner} options={ownersQ.rows.map((u) => ({ value: u.id, label: u.name }))} />
           <InputNumber min={0} aria-label="Meta do mês em reais" placeholder="Meta (R$)" value={amount} onChange={setAmount} style={{ width: 160 }} />
           <Button type="primary" loading={busy} disabled={!owner || amount == null} onClick={save}>Salvar meta</Button>
+          <InputNumber min={0} max={100} precision={2} decimalSeparator="," aria-label="Comissão em porcentagem" placeholder="Comissão (%)" value={rate} onChange={setRate} style={{ width: 160 }} />
+          <Button loading={busy} disabled={!owner || rate == null} onClick={saveRate}>Salvar comissão</Button>
         </div>
       )}
     </Panel>

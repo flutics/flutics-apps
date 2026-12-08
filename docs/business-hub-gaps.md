@@ -28,11 +28,11 @@ Audit of `apps/` against what a small business expects from a full CRM and ERP, 
 | 6 | Count sheet: count many items in one session | ERP | One item at a time can be counted in Movimentar; a warehouse counts a shelf. | Done: Contagem page, `post_count_sheet` (`tests/behavior/inventory-count-sheet.sh`). Limits: a count below the reserved quantity is refused; lot balances are counted per lot (PR A) |
 | 7 | Product categories and price lists | ERP | Catalog is flat; distributors expect tiered prices. | Done: `product_categories`, `price_lists`, `price_list_items`, `accounts.price_list_id` (`tests/behavior/sales-price-list.sh`). One currency per list (BRL); no per-quantity tiers. |
 | 8 | Contacts CSV import, Sales exports for companies and contacts, duplicate merge | CRM | Companies already import from CSV. Sales exports only Pipeline and Orders (Inventory and Billing have more). | Done: export (PR 60); contacts and companies import and duplicate merge (C7) |
-| 9 | Activity calendar and reminders | CRM | Activities have tabs including overdue, but no calendar or reminder. | Calendar done (C8); reminders need a core scheduler |
+| 9 | Activity calendar and reminders | CRM | Activities have tabs including overdue, but no calendar or reminder. | Done: calendar (C8); reminders via the weekday schedule `crm_reminders` (`send_reminders`, `reminders` table, panel on Activities; `tests/behavior/sales-reminders-commission.sh`). Needs core 1.9+. |
 | 10 | Cash flow and simple income statement | ERP | Builds on payables (3). | Done: Fluxo de caixa page, `cash_flow` (`tests/behavior/billing-cash-flow.sh`). Cash basis, BRL only; needs finance, viewer or ops-admin (a sales manager sees zeros for received and paid). No accrual income statement |
 | 11 | Cross-app deep links and one search | Hub | The SDK cannot open another app, so each app is an island inside the shell. Needs a core SDK API. | Core change, not in this repo |
 | 12 | Payment links (Pix, boleto) and tax invoices | ERP | Large integrations; out of scope for the first sale. | Later |
-| 13 | Sales targets and commissions | CRM | Nice for managers; not a blocker. | Targets done (`sales_targets`, panel on Reports; `tests/behavior/sales-targets.sh`). Commissions stay open: no rate is defined in the product |
+| 13 | Sales targets and commissions | CRM | Nice for managers; not a blocker. | Targets done (`sales_targets`, panel on Reports; `tests/behavior/sales-targets.sh`). Commissions done: one rate per rep (`commission_rates`, basis points) on paid order totals of the month, beside the targets on Reports; reps see only their own, managers all (`tests/behavior/sales-reminders-commission.sh`). No tiers or per-product rates. |
 
 ## Plan for this round (rows 6, 10, 13 and the Inbox leftover of D9; all done)
 
@@ -58,6 +58,15 @@ Four limits the earlier audits left open. Each is one change in an existing app,
 - **Price lists.** `price_lists` (active or archived), `price_list_items` (one price per product per list) and `accounts.price_list_id`. `sales_unit_price(account, product)` returns the list's price, else the product's list price. Pages: Tabelas de preços (list) and its detail with the prices.
 - **Quote time (the one pricing-path change).** A new quote line saved with price 0 or none takes `sales_unit_price` for the quote's company; an explicit price is kept, an edit never reprices, a revised quote copies prices untouched (`sales.keep_price`), and to give an item away use a 100% discount. The line form calls `product_price` on product pick and leaves the price editable. Order lines are not touched: they copy the quote's prices.
 - **Not done.** Per-quantity tiers, per-category percentages and currencies other than BRL.
+
+## Plan for PR C: schedules (rows 9, 13, line_facts)
+
+Minimum core: **1.9**, the first release with `schedules:` (older servers reject the manifest with 422, so Sales needs 1.9 to publish). The tests build core from its `main`, which already has it, so no pin changed.
+
+- **Reminders (row 9).** Schedule `crm_reminders` (weekdays 10:00 UTC, 07:00 in Brasília) runs `send_reminders` as the `sales` group. `sales_send_reminders` writes one `reminders` row per item and day (unique on kind, item, day, so a rerun adds nothing): activities due today or overdue, and sent quotes that expire within `window_days` (3). Rows are readable only by their owner; the Activities page shows the unread ones with a button that clears them (`read_reminders`). Reminders live in Sales: there is no platform notification channel, and Inbox is imported after Sales, so Sales cannot call it.
+- **line_facts (Reports).** Schedule `refresh_line_facts` (`every: 30m`, group `finance`) replaces the Atualizar button, and the three cost rules got `schedule: hourly` so the allocation follows. The `refresh_line_facts` action stays for tests and agents.
+- **Commissions (row 13).** `commission_rates` (one per person, 0 to 100%, set by the sales manager) and `commission_month`: the rate times the month's paid orders (subtotal minus discount, by paid date in Brasília time).
+- **Limits.** A run missed during downtime is skipped (core behavior); reminders are in-app only (no e-mail); the commission column shows for people who appear in Metas (a target or a won deal).
 
 ## Notes
 
