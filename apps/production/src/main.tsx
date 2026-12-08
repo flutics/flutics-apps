@@ -102,7 +102,7 @@ export default function ProductionApp() {
               )}
             </>
           )}
-          {current === '/orders' && <Collection store={store} config={config} noun={NOUN} phone={phone} doneStage="concluida" />}
+          {current === '/orders' && <Collection initialOpen={path.match(/^\/orders\/([^/]+)/)?.[1]} store={store} config={config} noun={NOUN} phone={phone} doneStage="concluida" />}
           {current === '/analytics' && (
             <>
               <Panel title="Refugo por ordem (% do produzido)">

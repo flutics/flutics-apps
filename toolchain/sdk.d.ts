@@ -43,6 +43,8 @@ declare module '@flutics/sdk' {
   export function useAppRoute(): { path: string; search: string };
   export function navigateApp(appPath?: string, search?: string, replace?: boolean): void;
   export function shellHref(appPath?: string, search?: string): string;
+  export function recordHref(app: string, type: string, id: string | number): Promise<string>;
+  export function openRecord(app: string, type: string, id: string | number): Promise<void>;
   export function Link(props: {
     to?: string;
     search?: string;
