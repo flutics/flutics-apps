@@ -72,6 +72,9 @@ act production log_time "{\"work_order_id\":\"$W\",\"resource_key\":\"cut\",\"ho
 act production log_time "{\"work_order_id\":\"$W\",\"resource_key\":\"assembly\",\"hours\":3,\"client_ref\":\"$(uuid)\"}" >/dev/null
 expect "time entries copy the rates" "$(qry sales production_time "{\"work_order_id\":\"$W\"}" | jq -rs 'map("\(.resource_key):\(.kind):\(.rate_minor)")|sort|join(",")')" "assembly:labor:4500,cut:machine:9000"
 
+expect "each entry names the worker (the caller by default)" "$(qry production work_order_time_list "{\"work_order_id\":\"$W\"}" | jq -rs 'map(select(.worker!=null))|length')" "2"
+expect "Sales shows the worker's name" "$(qry sales production_time "{\"work_order_id\":\"$W\"}" | jq -rs 'map(select(.worker_name!=null))|length')" "2"
+
 # 5. material: the warehouse issues 3 units against the line; the cost is the item's cost at that moment
 act inventory post_movement "{\"kind\":\"assembly_consume\",\"item_id\":\"$MAT\",\"from_location_id\":\"$LOC\",\"qty\":3,\"sales_order_line_id\":\"$L\",\"client_ref\":\"$(uuid)\"}" >/dev/null
 expect "consumed material and its cost" "$(qry sales production_materials "{\"work_order_id\":\"$W\"}" | jq -r 'select(.consumed_qty!=null)|"\(.consumed_qty|tonumber),\(.unit_cost_minor|tonumber)"')" "3,2000"
@@ -102,6 +105,13 @@ expect "frozen cost unchanged by later movements" "$(cost "$W" '.total_minor|ton
 expect "a completed order cannot be dragged back" "$(fails production move_work_order "{\"id\":\"$W\",\"stage\":\"producao\"}")" "rejected"
 expect "nor cancelled by drag" "$(fails production move_work_order "{\"id\":\"$W\",\"stage\":\"cancelada\"}")" "rejected"
 
+# 7b. labor of the completed order reaches the margin: 13500 on the line's revenue 10 x 9000; machine and overhead stay out
+MONTH=$(date +%Y-%m-01); NEXT=$(date -d "$MONTH +1 month" +%F)
+act sales refresh_line_facts '{}' >/dev/null
+LF=$(run query sales metrics.query --args "{\"metrics\":[\"revenue\",\"cogs\",\"freight\",\"taxes\",\"labor\",\"gross_profit\"],\"where\":{\"product_code\":\"PF-$T\"},\"time\":{\"from\":\"$MONTH\",\"to\":\"$NEXT\",\"grain\":\"month\"}}" | jq -c '.rows[0]')
+expect "labor metric = frozen labor cost" "$(jq -r '.labor|tonumber' <<<"$LF")" "13500"
+expect "gross profit subtracts labor" "$(jq -r '[.revenue,.cogs,.freight,.taxes,.labor,.gross_profit]|map(tonumber)|.[0]-.[1]-.[2]-.[3]-.[4]==.[5]' <<<"$LF")" "true"
+
 # 8. the overview's production stage reads the work order
 expect "overview: produced with date" "$(ov "$O" '[.produced,(.produced_at!=null),.work_order_stage]|join(",")')" "true,true,concluida"
 
@@ -114,6 +124,9 @@ expect "cancelled order is not listed" "$(qry sales production_work_orders | jq 
 expect "line is waiting again" "$(qry sales make_lines_without_work_order | jq -r "select(.line_id==\"$L2\")|.line_id" | wc -l | tr -d ' ')" "1"
 act production create_for_line_v1 "{\"title\":\"Prod PG $T bis\",\"qty\":4,\"sales_order_ref\":\"$N2\",\"sales_order_id\":\"$O2\",\"sales_order_line_id\":\"$L2\",\"client_ref\":\"$(uuid)\"}" >/dev/null
 expect "a new order for the line is accepted" "$(qry sales production_work_orders | jq -r "select(.sales_order_line_id==\"$L2\")|.work_order_id" | wc -l | tr -d ' ')" "1"
+act sales refresh_line_facts '{}' >/dev/null
+expect "a row exists for the order still in production" "$(run query sales metrics.query --args "{\"metrics\":[\"revenue\"],\"where\":{\"product_code\":\"PG-$T\"},\"time\":{\"from\":\"$MONTH\",\"to\":\"$NEXT\",\"grain\":\"month\"}}" | jq -r '.rows|length')" "1"
+expect "an order still in production adds no labor to the margin" "$(run query sales metrics.query --args "{\"metrics\":[\"labor\"],\"where\":{\"product_code\":\"PG-$T\"},\"time\":{\"from\":\"$MONTH\",\"to\":\"$NEXT\",\"grain\":\"month\"}}" | jq -r '(.rows[0].labor // 0)|tonumber')" "0"
 
 # 10. delivery of a make line issues the finished good the work order produced, never one of its materials
 read O3 L3 N3 < <(new_make_order PH "$FIN" 5 9000)
