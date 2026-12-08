@@ -105,11 +105,12 @@ expect "frozen cost unchanged by later movements" "$(cost "$W" '.total_minor|ton
 expect "a completed order cannot be dragged back" "$(fails production move_work_order "{\"id\":\"$W\",\"stage\":\"producao\"}")" "rejected"
 expect "nor cancelled by drag" "$(fails production move_work_order "{\"id\":\"$W\",\"stage\":\"cancelada\"}")" "rejected"
 
-# 7b. labor of the completed order reaches the margin: 13500 on the line's revenue 10 x 9000; machine and overhead stay out
+# 7b. labor of the completed order reaches the margin: 13500 on the line's revenue 10 x 9000; machine (2h x 9000) and production overhead (5h x 1700) are their own metric
 MONTH=$(date +%Y-%m-01); NEXT=$(date -d "$MONTH +1 month" +%F)
 act sales refresh_line_facts '{}' >/dev/null
-LF=$(run query sales metrics.query --args "{\"metrics\":[\"revenue\",\"cogs\",\"freight\",\"taxes\",\"labor\",\"gross_profit\"],\"where\":{\"product_code\":\"PF-$T\"},\"time\":{\"from\":\"$MONTH\",\"to\":\"$NEXT\",\"grain\":\"month\"}}" | jq -c '.rows[0]')
+LF=$(run query sales metrics.query --args "{\"metrics\":[\"revenue\",\"cogs\",\"freight\",\"taxes\",\"labor\",\"machine_costs\",\"gross_profit\"],\"where\":{\"product_code\":\"PF-$T\"},\"time\":{\"from\":\"$MONTH\",\"to\":\"$NEXT\",\"grain\":\"month\"}}" | jq -c '.rows[0]')
 expect "labor metric = frozen labor cost" "$(jq -r '.labor|tonumber' <<<"$LF")" "13500"
+expect "machine metric = frozen machine + production overhead" "$(jq -r '.machine_costs|tonumber' <<<"$LF")" "26500"
 expect "gross profit subtracts labor" "$(jq -r '[.revenue,.cogs,.freight,.taxes,.labor,.gross_profit]|map(tonumber)|.[0]-.[1]-.[2]-.[3]-.[4]==.[5]' <<<"$LF")" "true"
 
 # 8. the overview's production stage reads the work order

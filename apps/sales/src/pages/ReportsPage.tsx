@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, InputNumber, Select, Table, theme } from 'antd';
+import { Alert, Button, Input, InputNumber, Popconfirm, Select, Table, theme } from 'antd';
 import { Metric, action, toast, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
@@ -16,8 +16,8 @@ type Source = { source: string; won: number; lost: number };
 const MONTH_NAMES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const monthLabel = (ym: string) => MONTH_NAMES[Number(ym.slice(5, 7)) - 1] ?? ym;
 
-type ProfitRow = Record<'product_code' | 'state' | 'revenue' | 'cogs' | 'freight' | 'taxes' | 'gross_profit' | 'cac_spend' | 'contribution_profit', string | number>;
-const PROFIT_KEYS = ['revenue', 'cogs', 'freight', 'taxes', 'gross_profit', 'cac_spend', 'contribution_profit'] as const;
+type ProfitRow = Record<'product_code' | 'state' | 'revenue' | 'cogs' | 'freight' | 'taxes' | 'gross_profit' | 'cac_spend' | 'contribution_profit' | 'machine_costs' | 'operating_profit', string | number>;
+const PROFIT_KEYS = ['revenue', 'cogs', 'freight', 'taxes', 'gross_profit', 'cac_spend', 'contribution_profit', 'machine_costs', 'operating_profit'] as const;
 
 /** First day of the month `offset` months from now, as YYYY-MM-DD. */
 function monthStart(offset: number) {
@@ -37,7 +37,7 @@ function ProfitPanel() {
     for (const k of PROFIT_KEYS) acc[k] = Number(acc[k] ?? 0) + Number(r[k] ?? 0);
     byKey.set(key, acc);
   }
-  const rows = [...byKey.values()].sort((a, b) => Number(b.contribution_profit) - Number(a.contribution_profit));
+  const rows = [...byKey.values()].sort((a, b) => Number(b.operating_profit) - Number(a.operating_profit));
   const sum = (k: string) => rows.reduce((s, r) => s + Number(r[k] ?? 0), 0);
   const money = { align: 'right' as const, onCell: () => ({ style: tabularNums }) };
   const fmt = (v: number) => formatMinor(Number(v));
@@ -60,7 +60,7 @@ function ProfitPanel() {
             loading={profitQ.loading}
             size="middle"
             pagination={false}
-            scroll={{ x: 900 }}
+            scroll={{ x: 1180 }}
             rowKey="key"
             dataSource={rows}
             columns={[
@@ -74,6 +74,8 @@ function ProfitPanel() {
               { title: 'Margem', key: 'margin', ...money, render: (_: unknown, r) => (Number(r.revenue) ? `${Math.round((Number(r.gross_profit) / Number(r.revenue)) * 100)}%` : '–') },
               { title: 'CAC rateado', dataIndex: 'cac_spend', ...money, render: fmt },
               { title: 'Lucro de contribuição', dataIndex: 'contribution_profit', ...money, render: fmt },
+              { title: 'Máquina', dataIndex: 'machine_costs', ...money, render: fmt },
+              { title: 'Lucro operacional', dataIndex: 'operating_profit', ...money, render: fmt },
             ]}
             summary={() => (
               <Table.Summary.Row>
@@ -84,13 +86,88 @@ function ProfitPanel() {
                 <Table.Summary.Cell index={7} align="right">{sum('revenue') ? `${Math.round((sum('gross_profit') / sum('revenue')) * 100)}%` : '–'}</Table.Summary.Cell>
                 <Table.Summary.Cell index={8} align="right">{formatMinor(sum('cac_spend'))}</Table.Summary.Cell>
                 <Table.Summary.Cell index={9} align="right">{formatMinor(sum('contribution_profit'))}</Table.Summary.Cell>
+                <Table.Summary.Cell index={10} align="right">{formatMinor(sum('machine_costs'))}</Table.Summary.Cell>
+                <Table.Summary.Cell index={11} align="right">{formatMinor(sum('operating_profit'))}</Table.Summary.Cell>
               </Table.Summary.Row>
             )}
           />
           <div style={{ fontSize: 12, padding: '8px 16px 12px' }}>
-            Últimos 12 meses; vendas e margem atualizam a cada 30 minutos, CAC e custos fixos são rateados automaticamente só no mês atual e no anterior. CAC é o investimento de marketing rateado pela receita. Mão de obra e produção ainda não entram no lucro.
+            Últimos 12 meses; vendas e margem atualizam a cada 30 minutos, CAC e custos fixos são rateados automaticamente só no mês atual e no anterior (para outro mês, use Recalcular em Custos fixos e rateio). Rateio pela receita. Mão de obra entra no lucro bruto; máquina e custo indireto de produção das ordens concluídas, fixos e gerais, no lucro operacional.
           </div>
         </>
+      )}
+    </Panel>
+  );
+}
+
+type FixedCost = { id: string; kind: 'fixed' | 'overhead'; label: string | null; amount_minor: number };
+const KIND_LABEL = { fixed: 'Fixo', overhead: 'Geral' } as const;
+
+/** Fixed costs and overhead per month, and the button that re-spreads CAC and costs for any month (the schedule only covers the current and previous one). */
+function CostsPanel() {
+  const [period, setPeriod] = useState(monthStart(-1));
+  const canQ = useQuery<{ allowed: boolean }>('can_manage_costs');
+  const costsQ = useQuery<FixedCost>('fixed_costs_month', { period });
+  const [kind, setKind] = useState<'fixed' | 'overhead'>('fixed');
+  const [label, setLabel] = useState('');
+  const [amount, setAmount] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const canManage = Boolean(canQ.rows[0]?.allowed);
+  const months = Array.from({ length: 24 }, (_, i) => monthStart(-i)).map((m) => ({ value: m, label: `${monthLabel(m)}/${m.slice(0, 4)}` }));
+  const run = async (fn: () => Promise<unknown>, done: string, fail: string) => {
+    setBusy(true);
+    try {
+      await fn();
+      toast(done, 'success');
+      return true;
+    } catch (e) {
+      toast(e instanceof Error ? e.message : fail, 'error');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const add = async () => {
+    if (amount == null || !label.trim()) return;
+    const ok = await run(() => action('save_fixed_cost', { id: crypto.randomUUID(), period, kind, label: label.trim(), amount_minor: Math.round(amount * 100) }), 'Custo lançado.', 'Não foi possível lançar o custo.');
+    if (ok) {
+      setLabel('');
+      setAmount(null);
+      await costsQ.refetch();
+    }
+  };
+  const recompute = () => run(() => action('metrics.cost_run', { period }), `Rateio de ${monthLabel(period)}/${period.slice(0, 4)} recalculado.`, 'Não foi possível recalcular o rateio.');
+  return (
+    <Panel title="Custos fixos e rateio" padded={false} style={{ overflow: 'hidden' }}>
+      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', padding: 16 }}>
+        <Select aria-label="Mês" style={{ width: 140 }} value={period} onChange={setPeriod} options={months} />
+        {canManage && (
+          <Popconfirm title="Recalcular CAC, custos fixos e gerais deste mês?" description="Substitui o rateio já gravado do mês." okText="Recalcular" cancelText="Voltar" onConfirm={recompute}>
+            <Button loading={busy}>Recalcular rateio</Button>
+          </Popconfirm>
+        )}
+      </div>
+      <Table
+        loading={costsQ.loading}
+        size="middle"
+        pagination={false}
+        scroll={{ x: 420 }}
+        rowKey="id"
+        dataSource={costsQ.rows}
+        locale={{ emptyText: costsQ.error ? 'Custos fixos são do financeiro.' : 'Nenhum custo lançado neste mês.' }}
+        columns={[
+          { title: 'Tipo', dataIndex: 'kind', render: (k: FixedCost['kind']) => KIND_LABEL[k] ?? k },
+          { title: 'Categoria', dataIndex: 'label' },
+          { title: 'Valor', dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
+        ]}
+      />
+      {canManage && (
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: 16 }}>
+          <Select aria-label="Tipo" style={{ width: 120 }} value={kind} onChange={setKind} options={[{ value: 'fixed', label: 'Fixo' }, { value: 'overhead', label: 'Geral' }]} />
+          <Input aria-label="Categoria" placeholder="Categoria (aluguel, contador...)" maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} style={{ width: 240 }} />
+          <InputNumber min={0} aria-label="Valor mensal em reais" placeholder="Valor (R$)" value={amount} onChange={setAmount} style={{ width: 160 }} />
+          <Button type="primary" loading={busy} disabled={amount == null || !label.trim()} onClick={add}>Lançar custo</Button>
+        </div>
       )}
     </Panel>
   );
@@ -249,6 +326,7 @@ export function ReportsPage() {
       </div>
       <TargetsPanel />
       <ProfitPanel />
+      <CostsPanel />
       <Panel title="Desempenho por vendedor" padded={false} style={{ overflow: 'hidden' }}>
         <Table
           loading={loading}
