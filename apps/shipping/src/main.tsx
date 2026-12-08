@@ -34,7 +34,8 @@ export default function ShippingApp() {
   const { path } = useAppRoute();
   const phone = usePhone();
   const { config, update, reset, refetch: reloadConfig } = useConfig('shipments');
-  const store = useBoard(shipmentApi);
+  const focusId = path.match(/^\/shipments\/([^/]+)/)?.[1];
+  const store = useBoard(shipmentApi, focusId);
   const departures = useQuery<DepartureRow>('departures_board', {});
   const perf = useQuery<PerfRow>('carrier_performance', {});
   const mine = useQuery<DeliveryRow>('my_deliveries', {});
@@ -95,7 +96,7 @@ export default function ShippingApp() {
               )}
             </>
           )}
-          {current === '/shipments' && <Collection initialOpen={path.match(/^\/shipments\/([^/]+)/)?.[1]} store={store} config={config} noun={NOUN} phone={phone} doneStage="entregue" extra={(i) => (isOwnFleet(i) ? <TrackingTimeline item={i} /> : <CarrierFields row={rows.find((r) => r.id === i.id)} refetch={store.refetch} />)} />}
+          {current === '/shipments' && <Collection initialOpen={focusId} store={store} config={config} noun={NOUN} phone={phone} doneStage="entregue" extra={(i) => (isOwnFleet(i) ? <TrackingTimeline item={i} /> : <CarrierFields row={rows.find((r) => r.id === i.id)} refetch={store.refetch} />)} />}
           {current === '/deliveries' && <Deliveries rows={mine.rows} reload={reload} />}
           {current === '/analytics' && (
             <>

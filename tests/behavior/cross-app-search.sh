@@ -46,6 +46,12 @@ expect "inbox search_all runs (rows, if any, are conversations)" "$(jq -rs 'if a
 SA=$(qry sales search_all '{"q":"a"}') || SA=FAIL
 expect "at most 10 rows" "$([[ $SA != FAIL && $(wc -l <<<"$SA") -le 10 ]] && echo yes)" "yes"
 
+# 1b. a deep link brings its record onto the first page even when the board would cut it off (limit 1, no due date sorts last)
+first() { qry "$1" "$2" "$3" | jq -r .id | head -1; }
+expect "work order list cuts the record at limit 1" "$([[ $(first production work_orders_list '{"limit":1}') != "$WO" ]] && echo cut)" "cut"
+expect "focus_id brings the work order first" "$(first production work_orders_list "{\"limit\":1,\"focus_id\":\"$WO\"}")" "$WO"
+expect "focus_id brings the shipment first" "$(first shipping shipments_list "{\"limit\":1,\"focus_id\":\"$SHP\"}")" "$SHP"
+
 # 2. the workspace search merges them
 R=$(ws "$FLUTICS_EMAIL" POST /search "{\"q\":\"$T\"}")
 expect "merged: no app failed" "$(jq -c .errors <<<"$R")" "{}"
