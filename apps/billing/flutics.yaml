@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.4.0
+version: 0.4.1
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -14,6 +14,7 @@ imports:
   - sales.accounts_v1
   - sales.account_merges_v1
   - inventory.receipts_v1
+  - inventory.receipt_reversals_v1
 
 sequences:
   - name: nf
@@ -379,19 +380,28 @@ tables:
       decided_by: { type: user }
       decided_at: { type: timestamp }
       decision_reason: { type: text, max_length: 400 }
+      receipt_reversed: { type: boolean, default: false }
     indexes: [[status, due_date]]
     hooks:
       - "create unique index if not exists bills_source_key_uq on {schema}.bills (source_key) where source_key is not null and deleted_at is null"
       - |
-        create or replace function {schema}.billing_bill_receipts(p_receipts jsonb) returns boolean
+        create or replace function {schema}.billing_bill_receipts(p_receipts jsonb, p_reversed jsonb) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rcpt$
         begin
-          -- One bill per receipt movement: a repeated call finds the key and does nothing.
+          -- One bill per receipt movement: a repeated call finds the key and does nothing. A reversed receipt opens no bill.
           insert into {schema}.bills (supplier, document, category, due_date, amount_minor, currency, source_key)
           select r.supplier, nullif(r.document, ''), 'Compras', r.due_date, r.amount_minor, coalesce(nullif(r.currency, ''), 'BRL'), 'rcv:' || r.movement_id
           from jsonb_to_recordset(p_receipts) as r(movement_id uuid, supplier text, document text, currency text, amount_minor bigint, due_date date)
-          where not exists (select 1 from {schema}.bills b where b.source_key = 'rcv:' || r.movement_id)
+          where not exists (select 1 from jsonb_array_elements_text(p_reversed) x where x = r.movement_id::text) and not exists (select 1 from {schema}.bills b where b.source_key = 'rcv:' || r.movement_id)
           on conflict (source_key) where source_key is not null and deleted_at is null do nothing;
+          -- Stock reversed after the bill was opened: an open bill is cancelled; a paid one is flagged so finance recovers the money.
+          -- shortcut: Inventory cannot see Billing (import direction), so the reversal itself is never blocked; the flag shows on the next pull.
+          update {schema}.bills b set status = 'void', notes = left(concat_ws(E'\n', b.notes, 'Cancelada: recebimento estornado.'), 2000)
+          where b.status = 'open' and b.deleted_at is null and b.source_key in (
+            select 'rcv:' || x from jsonb_array_elements_text(p_reversed) x);
+          update {schema}.bills b set receipt_reversed = true
+          where b.status = 'paid' and not b.receipt_reversed and b.deleted_at is null and b.source_key in (
+            select 'rcv:' || x from jsonb_array_elements_text(p_reversed) x);
           return true;
         end; $rcpt$;
         create or replace function {schema}.billing_pay_bill(p_id uuid, p_paid_on text) returns boolean
@@ -1049,7 +1059,7 @@ queries:
     description: Contas a pagar de fornecedores e despesas, por vencimento.
     sql: |
       select id, supplier, document, category, due_date as due, amount_minor, currency, status, paid_on, notes,
-             approval, decided_at, decision_reason, billing_bill_needs_approval(amount_minor) as needs_approval
+             approval, decided_at, decision_reason, billing_bill_needs_approval(amount_minor) as needs_approval, receipt_reversed
       from bills where deleted_at is null
         and (status = 'open' or paid_on >= (now() at time zone 'America/Sao_Paulo')::date - 90)
       order by due_date, created_at
@@ -1428,14 +1438,14 @@ actions:
     rate_limit: 30/min
 
   - id: bill_receipts
-    description: Abre a conta a pagar de cada recebimento de compra ainda sem conta (a chave é o movimento de estoque, então repetir não duplica).
+    description: "Abre a conta a pagar de cada recebimento de compra ainda sem conta (a chave é o movimento de estoque, então repetir não duplica). Se o recebimento foi estornado, cancela a conta aberta ou marca a já paga."
     kind: transaction
     assertions:
       - id: allowed
         sql: "select has_group('purchasing') or has_group('purchasing-lead') or has_group('warehouse') or has_group('finance') or has_group('ops-admin')"
         error: { code: FORBIDDEN, message: Sem permissão para lançar contas a pagar de compras. }
       - id: billed
-        sql: "select billing_bill_receipts((select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from receipts_v1 r))"
+        sql: "select billing_bill_receipts((select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from receipts_v1 r), (select coalesce(jsonb_agg(movement_id), '[]'::jsonb) from receipt_reversals_v1))"
         error: { code: BILL_FAILED, message: Não foi possível lançar as contas a pagar. }
     rate_limit: 60/min
 

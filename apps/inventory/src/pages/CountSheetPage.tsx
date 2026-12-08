@@ -6,7 +6,7 @@ import { useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { formatQty, relativeTime } from '../utils/labels';
 
-type Line = { id: string; sku: string; name: string; uom: string; on_hand: number; reserved: number };
+type Line = { id: string; sku: string; name: string; uom: string; lot_key: string; on_hand: number; reserved: number; key: string };
 type Recent = { id: string; created_at: string; location: string; reason: string; lines: number; changed: number };
 
 export function CountSheetPage() {
@@ -20,15 +20,15 @@ export function CountSheetPage() {
   const recent = useQuery<Recent>('count_sheets_recent');
   const { run, busy } = useRun();
 
-  const rows = useMemo(() => lines.rows.map((r) => ({ ...r, on_hand: Number(r.on_hand), reserved: Number(r.reserved) })), [lines.rows]);
+  const rows = useMemo(() => lines.rows.map((r) => ({ ...r, key: `${r.id}|${r.lot_key}`, on_hand: Number(r.on_hand), reserved: Number(r.reserved) })), [lines.rows]);
   // Only items someone typed a count for are sent; a blank cell means "not counted".
   const filled = Object.entries(counted).filter(([, v]) => v != null);
-  const changed = filled.filter(([id, v]) => v !== rows.find((r) => r.id === id)?.on_hand).length;
+  const changed = filled.filter(([key, v]) => v !== rows.find((r) => r.key === key)?.on_hand).length;
 
   const submit = async () => {
     const res = await run(
       'post_count_sheet',
-      { location_id: location, reason: reason.trim(), lines: filled.map(([item_id, qty]) => ({ item_id, qty })), client_ref: crypto.randomUUID() },
+      { location_id: location, reason: reason.trim(), lines: filled.map(([key, qty]) => { const [item_id, lot_key] = key.split('|'); return { item_id, qty, ...(lot_key ? { lot_key } : {}) }; }), client_ref: crypto.randomUUID() },
       { success: 'Contagem registrada', flushAlerts: true, refetch: [lines, recent] },
     );
     if (res) setCounted({});
@@ -54,11 +54,11 @@ export function CountSheetPage() {
           pagination={false}
           loading={lines.loading}
           dataSource={rows}
-          rowKey="id"
+          rowKey="key"
           scroll={{ x: 640 }}
           locale={{ emptyText: <EmptyState title={location ? 'Nenhum item encontrado' : 'Escolha o local para começar'} /> }}
           columns={[
-            { title: 'Item', key: 'n', render: (_: unknown, r) => <><div>{r.name}</div><Sku>{r.sku}</Sku></> },
+            { title: 'Item', key: 'n', render: (_: unknown, r) => <><div>{r.name}</div><Sku>{r.sku}</Sku>{r.lot_key && <div style={{ opacity: 0.65 }}>Lote {r.lot_key}</div>}</> },
             { title: 'Saldo no sistema', dataIndex: 'on_hand', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
             {
               title: 'Contado',
@@ -68,8 +68,8 @@ export function CountSheetPage() {
                 <InputNumber
                   min={0}
                   aria-label={`Contagem de ${r.sku}`}
-                  value={counted[r.id] ?? null}
-                  onChange={(v) => setCounted((c) => ({ ...c, [r.id]: v }))}
+                  value={counted[r.key] ?? null}
+                  onChange={(v) => setCounted((c) => ({ ...c, [r.key]: v }))}
                   style={{ width: 120 }}
                 />
               ),
@@ -80,7 +80,7 @@ export function CountSheetPage() {
               align: 'right',
               onCell: () => ({ style: tabular }),
               render: (_: unknown, r) => {
-                const v = counted[r.id];
+                const v = counted[r.key];
                 return v == null || v === r.on_hand ? '—' : formatQty(v - r.on_hand, r.uom);
               },
             },

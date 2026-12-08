@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.3.1
+version: 0.3.2
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -940,11 +940,13 @@ tables:
       - |
         -- One count per shelf: every line that differs from the stock now becomes a count (or, for 0, an issue) movement.
         -- All in the insert's transaction, so one bad line posts nothing.
-        -- shortcut: lot-tracked balances are not counted here (lot_key ''); count lots one by one in Movimentar.
+        -- A line may name a lot (lot_key = the lot code); without one it counts the balance with no lot.
         create or replace function {schema}.trg_count_sheet() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         declare
         v_line jsonb;
         v_item uuid;
+        v_lot_key text;
+        v_lot uuid;
         v_qty numeric(18,4);
         v_on numeric(18,4);
         v_res numeric(18,4);
@@ -959,17 +961,23 @@ tables:
           v_qty := (v_line->>'qty')::numeric;
           if v_qty is null or v_qty < 0 then raise exception 'counted quantity must be 0 or more'; end if;
           if not exists (select 1 from {schema}.items where id = v_item and deleted_at is null) then raise exception 'unknown item'; end if;
+          v_lot_key := coalesce(trim(v_line->>'lot_key'), '');
+          v_lot := null;
+          if v_lot_key <> '' then
+            select id into v_lot from {schema}.lots where item_id = v_item and lot_code = v_lot_key and deleted_at is null;
+            if v_lot is null then raise exception 'unknown lot'; end if;
+          end if;
           select coalesce(sum(on_hand), 0), coalesce(sum(reserved), 0) into v_on, v_res from {schema}.stock_balances
-            where item_id = v_item and location_id = new.location_id and lot_key = '' and deleted_at is null;
+            where item_id = v_item and location_id = new.location_id and lot_key = v_lot_key and deleted_at is null;
           continue when v_qty = v_on;
           -- Like a manual issue, a count cannot take stock that orders reserved.
           if v_qty < v_res then raise exception 'stock reserved'; end if;
           if v_qty = 0 then
-            insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, reason)
-            values ('MV-CNT-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'issue', v_item, new.location_id, v_on, new.reason);
+            insert into {schema}.stock_movements (number, kind, item_id, from_location_id, lot_id, qty, reason)
+            values ('MV-CNT-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'issue', v_item, new.location_id, v_lot, v_on, new.reason);
           else
-            insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason)
-            values ('MV-CNT-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'count', v_item, new.location_id, v_qty, new.reason);
+            insert into {schema}.stock_movements (number, kind, item_id, to_location_id, lot_id, qty, reason)
+            values ('MV-CNT-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'count', v_item, new.location_id, v_lot, v_qty, new.reason);
           end if;
           v_changed := v_changed + 1;
         end loop;
@@ -1612,14 +1620,15 @@ queries:
     rate_limit: 120/min
 
   - id: count_sheet_lines
-    description: Itens com o saldo atual de um local, para conferir uma prateleira de uma vez.
+    description: Itens com o saldo atual de um local (uma linha por lote com saldo), para conferir uma prateleira de uma vez.
     sql: |
-      select i.id, i.sku, i.name, i.uom, coalesce(b.on_hand, 0) as on_hand, coalesce(b.reserved, 0) as reserved
+      select i.id, i.sku, i.name, i.uom, coalesce(b.lot_key, '') as lot_key, coalesce(b.on_hand, 0) as on_hand, coalesce(b.reserved, 0) as reserved
       from items i
-      left join stock_balances b on b.item_id = i.id and b.location_id = :location_id and b.lot_key = '' and b.deleted_at is null
+      left join stock_balances b on b.item_id = i.id and b.location_id = :location_id and b.deleted_at is null
+        and (b.lot_key = '' or b.on_hand > 0 or b.reserved > 0)
       where i.active and i.deleted_at is null
         and (:q is null or i.sku ilike '%' || :q || '%' or i.name ilike '%' || :q || '%')
-      order by i.sku, i.id
+      order by i.sku, i.id, coalesce(b.lot_key, '')
       limit :limit
     args:
       location_id: { type: uuid, required: true, description: Local contado. }
@@ -1742,7 +1751,7 @@ actions:
     args:
       location_id: { type: uuid, required: true, description: Local contado. }
       reason: { type: text, required: true, max_length: 400, description: Motivo da contagem. }
-      lines: { type: json, required: true, description: "Lista JSON de linhas com item_id e qty contada (0 baixa o saldo todo)." }
+      lines: { type: json, required: true, description: "Lista JSON de linhas com item_id, qty contada (0 baixa o saldo todo) e lot_key opcional (código do lote; sem ele conta o saldo sem lote)." }
       client_ref: { type: uuid, required: true, description: Chave idempotente (UUID novo por folha). }
     mutations:
       - kind: insert
@@ -2265,6 +2274,19 @@ exports:
       amount_minor: bigint
       due_date: date
       received_at: timestamp
+
+  - name: receipt_reversals_v1
+    description: Recebimentos de compra já estornados, para Billing cancelar ou sinalizar a conta a pagar.
+    visibility: protected
+    share_with: [app:billing]
+    sql: |
+      select m.id as movement_id, r.created_at as reversed_at
+      from stock_movements m
+      join stock_movements r on r.reverses_id = m.id and r.deleted_at is null
+      where m.kind = 'receipt' and m.deleted_at is null and m.purchase_draft_line_id is not null
+    columns:
+      movement_id: uuid
+      reversed_at: timestamp
 
   - name: items_v1
     description: Itens de estoque para apps consumidores.

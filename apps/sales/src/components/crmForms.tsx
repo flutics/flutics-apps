@@ -64,7 +64,7 @@ export function AccountForm({ open, onClose, record }: Editing<AccountValues>) {
       initialValues={(pick(record, ACCOUNT_FIELDS) as AccountValues) ?? { status: 'prospect', segment: 'other', tax_id_type: 'none' }}
       onSubmit={async (v, id) => {
         const clean = blankToNull(v);
-        await action('save_account', { id, ...clean, tax_id_type: clean.tax_id ? clean.tax_id_type : 'none' });
+        await action('save_account', { id, ...clean, tax_id_type: clean.tax_id ? clean.tax_id_type : 'none', allow_duplicate: true });
         done(record ? 'Empresa atualizada' : 'Empresa criada');
         if (!record) navigateApp(`/empresas/${id}`);
       }}
@@ -149,7 +149,7 @@ export function ContactForm({ open, onClose, record }: Editing<ContactValues>) {
       onSubmit={async ({ account_id, ...v }, id) => {
         const clean = blankToNull(v);
         if (typeof clean.instagram_handle === 'string') clean.instagram_handle = clean.instagram_handle.replace(/^@+/, '') || null;
-        await action('save_contact', { id, ...clean });
+        await action('save_contact', { id, ...clean, allow_duplicate: true });
         if (account_id) await action('link_contact', { id: linkId, account_id, contact_id: id, role: 'other' });
         done(record ? 'Contato atualizado' : 'Contato criado');
         if (!record) navigateApp(`/contatos/${id}`);
@@ -406,7 +406,7 @@ export function AccountImport({ open, onClose }: { open: boolean; onClose: () =>
     for (const row of rows) {
       try {
         const { id, ...values } = row;
-        await action('save_account', { id, ...blankToNull(values) });
+        await action('save_account', { id, ...blankToNull(values), allow_duplicate: true });
       } catch (err) {
         failed.push(row);
         messages.push(`${row.legal_name}: ${friendlyError(err)}`);
