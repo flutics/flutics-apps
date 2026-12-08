@@ -105,7 +105,7 @@ export function WorkOrderPage({ id }: { id: string }) {
             pagination={false}
             rowKey="item_id"
             dataSource={matQ.rows}
-            scroll={{ x: 800 }}
+            scroll={{ x: 720 }}
             locale={{ emptyText: <EmptyState title="Sem material reservado ou consumido" description="Reservas e saídas de montagem do Estoque ligadas à linha do pedido aparecem aqui." /> }}
             columns={[
               { title: 'Item', key: 'i', render: (_: unknown, m) => (<><div style={{ fontWeight: 600 }}>{m.name}</div><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{m.sku}</div></>) },
@@ -183,7 +183,7 @@ function TimePanel({ w, rows, cost }: { w: WorkOrder; rows: TimeRow[]; cost: Ret
         pagination={false}
         rowKey="id"
         dataSource={rows}
-        scroll={{ x: 720 }}
+        scroll={{ x: 800 }}
         locale={{ emptyText: <EmptyState title="Sem horas apontadas" description="As horas de mão de obra e de máquina entram aqui com as taxas do momento." /> }}
         columns={[
           { title: 'Recurso', key: 'n', render: (_: unknown, t) => t.resource_name ?? t.resource_key },
