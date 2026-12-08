@@ -59,6 +59,7 @@ export const QUOTE_STATUS_LABEL: Record<string, string> = {
   sent: 'Enviado',
   accepted: 'Aceito',
   declined: 'Recusado',
+  revised: 'Revisado',
   expired: 'Expirado',
 };
 
@@ -107,7 +108,7 @@ export const ORDER_STATUS_TONE: Record<string, Tone> = {
   cancelled: 'danger',
 };
 
-export const QUOTE_STATUS_TONE: Record<string, Tone> = { draft: 'neutral', sent: 'info', accepted: 'success', declined: 'danger', expired: 'warning' };
+export const QUOTE_STATUS_TONE: Record<string, Tone> = { draft: 'neutral', sent: 'info', accepted: 'success', declined: 'danger', revised: 'neutral', expired: 'warning' };
 
 export const SOURCE_LABEL: Record<string, string> = {
   inbox: 'Inbox',
