@@ -99,6 +99,22 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
             )}
             {status === 'sent' && (
               <>
+                <Popconfirm
+                  title="Revisar este orçamento?"
+                  description="Cria um rascunho com os mesmos itens para você ajustar. O enviado fica guardado como histórico."
+                  okText="Criar revisão"
+                  cancelText="Voltar"
+                  onConfirm={() => {
+                    const newId = crypto.randomUUID();
+                    return runTask('revise_quote', async () => {
+                      await action('revise_quote', { quote_id: quoteId, new_id: newId });
+                      toast('Revisão criada em rascunho');
+                      navigateApp(`/orcamentos/${newId}`);
+                    });
+                  }}
+                >
+                  <Button loading={busy === 'revise_quote'}>Revisar</Button>
+                </Popconfirm>
                 <Popconfirm title="Marcar como recusado?" okText="Recusar" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={() => run('decline_quote', { quote_id: quoteId }, 'Orçamento recusado')}>
                   <Button danger loading={busy === 'decline_quote'}>
                     Recusado
@@ -165,6 +181,12 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
           />
         )}
         {status === 'declined' && lost && <Alert type="success" showIcon message="Negócio marcado como perdido" />}
+        {status === 'revised' && !!row.revised_by_id && (
+          <Alert type="info" showIcon message={<>Este orçamento foi revisado. A versão vigente é <Link to={`/orcamentos/${row.revised_by_id}`}>{String(row.revised_by_number)}</Link>.</>} />
+        )}
+        {!!row.revises_id && (
+          <Alert type="info" showIcon message={<>Revisão do orçamento <Link to={`/orcamentos/${row.revises_id}`}>{String(row.revises_number)}</Link>.</>} />
+        )}
         <Panel>
           <StatGrid min={150}>
             <Field label="Total">{formatMinor(Number(row.total_minor), currency)}</Field>

@@ -9,7 +9,7 @@ import { MetricStrip } from '../components/MetricStrip';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { formatDatePt } from '../utils/labels';
 
-type Bill = { id: string; supplier: string; document: string | null; category: string | null; due: string; amount_minor: number; paid_on: string | null };
+type Bill = { id: string; supplier: string; document: string | null; category: string | null; due: string; amount_minor: number; paid_on: string | null; receipt_reversed?: boolean };
 
 type Filter = 'open' | 'late' | 'week' | 'paid';
 
@@ -120,7 +120,7 @@ export function PayablesPage() {
             { title: 'Fornecedor', dataIndex: 'supplier' },
             { title: 'Documento', dataIndex: 'document', render: (d: string, r) => (<><div>{d}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.category}</div></>) },
             { title: 'Vencimento', dataIndex: 'due', render: (d: string) => formatDatePt(d) },
-            { title: 'Situação', key: 'st', render: (_: unknown, r) => { const s = situation(r, now); return <Pill tone={s.tone}>{s.label}</Pill>; } },
+            { title: 'Situação', key: 'st', render: (_: unknown, r) => { const s = situation(r, now); return <><Pill tone={s.tone}>{s.label}</Pill>{r.receipt_reversed && <div style={{ fontSize: 12, marginTop: 4 }}>Recebimento estornado: recupere o valor com o fornecedor</div>}</>; } },
             { title: 'Valor', dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
             {
               title: 'Ação',

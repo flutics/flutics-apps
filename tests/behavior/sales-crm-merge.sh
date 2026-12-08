@@ -11,7 +11,7 @@ K=$(uuid); D=$(uuid); A1=$(uuid); A2=$(uuid)
 act sales save_account "{\"id\":\"$A1\",\"legal_name\":\"Empresa Um $T\"}" >/dev/null
 act sales save_account "{\"id\":\"$A2\",\"legal_name\":\"Empresa Dois $T\"}" >/dev/null
 act sales save_contact "{\"id\":\"$K\",\"full_name\":\"Duplo Contato $T\",\"email\":\"duplo.$T@example.test\",\"job_title\":\"Compradora\"}" >/dev/null
-act sales save_contact "{\"id\":\"$D\",\"full_name\":\"DUPLO contato $T\",\"email\":\"duplo.$T@example.test\",\"phone\":\"(54) 97766-${T: -4}\",\"instagram_handle\":\"duplo_$T\"}" >/dev/null
+act sales save_contact "{\"id\":\"$D\",\"allow_duplicate\":true,\"full_name\":\"DUPLO contato $T\",\"email\":\"duplo.$T@example.test\",\"phone\":\"(54) 97766-${T: -4}\",\"instagram_handle\":\"duplo_$T\"}" >/dev/null
 act sales link_contact "{\"id\":\"$(uuid)\",\"account_id\":\"$A1\",\"contact_id\":\"$K\"}" >/dev/null
 act sales link_contact "{\"id\":\"$(uuid)\",\"account_id\":\"$A1\",\"contact_id\":\"$D\",\"is_primary\":true}" >/dev/null
 act sales link_contact "{\"id\":\"$(uuid)\",\"account_id\":\"$A2\",\"contact_id\":\"$D\",\"role\":\"finance\"}" >/dev/null
@@ -33,7 +33,7 @@ expect "the pair is gone from the finder" "$(pairs contact_duplicate_pairs "$K" 
 # ---- companies
 KA=$(uuid); DA=$(uuid); C1=$(uuid); Q=$(uuid); O=$(uuid)
 act sales save_account "{\"id\":\"$KA\",\"legal_name\":\"Casa Gêmea $T Ltda\",\"status\":\"prospect\"}" >/dev/null
-act sales save_account "{\"id\":\"$DA\",\"legal_name\":\"CASA GEMEA $T\",\"trade_name\":\"Gêmea $T\",\"tax_id_type\":\"cnpj\",\"tax_id\":\"55.${T: -3}.${T:0:3}/0001-0${T: -1}\",\"payment_terms\":\"28 dias\",\"status\":\"active\"}" >/dev/null
+act sales save_account "{\"id\":\"$DA\",\"allow_duplicate\":true,\"legal_name\":\"CASA GEMEA $T\",\"trade_name\":\"Gêmea $T\",\"tax_id_type\":\"cnpj\",\"tax_id\":\"55.${T: -3}.${T:0:3}/0001-0${T: -1}\",\"payment_terms\":\"28 dias\",\"status\":\"active\"}" >/dev/null
 act sales save_contact "{\"id\":\"$C1\",\"full_name\":\"Contato Gêmeo $T\"}" >/dev/null
 act sales link_contact "{\"id\":\"$(uuid)\",\"account_id\":\"$KA\",\"contact_id\":\"$C1\"}" >/dev/null
 act sales link_contact "{\"id\":\"$(uuid)\",\"account_id\":\"$DA\",\"contact_id\":\"$C1\",\"is_primary\":true}" >/dev/null

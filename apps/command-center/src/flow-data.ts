@@ -39,6 +39,7 @@ export const SUBS: Sub[] = [
   s('s10', 'shipping.shipment_delivered.v1', 'Expedição', 'Vendas', 'mark_delivered_v1', 'Move o pedido para entregue.', 81, 0, 0, 'há 1 h'),
   s('s11', 'shipping.shipment_delivered.v1', 'Expedição', 'Faturamento', 'release_invoice_v1', 'Libera o faturamento.', 81, 2, 0, 'há 1 h', { on: false }),
   s('s12', 'billing.invoice_paid.v1', 'Faturamento', 'Vendas', 'close_order_v1', 'Encerra o pedido.', 64, 0, 0, 'há 22 min'),
+  s('s13', 'billing.order_payment_changed.v1', 'Faturamento', 'Vendas', 'set_order_payment_v1', 'Guarda o total pago do pedido.', 0, 0, 0, 'nunca'),
 ];
 
 export function subStatus(x: Sub): { status: Status; label: string } {
