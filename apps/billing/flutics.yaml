@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.4.1
+version: 0.5.0
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -755,7 +755,25 @@ tables:
       update: "has_group('finance') or has_group('ops-admin')"
       delete: "has_group('finance')"
 
+links:
+  invoice: "/faturas/{id}"
+  client: "/clientes/{id}"
+search:
+  query: search_all
+
 queries:
+  - id: search_all
+    description: Busca única do workspace (Flutics Search); roda como a pessoa, então as regras de acesso valem.
+    sql: |
+      select * from (
+        (select 'invoice' as type, i.id::text as id, i.number as title, coalesce(c.trade_name, c.legal_name) as subtitle from invoices i join clients c on c.id = i.client_id and c.deleted_at is null where i.deleted_at is null and (i.number ilike '%'||:q||'%' or coalesce(i.sales_order_number,'') ilike '%'||:q||'%' or c.legal_name ilike '%'||:q||'%' or coalesce(c.trade_name,'') ilike '%'||:q||'%') limit 10)
+      union all
+        (select 'client', c.id::text, coalesce(c.trade_name, c.legal_name), c.legal_name from clients c where c.deleted_at is null and (c.legal_name ilike '%'||:q||'%' or coalesce(c.trade_name,'') ilike '%'||:q||'%' or coalesce(c.tax_id,'') ilike '%'||:q||'%') limit 10)
+      ) r order by r.title, r.id limit 10
+    args:
+      q: { type: text, required: true, max_length: 120, description: Texto buscado. }
+    rate_limit: 120/min
+
   - id: can_seed
     description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
     sql: select has_group('ops-admin') as admin

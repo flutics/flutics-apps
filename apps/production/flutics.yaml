@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.2.1
+version: 0.3.0
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -393,7 +393,22 @@ tables:
     hooks:
       - "select {schema}.production_seed_if_empty()"
 
+links:
+  work_order: "/orders/{id}"
+search:
+  query: search_all
+
 queries:
+  - id: search_all
+    description: Busca única do workspace (Flutics Search); roda como a pessoa, então as regras de acesso valem.
+    sql: |
+      select * from (
+        (select 'work_order' as type, t.id::text as id, coalesce(t.number, t.title) as title, t.title as subtitle from work_orders t where t.deleted_at is null and (t.title ilike '%'||:q||'%' or coalesce(t.number,'') ilike '%'||:q||'%' or coalesce(t.subtitle,'') ilike '%'||:q||'%') limit 10)
+      ) r order by r.title, r.id limit 10
+    args:
+      q: { type: text, required: true, max_length: 120, description: Texto buscado. }
+    rate_limit: 120/min
+
   - id: can_seed
     description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
     sql: select has_group('ops-admin') as admin
