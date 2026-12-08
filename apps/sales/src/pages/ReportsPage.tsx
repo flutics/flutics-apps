@@ -88,7 +88,7 @@ function ProfitPanel() {
             )}
           />
           <div style={{ fontSize: 12, padding: '8px 16px 12px' }}>
-            Últimos 12 meses, atualizado sozinho a cada 30 minutos. CAC é o investimento de marketing rateado pela receita. Mão de obra e produção ainda não entram no lucro.
+            Últimos 12 meses; vendas e margem atualizam a cada 30 minutos, CAC e custos fixos são rateados automaticamente só no mês atual e no anterior. CAC é o investimento de marketing rateado pela receita. Mão de obra e produção ainda não entram no lucro.
           </div>
         </>
       )}

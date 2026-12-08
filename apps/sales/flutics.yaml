@@ -2380,9 +2380,11 @@ queries:
       paid as (
         select o.owner, sum(o.subtotal_minor - o.discount_minor)::bigint as paid_minor
         from sales_orders o
-        left join order_payments pay on pay.sales_order_id = o.id and pay.deleted_at is null, m
+        join order_payments pay on pay.sales_order_id = o.id and pay.deleted_at is null, m
+        -- only finance-recorded payments count: a rep can close an order without paying it
         where o.deleted_at is null and o.status <> 'cancelled'
-          and date_trunc('month', coalesce(o.paid_at, case when o.subtotal_minor - o.discount_minor > 0 and coalesce(pay.paid_minor, 0) >= o.subtotal_minor - o.discount_minor then pay.paid_at end) at time zone 'America/Sao_Paulo')::date = m.month
+          and o.subtotal_minor - o.discount_minor > 0 and pay.paid_minor >= o.subtotal_minor - o.discount_minor
+          and date_trunc('month', pay.paid_at at time zone 'America/Sao_Paulo')::date = m.month
         group by o.owner
       )
       select r.owner, r.id as rate_id, r.rate_bp, coalesce(p.paid_minor, 0)::bigint as paid_minor,

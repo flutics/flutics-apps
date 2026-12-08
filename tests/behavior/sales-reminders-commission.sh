@@ -45,10 +45,10 @@ expect "an unpaid order brings no commission" "$(( $(row | cut -d/ -f1) - PAID0 
 act sales set_order_payment_v1 "{\"order_id\":\"$O\",\"paid_minor\":20000,\"paid_at\":\"$(date -u +%FT%T)Z\",\"payments\":1}" >/dev/null
 expect "a paid order counts at its net total" "$(( $(row | cut -d/ -f1) - PAID0 ))" "20000"
 COM0=$(( $(row | cut -d/ -f2) ))
-expect "the commission is 2.5% of everything paid" "$COM0" "$(( (PAID0 + 20000) * 250 / 10000 ))"
+expect "the commission is 2.5% of everything paid" "$COM0" "$(( ((PAID0 + 20000) * 250 + 5000) / 10000 ))"
 expect "a rate over 100% is refused" "$(act sales save_commission_rate "{\"id\":\"$(uuid)\",\"owner\":\"$ME\",\"rate_bp\":10001}" >/dev/null 2>&1 && echo accepted || echo refused)" "refused"
 expect "a second rate for the same person is refused" "$(act sales save_commission_rate "{\"id\":\"$(uuid)\",\"owner\":\"$ME\",\"rate_bp\":100}" >/dev/null 2>&1 && echo accepted || echo refused)" "refused"
-expect "last month shows none of it" "$(qry sales commission_month "{\"month\":\"$(date -d "$(date +%Y-%m-01) -1 month" +%F)\"}" | jq -r "select(.owner==\"$ME\")|.paid_minor")" "0"
+expect "last month shows none of it" "$(qry sales commission_month "{\"month\":\"$(TZ=America/Sao_Paulo date -d "$(TZ=America/Sao_Paulo date +%Y-%m-01) -1 month" +%F)\"}" | jq -r "select(.owner==\"$ME\")|.paid_minor")" "0"
 # Privacy: casey (finance, no sales group, not the owner) sees none of the reminders or rates.
 MYREM=$(qry sales reminders_list '{"limit":200}' | wc -l | tr -d ' ')
 MYRATE=$(qry sales commission_month | wc -l | tr -d ' ')
