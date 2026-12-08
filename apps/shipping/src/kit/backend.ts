@@ -41,8 +41,9 @@ export interface Board {
   patch: (id: string, p: Partial<Item>) => unknown;
 }
 
-export function useBoard<Row>(api: BoardApi<Row>) {
-  const q = useQuery<Row>(api.list, api.listArgs ?? {});
+export function useBoard<Row>(api: BoardApi<Row>, focusId?: string) {
+  // focusId (a deep link) makes the list return that record on the first page even when the board is full.
+  const q = useQuery<Row>(api.list, { ...api.listArgs, focus_id: focusId });
   const me = useUser();
   const { refetch } = q;
   const items = useMemo(() => q.rows.map(api.toItem), [q.rows, api]);
