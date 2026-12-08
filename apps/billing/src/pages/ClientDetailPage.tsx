@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Typography } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { navigateApp, useQuery } from '@flutics/sdk';
-import { queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { openRecordTab, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { ClientForm, InvoiceForm } from '../components/forms';
 import { InvoiceTable, type InvoiceRow } from '../components/InvoiceTable';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid } from '../components/ui';
@@ -48,6 +48,11 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
             <Field label="E-mail">{c.email ?? '—'}</Field>
             <Field label="Telefone">{c.phone ?? '—'}</Field>
             <Field label="Pagamento">{c.payment_terms ?? '—'}</Field>
+            {c.sales_account_id && (
+              <Field label="Empresa em Vendas">
+                <Typography.Link onClick={() => openRecordTab('sales', 'account', c.sales_account_id!)}>Abrir empresa</Typography.Link>
+              </Field>
+            )}
           </StatGrid>
           {c.notes && (
             <Typography.Paragraph type="secondary" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>

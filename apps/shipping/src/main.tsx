@@ -95,7 +95,7 @@ export default function ShippingApp() {
               )}
             </>
           )}
-          {current === '/shipments' && <Collection store={store} config={config} noun={NOUN} phone={phone} doneStage="entregue" extra={(i) => (isOwnFleet(i) ? <TrackingTimeline item={i} /> : <CarrierFields row={rows.find((r) => r.id === i.id)} refetch={store.refetch} />)} />}
+          {current === '/shipments' && <Collection initialOpen={path.match(/^\/shipments\/([^/]+)/)?.[1]} store={store} config={config} noun={NOUN} phone={phone} doneStage="entregue" extra={(i) => (isOwnFleet(i) ? <TrackingTimeline item={i} /> : <CarrierFields row={rows.find((r) => r.id === i.id)} refetch={store.refetch} />)} />}
           {current === '/deliveries' && <Deliveries rows={mine.rows} reload={reload} />}
           {current === '/analytics' && (
             <>

@@ -91,16 +91,16 @@ function Due({ date, done }: { date?: string; done?: boolean }) {
 
 export interface Noun { one: string; many: string; add: string; amount?: string }
 
-export function Collection({ store, config, noun, phone, doneStage, extra, onOpen, initialView = 'board' }: {
+export function Collection({ store, config, noun, phone, doneStage, extra, onOpen, initialOpen, initialView = 'board' }: {
   store: Board; config: Config; noun: Noun; phone: boolean; doneStage?: string; initialView?: 'board' | 'list';
-  extra?: (item: Item) => ReactNode; onOpen?: (item: Item | null) => void;
+  extra?: (item: Item) => ReactNode; onOpen?: (item: Item | null) => void; initialOpen?: string;
 }) {
   const { items, move, add, patch, people } = store;
   const owners = useMemo(() => people.map((p) => p.name), [people]);
   const [view, setView] = useState<'board' | 'list'>(initialView);
   const [q, setQ] = useState('');
   const [owner, setOwner] = useState<string | undefined>();
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
   const [creating, setCreating] = useState(false);
   const [overStage, setOverStage] = useState<string | null>(null);
   const stages = config.stages;

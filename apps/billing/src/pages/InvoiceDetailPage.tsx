@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Popconfirm, Table, Typography } from 'antd';
 import { DollarOutlined } from '@ant-design/icons';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
-import { openApp, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
+import { openApp, openRecordTab, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
 import { PaymentForm } from '../components/forms';
 import { InstallmentStatusChip, InvoiceStatusChip } from '../components/InvoiceStatusChip';
 import { PaymentsTable, type PayRow } from '../components/PaymentsTable';
@@ -96,7 +96,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             <Field label="Emitida">{formatDatePt(inv.issued_at)}</Field>
             {inv.sales_order_number && (
               <Field label="Pedido">
-                {inv.sales_order_id ? <Typography.Link onClick={() => openApp('sales', `/pedidos/${inv.sales_order_id}`)}>{inv.sales_order_number}</Typography.Link> : inv.sales_order_number}
+                {inv.sales_order_id ? <Typography.Link onClick={() => openRecordTab('sales', 'order', inv.sales_order_id!)}>{inv.sales_order_number}</Typography.Link> : inv.sales_order_number}
               </Field>
             )}
           </StatGrid>
