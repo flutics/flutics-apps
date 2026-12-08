@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.4.1
+version: 0.4.2
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -173,6 +173,7 @@ tables:
           v_buy_item uuid := 'a1010000-0000-4000-8000-000000000099';
           v_qnum text; v_pv_draft text; v_pv_conf text;
         begin
+          perform set_config('sales.dup_ok', '1', true);
           -- Idempotent: the demo company already exists, so a rerun adds nothing.
           if exists (select 1 from {schema}.activities where subject = 'Visita técnica lobby' and deleted_at is null) then return true; end if;
           insert into {schema}.settings (singleton, currency, locale, timezone, quote_validity_days)
@@ -335,8 +336,26 @@ tables:
       status: { type: enum, values: [prospect, active, inactive], default: active }
       payment_terms: { type: text, max_length: 120 }
       notes: { type: text, max_length: 4000 }
+      allow_duplicate: { type: boolean, default: false }
     indexes: [[segment, status], [owner]]
     hooks:
+      - |
+        -- An exact duplicate (same tax id or company name) is refused unless the caller says it knows (allow_duplicate, never stored; the screens warn first).
+        -- Server-side paths that already matched on their own (seed, lead conversion, import) set sales.dup_ok for the transaction.
+        create or replace function {schema}.trg_account_exact_dup() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_ok boolean := new.allow_duplicate or coalesce(current_setting('sales.dup_ok', true), '') = '1';
+        begin
+        new.allow_duplicate := false;
+        if v_ok or (tg_op = 'UPDATE' and new.legal_name is not distinct from old.legal_name and new.trade_name is not distinct from old.trade_name and new.tax_id is not distinct from old.tax_id) then
+          return new;
+        end if;
+        if exists (select 1 from {schema}.sales_account_matches(new.legal_name, new.trade_name, new.tax_id, new.id)) then
+          raise exception 'Já existe uma empresa com o mesmo documento ou nome.';
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_account_exact_dup on {schema}.accounts;
+        create trigger trg_account_exact_dup before insert or update on {schema}.accounts for each row execute function {schema}.trg_account_exact_dup();
       - "update {schema}.settings set sample_at = (select created_at from {schema}.accounts where legal_name = 'Hotel Serra Azul Ltda' and deleted_at is null limit 1) where sample_at is null and demo_mode and deleted_at is null"
       - "create unique index if not exists accounts_tax_uq on {schema}.accounts (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
     rls:
@@ -370,8 +389,25 @@ tables:
       owner: { type: user, default: $user_id }
       marketing_opt_in: { type: boolean, default: false }
       source_key: { type: text, max_length: 200 }
+      allow_duplicate: { type: boolean, default: false }
     indexes: [[email], [owner]]
     hooks:
+      - |
+        -- Same rule as accounts: an exact duplicate (same e-mail) is refused unless allow_duplicate or sales.dup_ok says it was reviewed.
+        create or replace function {schema}.trg_contact_exact_dup() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_ok boolean := new.allow_duplicate or coalesce(current_setting('sales.dup_ok', true), '') = '1';
+        begin
+        new.allow_duplicate := false;
+        if v_ok or nullif(lower(trim(new.email)), '') is null or (tg_op = 'UPDATE' and new.email is not distinct from old.email) then
+          return new;
+        end if;
+        if exists (select 1 from {schema}.contacts c where c.deleted_at is null and c.id is distinct from new.id and lower(trim(c.email)) = lower(trim(new.email))) then
+          raise exception 'Já existe um contato com este e-mail.';
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_contact_exact_dup on {schema}.contacts;
+        create trigger trg_contact_exact_dup before insert or update on {schema}.contacts for each row execute function {schema}.trg_contact_exact_dup();
       - "create unique index if not exists contacts_instagram_uq on {schema}.contacts (instagram_handle) where instagram_handle is not null and deleted_at is null"
       - "create unique index if not exists contacts_facebook_uq on {schema}.contacts (facebook_id) where facebook_id is not null and deleted_at is null"
       - "create unique index if not exists contacts_source_key_uq on {schema}.contacts (source_key) where source_key is not null and deleted_at is null"
@@ -488,6 +524,7 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $conv$
         declare v_l record; v_acc uuid; v_con uuid; v_opp uuid;
         begin
+          perform set_config('sales.dup_ok', '1', true);
           select * into v_l from {schema}.leads where id = p_lead and deleted_at is null for update;
           if not found then return false; end if;
           if v_l.status = 'converted' then return true; end if;
@@ -569,7 +606,9 @@ tables:
       account_id: { type: ref, table: accounts, required: true }
       contact_id: { type: ref, table: contacts, on_delete: "set null" }
       opportunity_id: { type: ref, table: opportunities, on_delete: "set null" }
-      status: { type: enum, values: [draft, sent, accepted, declined], default: draft }
+      status: { type: enum, values: [draft, sent, accepted, declined, revised], default: draft }
+      revision: { type: int, default: 1, min: 1 }
+      revises_id: { type: ref, table: quotes, on_delete: "set null" }
       valid_until: { type: date }
       currency: { type: text, default: BRL, max_length: 3 }
       subtotal_minor: { type: bigint, default: 0, min: 0 }
@@ -1174,6 +1213,7 @@ tables:
         declare r jsonb; v jsonb; d text; m record; v_line int; v_id uuid; v_acc uuid;
           n_c int := 0; n_u int := 0; n_s int := 0; n_f int := 0; v_det jsonb := '[]'; v_status text;
         begin
+          perform set_config('sales.dup_ok', '1', true);
           if exists (select 1 from {schema}.crm_imports where id = p_import) then return true; end if;
           if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 or jsonb_array_length(p_rows) > 1000 then return false; end if;
           for r in select * from jsonb_array_elements(p_rows) loop
@@ -1230,6 +1270,7 @@ tables:
         declare r jsonb; v jsonb; d text; m record; v_line int; v_id uuid; v_tax text; v_type text; v_seg text;
           n_c int := 0; n_u int := 0; n_s int := 0; n_f int := 0; v_det jsonb := '[]'; v_status text;
         begin
+          perform set_config('sales.dup_ok', '1', true);
           if exists (select 1 from {schema}.crm_imports where id = p_import) then return true; end if;
           if p_rows is null or jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 or jsonb_array_length(p_rows) > 1000 then return false; end if;
           for r in select * from jsonb_array_elements(p_rows) loop
@@ -1374,6 +1415,29 @@ tables:
           values (p_keep, 'note', 'Empresas mescladas', 'Incorporou a empresa "' || d.legal_name || '"' || coalesce(' (' || nullif(d.tax_id, '') || ')', ''), now(), flutics_rt.current_user_id());
           return true;
         end; $mg$;
+        -- Revising a sent quote: the sent one stays as history (status revised), a draft copy with its lines becomes the next revision.
+        -- Repeating the call with the same new id is harmless.
+        create or replace function {schema}.sales_revise_quote(p_old uuid, p_new uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rv$
+        declare o record; v_rev int;
+        begin
+          if p_new is null then return false; end if;
+          if exists (select 1 from {schema}.quotes where id = p_new) then
+            return exists (select 1 from {schema}.quotes where id = p_new and revises_id = p_old);
+          end if;
+          select * into o from {schema}.quotes where id = p_old and deleted_at is null for update;
+          if not found or o.status <> 'sent' then return false; end if;
+          v_rev := o.revision + 1;
+          insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, currency, discount_minor, tax_minor, notes, owner, revision, revises_id)
+          values (p_new, split_part(o.number, '-R', 1) || '-R' || v_rev, o.account_id, o.contact_id, o.opportunity_id, 'draft', o.currency, o.discount_minor, o.tax_minor, o.notes, o.owner, v_rev, p_old);
+          insert into {schema}.quote_lines (quote_id, line_no, product_id, description, qty, uom, unit_price_minor, discount_bp, tax_minor)
+          select p_new, line_no, product_id, description, qty, uom, unit_price_minor, discount_bp, tax_minor
+          from {schema}.quote_lines where quote_id = p_old and deleted_at is null;
+          update {schema}.quotes set status = 'revised' where id = p_old;
+          insert into {schema}.activities (account_id, contact_id, opportunity_id, kind, subject, notes, done_at, owner)
+          values (o.account_id, o.contact_id, o.opportunity_id, 'note', 'Orçamento revisado', 'O orçamento ' || o.number || ' deu lugar à revisão ' || split_part(o.number, '-R', 1) || '-R' || v_rev, now(), flutics_rt.current_user_id());
+          return true;
+        end; $rv$;
         create or replace function {schema}.sales_renew_quote(p_quote uuid, p_until date) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rq$
         begin
@@ -1905,7 +1969,10 @@ queries:
     description: Cabeçalho de orçamento.
     sql: |
       select q.*, a.legal_name as account_name, c.full_name as contact_name, o.stage as opportunity_stage,
-             (q.status = 'sent' and q.valid_until < sales_today()) as expired
+             (q.status = 'sent' and q.valid_until < sales_today()) as expired,
+             (select p.number from quotes p where p.id = q.revises_id) as revises_number,
+             (select n.id from quotes n where n.revises_id = q.id and n.deleted_at is null limit 1) as revised_by_id,
+             (select n.number from quotes n where n.revises_id = q.id and n.deleted_at is null limit 1) as revised_by_number
       from quotes q
       join accounts a on a.id = q.account_id
       left join contacts c on c.id = q.contact_id
@@ -2094,7 +2161,7 @@ queries:
              count(*) filter (where q.status = 'accepted')::int as accepted,
              count(*) filter (where (q.status = 'accepted' and exists (select 1 from sales_orders o where o.quote_id = q.id and o.deleted_at is null and o.status not in ('draft', 'cancelled'))))::int as ordered
       from quotes q
-      where q.deleted_at is null and (q.created_at at time zone 'America/Sao_Paulo') >= date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) - interval '5 months'
+      where q.deleted_at is null and q.status <> 'revised' and (q.created_at at time zone 'America/Sao_Paulo') >= date_trunc('month', (now() at time zone 'America/Sao_Paulo')::date) - interval '5 months'
     rate_limit: 60/min
 
   - id: reports_by_owner
@@ -2565,6 +2632,7 @@ actions:
       status: { optional: true, description: Status. }
       payment_terms: { optional: true, description: Condições de pagamento. }
       notes: { optional: true, description: Observações. }
+      allow_duplicate: { optional: true, description: "true confirma criar mesmo com empresa de mesmo documento ou nome (sem isso, é recusado)." }
     rate_limit: 300/min
 
   - id: save_contact
@@ -2582,6 +2650,7 @@ actions:
       instagram_handle: { optional: true, description: Instagram. }
       whatsapp: { optional: true, description: WhatsApp. }
       marketing_opt_in: { optional: true, description: Opt-in de marketing. }
+      allow_duplicate: { optional: true, description: "true confirma criar mesmo com contato de mesmo e-mail (sem isso, é recusado)." }
     rate_limit: 60/min
 
   - id: link_contact
@@ -2705,6 +2774,7 @@ actions:
           email: ":email"
           phone: ":phone"
           source_key: ":source_key"
+          allow_duplicate: "true"
     rate_limit: 60/min
 
   - id: create_opportunity_v1
@@ -3128,6 +3198,19 @@ actions:
         table: activities
         where: "id = :id"
     rate_limit: 60/min
+
+  - id: revise_quote
+    description: Revisa um orçamento enviado. Cria um rascunho (revisão seguinte) com as mesmas linhas e mantém o enviado como histórico.
+    kind: transaction
+    require: sales
+    args:
+      quote_id: { type: uuid, required: true, description: Orçamento enviado a revisar. }
+      new_id: { type: uuid, required: true, description: "Id da nova revisão; informe um UUID novo (repetir o mesmo id não duplica)." }
+    assertions:
+      - id: revised
+        sql: "select sales_revise_quote(:quote_id, :new_id)"
+        error: { code: NOT_REVISABLE, message: Só orçamentos enviados podem ser revisados. }
+    rate_limit: 30/min
 
   - id: renew_quote
     description: Renova a validade de um orçamento enviado (a nova data não pode estar no passado) e registra uma nota.

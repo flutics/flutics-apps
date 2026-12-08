@@ -32,4 +32,19 @@ act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$RES\",\"to_loc
 act inventory reserve_for_order_v1 "{\"sales_order_id\":\"$(uuid)\",\"revision\":1,\"source_key\":\"cnt-$T\",\"payload\":[{\"item_id\":\"$RES\",\"qty\":8,\"sales_order_line_id\":\"$(uuid)\",\"order_number\":\"CNT-$T\"}]}" >/dev/null
 refused "a count below the reserved quantity is refused" sheet "[{\"item_id\":\"$RES\",\"qty\":2}]"
 expect "the reserved item kept its stock" "$(onhand CR)" "10"
+# Lot-tracked balances are counted per lot. No action creates a lot, so the test inserts one directly (needs FLUTICS_PSQL).
+if [[ -n ${FLUTICS_PSQL:-} ]]; then
+  SCHEMA=$($FLUTICS_PSQL -Atc "select schema_name from flutics.apps where slug='inventory'")
+  LOT=$(mk "CL-$T")
+  LID=$(uuid)
+  $FLUTICS_PSQL -qc "insert into $SCHEMA.lots (id, item_id, lot_code) values ('$LID', '$LOT', 'L1-$T'), (gen_random_uuid(), '$LOT', 'L2-$T')" >/dev/null
+  for code in L1 L2; do act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$LOT\",\"to_location_id\":\"$LOC\",\"lot_id\":\"$($FLUTICS_PSQL -Atc "select id from $SCHEMA.lots where lot_code='$code-$T'")\",\"qty\":5,\"client_ref\":\"$(uuid)\"}" >/dev/null; done
+  lotrows() { qry inventory count_sheet_lines "{\"location_id\":\"$LOC\",\"q\":\"CL-$T\"}" | jq -r '"\(.lot_key)=\(.on_hand|tonumber)"' | tr '\n' ' '; }
+  expect "the sheet lists one row per lot" "$(lotrows)" "L1-$T=5 L2-$T=5 "
+  sheet "[{\"item_id\":\"$LOT\",\"lot_key\":\"L1-$T\",\"qty\":3},{\"item_id\":\"$LOT\",\"lot_key\":\"L2-$T\",\"qty\":0}]" >/dev/null
+  expect "a lot is counted on its own balance and a zeroed lot leaves the sheet" "$(lotrows)" "L1-$T=3 "
+  refused "an unknown lot refuses the sheet" sheet "[{\"item_id\":\"$LOT\",\"lot_key\":\"nope-$T\",\"qty\":1}]"
+else
+  echo "skip: lot counts need FLUTICS_PSQL"
+fi
 finish
