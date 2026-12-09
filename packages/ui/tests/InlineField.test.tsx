@@ -102,4 +102,15 @@ describe('InlineField', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Ativo' }));
     expect(onSave).toHaveBeenCalledWith(true);
   });
+
+  it('saves every boolean toggle, not just the first', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    render(<InlineField kind="boolean" label="Ativo" value={false} onSave={onSave} />);
+    const sw = screen.getByRole('switch', { name: 'Ativo' });
+    fireEvent.click(sw);
+    await waitFor(() => expect(sw.getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(sw);
+    expect(onSave).toHaveBeenCalledTimes(2);
+    expect(onSave).toHaveBeenLastCalledWith(false);
+  });
 });

@@ -9,7 +9,7 @@ type Option = { value: string; label: ReactNode };
 
 type Typed =
   | { kind: 'text'; value: string | null; onSave: (v: string | null) => Promise<unknown>; maxLength?: number; required?: boolean; /** Textarea: Enter adds a line, Ctrl/Cmd+Enter or blur saves. */ multiline?: boolean }
-  | { kind: 'number'; value: number | null; onSave: (v: number | null) => Promise<unknown>; min?: number; suffix?: string; required?: boolean }
+  | { kind: 'number'; value: number | null; onSave: (v: number | null) => Promise<unknown>; min?: number; max?: number; integer?: boolean; suffix?: string; required?: boolean }
   /** Value in minor units (centavos). */
   | { kind: 'money'; value: number | null; onSave: (v: number | null) => Promise<unknown>; currency?: string; required?: boolean }
   /** Value as `YYYY-MM-DD`. */
@@ -77,7 +77,9 @@ export function InlineField(props: InlineFieldProps) {
   const multi = props.kind === 'text' && props.multiline;
   const box: CSSProperties = { textAlign: align, minHeight: 24, minWidth: MIN_WIDTH[props.kind], ...(multi && { whiteSpace: 'pre-wrap', display: 'block', width: '100%' }) };
 
+  const latest = useRef(0);
   const start = () => {
+    if (saving) return;
     width.current = viewRef.current?.getBoundingClientRect().width ?? 0;
     draft.current = current;
     settled.current = false;
@@ -86,7 +88,11 @@ export function InlineField(props: InlineFieldProps) {
   const close = () => {
     setEditing(false);
     // Keep focus in the row for keyboard users once the editor unmounts.
-    requestAnimationFrame(() => viewRef.current?.focus());
+    // Skip when focus already moved on (blur by click/Tab), or we'd steal it back.
+    requestAnimationFrame(() => {
+      const a = document.activeElement;
+      if (!a || a === document.body) viewRef.current?.focus();
+    });
   };
   const commit = (next: unknown) => {
     if (settled.current) return;
@@ -99,12 +105,14 @@ export function InlineField(props: InlineFieldProps) {
     setShown({ v: empty(value) ? null : value });
     setSaving(true);
     close();
+    const id = ++latest.current;
     save(empty(value) ? null : value)
       .catch((err) => {
+        if (id !== latest.current) return;
         setShown(null);
         toast(friendlyError(err), 'error');
       })
-      .finally(() => setSaving(false));
+      .finally(() => id === latest.current && setSaving(false));
   };
   const cancel = () => {
     settled.current = true;
@@ -118,7 +126,7 @@ export function InlineField(props: InlineFieldProps) {
   };
 
   if (props.kind === 'boolean') {
-    return <Switch size="small" checked={Boolean(current)} loading={saving} disabled={readOnly} aria-label={label} onClick={(_, e) => e.stopPropagation()} onChange={(v) => commit(v)} />;
+    return <Switch size="small" checked={Boolean(current)} loading={saving} disabled={readOnly} aria-label={label} onClick={(_, e) => e.stopPropagation()} onChange={(v) => { settled.current = false; commit(v); }} />;
   }
 
   if (readOnly) return <span style={{ ...box, display: 'inline-block', padding: '0 7px' }}>{text ?? placeholder}</span>;
@@ -147,14 +155,14 @@ export function InlineField(props: InlineFieldProps) {
   switch (props.kind) {
     case 'text':
       editor = props.multiline ? (
-        <Input.TextArea {...common} autoSize={{ minRows: 3, maxRows: 12 }} defaultValue={props.value ?? ''} maxLength={props.maxLength} onChange={(e) => (draft.current = e.target.value)} onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && commit(draft.current)} onBlur={() => commit(draft.current)} />
-      ) : <Input {...common} defaultValue={props.value ?? ''} maxLength={props.maxLength} onChange={(e) => (draft.current = e.target.value)} onPressEnter={() => commit(draft.current)} onBlur={() => commit(draft.current)} />;
+        <Input.TextArea {...common} autoSize={{ minRows: 3, maxRows: 12 }} defaultValue={(current as string | null) ?? ''} maxLength={props.maxLength} onChange={(e) => (draft.current = e.target.value)} onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && commit(draft.current)} onBlur={() => commit(draft.current)} />
+      ) : <Input {...common} defaultValue={(current as string | null) ?? ''} maxLength={props.maxLength} onChange={(e) => (draft.current = e.target.value)} onPressEnter={() => commit(draft.current)} onBlur={() => commit(draft.current)} />;
       break;
     case 'number':
-      editor = <InputNumber<number> {...common} controls={false} min={props.min ?? 0} decimalSeparator="," defaultValue={props.value ?? undefined} onChange={(v) => (draft.current = v)} onPressEnter={() => commit(draft.current)} onBlur={() => commit(draft.current)} />;
+      editor = <InputNumber<number> {...common} controls={false} min={props.min ?? 0} max={props.max} precision={props.integer ? 0 : undefined} decimalSeparator="," defaultValue={(current as number | null) ?? undefined} onChange={(v) => (draft.current = v)} onPressEnter={() => commit(draft.current)} onBlur={() => commit(draft.current)} />;
       break;
     case 'money':
-      editor = <MoneyInput {...common} controls={false} currency={props.currency} value={props.value ?? undefined} onChange={(v) => (draft.current = v)} onPressEnter={() => commit(draft.current)} onBlur={() => commit(draft.current)} />;
+      editor = <MoneyInput {...common} controls={false} currency={props.currency} value={(current as number | null) ?? undefined} onChange={(v) => (draft.current = v)} onPressEnter={() => commit(draft.current)} onBlur={() => commit(draft.current)} />;
       break;
     case 'date':
       editor = (
@@ -163,7 +171,7 @@ export function InlineField(props: InlineFieldProps) {
           open
           format="DD/MM/YYYY"
           allowClear={!props.required}
-          defaultValue={props.value ? dayjs(props.value) : null}
+          defaultValue={current ? dayjs(current as string) : null}
           onChange={(d) => commit(d ? d.format('YYYY-MM-DD') : null)}
           onOpenChange={(o) => !o && cancel()}
         />
@@ -178,7 +186,7 @@ export function InlineField(props: InlineFieldProps) {
           optionFilterProp="label"
           allowClear={props.allowClear}
           options={props.options as never}
-          defaultValue={props.value ?? undefined}
+          defaultValue={(current as string | null) ?? undefined}
           onChange={(v) => commit(v ?? null)}
           onBlur={cancel}
         />

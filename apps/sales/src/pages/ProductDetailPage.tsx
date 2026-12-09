@@ -48,9 +48,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           <StatGrid min={150}>
             <Field label="Preço de lista"><InlineField kind="money" label="Preço de lista" required currency={String(row.currency ?? 'BRL')} value={Number(row.list_price_minor)} onSave={save('list_price_minor')} /></Field>
             <Field label="Obtenção"><InlineField kind="select" label="Obtenção" value={String(row.make_policy)} options={options(MAKE_POLICY_LABEL)} onSave={save('make_policy')} /></Field>
-            <Field label="Família"><InlineField kind="text" label="Família" maxLength={120} value={(row.family as string | null) ?? null} onSave={save('family')} /></Field>
-            <Field label="Acabamento"><InlineField kind="text" label="Acabamento" maxLength={120} value={(row.finish as string | null) ?? null} onSave={save('finish')} /></Field>
-            <Field label="Prazo"><InlineField kind="number" label="Prazo" required suffix="dias" value={Number(row.lead_time_days)} onSave={save('lead_time_days')} /></Field>
+            <Field label="Família"><InlineField kind="text" label="Família" maxLength={64} value={(row.family as string | null) ?? null} onSave={save('family')} /></Field>
+            <Field label="Acabamento"><InlineField kind="text" label="Acabamento" maxLength={64} value={(row.finish as string | null) ?? null} onSave={save('finish')} /></Field>
+            <Field label="Prazo"><InlineField kind="number" label="Prazo" required integer suffix="dias" value={Number(row.lead_time_days)} onSave={save('lead_time_days')} /></Field>
             <Field label="Item no Estoque">{row.inventory_item_id ? <Typography.Link onClick={() => openRecordTab('inventory', 'item', String(row.inventory_item_id))}>Abrir no Estoque</Typography.Link> : 'Sem vínculo'}</Field>
           </StatGrid>
         </Panel>
