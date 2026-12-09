@@ -6,6 +6,7 @@ fails() { act "$@" >/dev/null 2>&1 && echo accepted || echo rejected; }
 field() { qry sales quote_detail "{\"quote_id\":\"$1\"}" | jq -r "$2"; }
 A=$(uuid); P=$(uuid)
 act sales save_account "{\"id\":\"$A\",\"legal_name\":\"Cliente Validade $T\"}" >/dev/null
+act inventory save_item "{\"sku\":\"VAL-$T\",\"name\":\"Produto Validade $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
 act sales save_product "{\"id\":\"$P\",\"code\":\"VAL-$T\",\"name\":\"Produto Validade $T\",\"list_price_minor\":5000}" >/dev/null
 act sales create_opportunity "{\"title\":\"Negócio validade $T\",\"account_id\":\"$A\"}" >/dev/null
 OP=$(qry sales pipeline "{\"account_id\":\"$A\"}" | jq -r .id)

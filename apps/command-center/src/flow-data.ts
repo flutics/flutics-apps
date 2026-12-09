@@ -26,4 +26,5 @@ export const SUBS: Sub[] = [
   { id: 's2', event: 'sales.order_confirmed.v1', publisher: 'Vendas', consumer: 'Faturamento', action: 'invoice_order_v1', note: 'Cria as parcelas combinadas no pedido.' },
   { id: 's3', event: 'sales.order_gate_changed.v1', publisher: 'Vendas', consumer: 'Produção', action: 'apply_order_gate_v1', note: 'Segura ou libera as ordens do pedido que aguarda pagamento.' },
   { id: 's4', event: 'sales.order_gate_changed.v1', publisher: 'Vendas', consumer: 'Expedição', action: 'apply_order_gate_v1', note: 'Segura ou libera as remessas do pedido que aguarda pagamento.' },
+  { id: 's5', event: 'sales.product_needs_item.v1', publisher: 'Vendas', consumer: 'Estoque', action: 'ensure_item_v1', note: 'Cria o item que falta para um produto do catálogo.' },
 ];

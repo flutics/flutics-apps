@@ -62,7 +62,7 @@ act sales close_order_v1 "{\"order_id\":\"$O1\"}" >/dev/null
 expect "paid_at set when the paid order closes" "$(ostamp "$O1" paid_at)" "true"
 
 # 3. freight split per shipment line (read through sales.order_line_freight)
-O3L3=$(new_order CC "$A" 1 8000); O3=${O3L3% *}; L3=${O3L3#* }
+O3L3=$(new_order CC "$(mk_item CC)" 1 8000); O3=${O3L3% *}; L3=${O3L3#* }
 shp() { act shipping create_shipment "{\"client_ref\":\"$(uuid)\",\"title\":\"Rem $1 $T\"}" >/dev/null; qry shipping shipments_list | jq -r "select(.title==\"Rem $1 $T\")|.id" | head -1; }
 sline() { act shipping save_shipment_line "{\"id\":\"$(uuid)\",\"shipment_id\":\"$1\",\"sales_order_line_id\":\"$2\",\"qty\":1$3,\"amount_minor\":$4}" >/dev/null; }
 fr() { qry sales order_line_freight "{\"order_id\":\"$1\"}" | jq -r "select(.shipment_id==\"$2\")|\"\(.basis) \(.freight_minor)\""; }

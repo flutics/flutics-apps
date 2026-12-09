@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.8.0
+version: 0.8.1
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -214,19 +214,19 @@ tables:
           ('a0010000-0000-4000-8000-000000000006', 'shipping', 'Rua Garibaldi, 77', 'Gramado', 'RS', '95670-000', 'BR', true),
           ('a0010000-0000-4000-8000-000000000007', 'shipping', 'Av. Norte-Sul, 305', 'Campinas', 'SP', '13013-000', 'BR', true),
           ('a0010000-0000-4000-8000-000000000008', 'shipping', 'Av. Paulista, 1842', 'São Paulo', 'SP', '01310-200', 'BR', true);
-        insert into {schema}.products (id, code, name, family, finish, make_policy, list_price_minor, currency, status, bom_revision, inventory_item_id) values
-          ('d0010000-0000-4000-8000-000000000001', 'PD-AUR-40', 'Pendente Aurora Ø40', 'Pendentes', 'Bronze escovado', 'make', 289000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000002', 'PD-AUR-60', 'Pendente Aurora Ø60', 'Pendentes', 'Bronze escovado', 'make', 398000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000003', 'AR-LIS', 'Arandela Lis', 'Arandelas', 'Bronze envelhecido', 'make', 124000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000004', 'AR-PRI', 'Arandela Prisma', 'Arandelas', 'Latão polido', 'make', 96000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000005', 'PL-LUN-30', 'Plafon Lunar 30', 'Plafons', 'Branco fosco', 'make', 168000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000006', 'LU-ORB-8L', 'Lustre Órbita 8L', 'Lustres', 'Bronze escovado', 'make', 1900000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000007', 'LM-ARC', 'Luminária de mesa Arco', 'Mesa', 'Preto fosco', 'make', 140000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000008', 'SP-TRI-12', 'Spot Trilho 12W', 'Spots', 'Preto fosco', 'make', 50000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000009', 'PD-CUP', 'Pendente Cúpula', 'Pendentes', 'Vidro opalino', 'make', 300000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000010', 'LP-TOR', 'Luminária de piso Torre', 'Piso', 'Bronze escovado', 'make', 520000, 'BRL', 'active', 1, null),
-          ('d0010000-0000-4000-8000-000000000011', 'KIT-LED-12W', 'Kit LED 12W revenda', 'Acessórios', null, 'resell', 8900, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000021'),
-          ('d0010000-0000-4000-8000-000000000012', 'KIT-DRV-20', 'Driver LED 20W dimável revenda', 'Acessórios', null, 'resell', 15900, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000022');
+        insert into {schema}.products (id, code, name, family, finish, make_policy, list_price_minor, currency, status, bom_revision, inventory_item_id, stocked) values
+          ('d0010000-0000-4000-8000-000000000001', 'PD-AUR-40', 'Pendente Aurora Ø40', 'Pendentes', 'Bronze escovado', 'make', 289000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000011', false),
+          ('d0010000-0000-4000-8000-000000000002', 'PD-AUR-60', 'Pendente Aurora Ø60', 'Pendentes', 'Bronze escovado', 'make', 398000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000012', false),
+          ('d0010000-0000-4000-8000-000000000003', 'AR-LIS', 'Arandela Lis', 'Arandelas', 'Bronze envelhecido', 'make', 124000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000013', false),
+          ('d0010000-0000-4000-8000-000000000004', 'AR-PRI', 'Arandela Prisma', 'Arandelas', 'Latão polido', 'make', 96000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000014', false),
+          ('d0010000-0000-4000-8000-000000000005', 'PL-LUN-30', 'Plafon Lunar 30', 'Plafons', 'Branco fosco', 'make', 168000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000015', false),
+          ('d0010000-0000-4000-8000-000000000006', 'LU-ORB-8L', 'Lustre Órbita 8L', 'Lustres', 'Bronze escovado', 'make', 1900000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000016', false),
+          ('d0010000-0000-4000-8000-000000000007', 'LM-ARC', 'Luminária de mesa Arco', 'Mesa', 'Preto fosco', 'make', 140000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000017', false),
+          ('d0010000-0000-4000-8000-000000000008', 'SP-TRI-12', 'Spot Trilho 12W', 'Spots', 'Preto fosco', 'make', 50000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000018', false),
+          ('d0010000-0000-4000-8000-000000000009', 'PD-CUP', 'Pendente Cúpula', 'Pendentes', 'Vidro opalino', 'make', 300000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000019', false),
+          ('d0010000-0000-4000-8000-000000000010', 'LP-TOR', 'Luminária de piso Torre', 'Piso', 'Bronze escovado', 'make', 520000, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000020', false),
+          ('d0010000-0000-4000-8000-000000000011', 'KIT-LED-12W', 'Kit LED 12W revenda', 'Acessórios', null, 'resell', 8900, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000021', false),
+          ('d0010000-0000-4000-8000-000000000012', 'KIT-DRV-20', 'Driver LED 20W dimável revenda', 'Acessórios', null, 'resell', 15900, 'BRL', 'active', 1, 'e0010000-0000-4000-8000-000000000022', false);
         insert into {schema}.bom_lines (product_id, component_item_id, qty_per, uom, scrap_pct, revision) values
           ('d0010000-0000-4000-8000-000000000001', 'e0010000-0000-4000-8000-000000000002', 1, 'un', 5, 1),
           ('d0010000-0000-4000-8000-000000000001', 'e0010000-0000-4000-8000-000000000004', 1, 'un', 0, 1),
@@ -871,6 +871,7 @@ tables:
       uom: { type: text, default: un, max_length: 16 }
       make_policy: { type: enum, values: [make, buy, resell], default: make }
       inventory_item_id: { type: uuid }
+      stocked: { type: boolean }
       list_price_minor: { type: bigint, default: 0, min: 0 }
       currency: { type: text, default: BRL, max_length: 3 }
       lead_time_days: { type: int, default: 7, min: 0 }
@@ -879,6 +880,104 @@ tables:
       image_file: { type: text, max_length: 400 }
       category_id: { type: ref, table: product_categories, on_delete: "set null" }
     indexes: [[family, status]]
+    hooks:
+      - "update {schema}.products set stocked = (inventory_item_id is not null) where stocked is null"
+      - |
+        -- Sales prices sit on top of one Inventory item per product. The item owns SKU, name and unit, so this
+        -- mirror is refreshed here and by sync_catalog. Rows written by migrations or SQL keep whatever they have;
+        -- only a caller in an app session (flutics.user_id set) must pick an item for a new product.
+        create or replace function {schema}.trg_product_catalog() returns trigger language plpgsql as $pc$
+        declare v_id uuid; v_sku text; v_name text; v_uom text; v_other uuid;
+        begin
+          if new.stocked is null then new.stocked := false; end if;
+          if tg_op = 'UPDATE' then
+            if new.code is not distinct from old.code and new.name is not distinct from old.name
+               and new.uom is not distinct from old.uom and new.inventory_item_id is not distinct from old.inventory_item_id then
+              return new;
+            end if;
+          end if;
+          -- A migration hook cannot see imported views; at runtime the app session resolves items_v1.
+          if to_regclass('items_v1') is null then
+            if tg_op = 'INSERT' and new.inventory_item_id is null
+               and coalesce(current_setting('flutics.user_id', true), '') <> '' then
+              raise exception 'Escolha um item do Estoque para o produto.';
+            end if;
+            return new;
+          end if;
+          -- Resolve by SKU = code (exact, then a unique case-insensitive match) when no item was given.
+          if new.inventory_item_id is null and new.code is not null then
+            select i.id into v_id from items_v1 i where i.sku = new.code order by i.id limit 1;
+            if v_id is null and (select count(*) from items_v1 i where lower(i.sku) = lower(new.code)) = 1 then
+              select i.id into v_id from items_v1 i where lower(i.sku) = lower(new.code) order by i.id limit 1;
+            end if;
+            new.inventory_item_id := v_id;
+          end if;
+          if new.inventory_item_id is not null then
+            if tg_op = 'INSERT' then
+              select p.id into v_other from {schema}.products p
+               where p.deleted_at is null and p.inventory_item_id = new.inventory_item_id and p.id is distinct from new.id limit 1;
+              if v_other is not null then
+                raise exception 'Este item do Estoque já está vinculado a outro produto.';
+              end if;
+            elsif new.inventory_item_id is distinct from old.inventory_item_id then
+              select p.id into v_other from {schema}.products p
+               where p.deleted_at is null and p.inventory_item_id = new.inventory_item_id and p.id is distinct from new.id limit 1;
+              if v_other is not null then
+                raise exception 'Este item do Estoque já está vinculado a outro produto.';
+              end if;
+            end if;
+            select i.sku, i.name, i.uom into v_sku, v_name, v_uom from items_v1 i where i.id = new.inventory_item_id;
+            if v_sku is null then
+              if coalesce(current_setting('flutics.user_id', true), '') <> '' then
+                raise exception 'Item do Estoque não encontrado.';
+              end if;
+            else
+              if not exists (select 1 from {schema}.products p where p.deleted_at is null and p.id is distinct from new.id and p.code = v_sku) then
+                new.code := v_sku;
+              end if;
+              new.name := v_name;
+              new.uom := v_uom;
+            end if;
+          elsif tg_op = 'INSERT' and coalesce(current_setting('flutics.user_id', true), '') <> '' then
+            raise exception 'Escolha um item do Estoque para o produto.';
+          end if;
+          return new;
+        end; $pc$;
+        drop trigger if exists trg_product_catalog on {schema}.products;
+        create trigger trg_product_catalog before insert or update on {schema}.products for each row execute function {schema}.trg_product_catalog();
+      - |
+        -- Links unlinked products to the item with the same SKU and refreshes the mirror (code/name/uom) from
+        -- Inventory. SECURITY INVOKER with no pinned search_path: sync_catalog calls it in the app session, where
+        -- items_v1 is visible; a migration hook never calls it.
+        create or replace function {schema}.sales_sync_catalog() returns boolean language plpgsql as $sc$
+        declare r record; v_id uuid; v_sku text; v_name text; v_uom text;
+        begin
+          for r in select p.id, p.code from {schema}.products p
+                   where p.deleted_at is null and p.inventory_item_id is null order by p.id loop
+            v_id := null; v_sku := null;
+            select i.id, i.sku into v_id, v_sku from items_v1 i where i.sku = r.code order by i.id limit 1;
+            if v_id is null and (select count(*) from items_v1 i where lower(i.sku) = lower(r.code)) = 1 then
+              select i.id, i.sku into v_id, v_sku from items_v1 i where lower(i.sku) = lower(r.code) order by i.id limit 1;
+            end if;
+            if v_id is not null
+               and not exists (select 1 from {schema}.products p where p.deleted_at is null and p.inventory_item_id = v_id and p.id <> r.id)
+               and not exists (select 1 from {schema}.products p where p.deleted_at is null and p.code = v_sku and p.id <> r.id) then
+              update {schema}.products set inventory_item_id = v_id where id = r.id;
+            end if;
+          end loop;
+          for r in select p.id, p.inventory_item_id from {schema}.products p
+                   where p.deleted_at is null and p.inventory_item_id is not null order by p.id loop
+            select i.sku, i.name, i.uom into v_sku, v_name, v_uom from items_v1 i where i.id = r.inventory_item_id;
+            if v_sku is not null then
+              -- A code that another product already owns is left alone; a person has to resolve it.
+              if exists (select 1 from {schema}.products p where p.deleted_at is null and p.code = v_sku and p.id <> r.id) then
+                continue;
+              end if;
+              update {schema}.products set code = v_sku, name = v_name, uom = v_uom where id = r.id;
+            end if;
+          end loop;
+          return true;
+        end; $sc$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
@@ -1079,7 +1178,7 @@ tables:
     hooks:
       - |
         create or replace function {schema}.trg_order_confirm_bom() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
-        declare v_line record; v_pol text; v_fg uuid; v_rev int;
+        declare v_line record; v_pol text; v_fg uuid; v_rev int; v_use_item boolean;
         begin
         if tg_op = 'UPDATE' and new.status = 'confirmed' and old.status is distinct from 'confirmed' then
           update {schema}.sales_orders set confirmed_at = coalesce(confirmed_at, now()) where id = new.id and confirmed_at is null;
@@ -1088,7 +1187,7 @@ tables:
           delete from {schema}.order_line_requirements olr
           where olr.order_id = new.id and olr.deleted_at is null;
           for v_line in
-            select l.*, p.make_policy, p.inventory_item_id, p.bom_revision as product_bom_revision
+            select l.*, p.make_policy, p.inventory_item_id, p.stocked, p.bom_revision as product_bom_revision
             from {schema}.sales_order_lines l
             join {schema}.products p on p.id = l.product_id
             where l.order_id = new.id and l.deleted_at is null and not coalesce(l.cancelled, false)
@@ -1097,7 +1196,12 @@ tables:
             update {schema}.sales_order_lines set bom_revision = v_rev where id = v_line.id;
             v_pol := v_line.make_policy;
             v_fg := v_line.inventory_item_id;
-            if v_pol in ('buy','resell') or v_fg is not null then
+            -- One rule: buy/resell, a stocked product or a revision without BOM lines ships the finished item;
+            -- a made-to-order product with a BOM explodes it into components.
+            v_use_item := v_pol in ('buy','resell') or coalesce(v_line.stocked, false)
+              or not exists (select 1 from {schema}.bom_lines bl
+                             where bl.product_id = v_line.product_id and bl.revision = v_rev and bl.deleted_at is null);
+            if v_use_item then
               if v_fg is not null then
                 insert into {schema}.order_line_requirements (order_line_id, order_id, item_id, qty_required, uom, revision)
                 values (v_line.id, new.id, v_fg, v_line.qty, v_line.uom, v_rev)
@@ -1323,7 +1427,9 @@ tables:
         update {schema}.sales_order_lines l set unit_cost_minor = c.cost
         from (
           select l2.id,
-            case when p.make_policy in ('buy','resell') or p.inventory_item_id is not null
+            case when p.make_policy in ('buy','resell') or coalesce(p.stocked, false)
+              or not exists (select 1 from {schema}.bom_lines blx
+                             where blx.product_id = p.id and blx.revision = coalesce(l2.bom_revision, p.bom_revision, 1) and blx.deleted_at is null)
               then round((p_costs->>p.inventory_item_id::text)::numeric)::bigint
               else (select round(sum(bl.qty_per * (1 + bl.scrap_pct / 100.0) * (p_costs->>bl.component_item_id::text)::numeric))::bigint
                     from {schema}.bom_lines bl
@@ -2437,18 +2543,20 @@ queries:
     rate_limit: 240/min
 
   - id: products_list
-    description: Catálogo de produtos com filtros de família, status e texto.
+    description: Catálogo de produtos com filtros de família, status e texto; o SKU e o nome vêm do item do Estoque.
     sql: |
-      select p.id, p.code, p.name, p.family, p.finish, p.uom, p.make_policy, p.list_price_minor,
+      select p.id, coalesce(i.sku, p.code) as code, coalesce(i.name, p.name) as name, p.family, p.finish,
+             coalesce(i.uom, p.uom) as uom, p.make_policy, p.stocked, p.list_price_minor,
              p.currency, p.status, p.bom_revision, p.inventory_item_id, p.category_id, pc.name as category_name
       from products p
+      left join items_v1 i on i.id = p.inventory_item_id
       left join product_categories pc on pc.id = p.category_id and pc.deleted_at is null
       where p.deleted_at is null
         and (:family is null or p.family = :family)
         and (:category_id is null or p.category_id = :category_id)
         and (:status is null or p.status = :status)
-        and (:q is null or p.code ilike '%'||:q||'%' or p.name ilike '%'||:q||'%')
-      order by p.family nulls last, p.name, p.id
+        and (:q is null or coalesce(i.sku, p.code) ilike '%'||:q||'%' or coalesce(i.name, p.name) ilike '%'||:q||'%')
+      order by p.family nulls last, coalesce(i.name, p.name), p.id
       limit coalesce(:limit, 100)
     args:
       family: { type: text, optional: true, max_length: 64, description: Família de produto. }
@@ -2461,7 +2569,7 @@ queries:
   - id: product_detail
     description: Detalhe de produto do catálogo comercial (BOM em product_bom_list).
     sql: |
-      select p.id, p.code, p.name, p.family, p.finish, p.uom, p.make_policy, p.bom_revision, p.inventory_item_id,
+      select p.id, p.code, p.name, p.family, p.finish, p.uom, p.make_policy, p.bom_revision, p.inventory_item_id, p.stocked,
              p.list_price_minor, p.currency, p.lead_time_days, p.status, p.category_id
       from products p where p.id = :product_id and p.deleted_at is null
       order by p.code, p.id
@@ -2656,6 +2764,22 @@ queries:
     sql: |
       select id, sku, name, uom from items_v1 order by sku, id limit 500
     args: {}
+    rate_limit: 60/min
+
+  - id: catalog_items
+    description: Itens do Estoque ainda sem produto de Vendas (mais o item do produto em edição).
+    sql: |
+      select i.id, i.sku, i.name, i.uom
+      from items_v1 i
+      where not exists (
+        select 1 from products p
+        where p.deleted_at is null and p.inventory_item_id = i.id
+          and (:product_id is null or p.id <> :product_id)
+      )
+      order by i.sku, i.id
+      limit 500
+    args:
+      product_id: { type: uuid, optional: true, description: Produto em edição (o item dele continua na lista). }
     rate_limit: 60/min
 
   - id: get_settings
@@ -3187,7 +3311,8 @@ actions:
                 and b.revision = coalesce(l.bom_revision, p.bom_revision)
             ) bl on true
             where l.order_id = :order_id and l.deleted_at is null and not coalesce(l.cancelled, false)
-              and p.inventory_item_id is null and coalesce(bl.c, 0) = 0
+              and p.inventory_item_id is null
+              and (p.make_policy in ('buy','resell') or coalesce(p.stocked, false) or coalesce(bl.c, 0) = 0)
           )
         error: { code: NO_MATERIAL, message: Linha sem item de estoque ou BOM para reserva. }
       - id: snapshot_cost
@@ -3521,6 +3646,29 @@ actions:
         where: "id = :item_id"
     rate_limit: 120/min
 
+  - id: sync_catalog
+    description: Vincula produtos sem item ao Estoque pelo SKU, atualiza o espelho de nome/SKU/unidade e pede os itens que faltam.
+    kind: transaction
+    require: sales-manager
+    agent: true
+    args: {}
+    assertions:
+      - id: synced
+        sql: "select sales_sync_catalog()"
+        error: { code: SYNC_FAILED, message: Não foi possível sincronizar o catálogo. }
+    emits:
+      - type: sales.product_needs_item.v1
+        required: [product_id]
+        sql: |
+          select p.id::text as subject, p.id::text as correlation_id,
+                 'product-needs-item:' || p.id::text as dedupe_key,
+                 jsonb_build_object('product_id', p.id, 'code', p.code, 'name', p.name, 'uom', p.uom) as data
+          from products p
+          where p.deleted_at is null and p.inventory_item_id is null
+          order by p.id
+          limit 100
+    rate_limit: 30/min
+
   - id: save_product
     description: Cria ou atualiza produto do catálogo.
     kind: merge_data
@@ -3534,7 +3682,8 @@ actions:
       family: { optional: true, description: Família. }
       finish: { optional: true, description: Acabamento. }
       make_policy: { optional: true, description: Política de fabricação. }
-      inventory_item_id: { optional: true, description: Item de estoque acabado. }
+      inventory_item_id: { optional: true, description: Item de estoque do produto (obrigatório ao criar). }
+      stocked: { optional: true, description: Entrega o item acabado do estoque em vez de explodir a lista de materiais. }
       uom: { optional: true, description: Unidade. }
       list_price_minor: { optional: true, description: Preço de lista. }
       lead_time_days: { optional: true, description: Prazo de entrega. }
@@ -4445,6 +4594,7 @@ exports:
 schedules:
   - { name: crm_reminders, cron: "0 10 * * 1-5", action: send_reminders, groups: [sales], args: { window_days: 3 } }
   - { name: refresh_line_facts, every: 30m, action: refresh_line_facts, groups: [finance] }
+  - { name: sync_catalog, every: 15m, action: sync_catalog, groups: [sales-manager] }
 
 semantic:
   models:
