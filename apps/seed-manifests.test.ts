@@ -12,7 +12,9 @@ describe('first-install demo seed', () => {
     const yaml = readFileSync(new URL(`./${app}/flutics.yaml`, import.meta.url), 'utf8');
     it(`${app} seeds once when ${table} is empty and exposes can_seed`, () => {
       expect(yaml).toContain(`function {schema}.${app}_seed_if_empty()`);
-      expect(yaml).toContain(`if exists (select 1 from {schema}.${table}) then return false; end if;`);
+      // A non-empty main table hands over to the legacy reseed (which only replaces untouched demo data); legal has none.
+      const nonEmpty = app === 'legal' ? 'return false' : `return {schema}.${app}_reseed_legacy()`;
+      expect(yaml).toContain(`if exists (select 1 from {schema}.${table}) then ${nonEmpty}; end if;`);
       expect(yaml).toContain(`- "select {schema}.${app}_seed_if_empty()"`);
       expect(yaml).toMatch(/- id: can_seed\n    description: [^\n]*\n    sql: select has_group\('ops-admin'\) as admin\n/);
       // The hook must sit on the last table so every table and index exists when it runs.
