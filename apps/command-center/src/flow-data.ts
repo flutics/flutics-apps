@@ -27,4 +27,7 @@ export const SUBS: Sub[] = [
   { id: 's3', event: 'sales.order_gate_changed.v1', publisher: 'Vendas', consumer: 'Produção', action: 'apply_order_gate_v1', note: 'Segura ou libera as ordens do pedido que aguarda pagamento.' },
   { id: 's4', event: 'sales.order_gate_changed.v1', publisher: 'Vendas', consumer: 'Expedição', action: 'apply_order_gate_v1', note: 'Segura ou libera as remessas do pedido que aguarda pagamento.' },
   { id: 's5', event: 'sales.product_needs_item.v1', publisher: 'Vendas', consumer: 'Estoque', action: 'ensure_item_v1', note: 'Cria o item que falta para um produto do catálogo.' },
+  { id: 's6', event: 'shipping.shipment_dispatched.v1', publisher: 'Expedição', consumer: 'Vendas', action: 'apply_shipment_v1', note: 'Move o pedido para enviado quando o despacho cobre todas as linhas.' },
+  { id: 's7', event: 'shipping.shipment_delivered.v1', publisher: 'Expedição', consumer: 'Vendas', action: 'apply_shipment_v1', note: 'Registra as entregas da remessa no pedido.' },
+  { id: 's8', event: 'sales.delivery_recorded.v1', publisher: 'Vendas', consumer: 'Estoque', action: 'issue_for_delivery_v1', note: 'Baixa o estoque das linhas entregues.' },
 ];
