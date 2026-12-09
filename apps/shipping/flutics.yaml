@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.3.0
+version: 0.3.1
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -497,6 +497,29 @@ actions:
           shipment_id: ":id"
           kind: moved
           text: ":stage"
+    emits:
+      - type: shipping.shipment_dispatched.v1
+        required: [order_number, shipment_id]
+        sql: |
+          select s.id::text as subject, s.sales_order_ref::text as correlation_id,
+                 'shipment:' || s.id::text || ':dispatched' as dedupe_key,
+                 jsonb_build_object('order_number', s.sales_order_ref, 'shipment_id', s.id, 'state', 'dispatched',
+                   'lines', coalesce((select jsonb_agg(jsonb_build_object('sales_order_line_id', sl.sales_order_line_id, 'qty', sl.qty) order by sl.id)
+                                      from shipment_lines sl where sl.shipment_id = s.id and sl.deleted_at is null), '[]'::jsonb)) as data
+          from shipments s
+          where s.id = :id and s.deleted_at is null and s.sales_order_ref is not null and s.stage = 'transito'
+      - type: shipping.shipment_delivered.v1
+        required: [order_number, shipment_id]
+        sql: |
+          select s.id::text as subject, s.sales_order_ref::text as correlation_id,
+                 'shipment:' || s.id::text || ':delivered' as dedupe_key,
+                 jsonb_build_object('order_number', s.sales_order_ref, 'shipment_id', s.id, 'state', 'delivered',
+                   'lines', coalesce((select jsonb_agg(jsonb_build_object('sales_order_line_id', sl.sales_order_line_id, 'qty', sl.qty) order by sl.id)
+                                      from shipment_lines sl where sl.shipment_id = s.id and sl.deleted_at is null), '[]'::jsonb)) as data
+          from shipments s
+          left join stages st on st.entity = 'shipments' and st.key = s.stage and st.deleted_at is null
+          where s.id = :id and s.deleted_at is null and s.sales_order_ref is not null
+            and (s.stage = 'entregue' or s.delivered_at is not null or (coalesce(st.is_done, false) and s.stage <> 'cancelada'))
     rate_limit: 120/min
 
   - id: update_shipment
@@ -628,6 +651,17 @@ actions:
           shipment_id: ":id"
           kind: moved
           text: transito
+    emits:
+      - type: shipping.shipment_dispatched.v1
+        required: [order_number, shipment_id]
+        sql: |
+          select s.id::text as subject, s.sales_order_ref::text as correlation_id,
+                 'shipment:' || s.id::text || ':dispatched' as dedupe_key,
+                 jsonb_build_object('order_number', s.sales_order_ref, 'shipment_id', s.id, 'state', 'dispatched',
+                   'lines', coalesce((select jsonb_agg(jsonb_build_object('sales_order_line_id', sl.sales_order_line_id, 'qty', sl.qty) order by sl.id)
+                                      from shipment_lines sl where sl.shipment_id = s.id and sl.deleted_at is null), '[]'::jsonb)) as data
+          from shipments s
+          where s.id = :id and s.deleted_at is null and s.sales_order_ref is not null and s.stage = 'transito'
     rate_limit: 120/min
 
   - id: report_issue
@@ -721,6 +755,29 @@ actions:
           stage: entregue
           delivered_at: ":occurred_at"
           tracking_at: ":occurred_at"
+    emits:
+      - type: shipping.shipment_dispatched.v1
+        required: [order_number, shipment_id]
+        sql: |
+          select s.id::text as subject, s.sales_order_ref::text as correlation_id,
+                 'shipment:' || s.id::text || ':dispatched' as dedupe_key,
+                 jsonb_build_object('order_number', s.sales_order_ref, 'shipment_id', s.id, 'state', 'dispatched',
+                   'lines', coalesce((select jsonb_agg(jsonb_build_object('sales_order_line_id', sl.sales_order_line_id, 'qty', sl.qty) order by sl.id)
+                                      from shipment_lines sl where sl.shipment_id = s.id and sl.deleted_at is null), '[]'::jsonb)) as data
+          from shipments s
+          where s.id = :shipment_id and s.deleted_at is null and s.sales_order_ref is not null and s.stage = 'transito'
+      - type: shipping.shipment_delivered.v1
+        required: [order_number, shipment_id]
+        sql: |
+          select s.id::text as subject, s.sales_order_ref::text as correlation_id,
+                 'shipment:' || s.id::text || ':delivered' as dedupe_key,
+                 jsonb_build_object('order_number', s.sales_order_ref, 'shipment_id', s.id, 'state', 'delivered',
+                   'lines', coalesce((select jsonb_agg(jsonb_build_object('sales_order_line_id', sl.sales_order_line_id, 'qty', sl.qty) order by sl.id)
+                                      from shipment_lines sl where sl.shipment_id = s.id and sl.deleted_at is null), '[]'::jsonb)) as data
+          from shipments s
+          left join stages st on st.entity = 'shipments' and st.key = s.stage and st.deleted_at is null
+          where s.id = :shipment_id and s.deleted_at is null and s.sales_order_ref is not null
+            and (s.stage = 'entregue' or s.delivered_at is not null or (coalesce(st.is_done, false) and s.stage <> 'cancelada'))
     rate_limit: 600/min
 
   - id: intake_shipment_v1
@@ -816,6 +873,26 @@ exports:
       qty: number
       basis: text
       freight_minor: bigint
+
+  - name: shipment_lines_v1
+    description: Linhas de remessa por pedido, com o que já saiu e o que já foi entregue; base do status do pedido em Vendas.
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select sl.shipment_id, t.sales_order_ref, sl.sales_order_line_id, sl.qty,
+             (t.stage in ('transito', 'entregue') or t.shipped_at is not null or t.delivered_at is not null or coalesce(st.is_done, false)) as dispatched,
+             (t.stage = 'entregue' or t.delivered_at is not null or coalesce(st.is_done, false)) as delivered
+      from shipment_lines sl
+      join shipments t on t.id = sl.shipment_id and t.deleted_at is null
+      left join stages st on st.entity = 'shipments' and st.key = t.stage and st.deleted_at is null
+      where sl.deleted_at is null and t.sales_order_ref is not null and coalesce(t.stage, '') <> 'cancelada'
+    columns:
+      shipment_id: uuid
+      sales_order_ref: text
+      sales_order_line_id: uuid
+      qty: number
+      dispatched: boolean
+      delivered: boolean
 
   - name: shipping_health_v1
     description: Sinais de saúde da área para o Centro de comando, com nome único para importação.

@@ -20,6 +20,7 @@ imports:
   - inventory.release_order_v1
   - inventory.issue_for_delivery_v1
   - shipping.shipment_line_freight_v1
+  - shipping.shipment_lines_v1
   - marketing.channel_spend_v1
   - production.work_order_progress_v2
   - production.work_order_cost_v1
@@ -1539,6 +1540,85 @@ tables:
         end; $$;
         drop trigger if exists trg_trg_delivery_rollup on {schema}.deliveries;
         create trigger trg_trg_delivery_rollup after insert on {schema}.deliveries for each row execute function {schema}.trg_delivery_rollup();
+      - |
+        -- Applies a shipment's dispatch or delivery to the order. SECURITY INVOKER with no pinned search_path:
+        -- the action session sees the imported shipping.shipment_lines_v1. Unknown, draft, cancelled or closed
+        -- orders are a no-op (the event may arrive after a cancellation); a dispatched order never moves backwards.
+        create or replace function {schema}.sales_apply_shipment(p_order text, p_shipment uuid, p_state text) returns boolean
+        language plpgsql as $as$
+        declare v_order record; v_has boolean; v_all boolean; v_line record; v_qty numeric;
+        begin
+          select id, status into v_order from {schema}.sales_orders where number = p_order and deleted_at is null for update;
+          if v_order.id is null or v_order.status in ('draft', 'cancelled', 'closed') then return true; end if;
+          if p_state not in ('dispatched', 'delivered') then return true; end if;
+          -- Lines belonging to this order on this shipment; a shipment with no lines covers the whole order,
+          -- but only while no other (non-cancelled) shipment of the order carries lines.
+          select exists (
+            select 1 from shipment_lines_v1 v
+            join {schema}.sales_order_lines l on l.id = v.sales_order_line_id
+            where v.shipment_id = p_shipment and v.sales_order_ref = p_order and l.order_id = v_order.id
+              and l.deleted_at is null and not coalesce(l.cancelled, false)
+          ) into v_has;
+          if not v_has and exists (
+            select 1 from shipment_lines_v1 v
+            where v.sales_order_ref = p_order and v.shipment_id <> p_shipment
+          ) then
+            return true;
+          end if;
+          if p_state = 'delivered' then
+            if v_has then
+              for v_line in
+                select l.id, l.qty - coalesce(l.delivered_qty, 0) as remaining, sum(v.qty) as qty
+                from shipment_lines_v1 v
+                join {schema}.sales_order_lines l on l.id = v.sales_order_line_id
+                where v.shipment_id = p_shipment and v.sales_order_ref = p_order and l.order_id = v_order.id
+                  and l.deleted_at is null and not coalesce(l.cancelled, false)
+                group by l.id, l.qty, l.delivered_qty
+              loop
+                v_qty := least(v_line.qty, v_line.remaining);
+                if v_qty > 0 then
+                  insert into {schema}.deliveries (order_line_id, qty, delivered_on, source_key)
+                  values (v_line.id, v_qty, current_date, 'shp:' || p_shipment::text || ':' || v_line.id::text)
+                  on conflict do nothing;
+                end if;
+              end loop;
+            else
+              for v_line in
+                select l.id, l.qty - coalesce(l.delivered_qty, 0) as remaining
+                from {schema}.sales_order_lines l
+                where l.order_id = v_order.id and l.deleted_at is null and not coalesce(l.cancelled, false)
+              loop
+                if v_line.remaining > 0 then
+                  insert into {schema}.deliveries (order_line_id, qty, delivered_on, source_key)
+                  values (v_line.id, v_line.remaining, current_date, 'shp:' || p_shipment::text || ':' || v_line.id::text)
+                  on conflict do nothing;
+                end if;
+              end loop;
+            end if;
+            return true;
+          end if;
+          if v_order.status not in ('confirmed', 'in_fulfillment') then return true; end if;
+          if v_has then
+            select bool_and(coalesce(d.qty, 0) >= l.qty) into v_all
+            from {schema}.sales_order_lines l
+            left join (
+              select v.sales_order_line_id, sum(v.qty) as qty
+              from shipment_lines_v1 v
+              where v.sales_order_ref = p_order and v.dispatched
+              group by v.sales_order_line_id
+            ) d on d.sales_order_line_id = l.id
+            where l.order_id = v_order.id and l.deleted_at is null and not coalesce(l.cancelled, false);
+          else
+            v_all := true;
+          end if;
+          if coalesce(v_all, false) then
+            update {schema}.sales_orders set status = 'shipped' where id = v_order.id and status in ('confirmed', 'in_fulfillment');
+            insert into {schema}.order_events (order_id, kind, data) values (v_order.id, 'shipped', json_build_object('shipment_id', p_shipment));
+          else
+            update {schema}.sales_orders set status = 'in_fulfillment' where id = v_order.id and status = 'confirmed';
+          end if;
+          return true;
+        end; $as$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager') or has_group('warehouse')"
@@ -3442,6 +3522,23 @@ actions:
       received_by: { optional: true, description: Recebido por. }
       proof_file: { optional: true, description: Comprovante. }
       client_ref: { optional: true, description: Chave idempotente. }
+    emits:
+      - type: sales.delivery_recorded.v1
+        required: [sales_order_id, source_key]
+        sql: |
+          select d.id::text as subject, l.order_id::text as correlation_id,
+                 'delivery:' || d.id::text as dedupe_key,
+                 jsonb_build_object('sales_order_id', l.order_id,
+                   'source_key', 'dlv:' || d.order_line_id::text || ':' || d.id::text,
+                   'payload', jsonb_build_array(jsonb_build_object(
+                     'sales_order_line_id', d.order_line_id, 'item_id', p.inventory_item_id,
+                     'order_number', o.number, 'qty', d.qty))) as data
+          from deliveries d
+          join sales_order_lines l on l.id = d.order_line_id
+          join sales_orders o on o.id = l.order_id
+          join products p on p.id = l.product_id
+          where d.created_at = now() and d.order_line_id = :order_line_id and d.deleted_at is null
+            and p.inventory_item_id is not null
     rate_limit: 60/min
 
   - id: mark_line_delivered_v1
@@ -3466,6 +3563,22 @@ actions:
           delivered_on: ":delivered_on"
           received_by: ":received_by"
           source_key: ":source_key"
+    emits:
+      - type: sales.delivery_recorded.v1
+        required: [sales_order_id, source_key]
+        sql: |
+          select d.id::text as subject, l.order_id::text as correlation_id,
+                 'delivery:' || d.id::text as dedupe_key,
+                 jsonb_build_object('sales_order_id', l.order_id,
+                   'source_key', 'dlv:' || d.order_line_id::text || ':' || d.id::text,
+                   'payload', jsonb_build_array(jsonb_build_object(
+                     'sales_order_line_id', d.order_line_id, 'item_id', p.inventory_item_id,
+                     'order_number', o.number, 'qty', d.qty))) as data
+          from deliveries d
+          join sales_order_lines l on l.id = d.order_line_id
+          join sales_orders o on o.id = l.order_id
+          join products p on p.id = l.product_id
+          where d.source_key = :source_key and d.deleted_at is null and p.inventory_item_id is not null
     rate_limit: 120/min
 
   - id: save_account
@@ -3922,6 +4035,36 @@ actions:
           kind: delivered
     rate_limit: 120/min
 
+  - id: apply_shipment_v1
+    description: Aplica o despacho ou a entrega de uma remessa ao pedido (contrato v1). Repetir não muda nada; pedido rascunho, cancelado, encerrado ou desconhecido é ignorado.
+    kind: transaction
+    args:
+      order_number: { type: text, required: true, max_length: 64, description: Número do pedido de venda. }
+      shipment_id: { type: uuid, required: true, description: Id da remessa. }
+      state: { type: text, required: true, max_length: 16, description: "dispatched ou delivered." }
+    assertions:
+      - id: applied
+        sql: "select sales_apply_shipment(:order_number, :shipment_id, :state)"
+        error: { code: SHIPMENT_NOT_APPLIED, message: Não foi possível aplicar a remessa ao pedido. }
+    emits:
+      - type: sales.delivery_recorded.v1
+        required: [sales_order_id, source_key]
+        sql: |
+          select d.id::text as subject, l.order_id::text as correlation_id,
+                 'delivery:' || d.id::text as dedupe_key,
+                 jsonb_build_object('sales_order_id', l.order_id,
+                   'source_key', 'dlv:' || d.order_line_id::text || ':' || d.id::text,
+                   'payload', jsonb_build_array(jsonb_build_object(
+                     'sales_order_line_id', d.order_line_id, 'item_id', p.inventory_item_id,
+                     'order_number', o.number, 'qty', d.qty))) as data
+          from deliveries d
+          join sales_order_lines l on l.id = d.order_line_id
+          join sales_orders o on o.id = l.order_id
+          join products p on p.id = l.product_id
+          where d.created_at = now() and o.number = :order_number and d.deleted_at is null
+            and d.source_key like 'shp:' || :shipment_id::text || ':%' and p.inventory_item_id is not null
+    rate_limit: 120/min
+
   - id: set_order_payment_v1
     description: Billing informa o total pago de um pedido (contrato v1); substitui o total anterior.
     kind: transaction
@@ -4251,6 +4394,7 @@ actions:
     rate_limit: 60/min
 
 # Billing reports the paid total of an order after each payment or reversal; set_order_payment_v1 replaces the stored total, so a repeat is harmless.
+# Shipping reports each dispatched or delivered shipment; the order follows what the shipment covers.
 subscribes:
   - on: billing.order_payment_changed.v1
     action: set_order_payment_v1
@@ -4260,6 +4404,20 @@ subscribes:
       paid_minor: "{{data.paid_minor}}"
       paid_at: "{{data.paid_at}}"
       payments: "{{data.payments}}"
+  - on: shipping.shipment_dispatched.v1
+    action: apply_shipment_v1
+    groups: [sales, shipping]
+    args:
+      order_number: "{{data.order_number}}"
+      shipment_id: "{{data.shipment_id}}"
+      state: "{{data.state}}"
+  - on: shipping.shipment_delivered.v1
+    action: apply_shipment_v1
+    groups: [sales, shipping]
+    args:
+      order_number: "{{data.order_number}}"
+      shipment_id: "{{data.shipment_id}}"
+      state: "{{data.state}}"
 
 exports:
   - name: sales_health_v1
@@ -4577,6 +4735,11 @@ exports:
     share_with: [app:shipping]
 
   - name: mark_delivered_v1
+    kind: action
+    visibility: protected
+    share_with: [app:shipping]
+
+  - name: apply_shipment_v1
     kind: action
     visibility: protected
     share_with: [app:shipping]

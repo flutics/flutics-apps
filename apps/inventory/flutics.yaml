@@ -2323,6 +2323,7 @@ actions:
     rate_limit: 5/min
 
 # Sales reports products still without an inventory item; create the missing item and the next sync links it.
+# Sales also reports every recorded delivery; issue the delivered quantity so stock leaves on delivery, not on shipping.
 subscribes:
   - on: sales.product_needs_item.v1
     action: ensure_item_v1
@@ -2331,6 +2332,14 @@ subscribes:
       sku: "{{data.code}}"
       name: "{{data.name}}"
       uom: "{{data.uom}}"
+  - on: sales.delivery_recorded.v1
+    action: issue_for_delivery_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{data.sales_order_id}}"
+      revision: 0
+      source_key: "{{data.source_key}}"
+      payload: "{{data.payload}}"
 
 exports:
   - name: inventory_health_v1
