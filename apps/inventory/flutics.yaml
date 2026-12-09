@@ -2186,6 +2186,8 @@ actions:
       price_minor: { optional: true, description: Preço em centavos. }
       moq: { optional: true, description: MOQ. }
       pack_qty: { optional: true, description: Embalagem. }
+      lead_time_days: { optional: true, description: Prazo de entrega em dias. }
+      price_valid_until: { optional: true, description: Validade do preço (AAAA-MM-DD). }
       preferred: { optional: true, description: Preferido. }
     rate_limit: 60/min
 

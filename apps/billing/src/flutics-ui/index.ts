@@ -1,6 +1,7 @@
 export * from './tokens';
 export * from './components';
 export * from './components/ErrorState';
+export * from './InlineField';
 export * from './components/SearchTrigger';
 export * from './text';
 export * from './tone';
