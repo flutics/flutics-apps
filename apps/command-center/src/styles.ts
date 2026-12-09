@@ -16,7 +16,6 @@ export function css(t: GlobalToken) {
 .cc-header { padding: 20px 24px 0; background: ${t.colorBgContainer}; border-bottom: 1px solid ${t.colorBorderSecondary}; }
 .cc-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .cc-title h1 { font-size: 24px; font-weight: 650; letter-spacing: -0.01em; }
-.cc-demo { font-size: 13px; color: ${t.colorTextSecondary}; border: 1px dashed ${t.colorBorder}; border-radius: 6px; padding: 2px 10px; }
 .cc-tabs { display: flex; gap: 28px; margin-top: 12px; overflow-x: auto; }
 .cc-tabs .cc-tab { padding: 11px 0; color: ${t.colorTextSecondary}; white-space: nowrap; border-bottom: 2px solid transparent; }
 .cc-tabs .cc-tab.cc-on { color: ${t.colorText}; font-weight: 600; border-bottom-color: ${t.colorPrimary}; }
@@ -107,7 +106,6 @@ export function css(t: GlobalToken) {
   .cc-header { padding: 14px 16px; }
   .cc-columns { display: none; }
   .cc-title h1 { font-size: 18px; white-space: nowrap; }
-  .cc-demo { font-size: 11.5px; padding: 2px 6px; white-space: nowrap; }
   .cc-main { padding: 16px 16px calc(88px + env(safe-area-inset-bottom)); }
   .cc-main .ant-segmented-item-label { min-height: 44px; line-height: 44px; }
   .cc-tabbar { position: fixed; inset: auto 0 0; z-index: 10; display: flex; padding-bottom: env(safe-area-inset-bottom); background: ${t.colorBgContainer}; border-top: 1px solid ${t.colorBorderSecondary}; }

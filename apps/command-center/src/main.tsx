@@ -3,7 +3,7 @@ import { ConfigProvider, theme } from 'antd';
 import { AlertOutlined, BarChartOutlined, DashboardOutlined, DeploymentUnitOutlined, NodeIndexOutlined, SlidersOutlined } from '@ant-design/icons';
 import { Link, useAppRoute } from '@flutics/sdk';
 import { Alerts, Analytics } from './Insights';
-import { Rules } from './frames';
+import { Rules } from './Rules';
 import { Automations } from './Automations';
 import { Orders } from './Orders';
 import { Overview } from './Overview';
@@ -58,7 +58,6 @@ export default function CommandCenterApp() {
         <header className="cc-header">
           <div className="cc-title">
             <h1>Centro de comando</h1>
-            {['/automations', '/rules'].includes(current) && <span className="cc-demo">Dados de demonstração</span>}
           </div>
           {!phone && nav}
         </header>
