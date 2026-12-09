@@ -10,7 +10,6 @@ fails() { act "$@" >/dev/null 2>&1 && echo accepted || echo rejected; }
 poll() { local i v; for i in $(seq 40); do v=$("$@"); [[ $v == "$EXPECT" ]] && break; sleep 0.5; done; echo "$v"; } # poll with EXPECT set: the dispatcher is asynchronous
 
 act inventory save_item "{\"sku\":\"PT-$T\",\"name\":\"Item PT $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
-FIN=$(qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"PT-$T\")|.id" | head -1)
 mk_term() { local id=$(uuid); act sales save_payment_term "{\"id\":\"$id\",\"name\":\"$1 $T\",\"installments\":$2}" >/dev/null; echo "$id"; }
 T3=$(mk_term "30-60-90" '[{"bp":3333,"days":30,"from":"confirm"},{"bp":3333,"days":60,"from":"confirm"},{"bp":3334,"days":90,"from":"confirm"}]')
 T2=$(mk_term "50-50" '[{"bp":5000,"days":0,"from":"confirm"},{"bp":5000,"days":0,"from":"promised"}]')
@@ -27,7 +26,9 @@ expect "term must sum to 100%" "$(fails sales save_payment_term "{\"id\":\"$(uui
 # 2. an order with a term: confirm opens a Billing invoice with the same installments
 new_order() { # new_order <tag> <total> -> "<order_id> <number>"; the term is $TERM
   local prod=$(uuid) q=$(uuid) ord
-  act sales save_product "{\"id\":\"$prod\",\"code\":\"$1-$T\",\"name\":\"Prod $1 $T\",\"make_policy\":\"make\",\"inventory_item_id\":\"$FIN\",\"list_price_minor\":$2}" >/dev/null
+  act inventory save_item "{\"sku\":\"$1-$T\",\"name\":\"Item $1 $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+  local fin=$(qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$1-$T\")|.id" | head -1)
+  act sales save_product "{\"id\":\"$prod\",\"code\":\"$1-$T\",\"name\":\"Item $1 $T\",\"make_policy\":\"make\",\"inventory_item_id\":\"$fin\",\"list_price_minor\":$2}" >/dev/null
   act sales save_quote "{\"id\":\"$q\",\"account_id\":\"$ACC\",\"payment_term_id\":\"$TERM\"}" >/dev/null
   act sales save_quote_line "{\"id\":\"$(uuid)\",\"quote_id\":\"$q\",\"line_no\":1,\"product_id\":\"$prod\",\"qty\":1,\"unit_price_minor\":$2}" >/dev/null
   act sales send_quote "{\"quote_id\":\"$q\"}" >/dev/null

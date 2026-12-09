@@ -31,7 +31,7 @@ describe('catalog stays in sync with the UI', () => {
     // Every `- on:` entry must be matched by the strict pattern, so a reordered field cannot hide a subscription.
     const entries = fs.readdirSync(apps).reduce((n, a) => n + (fs.existsSync(path.join(apps, a, 'flutics.yaml')) ? (manifest(a).match(/^  - on: /gm) ?? []).length : 0), 0);
     expect(declared).toHaveLength(entries);
-    const name = { Vendas: 'sales', Faturamento: 'billing', Produção: 'production', Expedição: 'shipping' } as Record<string, string>;
+    const name = { Vendas: 'sales', Faturamento: 'billing', Produção: 'production', Expedição: 'shipping', Estoque: 'inventory' } as Record<string, string>;
     expect(SUBS.map((s) => `${s.event} ${name[s.consumer]} ${s.action}`).sort()).toEqual(declared.sort());
     for (const s of SUBS) expect(manifest(s.event.split('.')[0])).toContain(`- type: ${s.event}\n`);
   });

@@ -7,6 +7,7 @@ field() { qry sales quote_detail "{\"quote_id\":\"$1\"}" | jq -r "$2"; }
 A=$(uuid); P=$(uuid); Q=$(uuid); N=$(uuid)
 FUN0=$(qry sales reports_funnel | jq -r .created)
 act sales save_account "{\"id\":\"$A\",\"legal_name\":\"Cliente Revisão $T\"}" >/dev/null
+act inventory save_item "{\"sku\":\"REV-$T\",\"name\":\"Produto Revisão $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
 act sales save_product "{\"id\":\"$P\",\"code\":\"REV-$T\",\"name\":\"Produto Revisão $T\",\"list_price_minor\":5000}" >/dev/null
 act sales save_quote "{\"id\":\"$Q\",\"account_id\":\"$A\"}" >/dev/null
 act sales save_quote_line "{\"id\":\"$(uuid)\",\"quote_id\":\"$Q\",\"line_no\":1,\"product_id\":\"$P\",\"qty\":2,\"unit_price_minor\":5000}" >/dev/null

@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.0
+version: 0.5.1
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -494,6 +494,19 @@ tables:
         end; $ia$;
         drop trigger if exists trg_item_alert on {schema}.items;
         create trigger trg_item_alert after insert or update of min_qty, reorder_qty on {schema}.items for each row execute function {schema}.trg_item_alert();
+      - |
+        -- A Sales product asks for its inventory item by SKU; create it only when the SKU is new, so a repeat is harmless.
+        create or replace function {schema}.inventory_ensure_item(p_sku text, p_name text, p_uom text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ei$
+        begin
+          if exists (select 1 from {schema}.items where deleted_at is null and lower(sku) = lower(p_sku)) then
+            return true;
+          end if;
+          insert into {schema}.items (sku, name, kind, uom, active)
+          values (p_sku, p_name, 'finished_good', coalesce(nullif(p_uom, ''), 'un'), true)
+          on conflict (sku) where deleted_at is null do nothing;
+          return true;
+        end; $ei$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer') or has_group('production')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
@@ -2199,6 +2212,19 @@ actions:
       active: { optional: true, description: Ativo. }
     rate_limit: 60/min
 
+  - id: ensure_item_v1
+    description: Garante um item acabado para um produto de Vendas, pelo SKU (contrato v1).
+    kind: transaction
+    args:
+      sku: { type: text, required: true, max_length: 40, description: SKU do produto. }
+      name: { type: text, required: true, max_length: 200, description: Nome do item. }
+      uom: { type: text, optional: true, default: un, max_length: 16, description: Unidade. }
+    assertions:
+      - id: ensured
+        sql: "select inventory_ensure_item(:sku, :name, :uom)"
+        error: { code: ENSURE_FAILED, message: Não foi possível garantir o item do produto. }
+    rate_limit: 120/min
+
   - id: save_supplier
     description: Cria ou atualiza fornecedor.
     kind: merge_data
@@ -2295,6 +2321,16 @@ actions:
         sql: "select lumina_clear_sample()"
         error: { code: CLEAR_FAILED, message: Falha ao limpar dados de exemplo. }
     rate_limit: 5/min
+
+# Sales reports products still without an inventory item; create the missing item and the next sync links it.
+subscribes:
+  - on: sales.product_needs_item.v1
+    action: ensure_item_v1
+    groups: [warehouse]
+    args:
+      sku: "{{data.code}}"
+      name: "{{data.name}}"
+      uom: "{{data.uom}}"
 
 exports:
   - name: inventory_health_v1
@@ -2504,6 +2540,11 @@ exports:
     share_with: [app:sales, app:billing]
 
   - name: issue_for_delivery_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: ensure_item_v1
     kind: action
     visibility: protected
     share_with: [app:sales]
