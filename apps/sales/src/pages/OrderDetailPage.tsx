@@ -6,6 +6,7 @@ import { useRefetchOnChange, useRun } from '../flutics-ui';
 import { releaseSourceKey } from '../domain/lineStage';
 import { reserveOrder, shortQtyByLine } from '../domain/reservation';
 import { LinesTable, type DocLine } from '../components/LinesTable';
+import { OrderPaymentPanel } from '../components/OrderPaymentPanel';
 import { OrderForm } from '../components/orderForms';
 import { ReservationChip } from '../components/ReservationChip';
 import { StageChip } from '../components/StageChip';
@@ -109,8 +110,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           <StatGrid min={150}>
             <Field label="Total">{formatMinor(Number(row.total_minor), currency)}</Field>
             <Field label="Entrega prometida">{formatDatePt(row.promised_date as string)}</Field>
-            <Field label="Pagamento">{String(row.payment_terms ?? '—')}</Field>
-            <Field label="Contato">{String(row.contact_name ?? '—')}</Field>
+                        <Field label="Contato">{String(row.contact_name ?? '—')}</Field>
             <Field label="Confirmado em">{formatDatePt(row.confirmed_at as string)}</Field>
           </StatGrid>
           {!!row.notes && (
@@ -119,6 +119,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             </Typography.Paragraph>
           )}
         </Panel>
+
+        <OrderPaymentPanel orderId={orderId} currency={currency} status={status} />
 
         <LinesTable<OrderLine>
           kind="order"

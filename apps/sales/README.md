@@ -13,6 +13,12 @@ Routes: `/` orders, `/pedidos/:id`, `/pipeline` (board), `/pipeline/lista` (list
 
 **Billing / Inbox:** Sales does not import them. Both already import Sales, and importing back would make a publish cycle.
 
+## Payment terms and release gates
+
+Named terms (`payment_terms`: list of `{bp, days, from}`, `bp` sums to 10000) set the installments of a quote or order; the account's term is the default. Amounts are floored in minor units and the last installment takes the remainder. Confirming an order freezes the schedule (`sales_orders.payment_schedule`) and emits `sales.order_confirmed.v1`; Billing subscribes and opens one invoice with the same installments (idempotent by `client_ref = order id`).
+
+Settings hold the workspace gates (`production_gate`: none, first_installment, percent, full; `shipping_gate`: none, full); an order can override them (`set_order_gate`, sales-manager). `sales.order_gate_changed.v1` fires on confirm, on each payment total from Billing and on override; Production and Shipping subscribe and block moving held work orders and shipments out of their first stages. A settings change applies to an order at its next such event.
+
 ## Local checks
 
 Shared UI is vendored from `packages/ui` into `src/flutics-ui` (see `scripts/sync-ui.sh`). Import with relative paths, e.g. `from '../components/ui'`.

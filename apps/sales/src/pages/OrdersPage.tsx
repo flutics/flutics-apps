@@ -5,7 +5,7 @@ import { Link, useQuery } from '@flutics/sdk';
 import { useDebounced, useRefetchOnChange } from '../flutics-ui';
 import { OrderForm } from '../components/orderForms';
 import { exportCsv } from '../utils/exportCsv';
-import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
+import { EmptyState, PageHeader, Panel, Pill, queryFallback } from '../components/ui';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { MetricStrip } from '../components/MetricStrip';
 import { ReconciliationBanner } from '../components/ReconciliationBanner';
@@ -25,6 +25,7 @@ type OrderRow = {
   currency: string;
   trade_name: string | null;
   legal_name: string;
+  payment_hold: boolean;
 };
 
 type LineStageAgg = { order_id: string; stage: string; stage_no: number };
@@ -200,6 +201,11 @@ export function OrdersPage() {
               title: 'Entrega prometida',
               dataIndex: 'promised_date',
               render: (d: string | null) => <span style={tabularNums}>{formatDatePt(d)}</span>,
+            },
+            {
+              title: 'Situação',
+              dataIndex: 'payment_hold',
+              render: (h: boolean) => (h ? <Pill tone="warning">Aguardando pagamento</Pill> : null),
             },
             {
               title: 'Reserva',
