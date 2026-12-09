@@ -4,7 +4,7 @@ import { stageOf, toOrder, type PipelineRow } from '../src/pipeline';
 const row = (o: Partial<PipelineRow>): PipelineRow => ({
   id: 'a', number: 'PV-1', customer: 'Acme', status: 'confirmed', total_minor: '1000', currency: 'BRL', promised_date: null,
   confirmed_at: '2026-12-01T00:00:00Z', updated_at: '2026-12-03T12:00:00Z', production_visible: true, work_orders: 0, work_orders_done: 0,
-  shipping_visible: true, shipments: 0, shipments_delivered: 0, shipment_stage: null, shipment_issue: null, ...o,
+  shipping_visible: true, shipments: 0, shipments_delivered: 0, shipment_stage: null, shipment_issue: null, payment_hold: false, ...o,
 });
 
 describe('order pipeline', () => {
@@ -21,5 +21,9 @@ describe('order pipeline', () => {
     const o = toOrder(row({ shipment_issue: 'Avaria' }), Date.parse('2026-12-05T13:00:00Z'));
     expect(o).toMatchObject({ value: 1000, days: 2, stuck: 'Avaria' });
     expect(toOrder(row({ updated_at: null, confirmed_at: null })).days).toBe(0);
+  });
+  it('flags an order that waits on payment, ahead of a shipment issue', () => {
+    expect(toOrder(row({ payment_hold: true })).stuck).toBe('Aguardando pagamento');
+    expect(toOrder(row({ payment_hold: true, shipment_issue: 'Avaria' })).stuck).toBe('Aguardando pagamento');
   });
 });

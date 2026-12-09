@@ -3,6 +3,7 @@ import dayjs, { type Dayjs } from 'dayjs';
 import { action, navigateApp, query, toast } from '@flutics/sdk';
 import { FormDrawer, MoneyInput, blankToNull, notifyChanged, tabular, useOptions } from '../flutics-ui';
 import { useAccountOptions, useContactOptions } from './crmForms';
+import { PaymentTermSelect } from './paymentTerms';
 import { formatMinor } from '../utils/formatMoney';
 import { MAKE_POLICY_LABEL, PRODUCT_STATUS_LABEL, options } from '../utils/labels';
 
@@ -12,7 +13,7 @@ const done = (message: string) => {
 };
 const day = (v: unknown) => (v ? dayjs(String(v)) : null);
 
-type QuoteValues = { account_id: string; contact_id?: string | null; opportunity_id?: string | null; valid_until?: Dayjs | null; notes?: string | null };
+type QuoteValues = { account_id: string; contact_id?: string | null; opportunity_id?: string | null; valid_until?: Dayjs | null; payment_term_id?: string | null; notes?: string | null };
 
 export function QuoteForm({ open, onClose, record, accountId }: { open: boolean; onClose: () => void; record?: Record<string, unknown>; accountId?: string }) {
   const accounts = useAccountOptions(open);
@@ -37,6 +38,7 @@ export function QuoteForm({ open, onClose, record, accountId }: { open: boolean;
               contact_id: record.contact_id as string,
               opportunity_id: record.opportunity_id as string,
               valid_until: day(record.valid_until),
+              payment_term_id: record.payment_term_id as string,
               notes: record.notes as string,
             }
           : { account_id: accountId }
@@ -60,6 +62,7 @@ export function QuoteForm({ open, onClose, record, accountId }: { open: boolean;
       <Form.Item name="valid_until" label="Válido até" extra={record ? undefined : `Em branco: ${days} dias a partir de hoje.`}>
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
       </Form.Item>
+      <PaymentTermSelect open={open} />
       <Form.Item name="notes" label="Observações">
         <Input.TextArea rows={4} maxLength={4000} />
       </Form.Item>
@@ -67,7 +70,7 @@ export function QuoteForm({ open, onClose, record, accountId }: { open: boolean;
   );
 }
 
-type OrderValues = { account_id: string; promised_date?: Dayjs | null; payment_terms?: string | null; notes?: string | null };
+type OrderValues = { account_id: string; promised_date?: Dayjs | null; payment_term_id?: string | null; notes?: string | null };
 
 export function OrderForm({ open, onClose, record }: { open: boolean; onClose: () => void; record?: Record<string, unknown> }) {
   const accounts = useAccountOptions(open);
@@ -83,7 +86,7 @@ export function OrderForm({ open, onClose, record }: { open: boolean; onClose: (
           ? {
               account_id: record.account_id as string,
               promised_date: day(record.promised_date),
-              payment_terms: record.payment_terms as string,
+              payment_term_id: record.payment_term_id as string,
               notes: record.notes as string,
             }
           : {}
@@ -100,9 +103,7 @@ export function OrderForm({ open, onClose, record }: { open: boolean; onClose: (
       <Form.Item name="promised_date" label="Entrega prometida">
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="payment_terms" label="Condições de pagamento">
-        <Input maxLength={120} placeholder="30/60/90" />
-      </Form.Item>
+      <PaymentTermSelect open={open} />
       <Form.Item name="notes" label="Observações">
         <Input.TextArea rows={4} maxLength={4000} />
       </Form.Item>

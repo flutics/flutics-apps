@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.3.1
+version: 0.4.0
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -296,6 +296,46 @@ tables:
       insert: "has_group('production') or has_group('ops-admin')"
       update: "has_group('production') or has_group('ops-admin')"
       delete: "has_group('production') or has_group('ops-admin')"
+
+  # Payment hold per sales order, kept from sales.order_gate_changed.v1: a held order's planned work orders cannot leave "planejada".
+  order_holds:
+    columns:
+      order_number: { type: text, required: true, max_length: 64 }
+      held: { type: boolean, default: false }
+    hooks:
+      - "create unique index if not exists order_holds_order_uq on {schema}.order_holds (order_number) where deleted_at is null"
+      - |
+        create or replace function {schema}.production_apply_gate(p_order text, p_open boolean) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          insert into {schema}.order_holds (order_number, held) values (p_order, not p_open)
+          on conflict (order_number) where deleted_at is null do update set held = excluded.held;
+          -- Payment arrived: the planned work orders of the order go on to material separation.
+          if p_open then
+            with moved as (
+              update {schema}.work_orders set stage = 'separacao', released_at = now()
+              where sales_order_ref = p_order and stage = 'planejada' and deleted_at is null
+              returning id
+            )
+            insert into {schema}.work_orders_events (work_order_id, kind, text) select id, 'moved', 'separacao' from moved;
+          end if;
+          return true;
+        end; $$;
+        create or replace function {schema}.trg_work_order_hold() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if old.stage = 'planejada' and new.stage <> 'planejada' and new.stage <> 'cancelada'
+             and exists (select 1 from {schema}.order_holds h where h.order_number = new.sales_order_ref and h.held and h.deleted_at is null) then
+            raise exception 'Aguardando pagamento do pedido %.', new.sales_order_ref;
+          end if;
+          return new;
+        end; $$;
+        drop trigger if exists trg_work_order_hold on {schema}.work_orders;
+        create trigger trg_work_order_hold before update of stage on {schema}.work_orders for each row execute function {schema}.trg_work_order_hold();
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
+      insert: "false"
+      update: "false"
+      delete: "false"
 
   resources:
     columns:
@@ -957,7 +997,36 @@ actions:
           stage: cancelada
     rate_limit: 120/min
 
+  - id: apply_order_gate_v1
+    description: Registra se o pedido está liberado ou aguardando pagamento (contrato v1); ao liberar, as ordens planejadas do pedido seguem para separação. Repetir não tem efeito adicional.
+    kind: transaction
+    args:
+      order_number: { type: text, required: true, max_length: 64, description: Número do pedido de venda. }
+      state: { type: text, required: true, max_length: 8, description: "open ou held." }
+    assertions:
+      - id: allowed
+        sql: "select has_group('production') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para liberar ordens de produção. }
+      - id: applied
+        sql: "select production_apply_gate(:order_number, :state = 'open')"
+        error: { code: GATE_FAILED, message: Não foi possível registrar a liberação do pedido. }
+    rate_limit: 600/min
+
+# Sales reports each order's payment state; the hold follows it.
+subscribes:
+  - on: sales.order_gate_changed.v1
+    action: apply_order_gate_v1
+    groups: [production]
+    args:
+      order_number: "{{data.order_number}}"
+      state: "{{data.production}}"
+
 exports:
+  - name: apply_order_gate_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
   - name: order_progress_v1
     description: Andamento das ordens de produção por número de pedido de venda.
     visibility: protected
