@@ -178,9 +178,10 @@ tables:
         end;
         $fn$;
         -- Confirmed order with agreed installments: one invoice for the order total, its installments from the schedule. The order id is the idempotency key.
-        create or replace function {schema}.billing_invoice_order(p_order_id uuid, p_order_number text, p_client_id uuid, p_currency text, p_total bigint, p_plan json) returns uuid
+        drop function if exists {schema}.billing_invoice_order(uuid, text, uuid, text, bigint, json);
+        create or replace function {schema}.billing_invoice_order(p_order_id uuid, p_order_number text, p_client_id uuid, p_currency text, p_total bigint, p_plan json, p_lines json) returns uuid
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
-        declare v_inv uuid; v_e json;
+        declare v_inv uuid; v_e json; v_ln int := 0;
         begin
           perform pg_advisory_xact_lock(hashtext('{schema}.billing_invoice'));
           select id into v_inv from {schema}.invoices where client_ref = p_order_id and deleted_at is null;
@@ -198,6 +199,17 @@ tables:
             insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
             values (v_inv, (v_e->>'seq')::int, (v_e->>'due_date')::date, (v_e->>'amount_minor')::bigint, 'open');
           end loop;
+          -- The order's lines go on the invoice so it shows what was sold. Unit price is net of line discount.
+          -- shortcut: order-level tax/discount is not spread over the lines, so lines can differ from the total by that amount.
+          for v_e in select * from json_array_elements(coalesce(p_lines, '[]'::json)) loop
+            v_ln := v_ln + 1;
+            insert into {schema}.invoice_lines (invoice_id, line_no, sales_order_line_id, product_id, product_code, description, qty, uom, unit_price_minor, line_total_minor)
+            values (v_inv, v_ln, (v_e->>'id')::uuid, (v_e->>'product_id')::uuid, v_e->>'product_code', v_e->>'description', (v_e->>'qty')::numeric,
+                    coalesce(v_e->>'uom', 'un'), round((v_e->>'line_total_minor')::numeric / (v_e->>'qty')::numeric)::bigint, (v_e->>'line_total_minor')::bigint);
+          end loop;
+          if v_ln > 0 then
+            update {schema}.invoices set subtotal_minor = (select sum(line_total_minor) from {schema}.invoice_lines where invoice_id = v_inv) where id = v_inv;
+          end if;
           return v_inv;
         end;
         $fn$;
@@ -1340,7 +1352,10 @@ actions:
             billing_import_client_from_sales((select id from a), (select to_json(x) from accounts_v1 x where x.id = (select id from a)),
               (select coalesce(array_agg(m.id), '{}') from account_merges_v1 m where m.merged_into = (select id from a))),
             (select currency from p limit 1), (select total_minor from p limit 1),
-            (select json_agg(json_build_object('seq', seq, 'amount_minor', amount_minor, 'due_date', due_date) order by seq) from p)
+            (select json_agg(json_build_object('seq', seq, 'amount_minor', amount_minor, 'due_date', due_date) order by seq) from p),
+            (select json_agg(json_build_object('id', ol.id, 'product_id', ol.product_id, 'product_code', ol.product_code, 'qty', ol.qty, 'uom', ol.uom,
+                                               'line_total_minor', ol.line_total_minor, 'description', ol.product_code) order by ol.line_no)
+             from order_lines_v2 ol where ol.order_id = :order_id and ol.cancelled is not true and ol.qty > 0)
           ) is not null end
         error: { code: INVOICE_FAILED, message: Não foi possível criar as parcelas do pedido. }
     rate_limit: 120/min

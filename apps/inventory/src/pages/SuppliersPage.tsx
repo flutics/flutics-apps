@@ -6,6 +6,7 @@ import { Avatar, EmptyState, Field, PageHeader, PageSkeleton, Panel, Pill, RowCa
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { saveField, useRun } from '../hooks/useRun';
 import { InlineField } from '../flutics-ui';
+import { SupplierItemModal } from '../components/SupplierItemModal';
 import { CONTACT_ROLE, DRAFT_STATUS, SUPPLIER_STATUS, formatQty, relativeTime } from '../utils/labels';
 import { formatMinor } from '../utils/money';
 
@@ -182,6 +183,7 @@ function SupplierDetail({ id }: { id: string }) {
   const contacts = useQuery<Row>('supplier_contacts_list', { supplier_id: id });
   const drafts = useQuery<Row>('supplier_drafts', { supplier_id: id });
   const receipts = useQuery<Row>('supplier_receipts', { supplier_id: id });
+  const [linking, setLinking] = useState(false);
   const d = detail.rows[0];
 
   if (!d && detail.loading) return <PageSkeleton />;
@@ -270,6 +272,7 @@ function SupplierDetail({ id }: { id: string }) {
           <Panel padded={false}>
             <Tabs
               tabBarStyle={{ padding: '0 18px', marginBottom: 0 }}
+              tabBarExtraContent={<Button size="small" icon={<PlusOutlined />} onClick={() => setLinking(true)}>Vincular item</Button>}
               items={[
                 {
                   key: 'items',
@@ -362,6 +365,7 @@ function SupplierDetail({ id }: { id: string }) {
           )}
         </Col>
       </Row>
+      <SupplierItemModal open={linking} onClose={() => setLinking(false)} supplierId={id} currency={currency} linked={items.rows.map((i) => String(i.item_id))} refetch={[items, detail]} />
     </>
   );
 }

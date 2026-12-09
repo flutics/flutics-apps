@@ -1106,8 +1106,9 @@ tables:
         on conflict do nothing;
         v_total_short := v_total_short + v_need;
         end if;
-        insert into {schema}.line_progress (sales_order_line_id, reserved_pct)
-        values ((v_line->>'sales_order_line_id')::uuid, least(100, (v_qty - v_need) / nullif(v_qty,0) * 100))
+        insert into {schema}.line_progress (sales_order_line_id, reserved_pct, reserved_complete_at)
+        values ((v_line->>'sales_order_line_id')::uuid, least(100, (v_qty - v_need) / nullif(v_qty,0) * 100),
+                case when (v_qty - v_need) >= v_qty then now() end)
         on conflict (sales_order_line_id) where deleted_at is null do update set reserved_pct = excluded.reserved_pct,
         reserved_complete_at = case when excluded.reserved_pct >= 100 then now() else {schema}.line_progress.reserved_complete_at end;
         end loop;
