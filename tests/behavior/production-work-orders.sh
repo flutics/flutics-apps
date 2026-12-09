@@ -195,8 +195,25 @@ else
 fi
 
 # 13. Sales sees status and dates, not cost or amounts; finance and production keep the full row
+# The section needs alex in sales and casey in finance, which the demo seed does not give them; add the memberships for the run and remove only what was added. Skipped without FLUTICS_PSQL.
+ADDED=()
+grant() { # grant <email> <group>
+  local q="from flutics.groups g join flutics.workspaces w on w.id = g.workspace_id and w.slug = '$FLUTICS_WORKSPACE', flutics.users u where u.email = '$1' and g.slug = '$2'"
+  [[ $($FLUTICS_PSQL -Atc "select count(*) from flutics.group_members gm join flutics.groups g on g.id = gm.group_id join flutics.workspaces w on w.id = g.workspace_id and w.slug = '$FLUTICS_WORKSPACE' join flutics.users u on u.id = gm.user_id where u.email = '$1' and g.slug = '$2'") == 0 ]] || return 0
+  $FLUTICS_PSQL -c "insert into flutics.group_members(group_id, user_id, org_id) select g.id, u.id, g.org_id $q" >/dev/null && ADDED+=("$1:$2")
+}
+revoke() {
+  local m
+  for m in "${ADDED[@]}"; do
+    $FLUTICS_PSQL -c "delete from flutics.group_members gm using flutics.groups g, flutics.users u, flutics.workspaces w where gm.group_id = g.id and gm.user_id = u.id and g.workspace_id = w.id and w.slug = '$FLUTICS_WORKSPACE' and u.email = '${m%%:*}' and g.slug = '${m##*:}'" >/dev/null
+  done
+}
+trap revoke EXIT
+if [[ -n ${FLUTICS_PSQL:-} ]]; then grant alex@acme.test sales; grant alex@acme.test sales-manager; grant casey@acme.test finance; fi
 expect "production sees the frozen cost through Sales" "$(cost "$W" '.total_minor|tonumber')" "46000"
-if FLUTICS_EMAIL=alex@acme.test login; then
+if [[ -z ${FLUTICS_PSQL:-} ]]; then
+  echo "skip: FLUTICS_PSQL is not set (needs alex in sales and casey in finance)"
+elif FLUTICS_EMAIL=alex@acme.test login; then
   export FLUTICS_EMAIL=alex@acme.test
   expect "sales sees the work order stage and dates" "$(wo "$W" '[.stage,(.actual_end!=null),(.planned_end!=null or .due_date==null)]|join(",")')" "concluida,true,true"
   expect "sales gets no frozen cost" "$(wo "$W" '[.cost_total_minor,.unit_cost_minor]|join(",")')" ","
