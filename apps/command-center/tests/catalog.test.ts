@@ -28,6 +28,9 @@ describe('catalog stays in sync with the UI', () => {
     const manifest = (slug: string) => fs.readFileSync(path.join(apps, slug, 'flutics.yaml'), 'utf8');
     const declared = fs.readdirSync(apps).filter((a) => fs.existsSync(path.join(apps, a, 'flutics.yaml')))
       .flatMap((slug) => [...(manifest(slug).split('\nsubscribes:\n')[1] ?? '').matchAll(/- on: ([\w.]+)\n    action: (\w+)/g)].map((m) => `${m[1]} ${slug} ${m[2]}`));
+    // Every `- on:` entry must be matched by the strict pattern, so a reordered field cannot hide a subscription.
+    const entries = fs.readdirSync(apps).reduce((n, a) => n + (fs.existsSync(path.join(apps, a, 'flutics.yaml')) ? (manifest(a).match(/^  - on: /gm) ?? []).length : 0), 0);
+    expect(declared).toHaveLength(entries);
     const name = { Vendas: 'sales' } as Record<string, string>;
     expect(SUBS.map((s) => `${s.event} ${name[s.consumer]} ${s.action}`).sort()).toEqual(declared.sort());
     for (const s of SUBS) expect(manifest(s.event.split('.')[0])).toContain(`- type: ${s.event}\n`);
