@@ -22,14 +22,14 @@ vi.mock('antd', async (original) => {
       sdk.submit = props.onFinish;
       return null;
     },
-    { Item: () => null },
+    { Item: () => null, useForm: () => [{}], useWatch: () => undefined },
   );
   return { ...(await original<typeof import('antd')>()), Form };
 });
 
 describe('settings save', () => {
   it('tells the user when saving is not permitted', async () => {
-    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) }));
     renderToStaticMarkup(createElement(SettingsPage));
     await sdk.submit!({ quote_validity_days: 10 });
     expect(sdk.toast.mock.calls).toEqual([['Você não tem permissão para fazer isso.', 'error']]);

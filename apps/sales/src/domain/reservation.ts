@@ -3,6 +3,7 @@ import { releaseSourceKey, reservationSourceKey } from './lineStage';
 
 export type AvailabilityRow = {
   order_line_id: string;
+  order_number?: string;
   item_id: string;
   qty_required: number;
   short_qty: number;
@@ -10,6 +11,7 @@ export type AvailabilityRow = {
 
 export type ReservePayloadLine = {
   sales_order_line_id: string;
+  order_number?: string;
   item_id: string;
   qty: number;
 };
@@ -27,6 +29,7 @@ export async function loadReservePayload(orderId: string): Promise<ReservePayloa
     .filter((r) => r.item_id && Number(r.qty_required) > 0)
     .map((r) => ({
       sales_order_line_id: r.order_line_id,
+      order_number: r.order_number,
       item_id: r.item_id,
       qty: Number(r.qty_required),
     }));
