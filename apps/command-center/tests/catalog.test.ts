@@ -23,11 +23,14 @@ describe('catalog stays in sync with the UI', () => {
     ]);
   });
 
-  it('lists every subscription of the AsyncAPI file and nothing else', () => {
-    const declared = [...asyncapi.matchAll(/\{ on: ([\w.]+),\s+consumer: ([\w-]+),\s+action: (\w+)/g)].map((m) => `${m[1]} ${m[2]} ${m[3]}`);
-    expect(declared).toHaveLength(13);
-    const slug = (name: string) => ({ 'Centro de comando': 'command-center', Estoque: 'inventory', Produção: 'production', Faturamento: 'billing', Vendas: 'sales', Expedição: 'shipping' })[name];
-    expect(SUBS.map((s) => `${s.event} ${slug(s.consumer)} ${s.action}`).sort()).toEqual(declared.sort());
+  it('lists exactly the subscriptions the app manifests declare, each with a publisher', () => {
+    const apps = path.join(catalog, '../../apps');
+    const manifest = (slug: string) => fs.readFileSync(path.join(apps, slug, 'flutics.yaml'), 'utf8');
+    const declared = fs.readdirSync(apps).filter((a) => fs.existsSync(path.join(apps, a, 'flutics.yaml')))
+      .flatMap((slug) => [...(manifest(slug).split('\nsubscribes:\n')[1] ?? '').matchAll(/- on: ([\w.]+)\n    action: (\w+)/g)].map((m) => `${m[1]} ${slug} ${m[2]}`));
+    const name = { Vendas: 'sales' } as Record<string, string>;
+    expect(SUBS.map((s) => `${s.event} ${name[s.consumer]} ${s.action}`).sort()).toEqual(declared.sort());
+    for (const s of SUBS) expect(manifest(s.event.split('.')[0])).toContain(`- type: ${s.event}\n`);
   });
 
   it('only leaves a stage through a published event', () => {

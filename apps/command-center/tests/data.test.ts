@@ -56,3 +56,24 @@ suite('alerts', () => {
     expect(rows.some((r) => r.area === 'Jurídico')).toBe(false);
   });
 });
+
+suite('stored rules', () => {
+  const sales = (rule: { warn: number | null; crit: number | null; enabled: boolean }) =>
+    toOverview([row('sales', 14, 3, 2)], now, [{ subsystem: 'sales', ...rule }]).subsystems.find((s) => s.slug === 'sales')!;
+
+  it('defaults to one item without a stored rule', () => {
+    expect(sales({ warn: null, crit: null, enabled: true })).toMatchObject({ status: 'critical', fires: { crit: true, warn: true } });
+  });
+
+  it('needs as many items as the limit says', () => {
+    expect(sales({ warn: 3, crit: 4, enabled: true })).toMatchObject({ status: 'healthy', score: 100, fires: { crit: false, warn: false } });
+    expect(sales({ warn: 2, crit: 4, enabled: true })).toMatchObject({ status: 'warning', fires: { crit: false, warn: true } });
+    expect(sales({ warn: 5, crit: 3, enabled: true })).toMatchObject({ status: 'critical', fires: { crit: true, warn: false } });
+  });
+
+  it('stays quiet when the rule is off and drops its alerts', () => {
+    const off = toOverview([row('sales', 14, 3, 2)], now, [{ subsystem: 'sales', warn: 1, crit: 1, enabled: false }]);
+    expect(off.subsystems.find((s) => s.slug === 'sales')).toMatchObject({ status: 'healthy', alerts: 0 });
+    expect(alertRows(off.subsystems)).toEqual([]);
+  });
+});
