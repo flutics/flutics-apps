@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.5.0
+version: 0.6.0
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -13,6 +13,7 @@ imports:
   - sales.order_lines_v2
   - sales.accounts_v1
   - sales.account_merges_v1
+  - sales.order_payment_plan_v1
   - inventory.receipts_v1
   - inventory.receipt_reversals_v1
 
@@ -93,6 +94,13 @@ tables:
             raise exception 'Cliente não encontrado.';
           end if;
           perform pg_advisory_xact_lock(hashtext('{schema}.billing_invoice'));
+          -- An order with agreed installments is already invoiced in full by billing_invoice_order.
+          if p_order_id is not null and exists (
+            select 1 from {schema}.invoices i where i.sales_order_id = p_order_id and i.status <> 'void' and i.deleted_at is null
+              and not exists (select 1 from {schema}.invoice_lines il where il.invoice_id = i.id and il.deleted_at is null)
+          ) then
+            raise exception 'O pedido já tem fatura com as parcelas combinadas.';
+          end if;
           if p_client_ref is not null then
             select id into v_inv from {schema}.invoices where client_ref = p_client_ref and deleted_at is null limit 1;
             if v_inv is not null then return v_inv; end if;
@@ -165,6 +173,28 @@ tables:
             insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
             values (v_inv, 1, current_date + 30, v_sub, 'open');
           end if;
+          return v_inv;
+        end;
+        $fn$;
+        -- Confirmed order with agreed installments: one invoice for the order total, its installments from the schedule. The order id is the idempotency key.
+        create or replace function {schema}.billing_invoice_order(p_order_id uuid, p_order_number text, p_client_id uuid, p_currency text, p_total bigint, p_plan json) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
+        declare v_inv uuid; v_e json;
+        begin
+          perform pg_advisory_xact_lock(hashtext('{schema}.billing_invoice'));
+          select id into v_inv from {schema}.invoices where client_ref = p_order_id and deleted_at is null;
+          if v_inv is not null then return v_inv; end if;
+          if p_total <= 0 or coalesce((select sum((e->>'amount_minor')::bigint) from json_array_elements(p_plan) e), 0) <> p_total then
+            raise exception 'As parcelas precisam somar o total do pedido.';
+          end if;
+          insert into {schema}.invoices (number, client_id, status, currency, sales_order_id, sales_order_number, client_ref, subtotal_minor, total_minor, issued_at)
+          values ('NF-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nf')::text, 4, '0'), p_client_id, 'issued', coalesce(p_currency, 'BRL'),
+                  p_order_id, p_order_number, p_order_id, p_total, p_total, now())
+          returning id into v_inv;
+          for v_e in select * from json_array_elements(p_plan) loop
+            insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
+            values (v_inv, (v_e->>'seq')::int, (v_e->>'due_date')::date, (v_e->>'amount_minor')::bigint, 'open');
+          end loop;
           return v_inv;
         end;
         $fn$;
@@ -1248,6 +1278,29 @@ actions:
         error: { code: INVOICE_FAILED, message: Não foi possível gerar a fatura. Verifique quantidades já faturadas. }
     rate_limit: 30/min
 
+  - id: invoice_order_v1
+    description: Cria a fatura do pedido confirmado com as parcelas combinadas em Vendas (contrato v1). Pedido sem parcelas não faz nada; repetir é seguro.
+    kind: transaction
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido de venda. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para faturar pedidos. }
+      - id: invoiced
+        sql: |
+          with p as (select * from order_payment_plan_v1 where order_id = :order_id),
+               a as (select coalesce((select merged_into from account_merges_v1 where id = (select account_id from p limit 1)), (select account_id from p limit 1)) as id)
+          select case when not exists (select 1 from p) then true else billing_invoice_order(
+            :order_id, (select order_number from p limit 1),
+            billing_import_client_from_sales((select id from a), (select to_json(x) from accounts_v1 x where x.id = (select id from a)),
+              (select coalesce(array_agg(m.id), '{}') from account_merges_v1 m where m.merged_into = (select id from a))),
+            (select currency from p limit 1), (select total_minor from p limit 1),
+            (select json_agg(json_build_object('seq', seq, 'amount_minor', amount_minor, 'due_date', due_date) order by seq) from p)
+          ) is not null end
+        error: { code: INVOICE_FAILED, message: Não foi possível criar as parcelas do pedido. }
+    rate_limit: 120/min
+
   - id: record_payment
     description: Registra pagamento (idempotente via client_ref).
     kind: transaction
@@ -1520,6 +1573,14 @@ actions:
         error: { code: BILL_FAILED, message: Não foi possível lançar as contas a pagar. }
     rate_limit: 60/min
 
+# A confirmed order with agreed installments becomes one invoice; its payments flow back to Sales through order_payment_changed.
+subscribes:
+  - on: sales.order_confirmed.v1
+    action: invoice_order_v1
+    groups: [finance]
+    args:
+      order_id: "{{data.order_id}}"
+
 exports:
   - name: billing_health_v1
     description: Sinais de saúde da área para o Centro de comando.
@@ -1574,6 +1635,11 @@ exports:
       billed_minor: bigint
       paid_minor: bigint
       billing_status: text
+
+  - name: invoice_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
 
   - name: open_receivable_v1
     kind: action

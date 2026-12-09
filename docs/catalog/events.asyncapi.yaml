@@ -14,6 +14,9 @@ channels:
   sales.order_cancelled.v1:
     address: sales.order_cancelled.v1
     messages: { m: { $ref: '#/components/messages/OrderCancelled' } }
+  sales.order_gate_changed.v1:
+    address: sales.order_gate_changed.v1
+    messages: { m: { $ref: '#/components/messages/OrderGateChanged' } }
   production.work_order_completed.v1:
     address: production.work_order_completed.v1
     messages: { m: { $ref: '#/components/messages/WorkOrderCompleted' } }
@@ -33,6 +36,7 @@ channels:
 # Who publishes and who reacts. `action` is an exported action of the consumer app (protected, share_with the publisher).
 operations:
   publishOrderConfirmed:   { action: send, channel: { $ref: '#/channels/sales.order_confirmed.v1' }, x-publisher: sales }
+  publishOrderGateChanged: { action: send, channel: { $ref: '#/channels/sales.order_gate_changed.v1' }, x-publisher: sales }
   publishOrderCancelled:   { action: send, channel: { $ref: '#/channels/sales.order_cancelled.v1' }, x-publisher: sales }
   publishWorkOrderDone:    { action: send, channel: { $ref: '#/channels/production.work_order_completed.v1' }, x-publisher: production }
   publishDispatched:       { action: send, channel: { $ref: '#/channels/shipping.shipment_dispatched.v1' }, x-publisher: shipping }
@@ -44,6 +48,9 @@ x-subscriptions:
   - { on: sales.order_confirmed.v1,            consumer: inventory, action: reserve_for_order_v1,  note: Reserve stock for the lines. }
   - { on: sales.order_confirmed.v1,            consumer: production, action: intake_order_v1,       note: Create one work order per produced line. }
   - { on: sales.order_confirmed.v1,            consumer: billing,    action: open_receivable_v1,    note: Open the receivable for the order total. }
+  - { on: sales.order_confirmed.v1,            consumer: billing,    action: invoice_order_v1,      note: Create the order's invoice with the agreed installments (nothing when the order has none). }
+  - { on: sales.order_gate_changed.v1,         consumer: production, action: apply_order_gate_v1,   note: Hold or release the planned work orders of an order that waits on payment. }
+  - { on: sales.order_gate_changed.v1,         consumer: shipping,   action: apply_order_gate_v1,   note: Hold or release the shipments of an order that waits on payment. }
   - { on: sales.order_cancelled.v1,            consumer: inventory, action: release_order_v1,      note: Release reservations. }
   - { on: sales.order_cancelled.v1,            consumer: production, action: cancel_for_order_v1,   note: Cancel open work orders. }
   - { on: sales.order_cancelled.v1,            consumer: billing,    action: void_receivable_v1,    note: Void the receivable. }
@@ -58,6 +65,7 @@ x-subscriptions:
 components:
   messages:
     OrderConfirmed:       { name: sales.order_confirmed.v1,           payload: { $ref: '#/components/schemas/OrderRef' } }
+    OrderGateChanged:     { description: After a confirmation, a payment change or a gate override; says whether production and shipping may go ahead., name: sales.order_gate_changed.v1, payload: { $ref: '#/components/schemas/OrderGateRef' } }
     OrderCancelled:       { name: sales.order_cancelled.v1,           payload: { $ref: '#/components/schemas/OrderRef' } }
     WorkOrderCompleted:   { name: production.work_order_completed.v1, payload: { $ref: '#/components/schemas/WorkOrderRef' } }
     ShipmentDispatched:   { name: shipping.shipment_dispatched.v1,    payload: { $ref: '#/components/schemas/ShipmentRef' } }
@@ -86,6 +94,13 @@ components:
         paid_minor: { type: integer, description: Total paid for the order, in minor units. }
         paid_at: { type: [string, 'null'], format: date-time }
         payments: { type: integer }
+    OrderGateRef:
+      type: object
+      required: [order_number, production, shipping]
+      properties:
+        order_number: { type: string }
+        production: { enum: [open, held] }
+        shipping: { enum: [open, held] }
     OrderRef:
       type: object
       required: [order_id, number, account_id, total_minor, currency]

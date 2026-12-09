@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.7.0
+version: 0.8.0
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -60,6 +60,9 @@ tables:
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
       require_full_reservation: { type: boolean, default: false }
       quote_validity_days: { type: int, default: 15, min: 1, max: 365 }
+      production_gate: { type: enum, values: [none, first_installment, percent, full], default: none }
+      production_gate_pct: { type: int, default: 50, min: 1, max: 100 }
+      shipping_gate: { type: enum, values: [none, full], default: none }
       demo_mode: { type: boolean, default: true }
       sample_at: { type: timestamp }
     hooks:
@@ -150,8 +153,8 @@ tables:
           update {schema}.accounts set status = 'active' where status = 'prospect' and deleted_at is null
           and id = (select account_id from {schema}.quotes where id = p_quote_id);
           v_num := 'PV-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_pv')::text, 4, '0');
-          insert into {schema}.sales_orders (number, account_id, quote_id, status, currency, subtotal_minor, tax_minor, discount_minor, total_minor, client_ref)
-          select v_num, account_id, id, 'draft', currency, subtotal_minor, tax_minor, discount_minor, total_minor, p_client_ref
+          insert into {schema}.sales_orders (number, account_id, quote_id, status, currency, subtotal_minor, tax_minor, discount_minor, total_minor, client_ref, payment_term_id)
+          select v_num, account_id, id, 'draft', currency, subtotal_minor, tax_minor, discount_minor, total_minor, p_client_ref, payment_term_id
           from {schema}.quotes where id = p_quote_id
           returning id into v_oid;
           for v_line in select * from {schema}.quote_lines where quote_id = p_quote_id and deleted_at is null order by line_no loop
@@ -346,6 +349,38 @@ tables:
       update: "has_group('sales-manager') or has_group('ops-admin')"
       delete: "has_group('sales-manager') or has_group('ops-admin')"
 
+  # Reusable payment terms. installments: [{bp, days, from}] where bp is basis points of the total (sum 10000), days the offset and from "confirm" or "promised" (the order's promised date).
+  payment_terms:
+    columns:
+      name: { type: text, required: true, max_length: 80 }
+      installments: { type: json, required: true }
+    hooks:
+      - "create unique index if not exists payment_terms_name_uq on {schema}.payment_terms (lower(name)) where deleted_at is null"
+      - |
+        create or replace function {schema}.trg_payment_term_check() returns trigger language plpgsql set search_path = {schema}, flutics_rt, public as $$
+        declare v_item jsonb; v_sum int := 0; v_n int;
+        begin
+        if jsonb_typeof(new.installments::jsonb) <> 'array' then raise exception 'As parcelas precisam ser uma lista.'; end if;
+        v_n := jsonb_array_length(new.installments::jsonb);
+        if v_n < 1 or v_n > 24 then raise exception 'Use de 1 a 24 parcelas.'; end if;
+        for v_item in select * from jsonb_array_elements(new.installments::jsonb) loop
+          if coalesce((v_item->>'bp')::int, 0) < 1 or coalesce((v_item->>'days')::int, -1) not between 0 and 3650
+             or coalesce(v_item->>'from', '') not in ('confirm', 'promised') then
+            raise exception 'Parcela inválida: informe percentual, prazo em dias e a data de partida.';
+          end if;
+          v_sum := v_sum + (v_item->>'bp')::int;
+        end loop;
+        if v_sum <> 10000 then raise exception 'As parcelas precisam somar 100%%.'; end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_payment_term_check on {schema}.payment_terms;
+        create trigger trg_payment_term_check before insert or update of installments on {schema}.payment_terms for each row execute function {schema}.trg_payment_term_check();
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
+      insert: "has_group('sales-manager')"
+      update: "has_group('sales-manager')"
+      delete: "has_group('sales-manager')"
+
   accounts:
     columns:
       kind: { type: enum, values: [company, person], default: company }
@@ -362,6 +397,7 @@ tables:
       notes: { type: text, max_length: 4000 }
       allow_duplicate: { type: boolean, default: false }
       price_list_id: { type: ref, table: price_lists, on_delete: "set null" }
+      payment_term_id: { type: ref, table: payment_terms, on_delete: "set null" }
     indexes: [[segment, status], [owner]]
     hooks:
       - |
@@ -686,6 +722,7 @@ tables:
       discount_minor: { type: bigint, default: 0, min: 0 }
       tax_minor: { type: bigint, default: 0, min: 0 }
       total_minor: { type: bigint, default: 0, min: 0 }
+      payment_term_id: { type: ref, table: payment_terms, on_delete: "set null" }
       notes: { type: text, max_length: 4000 }
       owner: { type: user, default: $user_id }
       client_ref: { type: uuid, unique: true }
@@ -701,6 +738,17 @@ tables:
         end; $$;
         drop trigger if exists trg_quote_number on {schema}.quotes;
         create trigger trg_quote_number before insert on {schema}.quotes for each row execute function {schema}.trg_quote_number();
+      - |
+        -- A quote or order made without a payment term takes the company's default; shared by quotes and sales_orders.
+        create or replace function {schema}.trg_default_payment_term() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if new.payment_term_id is null then
+          select a.payment_term_id into new.payment_term_id from {schema}.accounts a where a.id = new.account_id and a.deleted_at is null;
+        end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_default_payment_term on {schema}.quotes;
+        create trigger trg_default_payment_term before insert on {schema}.quotes for each row execute function {schema}.trg_default_payment_term();
       - |
         -- Sending a quote is the proposal stage: an early deal moves there so the pipeline matches what the customer holds.
         create or replace function {schema}.trg_quote_sent() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
@@ -786,6 +834,12 @@ tables:
       promised_date: { type: date }
       ship_to: { type: json }
       payment_terms: { type: text, max_length: 120 }
+      payment_term_id: { type: ref, table: payment_terms, on_delete: "set null" }
+      payment_schedule: { type: json }
+      gate_closed: { type: boolean, default: false }
+      production_gate: { type: enum, values: [none, first_installment, percent, full] }
+      production_gate_pct: { type: int, min: 1, max: 100 }
+      shipping_gate: { type: enum, values: [none, full] }
       subtotal_minor: { type: bigint, default: 0, min: 0 }
       discount_minor: { type: bigint, default: 0, min: 0 }
       tax_minor: { type: bigint, default: 0, min: 0 }
@@ -869,6 +923,8 @@ tables:
         end; $$;
         drop trigger if exists trg_order_number on {schema}.sales_orders;
         create trigger trg_order_number before insert on {schema}.sales_orders for each row execute function {schema}.trg_order_number();
+        drop trigger if exists trg_default_payment_term on {schema}.sales_orders;
+        create trigger trg_default_payment_term before insert on {schema}.sales_orders for each row execute function {schema}.trg_default_payment_term();
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -893,6 +949,101 @@ tables:
           on conflict (sales_order_id) where deleted_at is null do update
             set paid_minor = excluded.paid_minor, paid_at = excluded.paid_at, payments = excluded.payments;
           return true;
+        end; $$;
+      - |
+        -- Installments of a term for an order total, as [{seq, amount_minor, due_date}]. Each amount is the share rounded down to the minor unit; the last installment absorbs the remainder, so the sum is always the total.
+        create or replace function {schema}.sales_schedule_of(p_term uuid, p_total bigint, p_promised date) returns jsonb
+        language plpgsql stable security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_items jsonb; v_item jsonb; v_n int; v_i int := 0; v_left bigint := p_total; v_amt bigint; v_out jsonb := '[]'::jsonb;
+        begin
+          select installments::jsonb into v_items from {schema}.payment_terms where id = p_term and deleted_at is null;
+          if v_items is null then return null; end if;
+          v_n := jsonb_array_length(v_items);
+          for v_item in select * from jsonb_array_elements(v_items) loop
+            v_i := v_i + 1;
+            v_amt := case when v_i = v_n then v_left else floor(p_total::numeric * (v_item->>'bp')::int / 10000)::bigint end;
+            v_left := v_left - v_amt;
+            v_out := v_out || jsonb_build_object('seq', v_i, 'amount_minor', v_amt,
+              'due_date', (case when v_item->>'from' = 'promised' then coalesce(p_promised, {schema}.sales_today()) else {schema}.sales_today() end) + (v_item->>'days')::int);
+          end loop;
+          return v_out;
+        end; $$;
+        -- Stores the schedule on the order at confirmation. Without a term the order has no schedule; a term that was removed refuses the confirmation.
+        create or replace function {schema}.sales_build_schedule(p_order uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare o record; v_plan jsonb;
+        begin
+          select * into o from {schema}.sales_orders where id = p_order and deleted_at is null;
+          if not found then return false; end if;
+          if o.payment_term_id is null or o.total_minor <= 0 then
+            update {schema}.sales_orders set payment_schedule = null where id = p_order;
+            return true;
+          end if;
+          v_plan := {schema}.sales_schedule_of(o.payment_term_id, o.total_minor, o.promised_date);
+          if v_plan is null then raise exception 'A condição de pagamento foi removida. Escolha outra.'; end if;
+          if exists (select 1 from jsonb_array_elements(v_plan) e where (e->>'amount_minor')::bigint <= 0) then
+            raise exception 'O total é pequeno demais para o número de parcelas.';
+          end if;
+          if (select sum((e->>'amount_minor')::bigint) from jsonb_array_elements(v_plan) e) <> o.total_minor then
+            raise exception 'As parcelas não somam o total do pedido.';
+          end if;
+          update {schema}.sales_orders set payment_schedule = v_plan where id = p_order;
+          return true;
+        end; $$;
+        -- Where an order stands against its payment gates: effective gates (order override, else the workspace setting) and whether each is open for what has been paid.
+        create or replace function {schema}.sales_order_gate(p_order uuid) returns jsonb
+        language plpgsql stable security definer set search_path = {schema}, flutics_rt, public as $$
+        declare g record; v_prod boolean; v_ship boolean;
+        begin
+          select o.total_minor as total, coalesce(p.paid_minor, 0) as paid,
+                 coalesce(o.production_gate, s.production_gate) as pg, coalesce(o.production_gate_pct, s.production_gate_pct) as pct,
+                 coalesce(o.shipping_gate, s.shipping_gate) as sg,
+                 coalesce((o.payment_schedule->0->>'amount_minor')::bigint, o.total_minor) as first_amt
+          into g
+          from {schema}.sales_orders o
+          cross join {schema}.settings s
+          left join {schema}.order_payments p on p.sales_order_id = o.id and p.deleted_at is null
+          where o.id = p_order and o.deleted_at is null and s.singleton = 'main' and s.deleted_at is null;
+          if not found then return null; end if;
+          v_prod := case g.pg when 'none' then true
+                              when 'first_installment' then g.paid >= g.first_amt
+                              when 'percent' then g.paid * 100 >= g.pct::bigint * g.total
+                              else g.paid >= g.total end;
+          v_ship := case g.sg when 'full' then g.paid >= g.total else true end;
+          return jsonb_build_object('production_open', v_prod, 'shipping_open', v_ship, 'paid_minor', g.paid, 'total_minor', g.total);
+        end; $$;
+        -- Waiting on payment: a confirmed order with a closed gate (shipped orders no longer wait).
+        create or replace function {schema}.sales_payment_hold(p_order uuid) returns boolean
+        language plpgsql stable security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v jsonb;
+        begin
+          if not exists (select 1 from {schema}.sales_orders where id = p_order and status in ('confirmed', 'in_fulfillment') and deleted_at is null) then return false; end if;
+          v := {schema}.sales_order_gate(p_order);
+          return not ((v->>'production_open')::boolean and (v->>'shipping_open')::boolean);
+        end; $$;
+        -- Per-order override of the gates; an empty value goes back to the workspace setting.
+        create or replace function {schema}.sales_set_order_gate(p_order uuid, p_prod text, p_pct int, p_ship text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if coalesce(p_prod, '') not in ('', 'none', 'first_installment', 'percent', 'full') or coalesce(p_ship, '') not in ('', 'none', 'full') then
+            raise exception 'Regra de liberação inválida.';
+          end if;
+          if p_prod = 'percent' and coalesce(p_pct, 0) < 1 then raise exception 'Informe o percentual pago.'; end if;
+          if coalesce(p_pct, 0) not between 0 and 100 then raise exception 'O percentual deve ficar entre 1 e 100.'; end if;
+          update {schema}.sales_orders set production_gate = nullif(p_prod, ''), production_gate_pct = case when p_prod = 'percent' then p_pct end, shipping_gate = nullif(p_ship, '')
+          where id = p_order and deleted_at is null and status not in ('cancelled', 'closed');
+          return found;
+        end; $$;
+        -- Payload of sales.order_gate_changed.v1: Production and Shipping keep their own hold from it.
+        create or replace function {schema}.sales_gate_event(p_order uuid) returns jsonb
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v jsonb := {schema}.sales_order_gate(p_order);
+        begin
+          -- Stored so the orders_v1 export can show the hold without calling a hook function.
+          update {schema}.sales_orders set gate_closed = not ((v->>'production_open')::boolean and (v->>'shipping_open')::boolean) where id = p_order;
+          return jsonb_build_object('order_number', (select number from {schema}.sales_orders where id = p_order),
+            'production', case when (v->>'production_open')::boolean then 'open' else 'held' end,
+            'shipping', case when (v->>'shipping_open')::boolean then 'open' else 'held' end);
         end; $$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
@@ -1644,7 +1795,8 @@ queries:
     description: Lista pedidos de venda com filtros opcionais de status, reserva e texto.
     sql: |
       select o.id, o.number, o.status, o.reservation_state, o.revision, o.promised_date, o.total_minor, o.currency,
-             o.confirmed_at, o.owner, o.quote_id, a.trade_name, a.legal_name, a.id as account_id
+             o.confirmed_at, o.owner, o.quote_id, a.trade_name, a.legal_name, a.id as account_id,
+             sales_payment_hold(o.id) as payment_hold
       from sales_orders o
       join accounts a on a.id = o.account_id and a.deleted_at is null
       where o.deleted_at is null
@@ -2098,7 +2250,7 @@ queries:
   - id: accounts_list
     description: Lista empresas e contas comerciais.
     sql: |
-      select a.id, a.kind, a.legal_name, a.trade_name, a.segment, a.status, a.owner, a.country, a.currency,
+      select a.id, a.kind, a.legal_name, a.trade_name, a.segment, a.status, a.owner, a.country, a.currency, a.payment_term_id,
              u.name as owner_name,
              (select count(*)::int from account_contacts ac join contacts c on c.id = ac.contact_id and c.deleted_at is null
                where ac.account_id = a.id and ac.deleted_at is null) as contacts_count,
@@ -2287,11 +2439,54 @@ queries:
   - id: get_settings
     description: Configurações singleton do app Vendas.
     sql: |
-      select singleton, currency, locale, timezone, require_full_reservation, quote_validity_days
+      select singleton, currency, locale, timezone, require_full_reservation, quote_validity_days,
+             production_gate, production_gate_pct, shipping_gate
       from settings where singleton = 'main' and deleted_at is null
       order by singleton, id
     args: {}
     rate_limit: 60/min
+
+  - id: payment_terms_list
+    description: Condições de pagamento cadastradas.
+    sql: |
+      select id, name, installments from payment_terms where deleted_at is null order by name, id
+    args: {}
+    rate_limit: 120/min
+
+  - id: payment_term_preview
+    description: Parcelas que uma condição geraria para um total, com o resto na última parcela.
+    sql: |
+      select (e->>'seq')::int as seq, (e->>'amount_minor')::bigint as amount_minor, (e->>'due_date')::date as due_date
+      from jsonb_array_elements(coalesce(sales_schedule_of(:term_id, :total_minor, :promised_date), '[]'::jsonb)) e
+      order by 1
+    args:
+      term_id: { type: uuid, required: true, description: Id da condição. }
+      total_minor: { type: bigint, required: true, min: 0, description: Total em centavos. }
+      promised_date: { type: date, optional: true, description: "Entrega prometida (base das parcelas contadas a partir dela)." }
+    rate_limit: 120/min
+
+  - id: order_payment
+    description: Parcelas do pedido (as gravadas na confirmação, ou a prévia da condição escolhida) e a situação das regras de liberação.
+    sql: |
+      select o.id as order_id, o.payment_term_id, t.name as term_name,
+             coalesce(o.payment_schedule::jsonb, sales_schedule_of(o.payment_term_id, o.total_minor, o.promised_date), '[]'::jsonb) as schedule,
+             coalesce(o.production_gate, s.production_gate) as production_gate,
+             coalesce(o.production_gate_pct, s.production_gate_pct) as production_gate_pct,
+             coalesce(o.shipping_gate, s.shipping_gate) as shipping_gate,
+             o.production_gate is not null or o.shipping_gate is not null as gate_overridden,
+             (sales_order_gate(o.id)->>'production_open')::boolean as production_open,
+             (sales_order_gate(o.id)->>'shipping_open')::boolean as shipping_open,
+             coalesce(pay.paid_minor, 0)::bigint as paid_minor,
+             sales_payment_hold(o.id) as payment_hold
+      from sales_orders o
+      cross join settings s
+      left join payment_terms t on t.id = o.payment_term_id and t.deleted_at is null
+      left join order_payments pay on pay.sales_order_id = o.id and pay.deleted_at is null
+      where o.id = :order_id and o.deleted_at is null and s.singleton = 'main' and s.deleted_at is null
+      order by o.id
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    rate_limit: 120/min
 
   - id: search
     description: Busca global em pedidos, orçamentos, produtos, contas, contatos e oportunidades.
@@ -2478,6 +2673,11 @@ queries:
     sql: select (has_group('sales-manager') or has_group('ops-admin')) as merge
     rate_limit: 120/min
 
+  - id: can_set_gate
+    description: Informa se a pessoa pode mudar a regra de liberação de um pedido (gerente de vendas).
+    sql: select has_group('sales-manager') as gate
+    rate_limit: 120/min
+
   - id: can_manage_costs
     description: Informa se a pessoa pode lançar custos fixos e recalcular o rateio de um mês (só financeiro).
     sql: select has_group('finance') as allowed
@@ -2642,6 +2842,7 @@ actions:
       opportunity_id: { optional: true, description: Oportunidade vinculada. }
       valid_until: { optional: true, description: Validade. }
       currency: { optional: true, description: Moeda. }
+      payment_term_id: { optional: true, description: Condição de pagamento (vazio usa a da empresa). }
       notes: { optional: true, description: Observações. }
       client_ref: { optional: true, description: Chave idempotente do cliente. }
     rate_limit: 60/min
@@ -2715,6 +2916,7 @@ actions:
       promised_date: { optional: true, description: Data prometida. }
       ship_to: { optional: true, description: Endereço de entrega JSON. }
       payment_terms: { optional: true, description: Condições de pagamento. }
+      payment_term_id: { optional: true, description: Condição de pagamento estruturada (parcelas); vazio usa a da empresa. }
       notes: { optional: true, description: Observações. }
       client_ref: { optional: true, description: Idempotência. }
     rate_limit: 60/min
@@ -2769,6 +2971,9 @@ actions:
       - id: snapshot_cost
         sql: "select sales_snapshot_costs(:order_id, (select coalesce(jsonb_object_agg(id::text, std_cost_minor), '{}'::jsonb) from items_v1 where std_cost_minor > 0))"
         error: { code: COST_SNAPSHOT_FAILED, message: Falha ao registrar o custo das linhas. }
+      - id: schedule
+        sql: "select sales_build_schedule(:order_id)"
+        error: { code: BAD_PAYMENT_TERM, message: Não foi possível calcular as parcelas do pedido. }
     mutations:
       - kind: transition
         machine: sales_order
@@ -2780,7 +2985,40 @@ actions:
         set:
           revision: "1"
           reservation_state: pending
+    emits:
+      - type: sales.order_confirmed.v1
+        required: [order_id]
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id,
+                 jsonb_build_object('order_id', o.id, 'number', o.number, 'account_id', o.account_id, 'total_minor', o.total_minor, 'currency', o.currency) as data
+          from sales_orders o where o.id = :order_id
+      - type: sales.order_gate_changed.v1
+        required: [order_number]
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id, sales_gate_event(o.id) as data
+          from sales_orders o where o.id = :order_id
     rate_limit: 30/min
+
+  - id: set_order_gate
+    description: Define, para um pedido, quando a produção e a expedição podem começar em relação ao pagamento. Valores vazios voltam à regra do workspace.
+    kind: transaction
+    require: sales-manager
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+      production_gate: { type: text, optional: true, default: "", max_length: 24, description: "Vazio, none, first_installment, percent ou full." }
+      production_gate_pct: { type: int, optional: true, default: 0, max: 100, description: "Percentual pago que libera a produção (com percent); 0 quando não se aplica." }
+      shipping_gate: { type: text, optional: true, default: "", max_length: 8, description: "Vazio, none ou full." }
+    assertions:
+      - id: set
+        sql: "select sales_set_order_gate(:order_id, :production_gate, :production_gate_pct::int, :shipping_gate)"
+        error: { code: ORDER_NOT_FOUND, message: Pedido não encontrado ou já encerrado. }
+    emits:
+      - type: sales.order_gate_changed.v1
+        required: [order_number]
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id, sales_gate_event(o.id) as data
+          from sales_orders o where o.id = :order_id and o.confirmed_at is not null
+    rate_limit: 60/min
 
   - id: revise_order
     description: Incrementa revisão de pedido confirmado e reexplode requisitos.
@@ -2902,6 +3140,7 @@ actions:
       notes: { optional: true, description: Observações. }
       allow_duplicate: { optional: true, description: "true confirma criar mesmo com empresa de mesmo nome (sem isso, é recusado). Documento repetido nunca é aceito." }
       price_list_id: { optional: true, description: Tabela de preços da conta (vazio usa o preço de lista). }
+      payment_term_id: { optional: true, description: Condição de pagamento padrão da conta. }
     rate_limit: 300/min
 
   - id: save_contact
@@ -3006,6 +3245,48 @@ actions:
       unit_price_minor: { description: Preço unitário em centavos. }
     rate_limit: 120/min
 
+  - id: save_payment_term
+    description: "Cria ou atualiza uma condição de pagamento. installments: lista de {bp, days, from}; bp em centésimos de percentual (soma 10000), days é o prazo e from é confirm ou promised."
+    kind: merge_data
+    upsert: true
+    require: sales-manager
+    table: payment_terms
+    args:
+      id: { optional: true, description: "Id da condição; para criar, informe um UUID novo." }
+      name: { description: Nome. }
+      installments: { description: Parcelas. }
+    rate_limit: 60/min
+
+  - id: delete_payment_term
+    description: Remove uma condição de pagamento; empresas, orçamentos e pedidos em rascunho que a usavam ficam sem condição.
+    kind: transaction
+    require: sales-manager
+    args:
+      term_id: { type: uuid, required: true, description: Id da condição. }
+    mutations:
+      - kind: update
+        optional: true
+        table: accounts
+        where: "payment_term_id = :term_id"
+        set:
+          payment_term_id: null
+      - kind: update
+        optional: true
+        table: quotes
+        where: "payment_term_id = :term_id and status in ('draft', 'sent')"
+        set:
+          payment_term_id: null
+      - kind: update
+        optional: true
+        table: sales_orders
+        where: "payment_term_id = :term_id and status = 'draft'"
+        set:
+          payment_term_id: null
+      - kind: delete
+        table: payment_terms
+        where: "id = :term_id"
+    rate_limit: 60/min
+
   - id: delete_price_list_item
     description: Remove o preço de um produto da tabela (volta ao preço de lista).
     kind: transaction
@@ -3070,6 +3351,9 @@ actions:
       timezone: { optional: true, description: Fuso horário. }
       require_full_reservation: { optional: true, description: Exigir reserva completa. }
       quote_validity_days: { optional: true, description: Dias de validade de orçamento. }
+      production_gate: { optional: true, description: "Quando a produção pode começar: none, first_installment, percent ou full." }
+      production_gate_pct: { optional: true, description: Percentual pago que libera a produção (com percent). }
+      shipping_gate: { optional: true, description: "Quando a expedição pode sair: none ou full." }
     rate_limit: 20/min
 
   - id: create_contact_v1
@@ -3282,6 +3566,12 @@ actions:
       - id: stored
         sql: "select sales_set_order_payment(:order_id, :paid_minor, nullif(:paid_at, '')::timestamptz, :payments)"
         error: { code: ORDER_NOT_FOUND, message: Pedido não encontrado. }
+    emits:
+      - type: sales.order_gate_changed.v1
+        required: [order_number]
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id, sales_gate_event(o.id) as data
+          from sales_orders o where o.id = :order_id and o.confirmed_at is not null
     rate_limit: 600/min
 
   - id: close_order_v1
@@ -3623,7 +3913,8 @@ exports:
     share_with: [app:command-center]
     sql: |
       select o.id, o.number, coalesce(a.trade_name, a.legal_name) as customer, o.status, o.total_minor, o.currency,
-             o.promised_date, o.confirmed_at, o.updated_at
+             o.promised_date, o.confirmed_at, o.updated_at,
+             (o.gate_closed and o.status in ('confirmed', 'in_fulfillment')) as payment_hold
       from sales_orders o left join accounts a on a.id = o.account_id
       where o.deleted_at is null and o.confirmed_at is not null
     columns:
@@ -3636,6 +3927,26 @@ exports:
       promised_date: date
       confirmed_at: timestamp
       updated_at: timestamp
+      payment_hold: boolean
+
+  - name: order_payment_plan_v1
+    description: Parcelas combinadas de cada pedido confirmado, para o Faturamento criar os recebíveis.
+    visibility: protected
+    share_with: [app:billing]
+    sql: |
+      select o.id as order_id, o.number as order_number, o.account_id, o.currency, o.total_minor,
+             (e->>'seq')::int as seq, (e->>'amount_minor')::bigint as amount_minor, (e->>'due_date')::date as due_date
+      from sales_orders o cross join lateral jsonb_array_elements(o.payment_schedule::jsonb) e
+      where o.deleted_at is null and o.confirmed_at is not null
+    columns:
+      order_id: uuid
+      order_number: text
+      account_id: uuid
+      currency: text
+      total_minor: bigint
+      seq: int
+      amount_minor: bigint
+      due_date: date
 
   - name: account_merges_v1
     description: Empresas arquivadas por mesclagem e a empresa que ficou; apps consumidores seguem o apontamento.
