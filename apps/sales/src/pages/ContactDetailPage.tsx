@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Button } from 'antd';
-import { EditOutlined, PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
-import { useRefetchOnChange } from '../flutics-ui';
-import { ActivityForm, ContactForm, LinkContactForm } from '../components/crmForms';
-import { useQuery } from '@flutics/sdk';
+import { PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
+import { InlineField, notifyChanged, useRefetchOnChange } from '../flutics-ui';
+import { ActivityForm, LinkContactForm } from '../components/crmForms';
+import { action, useQuery } from '@flutics/sdk';
 import type { SalesAccountContactRow, SalesActivityRow, SalesContactRow, SalesPipelineOppRow } from '../flutics-ui';
 import { RelatedPanel } from '../components/RelatedPanel';
 import { accountContactKey, opportunityColumns, roleColumns, useActivityColumns } from '../components/relatedColumns';
@@ -20,10 +20,15 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
   const opps = useQuery<SalesPipelineOppRow>('pipeline', { contact_id: contactId });
   const activities = useQuery<SalesActivityRow>('activities_list', { contact_id: contactId });
   useRefetchOnChange(detail, companies, opps, activities);
-  const [form, setForm] = useState<'edit' | 'activity' | 'company' | null>(null);
+  const [form, setForm] = useState<'activity' | 'company' | null>(null);
   const close = () => setForm(null);
   const activityColumns = useActivityColumns(true);
   const row = detail.rows[0];
+  // save_contact requires the name on every call; other omitted fields keep their value.
+  const save = (field: string) => async (value: unknown) => {
+    await action('save_contact', { id: contactId, full_name: row?.full_name, [field]: value, allow_duplicate: true });
+    notifyChanged();
+  };
 
   const fallback = queryFallback(detail, 'Contato');
   if (fallback) return fallback;
@@ -33,13 +38,10 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     <>
       <PageHeader
         back={{ to: '/contatos', label: 'Contatos' }}
-        title={row.full_name}
-        subtitle={row.job_title ?? undefined}
+        title={<InlineField kind="text" label="Nome" required maxLength={240} value={row.full_name} onSave={save('full_name')} />}
+        subtitle={<InlineField kind="text" label="Cargo" maxLength={120} placeholder="Adicionar cargo" value={row.job_title} onSave={save('job_title')} />}
         extra={
           <>
-            <Button icon={<EditOutlined />} onClick={() => setForm('edit')}>
-              Editar
-            </Button>
             <Button icon={<ScheduleOutlined />} onClick={() => setForm('activity')}>
               Nova atividade
             </Button>
@@ -58,16 +60,15 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
         </div>
         <Panel title="Dados" style={{ order: mobile ? -1 : 0 }}>
           <div style={{ display: 'grid', gap: 14 }}>
-            <Field label="E-mail">{text(row.email)}</Field>
-            <Field label="Telefone">{text(row.phone)}</Field>
-            <Field label="WhatsApp">{text(row.whatsapp)}</Field>
-            <Field label="Instagram">{formatInstagram(row.instagram_handle)}</Field>
-            <Field label="Aceita marketing">{row.marketing_opt_in ? 'Sim' : 'Não'}</Field>
+            <Field label="E-mail"><InlineField kind="text" label="E-mail" maxLength={240} value={row.email} onSave={save('email')} /></Field>
+            <Field label="Telefone"><InlineField kind="text" label="Telefone" maxLength={40} value={row.phone} onSave={save('phone')} /></Field>
+            <Field label="WhatsApp"><InlineField kind="text" label="WhatsApp" maxLength={40} value={row.whatsapp} onSave={save('whatsapp')} /></Field>
+            <Field label="Instagram"><InlineField kind="text" label="Instagram" maxLength={60} value={row.instagram_handle} render={(v: string) => formatInstagram(v)} onSave={(v) => save('instagram_handle')(v && v.replace(/^@+/, '') || null)} /></Field>
+            <Field label="Aceita marketing"><InlineField kind="boolean" label="Aceita marketing" value={!!row.marketing_opt_in} onSave={save('marketing_opt_in')} /></Field>
             <Field label="Responsável">{text(row.owner_name)}</Field>
           </div>
         </Panel>
       </div>
-      <ContactForm open={form === 'edit'} record={row} onClose={close} />
       <ActivityForm open={form === 'activity'} contactId={contactId} onClose={close} />
       <LinkContactForm open={form === 'company'} contactId={contactId} onClose={close} />
     </>

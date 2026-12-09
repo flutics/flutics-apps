@@ -4,8 +4,9 @@ import { GlobalOutlined, MailOutlined, PhoneOutlined, PlusOutlined, SearchOutlin
 import { Link, navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { Avatar, EmptyState, Field, PageHeader, PageSkeleton, Panel, Pill, RowCard, Sku, StatGrid, StatTile, tabular } from '../components/ui';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
-import { useRun } from '../hooks/useRun';
-import { CONTACT_ROLE, DRAFT_STATUS, SUPPLIER_STATUS, formatDate, formatQty, relativeTime } from '../utils/labels';
+import { saveField, useRun } from '../hooks/useRun';
+import { InlineField } from '../flutics-ui';
+import { CONTACT_ROLE, DRAFT_STATUS, SUPPLIER_STATUS, formatQty, relativeTime } from '../utils/labels';
 import { formatMinor } from '../utils/money';
 
 type Row = Record<string, unknown>;
@@ -297,10 +298,10 @@ function SupplierDetail({ id }: { id: string }) {
                             </div>
                           ),
                         },
-                        { title: 'Preço', dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabular}>{v == null ? '—' : formatMinor(Number(v), String(r.currency ?? currency))}</span> },
-                        { title: 'Lote mín.', dataIndex: 'moq', align: 'right', responsive: ['sm'], render: (v) => <span style={tabular}>{v == null ? '—' : formatQty(Number(v))}</span> },
-                        { title: 'Embalagem', dataIndex: 'pack_qty', align: 'right', responsive: ['md'], render: (v) => <span style={tabular}>{v == null ? '—' : formatQty(Number(v))}</span> },
-                        { title: 'Preço válido até', dataIndex: 'price_valid_until', responsive: ['lg'], render: (v) => <span style={{ color: token.colorTextSecondary }}>{v ? formatDate(v) : '—'}</span> },
+                        { title: 'Preço', dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabular}><InlineField kind="money" label={`Preço de ${String(r.name)}`} align="right" currency={String(r.currency ?? currency)} value={v == null ? null : Number(v)} onSave={(price_minor) => saveField('save_supplier_item', { supplier_id: id, item_id: r.item_id, price_minor }, [items])} /></span> },
+                        { title: 'Lote mín.', dataIndex: 'moq', align: 'right', responsive: ['sm'], render: (v, r) => <span style={tabular}><InlineField kind="number" label={`Lote mínimo de ${String(r.name)}`} align="right" min={0.0001} required value={v == null ? null : Number(v)} onSave={(moq) => saveField('save_supplier_item', { supplier_id: id, item_id: r.item_id, moq }, [items])} /></span> },
+                        { title: 'Embalagem', dataIndex: 'pack_qty', align: 'right', responsive: ['md'], render: (v, r) => <span style={tabular}><InlineField kind="number" label={`Embalagem de ${String(r.name)}`} align="right" min={0.0001} required value={v == null ? null : Number(v)} onSave={(pack_qty) => saveField('save_supplier_item', { supplier_id: id, item_id: r.item_id, pack_qty }, [items])} /></span> },
+                        { title: 'Preço válido até', dataIndex: 'price_valid_until', responsive: ['lg'], render: (v, r) => <InlineField kind="date" label={`Validade do preço de ${String(r.name)}`} value={v ? String(v).slice(0, 10) : null} onSave={(price_valid_until) => saveField('save_supplier_item', { supplier_id: id, item_id: r.item_id, price_valid_until }, [items])} /> },
                       ]}
                     />
                   ),

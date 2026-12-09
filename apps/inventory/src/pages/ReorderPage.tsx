@@ -1,14 +1,12 @@
-import { useState } from 'react';
-import { Alert, Button, Drawer, Form, InputNumber, Table, theme } from 'antd';
-import { EditOutlined } from '@ant-design/icons';
+import { Table, theme } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, PageSkeleton, Panel, Pill, Sku, StatGrid, StatTile, tabular } from '../components/ui';
-import { useRefetchOnChange, useRun } from '../hooks/useRun';
+import { InlineField } from '../flutics-ui';
+import { saveField, useRefetchOnChange } from '../hooks/useRun';
 import { formatQty } from '../utils/labels';
 
 type Item = { id: string; sku: string; name: string; uom: string; available: number; min_qty: number; reorder_qty: number };
 type Alert_ = { id: string; sku: string; item_name: string; status: string; available_now: number; min_qty: number };
-type Values = { min_qty: number; reorder_qty: number };
 const num = (v: unknown) => Number(v ?? 0);
 
 export function ReorderPage() {
@@ -17,26 +15,13 @@ export function ReorderPage() {
   const alerts = useQuery<Record<string, unknown>>('alerts_list');
   useRefetchOnChange(list);
   useRefetchOnChange(alerts);
-  const { run, busy } = useRun();
-  const [editing, setEditing] = useState<Item | null>(null);
-  const [form] = Form.useForm<Values>();
-  const min = Form.useWatch('min_qty', form);
 
   if (list.loading && !list.data) return <PageSkeleton />;
 
   const items: Item[] = list.rows.map((r) => ({ id: String(r.id), sku: String(r.sku), name: String(r.name), uom: String(r.uom), available: num(r.available), min_qty: num(r.min_qty), reorder_qty: num(r.reorder_qty) }));
   const open: Alert_[] = alerts.rows.filter((a) => a.status !== 'resolved').map((a) => ({ id: String(a.id), sku: String(a.sku), item_name: String(a.item_name), status: String(a.status), available_now: num(a.available_now), min_qty: num(a.min_qty) }));
-  const newMin = min ?? editing?.min_qty ?? 0;
-  const wouldAlert = editing != null && newMin > 0 && editing.available < newMin;
-  const gap = editing ? newMin - editing.available : 0;
-
-  const openEdit = (i: Item) => { form.setFieldsValue({ min_qty: i.min_qty, reorder_qty: i.reorder_qty }); setEditing(i); };
-  const save = async () => {
-    const v = await form.validateFields();
-    if (!editing) return;
-    const res = await run('save_item', { sku: editing.sku, name: editing.name, min_qty: v.min_qty ?? 0, reorder_qty: v.reorder_qty ?? 0 }, { success: 'Item salvo', refetch: [list, alerts] });
-    if (res) setEditing(null);
-  };
+  const setQty = (i: Item, field: 'min_qty' | 'reorder_qty') => (qty: number | null) =>
+    saveField('save_item', { sku: i.sku, name: i.name, [field]: qty ?? 0 }, [list, alerts]);
 
   return (
     <>
@@ -56,9 +41,8 @@ export function ReorderPage() {
             columns={[
               { title: 'Item', key: 'n', render: (_: unknown, r) => <><div>{r.name}</div><Sku>{r.sku}</Sku></> },
               { title: 'Disponível', dataIndex: 'available', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
-              { title: 'Mínimo', dataIndex: 'min_qty', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
-              { title: 'Lote', dataIndex: 'reorder_qty', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
-              { title: '', key: 'e', align: 'right', render: (_: unknown, r) => <Button size="small" icon={<EditOutlined />} onClick={() => openEdit(r)} aria-label={`Editar ${r.name}`} /> },
+              { title: 'Mínimo', dataIndex: 'min_qty', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => <InlineField kind="number" label={`Estoque mínimo de ${r.name}`} align="right" suffix={r.uom} value={v} required onSave={setQty(r, 'min_qty')} /> },
+              { title: 'Lote', dataIndex: 'reorder_qty', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => <InlineField kind="number" label={`Lote de recompra de ${r.name}`} align="right" suffix={r.uom} value={v} required onSave={setQty(r, 'reorder_qty')} /> },
             ]}
           />
         </Panel>
@@ -85,16 +69,6 @@ export function ReorderPage() {
           )}
         </Panel>
       </div>
-      <Drawer open={!!editing} onClose={() => setEditing(null)} title={editing?.name} width={440} destroyOnClose
-        footer={<div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><Button onClick={() => setEditing(null)}>Cancelar</Button><Button type="primary" loading={busy === 'save_item'} onClick={save}>Salvar item</Button></div>}>
-        <Form form={form} layout="vertical" requiredMark={false}>
-          <Form.Item name="min_qty" label="Estoque mínimo"><InputNumber min={0} style={{ width: '100%' }} addonAfter={editing?.uom} /></Form.Item>
-          <Form.Item name="reorder_qty" label="Lote de recompra"><InputNumber min={0} style={{ width: '100%' }} addonAfter={editing?.uom} /></Form.Item>
-        </Form>
-        {editing && wouldAlert && (
-          <Alert type="warning" showIcon message={`Disponível ${formatQty(editing.available, editing.uom)}, faltam ${formatQty(gap, editing.uom)} para o mínimo`} />
-        )}
-      </Drawer>
     </>
   );
 }

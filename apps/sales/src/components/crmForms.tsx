@@ -132,10 +132,9 @@ export type ContactValues = {
   marketing_opt_in?: boolean;
   account_id?: string;
 };
-const CONTACT_FIELDS = ['full_name', 'job_title', 'email', 'phone', 'whatsapp', 'instagram_handle', 'marketing_opt_in'] as const;
 
-export function ContactForm({ open, onClose, record }: Editing<ContactValues>) {
-  const accounts = useAccountOptions(open && !record);
+export function ContactForm({ open, onClose }: Omit<Editing<ContactValues>, 'record'>) {
+  const accounts = useAccountOptions(open);
   const linkId = useMemo(() => crypto.randomUUID(), [open]);
   const [form] = Form.useForm<ContactValues>();
   const name = Form.useWatch('full_name', form);
@@ -147,28 +146,25 @@ export function ContactForm({ open, onClose, record }: Editing<ContactValues>) {
       form={form}
       open={open}
       onClose={onClose}
-      recordId={record?.id}
-      title={record ? 'Editar contato' : 'Novo contato'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar contato'}
-      initialValues={(pick(record, CONTACT_FIELDS) as ContactValues) ?? { marketing_opt_in: false }}
+      title="Novo contato"
+      submitLabel="Criar contato"
+      initialValues={{ marketing_opt_in: false }}
       onSubmit={async ({ account_id, ...v }, id) => {
         const clean = blankToNull(v);
         if (typeof clean.instagram_handle === 'string') clean.instagram_handle = clean.instagram_handle.replace(/^@+/, '') || null;
         await action('save_contact', { id, ...clean, allow_duplicate: true });
         if (account_id) await action('link_contact', { id: linkId, account_id, contact_id: id, role: 'other' });
-        done(record ? 'Contato atualizado' : 'Contato criado');
-        if (!record) navigateApp(`/contatos/${id}`);
+        done('Contato criado');
+        navigateApp(`/contatos/${id}`);
       }}
     >
-      <DuplicateWarning kind="contacts" enabled={open} excludeId={record?.id} values={{ name, email, phone, whatsapp }} />
+      <DuplicateWarning kind="contacts" enabled={open} values={{ name, email, phone, whatsapp }} />
       <Form.Item name="full_name" label="Nome completo" rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={200} autoFocus />
       </Form.Item>
-      {!record && (
-        <Form.Item name="account_id" label="Empresa">
-          <Select allowClear showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
-        </Form.Item>
-      )}
+      <Form.Item name="account_id" label="Empresa">
+        <Select allowClear showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
+      </Form.Item>
       <Form.Item name="job_title" label="Cargo">
         <Input maxLength={120} />
       </Form.Item>

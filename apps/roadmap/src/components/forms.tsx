@@ -40,7 +40,7 @@ export function IssueDrawer() {
   return (
     <FormDrawer
       open={open}
-      title={issue ? `Editar ${issue.issue_key}` : `Nova issue · ${target?.name ?? ''}`}
+      title={issue ? `Etiquetas e pai · ${issue.issue_key}` : `Nova issue · ${target?.name ?? ''}`}
       submitLabel={issue ? 'Salvar' : 'Criar issue'}
       recordId={issue?.id}
       initialValues={issue ?? { status: (editing?.kind === 'issue' && editing.status) || 'backlog', priority: 'none', area: 'product', labels: [] }}
@@ -54,6 +54,8 @@ export function IssueDrawer() {
         if (created) navigateApp(`/issue/${created.issue_key}`);
       }}
     >
+      {!issue && (
+        <>
       <Form.Item name="title" label="Título" rules={required}>
         <Input maxLength={200} autoFocus />
       </Form.Item>
@@ -85,6 +87,8 @@ export function IssueDrawer() {
           <Select allowClear options={options(PLAN)} />
         </Form.Item>
       </div>
+        </>
+      )}
       <Form.Item name="labels" label="Etiquetas">
         <Select mode="tags" maxCount={20} tokenSeparators={[',']} open={false} suffixIcon={null} placeholder="Digite e pressione Enter" />
       </Form.Item>
