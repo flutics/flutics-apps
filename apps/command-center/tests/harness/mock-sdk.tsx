@@ -23,7 +23,16 @@ const AREA_HEALTH = [
   row('production', 9), row('shipping', 7), { ...row('hr', 0), updated_at: null }, locked('legal'),
 ];
 
-export function useQuery() {
+export const action = async () => ({});
+export const toast = () => undefined;
+
+const RULES = [{ id: '1', scope: 'central', name: 'Produção', subsystem: 'production', app: null, description: 'Ordens atrasadas são críticas.', warn: 1, crit: 1, version: 1, enabled: true },
+  { id: '2', scope: 'app', name: 'Alerta de estoque', subsystem: null, app: 'Estoque', description: 'Ruptura abre um alerta.', warn: null, crit: null, version: 1, enabled: true },
+  { id: '3', scope: 'policy', name: 'Cancelamento de pedido', subsystem: null, app: null, description: 'Libera reservas.', warn: null, crit: null, version: 1, enabled: true }];
+
+export function useQuery(id?: string) {
+  if (id === 'rules') return { data: { rows: RULES }, rows: RULES, loading: false, error: null, refetch: async () => null };
+  if (id === 'can_edit_rules') return { data: { rows: [{ admin: true }] }, rows: [{ admin: true }], loading: false, error: null, refetch: async () => null };
   const state = new URLSearchParams(window.location.search).get('state');
   if (state === 'error') return { data: null, rows: [], loading: false, error: new Error('Falha de teste'), refetch: async () => null };
   if (state === 'locked') {

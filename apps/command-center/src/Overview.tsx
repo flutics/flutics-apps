@@ -1,6 +1,7 @@
 import { useState, type CSSProperties } from 'react';
 import { Alert, Button, Drawer, Segmented, Skeleton } from 'antd';
 import { useQuery } from '@flutics/sdk';
+import { useRules } from './ruleset';
 import { alertText, defaultSelection, describe, stateText, toOverview, updatedText, worstFirst, type HealthRow, type Overview as Data, type Slug, type Subsystem } from './data';
 import { Orbit } from './Orbit';
 import { StatusText } from './status';
@@ -109,13 +110,14 @@ function Stage({ data }: { data: Data }) {
 
 export function Overview({ phone }: { phone: boolean }) {
   const { data, rows, loading, error, refetch } = useQuery<HealthRow>('area_health');
+  const rules = useRules().rows;
   const retry = <Button size="small" onClick={() => void refetch()} loading={loading}>Tentar de novo</Button>;
   if (!data) {
     return error
       ? <Alert type="error" showIcon message="Não foi possível ler as áreas." description={error.message} action={retry} />
       : <Skeleton active paragraph={{ rows: 8 }} />;
   }
-  const overview = toOverview(rows);
+  const overview = toOverview(rows, Date.now(), rules);
   const locked = overview.subsystems.every((s) => s.locked);
   return (
     <div className="cc-stack">

@@ -5,11 +5,13 @@ import { alertRows, stateText, toOverview, updatedText, type AlertRow, type Heal
 import { STAGES } from './flow-data';
 import { brl } from './format';
 import { toOrder, type PipelineRow } from './pipeline';
+import { useRules } from './ruleset';
 import { StatusGlyph, StatusText } from './status';
 
 function useAreas() {
   const q = useQuery<HealthRow>('area_health');
-  const overview = useMemo(() => toOverview(q.rows), [q.rows]);
+  const rules = useRules().rows;
+  const overview = useMemo(() => toOverview(q.rows, Date.now(), rules), [q.rows, rules]);
   return { q, overview };
 }
 
