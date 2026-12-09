@@ -20,6 +20,10 @@ export function fluticsShellCss(t: Token, rootClass = 'inv-root'): string {
 .${rootClass} .inv-tile-click:hover { border-color: ${t.colorPrimary}99 !important; }
 .inv-rowcard { transition: background .12s, border-color .12s; }
 .inv-rowcard:hover { background: ${t.colorFillQuaternary}; }
+.ifx-view { display: inline-block; white-space: nowrap; text-align: inherit; max-width: 100%; font: inherit; color: inherit; background: none; border: 1px dashed transparent; border-radius: 6px; padding: 0 6px; margin: 0 -7px; cursor: text; }
+.ifx-view:hover, .ifx-view:focus-visible { background: ${t.colorFillTertiary}; border-color: ${t.colorBorder}; }
+.ifx-view[data-saving] { opacity: .6; }
+.ifx-empty { color: ${t.colorTextQuaternary}; }
 .inv-kbd { font: 500 11px/18px ui-monospace, Menlo, monospace; padding: 0 6px; border-radius: 5px; border: 1px solid ${t.colorBorder}; background: ${t.colorFillQuaternary}; color: ${t.colorTextSecondary}; }
 .${rootClass} .ant-table-wrapper .ant-table { background: transparent; }
 .${rootClass} .ant-table-wrapper .ant-table-thead > tr > th { font-size: 12px; font-weight: 500; color: ${t.colorTextTertiary}; background: ${dark ? '#171c26' : '#FAFAFB'}; }

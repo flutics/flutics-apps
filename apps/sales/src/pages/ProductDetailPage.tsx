@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { Button, Table, Typography } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
-import { navigateApp, useQuery } from '@flutics/sdk';
-import { openRecordTab, useRefetchOnChange } from '../flutics-ui';
+import { action, navigateApp, useQuery } from '@flutics/sdk';
+import { InlineField, notifyChanged, openRecordTab, useRefetchOnChange } from '../flutics-ui';
 import { BomForm, ProductForm } from '../components/orderForms';
 import { EmptyState, Field, PageHeader, Panel, Pill, Sku, StatGrid, queryFallback, tabular } from '../components/ui';
-import { formatMinor } from '../utils/formatMoney';
-import { MAKE_POLICY_LABEL, PRODUCT_STATUS_LABEL, formatQty } from '../utils/labels';
+import { MAKE_POLICY_LABEL, PRODUCT_STATUS_LABEL, formatQty, options } from '../utils/labels';
 
 type BomRow = { id: string; component_item_id: string; sku: string | null; item_name: string | null; qty_per: number; uom: string; scrap_pct: number; available: number };
 
@@ -22,31 +21,36 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   if (!row) return <EmptyState title="Produto não encontrado" description="Ele pode ter sido removido." action={{ label: 'Ver produtos', onClick: () => navigateApp('/produtos') }} />;
 
   const status = String(row.status);
+  // save_product requires code and name on every call; other omitted fields keep their value.
+  const save = (field: string) => async (value: unknown) => {
+    await action('save_product', { id: productId, code: row.code, name: row.name, [field]: value });
+    notifyChanged();
+  };
   return (
     <>
       <PageHeader
         back={{ to: '/produtos', label: 'Produtos' }}
-        title={String(row.name)}
+        title={<InlineField kind="text" label="Nome" required maxLength={240} value={String(row.name)} onSave={save('name')} />}
         subtitle={
           <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <Sku>{String(row.code)}</Sku>
-            <Pill tone={status === 'active' ? 'success' : 'neutral'}>{PRODUCT_STATUS_LABEL[status] ?? status}</Pill>
+            <InlineField kind="select" label="Situação" value={status} options={options(PRODUCT_STATUS_LABEL)} onSave={save('status')} render={(v: string) => <Pill tone={v === 'active' ? 'success' : 'neutral'}>{PRODUCT_STATUS_LABEL[v] ?? v}</Pill>} />
           </span>
         }
         extra={
           <Button icon={<EditOutlined />} onClick={() => setForm('edit')}>
-            Editar
+            Código e vínculos
           </Button>
         }
       />
       <div style={{ display: 'grid', gap: 16 }}>
         <Panel>
           <StatGrid min={150}>
-            <Field label="Preço de lista">{formatMinor(Number(row.list_price_minor), String(row.currency ?? 'BRL'))}</Field>
-            <Field label="Obtenção">{MAKE_POLICY_LABEL[String(row.make_policy)] ?? String(row.make_policy)}</Field>
-            <Field label="Família">{String(row.family ?? '—')}</Field>
-            <Field label="Acabamento">{String(row.finish ?? '—')}</Field>
-            <Field label="Prazo">{Number(row.lead_time_days)} dias</Field>
+            <Field label="Preço de lista"><InlineField kind="money" label="Preço de lista" required currency={String(row.currency ?? 'BRL')} value={Number(row.list_price_minor)} onSave={save('list_price_minor')} /></Field>
+            <Field label="Obtenção"><InlineField kind="select" label="Obtenção" value={String(row.make_policy)} options={options(MAKE_POLICY_LABEL)} onSave={save('make_policy')} /></Field>
+            <Field label="Família"><InlineField kind="text" label="Família" maxLength={64} value={(row.family as string | null) ?? null} onSave={save('family')} /></Field>
+            <Field label="Acabamento"><InlineField kind="text" label="Acabamento" maxLength={64} value={(row.finish as string | null) ?? null} onSave={save('finish')} /></Field>
+            <Field label="Prazo"><InlineField kind="number" label="Prazo" required integer suffix="dias" value={Number(row.lead_time_days)} onSave={save('lead_time_days')} /></Field>
             <Field label="Item no Estoque">{row.inventory_item_id ? <Typography.Link onClick={() => openRecordTab('inventory', 'item', String(row.inventory_item_id))}>Abrir no Estoque</Typography.Link> : 'Sem vínculo'}</Field>
           </StatGrid>
         </Panel>

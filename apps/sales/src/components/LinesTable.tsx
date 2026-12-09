@@ -2,11 +2,11 @@ import { useState } from 'react';
 import { Button, Popconfirm, Table, theme } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
-import { useRun } from '../flutics-ui';
+import { action } from '@flutics/sdk';
+import { InlineField, notifyChanged, useRun } from '../flutics-ui';
 import { LineForm, type EditableLine } from './orderForms';
 import { EmptyState, Panel, tabular } from './ui';
 import { formatMinor } from '../utils/formatMoney';
-import { formatQty } from '../utils/labels';
 
 export type DocLine = EditableLine & { product_code?: string | null; product_name?: string | null; line_total_minor?: number };
 
@@ -33,6 +33,11 @@ export function LinesTable<T extends DocLine>({
   const { token } = theme.useToken();
   const { run, busy } = useRun();
   const [editing, setEditing] = useState<{ record?: T } | null>(null);
+  // The action requires the parent, line number, product and qty on every call; omitted optional fields keep their value.
+  const saveLine = (l: T, field: 'qty' | 'unit_price_minor') => async (value: unknown) => {
+    await action(kind === 'quote' ? 'save_quote_line' : 'save_order_line', { id: l.id, [`${kind}_id`]: parentId, line_no: l.line_no, product_id: l.product_id, qty: Number(l.qty), [field]: value });
+    notifyChanged();
+  };
   return (
     <Panel
       title="Itens"
@@ -74,8 +79,8 @@ export function LinesTable<T extends DocLine>({
                 return productLink ? productLink(l, label) : label;
               },
             },
-            { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v, l) => <span style={tabular}>{formatQty(Number(v), l.uom)}</span> },
-            { title: 'Unitário', dataIndex: 'unit_price_minor', align: 'right', render: (v) => <span style={tabular}>{formatMinor(v, currency)}</span> },
+            { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v, l) => <span style={tabular}><InlineField kind="number" label={`Quantidade do item ${l.line_no}`} align="right" min={0.0001} required readOnly={!editable} suffix={l.uom} value={Number(v)} onSave={saveLine(l, 'qty')} /></span> },
+            { title: 'Unitário', dataIndex: 'unit_price_minor', align: 'right', render: (v, l) => <span style={tabular}><InlineField kind="money" label={`Preço unitário do item ${l.line_no}`} align="right" currency={currency} required readOnly={!editable} value={v == null ? null : Number(v)} onSave={saveLine(l, 'unit_price_minor')} /></span> },
             ...extraColumns,
             { title: 'Total', dataIndex: 'line_total_minor', align: 'right', render: (v) => <b style={tabular}>{formatMinor(v, currency)}</b> },
             ...(editable

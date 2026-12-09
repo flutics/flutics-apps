@@ -1,12 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { App, Button, Dropdown, Input, Popconfirm, Skeleton, theme } from 'antd';
 import { DeleteOutlined, DownOutlined, EditOutlined, MoreOutlined } from '@ant-design/icons';
-import { navigateApp, useQuery } from '@flutics/sdk';
-import type { ActivityRow, CommentRow, IssuePriority, IssueRow } from '../data/model';
+import { action, navigateApp, useQuery } from '@flutics/sdk';
+import type { ActivityRow, CommentRow, IssuePriority, IssueRow, SprintRow } from '../data/model';
 import { STATUS_TRANSITIONS } from '../data/model';
-import { Avatar, EmptyState, ErrorState, Field, PageHeader, Panel, Pill, queryFallback, useBreakpoint, useRefetchOnChange } from '../flutics-ui';
+import { Avatar, EmptyState, ErrorState, Field, InlineField, PageHeader, Panel, Pill, notifyChanged, queryFallback, useBreakpoint, useOptions, useRefetchOnChange } from '../flutics-ui';
 import { PriorityIcon, StatusDot } from '../components/IssueBits';
-import { AREA, PLAN, PRIORITY, STATUS } from '../utils/labels';
+import { AREA, PLAN, PRIORITY, STATUS, options } from '../utils/labels';
 import { clockTime, dateLabel, relTime } from '../utils/time';
 import { useApp } from '../state/app';
 
@@ -34,11 +34,22 @@ function useMoveItems(issue: IssueRow) {
     }));
 }
 
+/** One `update_issue` field for an InlineField; rejects so the field rolls back. */
+const saveIssueField = (id: string, field: string) => async (value: unknown) => {
+  await action('update_issue', { id, [field]: value });
+  notifyChanged();
+};
+
 function Properties({ issue, columns = 1 }: { issue: IssueRow; columns?: 1 | 2 }) {
   const { token } = theme.useToken();
   const children = useQuery<IssueRow>('issue_children', { parent_id: issue.id }, { enabled: issue.child_count > 0 });
   useRefetchOnChange(children);
   const move = useMoveItems(issue);
+  const { boards, people } = useApp();
+  const board = boards.rows.find((b) => b.id === issue.board_id);
+  const owners = people.rows.filter((p) => board?.members.includes(p.id) || p.id === issue.owner_id).map((p) => ({ value: p.id, label: p.name }));
+  const sprints = useOptions<SprintRow>('list_sprints', { board_id: issue.board_id }, (x) => ({ value: x.id, label: x.name }));
+  const save = (field: string) => saveIssueField(issue.id, field);
   const row = (label: string, value: ReactNode) => <Field label={label}>{value}</Field>;
   return (
     <div style={{ display: 'grid', gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 14 }}>
@@ -49,12 +60,12 @@ function Properties({ issue, columns = 1 }: { issue: IssueRow; columns?: 1 | 2 }
           </button>
         </Dropdown>
       ))}
-      {row('Prioridade', <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><PriorityIcon priority={issue.priority} /> {PRIORITY[issue.priority].label}</span>)}
-      {row('Responsável', issue.owner_name ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Avatar name={issue.owner_name} size={22} tone="neutral" /> {issue.owner_name}</span> : 'Sem responsável')}
-      {row('Área', <Pill tone="neutral" dot={false}>{AREA[issue.area]}</Pill>)}
-      {row('Plano', issue.plan ? PLAN[issue.plan] : '—')}
-      {row('Sprint', issue.sprint_name ?? 'Sem sprint')}
-      {row('Estimativa', issue.estimate != null ? `${issue.estimate} pontos` : '—')}
+      {row('Prioridade', <InlineField kind="select" label="Prioridade" value={issue.priority} options={options(PRIORITY)} onSave={save('priority')} render={(v: IssuePriority) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><PriorityIcon priority={v} /> {PRIORITY[v].label}</span>} />)}
+      {row('Responsável', <InlineField kind="select" label="Responsável" showSearch allowClear value={issue.owner_id} options={owners} placeholder="Sem responsável" onSave={save('owner_id')} render={() => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Avatar name={issue.owner_name ?? ''} size={22} tone="neutral" /> {issue.owner_name}</span>} />)}
+      {row('Área', <InlineField kind="select" label="Área" value={issue.area} options={options(AREA)} onSave={save('area')} />)}
+      {row('Plano', <InlineField kind="select" label="Plano" allowClear value={issue.plan} options={options(PLAN)} onSave={save('plan')} />)}
+      {row('Sprint', <InlineField kind="select" label="Sprint" allowClear value={issue.sprint_id} options={sprints.options} placeholder="Sem sprint" onSave={save('sprint_id')} render={() => issue.sprint_name} />)}
+      {row('Estimativa', <InlineField kind="number" label="Estimativa" integer max={100} value={issue.estimate} suffix="pontos" onSave={save('estimate')} />)}
       {row('Etiquetas', issue.labels.length ? <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{issue.labels.map((l) => <Pill key={l} tone="neutral" dot={false}>{l}</Pill>)}</span> : '—')}
       {issue.child_count > 0 && <div style={{ gridColumn: '1 / -1' }}>{row('Sub-issues', (
         <div style={{ display: 'grid', gap: 6 }}>
@@ -191,8 +202,8 @@ function IssueView({ issue, mobile }: { issue: IssueRow; mobile: boolean }) {
     });
   const description = (
     <Panel>
-      <div style={{ fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-wrap', maxWidth: '70ch' }}>
-        {issue.description ?? <span style={{ opacity: 0.6 }}>Sem descrição.</span>}
+      <div style={{ fontSize: 14, lineHeight: 1.6, maxWidth: '70ch' }}>
+        <InlineField kind="text" multiline label="Descrição" value={issue.description} maxLength={8000} placeholder="Sem descrição. Clique para adicionar." onSave={saveIssueField(issue.id, 'description')} />
       </div>
     </Panel>
   );
@@ -209,7 +220,7 @@ function IssueView({ issue, mobile }: { issue: IssueRow; mobile: boolean }) {
     <>
       <PageHeader
         eyebrow={issue.issue_key}
-        title={issue.title}
+        title={<InlineField kind="text" label="Título" required maxLength={200} value={issue.title} onSave={saveIssueField(issue.id, 'title')} />}
         subtitle={<span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}><Pill tone={STATUS[issue.status].tone}>{STATUS[issue.status].label}</Pill>{issue.plan && <span>{PLAN[issue.plan]}</span>}</span>}
         back={{ to: '/lista', label: 'Lista' }}
         extra={
@@ -217,7 +228,7 @@ function IssueView({ issue, mobile }: { issue: IssueRow; mobile: boolean }) {
             <Dropdown trigger={['click']} menu={{ items: move('Mover para ') }}>
               <Button>Mover <DownOutlined /></Button>
             </Dropdown>
-            <Button icon={<EditOutlined />} onClick={() => edit({ kind: 'issue', issue })}>Editar</Button>
+            <Button icon={<EditOutlined />} onClick={() => edit({ kind: 'issue', issue })}>Etiquetas e pai</Button>
             <Dropdown trigger={['click']} menu={{ items: [{ key: 'del', icon: <DeleteOutlined />, danger: true, label: 'Excluir issue', onClick: remove }] }}>
               <Button icon={<MoreOutlined />} aria-label="Mais ações" />
             </Dropdown>

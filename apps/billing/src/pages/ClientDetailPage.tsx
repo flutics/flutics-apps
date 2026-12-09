@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Button, Typography } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
-import { navigateApp, useQuery } from '@flutics/sdk';
-import { openRecordTab, queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { action, navigateApp, useQuery } from '@flutics/sdk';
+import { InlineField, notifyChanged, openRecordTab, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { ClientForm, InvoiceForm } from '../components/forms';
 import { InvoiceTable, type InvoiceRow } from '../components/InvoiceTable';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid } from '../components/ui';
@@ -20,6 +20,11 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
   if (fallback) return fallback;
   if (!c) return <EmptyState title="Cliente não encontrado" description="Ele pode ter sido removido." action={{ label: 'Ver clientes', onClick: () => navigateApp('/clientes') }} />;
 
+  // save_client requires the legal name on every call; other omitted fields keep their value.
+  const save = (field: string) => async (value: unknown) => {
+    await action('save_client', { id: clientId, legal_name: c.legal_name, [field]: value });
+    notifyChanged();
+  };
   const sum = (late?: boolean) => formatMinor(receivables.rows.filter((r) => !late || r.days_past > 0).reduce((s, r) => s + Number(r.amount_minor), 0), c.currency ?? 'BRL');
   return (
     <>
@@ -30,7 +35,7 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
         extra={
           <>
             <Button icon={<EditOutlined />} onClick={() => setForm('edit')}>
-              Editar
+              Documento e moeda
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setForm('invoice')}>
               Nova fatura
@@ -43,22 +48,18 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
           <StatGrid min={160}>
             <Field label="Em aberto">{receivables.error ? '—' : sum()}</Field>
             <Field label="Vencido">{receivables.error ? '—' : sum(true)}</Field>
-            <Field label="Razão social">{c.legal_name}</Field>
+            <Field label="Razão social"><InlineField kind="text" label="Razão social" required maxLength={240} value={c.legal_name} onSave={save('legal_name')} /></Field>
             <Field label="Documento">{c.tax_id ?? '—'}</Field>
-            <Field label="E-mail">{c.email ?? '—'}</Field>
-            <Field label="Telefone">{c.phone ?? '—'}</Field>
-            <Field label="Pagamento">{c.payment_terms ?? '—'}</Field>
+            <Field label="E-mail"><InlineField kind="text" label="E-mail" maxLength={320} value={c.email} onSave={save('email')} /></Field>
+            <Field label="Telefone"><InlineField kind="text" label="Telefone" maxLength={40} value={c.phone} onSave={save('phone')} /></Field>
+            <Field label="Pagamento"><InlineField kind="text" label="Pagamento" maxLength={120} value={c.payment_terms} onSave={save('payment_terms')} /></Field>
             {c.sales_account_id && (
               <Field label="Empresa em Vendas">
                 <Typography.Link onClick={() => openRecordTab('sales', 'account', c.sales_account_id!)}>Abrir empresa</Typography.Link>
               </Field>
             )}
           </StatGrid>
-          {c.notes && (
-            <Typography.Paragraph type="secondary" style={{ margin: 0, whiteSpace: 'pre-wrap' }}>
-              {c.notes}
-            </Typography.Paragraph>
-          )}
+          <Field label="Observações"><InlineField kind="text" multiline label="Observações" maxLength={4000} value={c.notes} onSave={save('notes')} /></Field>
         </Panel>
         <Panel title="Faturas" padded={false} style={{ overflow: 'hidden' }}>
           <InvoiceTable rows={invoices.rows} loading={invoices.loading} showClient={false} />

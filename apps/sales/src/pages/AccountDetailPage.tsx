@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Button, Typography } from 'antd';
 import { EditOutlined, PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
-import { Link, useQuery } from '@flutics/sdk';
-import { useRefetchOnChange } from '../flutics-ui';
+import { Link, action, useQuery } from '@flutics/sdk';
+import { InlineField, notifyChanged, useRefetchOnChange } from '../flutics-ui';
 import { AccountForm, ActivityForm, AddressForm, LinkContactForm, OpportunityForm } from '../components/crmForms';
 import type { SalesAccountContactRow, SalesAccountRow, SalesActivityRow, SalesAddressRow, SalesPipelineOppRow } from '../flutics-ui';
 import { RelatedPanel } from '../components/RelatedPanel';
@@ -10,7 +10,7 @@ import { accountContactKey, opportunityColumns, roleColumns, useActivityColumns 
 import { EmptyState, Field, PageHeader, Panel, Pill, queryFallback, tabular, type Tone } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor } from '../utils/formatMoney';
-import { ACCOUNT_STATUS_LABEL, ADDRESS_KIND_LABEL, ORDER_STATUS_LABEL, SEGMENT_LABEL, formatDatePt } from '../utils/labels';
+import { ACCOUNT_STATUS_LABEL, ADDRESS_KIND_LABEL, ORDER_STATUS_LABEL, SEGMENT_LABEL, formatDatePt, options } from '../utils/labels';
 
 const STATUS_TONE: Record<string, Tone> = { active: 'success', prospect: 'info', inactive: 'neutral' };
 
@@ -42,6 +42,11 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
   if (!row) return <EmptyState title="Empresa não encontrada" description="Ela pode ter sido removida. Volte para a lista de empresas." />;
 
   const status = row.status;
+  // save_account requires the legal name on every call; other omitted fields keep their value.
+  const save = (field: string) => async (value: unknown) => {
+    await action('save_account', { id: row.id, legal_name: row.legal_name, [field]: value });
+    notifyChanged();
+  };
   return (
     <>
       <PageHeader
@@ -56,7 +61,7 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
         extra={
           <>
             <Button icon={<EditOutlined />} onClick={() => setForm('edit')}>
-              Editar
+              Documento e tabela de preços
             </Button>
             <Button icon={<ScheduleOutlined />} onClick={() => setForm('activity')}>
               Nova atividade
@@ -86,16 +91,14 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
         <div style={{ display: 'grid', gap: 16, minWidth: 0, order: mobile ? -1 : 0 }}>
           <Panel title="Dados">
             <div style={{ display: 'grid', gap: 14 }}>
-              <Field label="Razão social">{row.legal_name}</Field>
+              <Field label="Razão social"><InlineField kind="text" label="Razão social" required maxLength={240} value={row.legal_name} onSave={save('legal_name')} /></Field>
+              <Field label="Nome fantasia"><InlineField kind="text" label="Nome fantasia" maxLength={240} value={row.trade_name} onSave={save('trade_name')} /></Field>
+              <Field label="Situação"><InlineField kind="select" label="Situação" value={row.status} options={options(ACCOUNT_STATUS_LABEL)} onSave={save('status')} /></Field>
               <Field label="Documento">{row.tax_id ? `${row.tax_id_type.toUpperCase()} ${row.tax_id}` : '—'}</Field>
-              <Field label="Segmento">{SEGMENT_LABEL[row.segment] ?? text(row.segment)}</Field>
-              <Field label="Condições de pagamento">{text(row.payment_terms)}</Field>
+              <Field label="Segmento"><InlineField kind="select" label="Segmento" value={row.segment} options={options(SEGMENT_LABEL)} onSave={save('segment')} /></Field>
+              <Field label="Condições de pagamento"><InlineField kind="text" label="Condições de pagamento" maxLength={120} value={row.payment_terms} onSave={save('payment_terms')} /></Field>
               <Field label="Responsável">{text(row.owner_name)}</Field>
-              {row.notes && (
-                <Typography.Paragraph type="secondary" style={{ margin: 0, fontSize: 13 }}>
-                  {row.notes}
-                </Typography.Paragraph>
-              )}
+              <Field label="Observações"><InlineField kind="text" multiline label="Observações" maxLength={4000} value={row.notes ?? null} onSave={save('notes')} /></Field>
             </div>
           </Panel>
           <RelatedPanel
