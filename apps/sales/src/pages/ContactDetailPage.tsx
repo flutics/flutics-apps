@@ -26,7 +26,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
   const row = detail.rows[0];
   // save_contact requires the name on every call; other omitted fields keep their value.
   const save = (field: string) => async (value: unknown) => {
-    await action('save_contact', { id: contactId, full_name: row?.full_name, [field]: value, allow_duplicate: true });
+    await action('save_contact', { id: contactId, full_name: row?.full_name, [field]: value });
     notifyChanged();
   };
 
@@ -38,7 +38,7 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     <>
       <PageHeader
         back={{ to: '/contatos', label: 'Contatos' }}
-        title={<InlineField kind="text" label="Nome" required maxLength={240} value={row.full_name} onSave={save('full_name')} />}
+        title={<InlineField kind="text" label="Nome" required maxLength={200} value={row.full_name} onSave={save('full_name')} />}
         subtitle={<InlineField kind="text" label="Cargo" maxLength={120} placeholder="Adicionar cargo" value={row.job_title} onSave={save('job_title')} />}
         extra={
           <>

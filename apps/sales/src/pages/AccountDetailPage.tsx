@@ -44,7 +44,7 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
   const status = row.status;
   // save_account requires the legal name on every call; other omitted fields keep their value.
   const save = (field: string) => async (value: unknown) => {
-    await action('save_account', { id: row.id, legal_name: row.legal_name, [field]: value, allow_duplicate: true });
+    await action('save_account', { id: row.id, legal_name: row.legal_name, [field]: value });
     notifyChanged();
   };
   return (

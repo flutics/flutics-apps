@@ -65,7 +65,7 @@ function Properties({ issue, columns = 1 }: { issue: IssueRow; columns?: 1 | 2 }
       {row('Área', <InlineField kind="select" label="Área" value={issue.area} options={options(AREA)} onSave={save('area')} />)}
       {row('Plano', <InlineField kind="select" label="Plano" allowClear value={issue.plan} options={options(PLAN)} onSave={save('plan')} />)}
       {row('Sprint', <InlineField kind="select" label="Sprint" allowClear value={issue.sprint_id} options={sprints.options} placeholder="Sem sprint" onSave={save('sprint_id')} render={() => issue.sprint_name} />)}
-      {row('Estimativa', <InlineField kind="number" label="Estimativa" value={issue.estimate} suffix="pontos" onSave={save('estimate')} />)}
+      {row('Estimativa', <InlineField kind="number" label="Estimativa" integer max={100} value={issue.estimate} suffix="pontos" onSave={save('estimate')} />)}
       {row('Etiquetas', issue.labels.length ? <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{issue.labels.map((l) => <Pill key={l} tone="neutral" dot={false}>{l}</Pill>)}</span> : '—')}
       {issue.child_count > 0 && <div style={{ gridColumn: '1 / -1' }}>{row('Sub-issues', (
         <div style={{ display: 'grid', gap: 6 }}>
