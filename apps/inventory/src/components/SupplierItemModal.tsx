@@ -31,7 +31,7 @@ export function SupplierItemModal({ open, onClose, supplierId, currency, linked,
   };
 
   return (
-    <Modal open={open} title="Vincular item ao fornecedor" okText="Vincular" cancelText="Cancelar" onOk={submit} onCancel={onClose} confirmLoading={busy === 'save_supplier_item'} forceRender>
+    <Modal open={open} title="Vincular item ao fornecedor" okText="Vincular" cancelText="Cancelar" onOk={submit} onCancel={() => { form.resetFields(); onClose(); }} confirmLoading={busy === 'save_supplier_item'} forceRender>
       <Form form={form} layout="vertical" requiredMark="optional" style={{ marginTop: 16 }}>
         <Form.Item name="item_id" label="Item" rules={[{ required: true, message: 'Escolha o item' }]}>
           <Select
