@@ -184,6 +184,8 @@ tables:
           perform pg_advisory_xact_lock(hashtext('{schema}.billing_invoice'));
           select id into v_inv from {schema}.invoices where client_ref = p_order_id and deleted_at is null;
           if v_inv is not null then return v_inv; end if;
+          -- An invoice made by hand for this order already bills it; do not bill it twice.
+          if exists (select 1 from {schema}.invoices i where i.sales_order_id = p_order_id and i.status <> 'void' and i.deleted_at is null) then return null; end if;
           if p_total <= 0 or coalesce((select sum((e->>'amount_minor')::bigint) from json_array_elements(p_plan) e), 0) <> p_total then
             raise exception 'As parcelas precisam somar o total do pedido.';
           end if;
