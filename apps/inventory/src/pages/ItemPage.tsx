@@ -3,7 +3,8 @@ import { RollbackOutlined, StarFilled, StarOutlined, SwapOutlined } from '@ant-d
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
 import { EmptyState, Meter, PageHeader, PageSkeleton, Panel, Pill, Sku, StatGrid, StatTile, tabular } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
-import { useRun } from '../hooks/useRun';
+import { saveField, useRun } from '../hooks/useRun';
+import { InlineField } from '../flutics-ui';
 import { ITEM_KIND, MOVEMENT_KIND, RESERVATION_STATUS, formatQty, relativeTime, type Tone } from '../utils/labels';
 import { formatMinor } from '../utils/money';
 
@@ -203,9 +204,9 @@ export function ItemPage({ itemId }: { itemId: string }) {
                         </span>
                       ),
                     },
-                    { title: 'Preço', dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabular}>{v == null ? '—' : formatMinor(Number(v), String(r.currency ?? 'BRL'))}</span> },
-                    { title: 'Lote mín.', dataIndex: 'moq', align: 'right', responsive: ['sm'], render: (v) => <span style={tabular}>{v == null ? '—' : formatQty(Number(v), uom)}</span> },
-                    { title: 'Prazo', dataIndex: 'lead_time_days', align: 'right', responsive: ['md'], render: (v) => <span style={tabular}>{v == null ? '—' : `${v} dias`}</span> },
+                    { title: 'Preço', dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabular}><InlineField kind="money" label={`Preço de ${String(r.supplier)}`} align="right" currency={String(r.currency ?? 'BRL')} value={v == null ? null : Number(v)} onSave={(price_minor) => saveField('save_supplier_item', { supplier_id: r.supplier_id, item_id: itemId, price_minor }, [suppliers])} /></span> },
+                    { title: 'Lote mín.', dataIndex: 'moq', align: 'right', responsive: ['sm'], render: (v, r) => <span style={tabular}><InlineField kind="number" label={`Lote mínimo de ${String(r.supplier)}`} align="right" min={0.0001} required suffix={uom} value={v == null ? null : Number(v)} onSave={(moq) => saveField('save_supplier_item', { supplier_id: r.supplier_id, item_id: itemId, moq }, [suppliers])} /></span> },
+                    { title: 'Prazo (dias)', dataIndex: 'lead_time_days', align: 'right', responsive: ['md'], render: (v, r) => <span style={tabular}><InlineField kind="number" label={`Prazo de ${String(r.supplier)}`} align="right" value={v == null ? null : Number(v)} onSave={(lead_time_days) => saveField('save_supplier_item', { supplier_id: r.supplier_id, item_id: itemId, lead_time_days }, [suppliers])} /></span> },
                     {
                       title: 'Preferido',
                       dataIndex: 'preferred',

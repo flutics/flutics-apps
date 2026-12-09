@@ -59,3 +59,10 @@ export function useRun() {
   }, []);
   return { run, busy };
 }
+
+/** Saves one field for an InlineField: rejects on failure (the field rolls back and toasts), reloads on success. */
+export async function saveField(id: string, args: Record<string, unknown>, refetch: Refetchable[] = []) {
+  await action(id, args);
+  await Promise.all(refetch.map((q) => q.refetch()));
+  window.dispatchEvent(new Event(CHANGED_EVENT));
+}

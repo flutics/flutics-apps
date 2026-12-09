@@ -95,3 +95,8 @@ export function ready() {
 }
 export const getShellOrigin = () => '';
 export const shellHref = (path = '/') => `#${path}`;
+
+// Used by the shared @flutics/ui forms module; the harness never opens other apps.
+export async function recordHref() {
+  return '#/';
+}
