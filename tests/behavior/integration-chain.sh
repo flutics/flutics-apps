@@ -4,7 +4,10 @@
 # -> work order -> shipment with lines -> payment -> Command Center. Needs all apps published; skips otherwise.
 source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
-qry sales orders_list '{"limit":1}' >/dev/null 2>&1 || { echo "skip: sales not installed"; exit 0; }
+APPS=$("$FLUTICS_CLI" apps list --workspace "$FLUTICS_WORKSPACE" 2>/dev/null)
+for app in inventory sales billing production shipping command-center; do
+  grep -qw "$app" <<<"$APPS" || { echo "skip: $app not installed"; exit 0; }
+done
 # Event glue (order confirmed -> invoice, payment -> order) is async, so those steps poll for up to 20 s.
 
 echo "== inventory: new supplier and item, linked and stocked"
@@ -35,17 +38,17 @@ act sales send_quote "{\"quote_id\":\"$Q\"}" >/dev/null
 expect "sent quote moves the deal to proposal with the quote's value" "$(qry sales pipeline | jq -r "select(.id==\"$OPP\")|.stage+\":\"+(.value_minor|tostring)")" "proposal:56000"
 act sales accept_quote "{\"quote_id\":\"$Q\"}" >/dev/null
 expect "accepted quote wins the deal and keeps its value" "$(qry sales pipeline | jq -r "select(.id==\"$OPP\")|.stage+\":\"+(.value_minor|tostring)")" "won:56000"
-O=$(qry sales orders_list | jq -r "select(.quote_id==\"$Q\")|.id"); N=$(qry sales orders_list | jq -r "select(.id==\"$O\")|.number")
+O=$(qry sales orders_list '{"limit":200}' | jq -r "select(.quote_id==\"$Q\")|.id"); N=$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O\")|.number")
 expect "order has a PV number" "$([[ $N =~ ^PV-[0-9]{2}-[0-9]{4}$ ]] && echo yes || echo no)" "yes"
 act sales confirm_order "{\"order_id\":\"$O\"}" >/dev/null
-expect "order installments sum to the order total" "$(qry sales order_payment "{\"order_id\":\"$O\"}" | jq -r '[.schedule[].amount_minor]|add')" "$(qry sales orders_list | jq -r "select(.id==\"$O\")|.total_minor")"
+expect "order installments sum to the order total" "$(qry sales order_payment "{\"order_id\":\"$O\"}" | jq -r '[.schedule[].amount_minor]|add')" "$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O\")|.total_minor")"
 
 echo "== billing: the confirmed order is invoiced with its lines and due dates"
 for _ in $(seq 20); do INV=$(qry billing invoices_list | jq -r "select(.sales_order_id==\"$O\")|.id"); [[ -n $INV ]] && break; sleep 1; done
 expect "invoice exists for the order" "$([[ -n ${INV:-} ]] && echo yes || echo no)" "yes"
 [[ -n ${INV:-} ]] || finish
 expect "invoice carries the PV ref" "$(qry billing invoices_list | jq -r "select(.id==\"$INV\")|.sales_order_number")" "$N"
-TOTAL=$(qry sales orders_list | jq -r "select(.id==\"$O\")|.total_minor")
+TOTAL=$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O\")|.total_minor")
 expect "invoice total equals order total" "$(qry billing invoices_list | jq -r "select(.id==\"$INV\")|.total_minor")" "$TOTAL"
 expect "invoice lines sum to the total" "$(qry billing invoice_lines_list "{\"invoice_id\":\"$INV\"}" | jq -s 'map(.line_total_minor|tonumber)|add')" "$TOTAL"
 expect "invoice has one line per order line" "$(qry billing invoice_lines_list "{\"invoice_id\":\"$INV\"}" | wc -l)" "2"

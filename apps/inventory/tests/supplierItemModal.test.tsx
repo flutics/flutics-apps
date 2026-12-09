@@ -22,8 +22,9 @@ describe('SupplierItemModal: linking a new item to a supplier', () => {
     const onClose = vi.fn();
     render(<SupplierItemModal open onClose={onClose} supplierId="s1" currency="BRL" linked={['i2']} refetch={[]} />);
     fireEvent.mouseDown(screen.getByRole('combobox'));
+    const option = await screen.findByText('SKU-1 · Frasco');
     expect(screen.queryByText('SKU-2 · Tampa')).toBeNull();
-    fireEvent.click(await screen.findByText('SKU-1 · Frasco'));
+    fireEvent.click(option);
     fireEvent.change(screen.getByLabelText(/Preço/), { target: { value: '12.34' } });
     fireEvent.click(screen.getByRole('button', { name: /Vincular$/ }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
