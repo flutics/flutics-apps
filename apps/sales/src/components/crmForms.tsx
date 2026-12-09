@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Switch, Table, Upload } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
-import { action, navigateApp, toast } from '@flutics/sdk';
+import { action, navigateApp, query, toast } from '@flutics/sdk';
 import { DuplicateWarning } from './DuplicateWarning';
 import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, parseCsv, useOptions } from '../flutics-ui';
 import {
@@ -206,6 +206,17 @@ export type OpportunityValues = {
 export function OpportunityForm({ open, onClose, record, accountId, contactId }: Editing<Record<string, unknown>> & { accountId?: string; contactId?: string }) {
   const accounts = useAccountOptions(open);
   const contacts = useContactOptions(open);
+  const [form] = Form.useForm<OpportunityValues>();
+  // Picking a contact fills an empty company with the contact's (primary link first); the server does the same on save.
+  const fillCompany = async (id?: string) => {
+    if (!id || form.getFieldValue('account_id')) return;
+    try {
+      const link = (await query<{ account_id: string }>('account_contacts', { contact_id: id })).rows[0];
+      if (link && !form.getFieldValue('account_id')) form.setFieldValue('account_id', link.account_id);
+    } catch {
+      /* prefill is a convenience; the server fills the company on save */
+    }
+  };
   const initial: OpportunityValues = record
     ? {
         ...(pick(record, ['title', 'account_id', 'contact_id', 'stage', 'probability', 'source']) as OpportunityValues),
@@ -215,6 +226,7 @@ export function OpportunityForm({ open, onClose, record, accountId, contactId }:
     : { stage: 'lead', probability: 25, source: 'other', account_id: accountId, contact_id: contactId };
   return (
     <FormDrawer<OpportunityValues>
+      form={form}
       open={open}
       onClose={onClose}
       recordId={record?.id as string | undefined}
@@ -237,7 +249,7 @@ export function OpportunityForm({ open, onClose, record, accountId, contactId }:
         <Select allowClear showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
       </Form.Item>
       <Form.Item name="contact_id" label="Contato">
-        <Select allowClear showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} />
+        <Select allowClear onChange={(v) => !record && void fillCompany(v)} showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} />
       </Form.Item>
       <Form.Item name="value_minor" label="Valor estimado">
         <MoneyInput />
