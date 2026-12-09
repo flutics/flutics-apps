@@ -520,6 +520,26 @@ tables:
         end; $$;
         drop trigger if exists trg_opportunity_stage on {schema}.opportunities;
         create trigger trg_opportunity_stage before update on {schema}.opportunities for each row execute function {schema}.trg_opportunity_stage();
+      - |
+        -- A deal with a contact but no company takes the contact's company (primary link first, else by name, like the form's prefill), whichever action created it.
+        create or replace function {schema}.sales_contact_account(p_contact uuid) returns uuid language sql stable security definer set search_path = {schema}, flutics_rt, public as $$
+          select ac.account_id from {schema}.account_contacts ac join {schema}.accounts a on a.id = ac.account_id and a.deleted_at is null
+          where ac.contact_id = p_contact and ac.deleted_at is null order by ac.is_primary desc, coalesce(a.trade_name, a.legal_name), ac.id limit 1
+        $$;
+        create or replace function {schema}.trg_opportunity_account() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        if new.account_id is null and new.contact_id is not null then new.account_id := {schema}.sales_contact_account(new.contact_id); end if;
+        return new;
+        end; $$;
+        drop trigger if exists trg_opportunity_account on {schema}.opportunities;
+        create trigger trg_opportunity_account before insert on {schema}.opportunities for each row execute function {schema}.trg_opportunity_account();
+        -- One-time repair of older deals; a second run finds nothing left to fill.
+        create or replace function {schema}.sales_backfill_opportunity_accounts() returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        update {schema}.opportunities set account_id = {schema}.sales_contact_account(contact_id)
+        where account_id is null and contact_id is not null and deleted_at is null and {schema}.sales_contact_account(contact_id) is not null;
+        return true;
+        end; $$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -1995,13 +2015,14 @@ queries:
       where o.deleted_at is null
         and (:owner is null or o.owner = :owner)
         and (:stage is null or o.stage = :stage)
-        and (:account_id is null or o.account_id = :account_id)
+        and (:account_id is null or o.account_id = :account_id
+             or exists (select 1 from account_contacts ac where ac.contact_id = o.contact_id and ac.account_id = :account_id and ac.deleted_at is null))
         and (:contact_id is null or o.contact_id = :contact_id)
       order by o.stage_changed_at desc, o.id
     args:
       owner: { type: uuid, optional: true, description: Filtrar por dono. }
       stage: { type: enum, ref: opportunities.stage, optional: true, description: Filtrar por estágio. }
-      account_id: { type: uuid, optional: true, description: Filtrar por empresa. }
+      account_id: { type: uuid, optional: true, description: Filtrar por empresa (da oportunidade ou do contato). }
       contact_id: { type: uuid, optional: true, description: Filtrar por contato. }
     rate_limit: 120/min
 
@@ -3369,6 +3390,17 @@ actions:
       - id: backfill_ok
         sql: "select sales_snapshot_costs(null::uuid, (select coalesce(jsonb_object_agg(id::text, std_cost_minor), '{}'::jsonb) from items_v1 where std_cost_minor > 0))"
         error: { code: BACKFILL_FAILED, message: Falha ao preencher os custos. }
+    rate_limit: 5/min
+
+  - id: backfill_opportunity_accounts
+    description: Define a empresa das oportunidades que têm contato mas não têm empresa, usando a empresa do contato. Seguro repetir.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    assertions:
+      - id: backfill_ok
+        sql: "select sales_backfill_opportunity_accounts()"
+        error: { code: BACKFILL_FAILED, message: Falha ao preencher as empresas das oportunidades. }
     rate_limit: 5/min
 
   - id: save_lead
