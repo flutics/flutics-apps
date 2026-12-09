@@ -521,10 +521,10 @@ tables:
         drop trigger if exists trg_opportunity_stage on {schema}.opportunities;
         create trigger trg_opportunity_stage before update on {schema}.opportunities for each row execute function {schema}.trg_opportunity_stage();
       - |
-        -- A deal with a contact but no company takes the contact's company (primary link first, else the oldest), whichever action created it.
+        -- A deal with a contact but no company takes the contact's company (primary link first, else by name, like the form's prefill), whichever action created it.
         create or replace function {schema}.sales_contact_account(p_contact uuid) returns uuid language sql stable security definer set search_path = {schema}, flutics_rt, public as $$
           select ac.account_id from {schema}.account_contacts ac join {schema}.accounts a on a.id = ac.account_id and a.deleted_at is null
-          where ac.contact_id = p_contact and ac.deleted_at is null order by ac.is_primary desc, ac.created_at, ac.id limit 1
+          where ac.contact_id = p_contact and ac.deleted_at is null order by ac.is_primary desc, coalesce(a.trade_name, a.legal_name), ac.id limit 1
         $$;
         create or replace function {schema}.trg_opportunity_account() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
