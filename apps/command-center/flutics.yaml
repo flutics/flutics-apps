@@ -1,7 +1,7 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.3.4
+version: 0.4.0
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"
@@ -43,6 +43,60 @@ tables:
         end $fn$;
     rls:
       select: "has_group('viewer') or has_group('exec') or has_group('ops-admin')"
+      insert: "has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+      delete: "false"
+
+  rules:
+    columns:
+      scope: { type: enum, values: [central, app, policy], required: true }
+      name: { type: text, required: true, max_length: 120 }
+      subsystem: { type: text, max_length: 16 }
+      app: { type: text, max_length: 48 }
+      description: { type: text, max_length: 400 }
+      warn: { type: int, min: 1, max: 999 }
+      crit: { type: int, min: 1, max: 999 }
+      version: { type: int, default: 1, min: 1 }
+      enabled: { type: boolean, default: true }
+    indexes: [[scope]]
+    hooks:
+      - "create unique index if not exists rules_scope_name_uq on {schema}.rules (scope, name) where deleted_at is null"
+      # Default rules, not demo data: thresholds start at one item, which is how health was judged before they were stored.
+      - |
+        create or replace function {schema}.rules_bump_version() returns trigger language plpgsql as $f$
+        begin
+          if (new.warn, new.crit, new.enabled) is distinct from (old.warn, old.crit, old.enabled) then new.version := old.version + 1; end if;
+          return new;
+        end; $f$;
+        drop trigger if exists trg_rules_bump_version on {schema}.rules;
+        create trigger trg_rules_bump_version before update on {schema}.rules for each row execute function {schema}.rules_bump_version();
+      - |
+        insert into {schema}.rules (scope, name, subsystem, warn, crit, description)
+        select 'central', v.name, v.slug, 1, 1, v.d
+        from (values
+          ('marketing', 'Marketing', 'Itens em atraso são críticos; a vencer em até 3 dias são atenção.'),
+          ('sales', 'Vendas e atendimento', 'Pedidos confirmados atrasados são críticos; a vencer em até 3 dias são atenção.'),
+          ('billing', 'Faturamento', 'Faturas em atraso são críticas; a vencer em até 3 dias são atenção.'),
+          ('purchasing', 'Compras', 'Minutas atrasadas são críticas; a vencer em até 3 dias são atenção.'),
+          ('inventory', 'Estoque', 'Falta ou ruptura é crítico; estoque baixo é atenção.'),
+          ('production', 'Produção', 'Ordens atrasadas são críticas; a vencer em até 3 dias são atenção.'),
+          ('shipping', 'Expedição', 'Remessas atrasadas são críticas; a vencer em até 3 dias são atenção.'),
+          ('hr', 'Pessoas', 'Itens em atraso são críticos; a vencer em até 3 dias são atenção.'),
+          ('legal', 'Jurídico', 'Itens em atraso são críticos; a vencer em até 3 dias são atenção.')
+        ) as v(slug, name, d)
+        on conflict do nothing;
+        insert into {schema}.rules (scope, name, app, description)
+        values
+          ('app', 'Alerta de estoque', 'Estoque', 'Ruptura, falta ou estoque baixo abrem um alerta com minuta de compra.'),
+          ('app', 'Pedido sem reserva', 'Vendas', 'Pedido confirmado sem reserva de estoque aparece na lista de pendências.'),
+          ('app', 'Ordem por linha produzida', 'Produção', 'Cada linha produzida de um pedido confirmado cria uma ordem de produção.'),
+          ('app', 'Recebível do pedido', 'Faturamento', 'Todo pedido confirmado abre um recebível, liberado quando a entrega termina.'),
+          ('policy', 'Cancelamento de pedido', null, 'Cancelar um pedido libera as reservas, cancela ordens e remessas abertas e anula o recebível.'),
+          ('policy', 'Encerramento de pedido', null, 'O pedido avança para enviado, entregue e encerrado conforme expedição e pagamento.'),
+          ('policy', 'Entrega idempotente', null, 'Cada reação a um evento é segura de repetir: o mesmo evento nunca cria duas ordens, remessas ou recebíveis.')
+        on conflict do nothing;
+    rls:
+      select: "true"
       insert: "has_group('ops-admin')"
       update: "has_group('ops-admin')"
       delete: "false"
@@ -117,4 +171,30 @@ queries:
       status: { type: text, optional: true, max_length: 32, description: Filtrar pelo status do pedido de venda. }
       limit: { type: int, optional: true, default: 50, min: 1, max: 200, description: Tamanho da página. }
       offset: { type: int, optional: true, default: 0, min: 0, description: Deslocamento da página. }
+    rate_limit: 60/min
+
+  - id: rules
+    description: Regras e políticas do Centro de comando (limites de saúde por área e regras dos aplicativos).
+    sql: |
+      select id, scope, name, subsystem, app, description, warn, crit, version, enabled
+      from rules where deleted_at is null
+      order by scope, name, id
+    rate_limit: 60/min
+
+  - id: can_edit_rules
+    description: Informa se a pessoa pode ajustar as regras (ops-admin).
+    sql: select has_group('ops-admin') as admin
+    rate_limit: 60/min
+
+actions:
+  - id: save_rule
+    description: Ajusta os limites de uma regra (atenção e crítico, em itens) ou a liga e desliga. Cada mudança sobe a versão.
+    kind: merge_data
+    require: ops-admin
+    table: rules
+    args:
+      id: { description: Id da regra. }
+      warn: { optional: true, description: Itens a vencer que levam a atenção. }
+      crit: { optional: true, description: Itens em atraso que levam a crítico. }
+      enabled: { optional: true, description: Liga ou desliga a regra. }
     rate_limit: 60/min
