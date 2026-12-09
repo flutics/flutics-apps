@@ -98,6 +98,7 @@ tables:
           select count(distinct created_at), count(*) filter (where updated_at <> created_at) into v_stamps, v_edited from (
               select created_at, updated_at from {schema}.work_orders
               union all select created_at, updated_at from {schema}.work_orders_events
+              union all select created_at, updated_at from {schema}.work_order_time
               union all select created_at, updated_at from {schema}.stations
               union all select created_at, updated_at from {schema}.downtime_events
           ) x;
@@ -106,6 +107,7 @@ tables:
             delete from {schema}.work_order_status;
             delete from {schema}.downtime_events;
             delete from {schema}.stations;
+            delete from {schema}.work_order_time;
             delete from {schema}.work_orders_events;
             delete from {schema}.work_orders;
             return {schema}.production_seed_demo();

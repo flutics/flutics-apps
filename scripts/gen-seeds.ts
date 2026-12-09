@@ -9,6 +9,7 @@ const q = (s: string | null | undefined) => (s == null ? 'null' : `'${String(s).
 // Token {PV:n} / {OR:n} inside a text becomes the order / quote number of the install year.
 const txt = (s: string) => q(s).replace(/\{(PV|OR):(\d+)\}/g, (_m, k, n) => `' || '${k}-' || v_yy || '-${String(n).padStart(4, '0')}' || '`);
 const ts = (d: number, h = 10) => `least(now(), date_trunc('day', now()) + make_interval(days => ${d}, hours => ${h}))`;
+const at = (d: number, h = 10) => `(date_trunc('day', now()) + make_interval(days => ${d}, hours => ${h}))`; // may lie in the future (planned activities)
 const dt = (d: number) => `(current_date + (${d}))`;
 const num = (n: number) => String(n);
 const PV = (n: number) => `'PV-' || v_yy || '-${String(n).padStart(4, '0')}'`;
@@ -106,9 +107,9 @@ ${od.lines.map((l, i) => `  ('${f.orderLineId(od.n, i + 1)}', ${l.qty}, ${dt(od.
     }
   }
   o.push(`insert into {schema}.activities (account_id, contact_id, opportunity_id, kind, subject, notes, due_at, done_at) values
-  ('${f.accId(1)}', '${f.contactId(10)}', '${f.oppId(11)}', 'visit', 'Visita técnica novo restaurante', 'Conferir pé-direito e pontos elétricos', ${ts(3)}, null),
-  ('${f.accId(2)}', '${f.contactId(9)}', '${f.oppId(10)}', 'call', 'Fechar reposição de kits LED', 'Confirmar volume com o financeiro', ${ts(2)}, null),
-  ('${f.accId(4)}', '${f.contactId(4)}', '${f.oppId(12)}', 'email', 'Enviar catálogo da segunda coleção', null, ${ts(5)}, null),
+  ('${f.accId(1)}', '${f.contactId(10)}', '${f.oppId(11)}', 'visit', 'Visita técnica novo restaurante', 'Conferir pé-direito e pontos elétricos', ${at(3)}, null),
+  ('${f.accId(2)}', '${f.contactId(9)}', '${f.oppId(10)}', 'call', 'Fechar reposição de kits LED', 'Confirmar volume com o financeiro', ${at(2)}, null),
+  ('${f.accId(4)}', '${f.contactId(4)}', '${f.oppId(12)}', 'email', 'Enviar catálogo da segunda coleção', null, ${at(5)}, null),
   ('${f.accId(5)}', '${f.contactId(5)}', '${f.oppId(13)}', 'note', 'Perdido por preço', 'Concorrente ofereceu 12% abaixo', ${ts(-15)}, ${ts(-15)});`);
   o.push(done());
   // sample_at is the legacy clear marker; the new rows are backdated, so clear uses sales_demo_ids() instead.
@@ -261,7 +262,7 @@ values ('${f.invoiceId(inv.n)}', ${NF(inv.n)}, '${f.clientId(od.acc)}', 'issued'
   '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-4266554400005204000053039865405289.005802BR5925Lumina Bronze Iluminação6009Sao Paulo62070503***6304ABC${inv.n}',
   '34191.79001 01043.510047 91020.150008 8 84400000028900', ${ts(inv.issued)}, ${ts(inv.issued)});
 insert into {schema}.invoice_lines (id, invoice_id, line_no, sales_order_line_id, product_code, description, qty, uom, unit_price_minor, line_total_minor) values
-${od.lines.map((l, i) => `  ('${f.invoiceLineId(inv.n, i + 1)}', '${f.invoiceId(inv.n)}', ${i + 1}, '${f.orderLineId(od.n, i + 1)}', ${q(l.code)}, ${q(f.product(l.code).name)}, ${l.qty}, 'un', ${f.product(l.code).price}, ${f.lineTotal(l)})`).join(',\n')};
+${od.lines.map((l, i) => `  ('${f.invoiceLineId(inv.n, i + 1)}', '${f.invoiceId(inv.n)}', ${i + 1}, '${f.orderLineId(od.n, i + 1)}', ${q(l.code)}, ${q(f.product(l.code).name)}, ${l.qty}, 'un', ${Math.round(f.lineTotal(l) / l.qty)}, ${f.lineTotal(l)})`).join(',\n')};
 insert into {schema}.installments (id, invoice_id, seq, due_date, amount_minor, status) values
 ${inv.installments.map((x, i) => `  ('${f.installmentId(inv.n, i + 1)}', '${f.invoiceId(inv.n)}', ${i + 1}, ${dt(x.due)}, ${amounts[i]}, 'open')`).join(',\n')};`);
     const pays = inv.installments.map((x, i) => ({ x, i })).filter(({ x }) => x.paidDay !== null);
@@ -483,7 +484,7 @@ export const specs: Spec[] = [
   { file: 'billing', start: 'create or replace function {schema}.billing_seed_sample()', end: '        -- p_aliases: ids of companies merged',
     blocks: () => [billing(), reseed('billing', 'billing_seed_sample', ['credit_notes', 'payments', 'installments', 'invoice_lines', 'invoices', 'receivables', 'clients'], 'billing_clear_sample')] },
   { file: 'shipping', start: 'create or replace function {schema}.shipping_seed_demo()', end: "      - |\n        create or replace function {schema}.shipping_seed_if_empty()", blocks: () => [shipping(), reseed('shipping', 'shipping_seed_demo', ['shipments', 'shipments_events', 'shipment_lines', 'tracking_events'])] },
-  { file: 'production', start: 'create or replace function {schema}.production_seed_demo()', end: "      - |\n        create or replace function {schema}.production_seed_if_empty()", blocks: () => [production(), reseed('production', 'production_seed_demo', ['work_orders', 'work_orders_events', 'stations', 'downtime_events'], undefined, ['work_order_status'])] },
+  { file: 'production', start: 'create or replace function {schema}.production_seed_demo()', end: "      - |\n        create or replace function {schema}.production_seed_if_empty()", blocks: () => [production(), reseed('production', 'production_seed_demo', ['work_orders', 'work_orders_events', 'work_order_time', 'stations', 'downtime_events'], undefined, ['work_order_status'])] },
   { file: 'marketing', start: 'create or replace function {schema}.marketing_seed_demo()', end: "      - |\n        create or replace function {schema}.marketing_seed_if_empty()", blocks: () => [marketing(), reseed('marketing', 'marketing_seed_demo', ['campaigns', 'campaigns_events', 'channel_metrics'])] },
   { file: 'inbox', start: 'create or replace function {schema}.inbox_seed_demo()', end: '        create or replace function {schema}.inbox_clear_demo()', blocks: () => [inbox(), reseed('inbox', 'inbox_seed_demo', ['channels', 'participants', 'conversations', 'messages'], 'inbox_clear_demo')] },
   { file: 'people', start: 'create or replace function {schema}.people_seed_demo()', end: "      - |\n        create or replace function {schema}.people_seed_if_empty()", blocks: () => [people(), reseed('people', 'people_seed_demo', ['candidates', 'candidates_events', 'people', 'time_off'])] },

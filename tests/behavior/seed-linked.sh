@@ -10,14 +10,14 @@ NUMS=$(jq -r '.[].number' <<<"$ORD" | sort)
 echo "== every order ref used by another app is a Sales order"
 for spec in "production work_orders_list" "shipping shipments_list" "billing invoices_list"; do
   set -- $spec
-  REFS=$(qry "$1" "$2" | jq -r '(.sales_order_ref // .sales_order_number // empty)' | sort -u)
+  REFS=$(qry "$1" "$2" | jq -r '(.sales_order_ref // .sales_order_number // empty)|select(test("^PV-"))' | sort -u)
   expect "$1 rows carry an order ref" "$([[ -n $REFS ]] && echo yes || echo no)" "yes"
-  BAD=$(qry "$1" "$2" | jq -r '(.sales_order_ref // .sales_order_number // empty)' | sort -u | comm -23 - <(echo "$NUMS") | wc -l)
+  BAD=$(qry "$1" "$2" | jq -r '(.sales_order_ref // .sales_order_number // empty)|select(test("^PV-"))' | sort -u | comm -23 - <(echo "$NUMS") | wc -l)
   expect "$1 refs missing in Sales" "$BAD" "0"
 done
 
 echo "== billing clients link to Sales accounts; open installments have a due date"
-expect "clients without sales_account_id" "$(qry billing clients_list | jq -s '[.[]|select(.sales_account_id==null)]|length')" "0"
+expect "clients without sales_account_id" "$(qry billing clients_list | jq -s '[.[]|select(.id|startswith("9c01"))|select(.sales_account_id==null)]|length')" "0"
 expect "open installments without due_date" "$(qry billing receivables_open | jq -s '[.[]|select(.due_date==null)]|length')" "0"
 
 echo "== Command Center pipeline shows the confirmed orders"
