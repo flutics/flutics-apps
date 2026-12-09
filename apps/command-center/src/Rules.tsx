@@ -19,16 +19,21 @@ async function save(args: Record<string, unknown>) {
 
 function Limit({ rule, field, admin, onSaved }: { rule: RuleRow; field: 'warn' | 'crit'; admin: boolean; onSaved: () => unknown }) {
   const [busy, setBusy] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const label = `${field === 'warn' ? 'Atenção' : 'Crítico'} de ${area(rule.subsystem)}`;
   if (!admin) return <span>{rule[field]}</span>;
   return (
-    <InputNumber size="small" min={1} max={999} precision={0} key={`${rule.id}-${rule.version}`} defaultValue={rule[field] ?? 1} disabled={busy} aria-label={label} style={{ width: 72 }}
+    <InputNumber size="small" min={1} max={999} precision={0} key={`${rule.id}-${rule.version}-${attempt}`} defaultValue={rule[field] ?? 1} disabled={busy} aria-label={label} style={{ width: 72 }}
       onBlur={async (e) => {
         const next = Number(e.target.value);
         if (!Number.isInteger(next) || next < 1 || next > 999 || next === rule[field]) return;
         setBusy(true);
-        if (await save({ id: rule.id, [field]: next })) await onSaved();
-        setBusy(false);
+        try {
+          if (await save({ id: rule.id, [field]: next })) await onSaved();
+        } finally {
+          setBusy(false);
+          setAttempt((n) => n + 1); // remount so the field shows the stored value after a failed save
+        }
       }}
       onPressEnter={(e) => (e.target as HTMLInputElement).blur()} />
   );
@@ -46,8 +51,11 @@ export function Rules() {
   const of = (scope: RuleRow['scope']) => q.rows.filter((r) => r.scope === scope);
   const toggle = async (r: RuleRow, enabled: boolean) => {
     setBusyId(r.id);
-    if (await save({ id: r.id, enabled })) await q.refetch();
-    setBusyId(undefined);
+    try {
+      if (await save({ id: r.id, enabled })) await q.refetch();
+    } finally {
+      setBusyId(undefined);
+    }
   };
   const empty = 'Nenhuma regra cadastrada.';
 
