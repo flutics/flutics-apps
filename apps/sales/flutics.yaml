@@ -975,6 +975,8 @@ tables:
         begin
         if new.status = 'sent' and old.status is distinct from 'sent' and new.opportunity_id is not null then
           update {schema}.opportunities set stage = 'proposal' where id = new.opportunity_id and stage in ('lead', 'qualified') and deleted_at is null;
+          -- A deal with no value yet takes the quote's, so the pipeline and forecast count it.
+          update {schema}.opportunities set value_minor = new.total_minor where id = new.opportunity_id and coalesce(value_minor, 0) = 0 and deleted_at is null;
         end if;
         return new;
         end; $$;
@@ -2241,7 +2243,7 @@ queries:
   - id: order_availability
     description: Necessidade de materiais por pedido com saldo e reservas do estoque.
     sql: |
-      select r.order_line_id, r.item_id, i.sku, i.name as item_name, r.qty_required, r.uom,
+      select r.order_line_id, o.number as order_number, r.item_id, i.sku, i.name as item_name, r.qty_required, r.uom,
              coalesce(s.available, 0) as available,
              coalesce(res.reserved, 0) as reserved,
              greatest(r.qty_required - coalesce(res.reserved, 0), 0) as short_qty
