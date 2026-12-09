@@ -1,3 +1,4 @@
+import { PaymentTermSelect } from './paymentTerms';
 import { useMemo, useRef, useState } from 'react';
 import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Switch, Table, Upload } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
@@ -41,11 +42,11 @@ export type AccountValues = {
   segment?: string;
   tax_id_type?: string;
   tax_id?: string | null;
-  payment_terms?: string | null;
+  payment_term_id?: string | null;
   notes?: string | null;
   price_list_id?: string | null;
 };
-const ACCOUNT_FIELDS = ['legal_name', 'trade_name', 'status', 'segment', 'tax_id_type', 'tax_id', 'payment_terms', 'notes', 'price_list_id'] as const;
+const ACCOUNT_FIELDS = ['legal_name', 'trade_name', 'status', 'segment', 'tax_id_type', 'tax_id', 'payment_term_id', 'notes', 'price_list_id'] as const;
 const pick = <T extends object>(row: T | undefined, keys: readonly string[]) =>
   row && (Object.fromEntries(keys.map((k) => [k, (row as Record<string, unknown>)[k]])) as Record<string, unknown>);
 
@@ -111,9 +112,7 @@ export function AccountForm({ open, onClose, record }: Editing<AccountValues>) {
       <Form.Item name="price_list_id" label="Tabela de preços" normalize={(v) => v ?? null} extra="Os orçamentos desta empresa usam os preços da tabela; o que ela não lista segue o preço de lista.">
         <Select allowClear loading={lists.loading} options={lists.rows.filter((l) => l.status === 'active' || l.id === record?.price_list_id).map((l) => ({ value: l.id, label: l.status === 'active' ? l.name : `${l.name} (arquivada)` }))} placeholder="Preço de lista" />
       </Form.Item>
-      <Form.Item name="payment_terms" label="Condições de pagamento">
-        <Input maxLength={120} placeholder="30/60/90" />
-      </Form.Item>
+      <PaymentTermSelect open={open} label="Condição de pagamento padrão" />
       <Form.Item name="notes" label="Observações">
         <Input.TextArea rows={3} maxLength={4000} />
       </Form.Item>

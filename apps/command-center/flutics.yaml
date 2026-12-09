@@ -1,7 +1,7 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.4.0
+version: 0.5.0
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"
@@ -146,7 +146,7 @@ queries:
   - id: order_pipeline
     description: Pedidos confirmados com andamento de produção e expedição. Colunas nulas com *_visible=false significam sem acesso. Vazio se não houver acesso a Vendas.
     sql: |
-      select o.id, o.number, o.customer, o.status, o.total_minor, o.currency, o.promised_date, o.confirmed_at, o.updated_at,
+      select o.id, o.number, o.customer, o.status, o.total_minor, o.currency, o.promised_date, o.confirmed_at, o.updated_at, o.payment_hold,
              v.production as production_visible,
              case when v.production then coalesce(p.total, 0) end as work_orders,
              case when v.production then coalesce(p.done, 0) end as work_orders_done,

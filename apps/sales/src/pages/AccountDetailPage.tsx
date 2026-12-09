@@ -14,7 +14,7 @@ import { ACCOUNT_STATUS_LABEL, ADDRESS_KIND_LABEL, ORDER_STATUS_LABEL, SEGMENT_L
 
 const STATUS_TONE: Record<string, Tone> = { active: 'success', prospect: 'info', inactive: 'neutral' };
 
-type AccountDetail = SalesAccountRow & { notes?: string | null };
+type AccountDetail = SalesAccountRow & { notes?: string | null; payment_term_name?: string | null };
 type OrderRow = { id: string; number: string; status: string; promised_date: string | null; total_minor: number; currency: string };
 
 const text = (v: unknown) => (v == null || v === '' ? '—' : String(v));
@@ -97,6 +97,7 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
               <Field label="Documento">{row.tax_id ? `${row.tax_id_type.toUpperCase()} ${row.tax_id}` : '—'}</Field>
               <Field label="Segmento"><InlineField kind="select" label="Segmento" value={row.segment} options={options(SEGMENT_LABEL)} onSave={save('segment')} /></Field>
               <Field label="Condições de pagamento"><InlineField kind="text" label="Condições de pagamento" maxLength={120} value={row.payment_terms} onSave={save('payment_terms')} /></Field>
+              <Field label="Parcelamento padrão">{text(row.payment_term_name)}</Field>
               <Field label="Responsável">{text(row.owner_name)}</Field>
               <Field label="Observações"><InlineField kind="text" multiline label="Observações" maxLength={4000} value={row.notes ?? null} onSave={save('notes')} /></Field>
             </div>

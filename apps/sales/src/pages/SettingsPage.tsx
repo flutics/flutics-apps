@@ -3,6 +3,8 @@ import { useQuery } from '@flutics/sdk';
 import { SampleDataBar } from '../components/SampleDataBar';
 import { tabularNums } from '../utils/formatMoney';
 import { PageHeader, Panel, queryFallback } from '../components/ui';
+import { PaymentTermsPanel } from '../components/paymentTerms';
+import { GateFields, type GateValues } from '../components/GateFields';
 import { useRun } from '../flutics-ui';
 
 type SettingsRow = {
@@ -11,7 +13,7 @@ type SettingsRow = {
   timezone: string;
   require_full_reservation: boolean;
   quote_validity_days: number;
-};
+} & GateValues;
 
 export function SettingsPage() {
   const settings = useQuery<SettingsRow>('get_settings');
@@ -32,6 +34,24 @@ export function SettingsPage() {
       <Panel title="Dados de demonstração">
         <SampleDataBar />
       </Panel>
+
+      <Panel title="Liberação por pagamento">
+        {row && (
+          <Form
+            layout="vertical"
+            initialValues={row}
+            onFinish={(v: GateValues) => saveSettings({ ...v, production_gate_pct: v.production_gate === 'percent' ? v.production_gate_pct : row.production_gate_pct })}
+            key={`${row.production_gate}${row.production_gate_pct}${row.shipping_gate}`}
+          >
+            <GateFields />
+            <Button type="primary" htmlType="submit" loading={busy === 'save_settings'}>
+              Salvar
+            </Button>
+          </Form>
+        )}
+      </Panel>
+
+      <PaymentTermsPanel />
 
       <Panel title="Preferências">
         {row && (
