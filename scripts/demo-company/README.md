@@ -1,3 +1,5 @@
+> **Dedicated demo workspace only.** This script overwrites the company settings of Sales, Billing and Inventory, and `--clear-sample` deletes the apps' fixture rows. Never point it at a workspace that holds real data.
+
 # Helioforma demo company
 
 Builds a fictional Brazilian maker of artificial tanning equipment (cabines horizontais,
@@ -20,9 +22,10 @@ stdin and retries. Never put credentials in this folder.
   and 11 resale or service items.
 - 8 suppliers with supplier items, prices, lead times and preferred suppliers; purchase
   drafts in draft/approved/partially received/received/cancelled states.
-- 30 companies and 60 contacts, leads, activities (done, due and overdue), opportunities at
-  every pipeline stage (won and lost with a reason) and quotes in draft/sent/accepted/
-  declined/expired states.
+- 30 companies and 60 contacts, 8 leads and 72 activities (commercial follow-ups plus
+  technical service visits that are done, due soon or overdue). 36 opportunities at every
+  pipeline stage, 33 quotes in draft/sent/accepted/declined/expired states: every equipment
+  order past draft has an accepted quote linked to a won opportunity, with matching values.
 - 6 campaigns with one channel-metric row per day for 180 days.
 - 35 orders covering draft, cancelled, confirmed, in fulfillment, shipped, delivered and
   closed; equipment sales with down payments/installments, payment gates, recurring lamp
