@@ -194,10 +194,72 @@ export const activities = [
   { key: 'act-13', account: 'bronze-manaus', contact: 0, kind: 'email', subject: 'Enviar checklist de instalação', notes: null, due: -4, done: -4 },
   { key: 'act-14', account: 'pele-saude', contact: 1, kind: 'visit', subject: 'Visita de pós-venda e ajuste de timer', notes: null, due: -2, done: null },
   { key: 'act-15', account: 'derma-sol', contact: 0, kind: 'task', subject: 'Montar proposta de contrato anual de peças', notes: null, due: 5, done: null },
+
+  // Technical service visits: some done, some due soon, a few overdue.
+  { key: 'vt-1', account: 'sol-nascente', contact: 0, kind: 'visit', subject: 'Visita técnica · troca de lâmpadas do Helio 2600', notes: '24 lâmpadas trocadas e timer recalibrado.', due: -12, done: -12 },
+  { key: 'vt-2', account: 'bella-pele', contact: 0, kind: 'visit', subject: 'Visita técnica · alinhamento das unidades faciais', notes: null, due: -6, done: -6 },
+  { key: 'vt-3', account: 'derma-luz', contact: 0, kind: 'visit', subject: 'Visita técnica · limpeza de acrílicos', notes: null, due: -20, done: -20 },
+  { key: 'vt-4', account: 'bronze-cia', contact: 0, kind: 'visit', subject: 'Visita técnica · ventilador ruidoso', notes: 'Cliente relata ruído no ventilador axial.', due: -2, done: null },
+  { key: 'vt-5', account: 'lumiere', contact: 0, kind: 'visit', subject: 'Visita técnica · revisão preventiva trimestral', notes: null, due: 2, done: null },
+  { key: 'vt-6', account: 'bronze-floripa', contact: 0, kind: 'visit', subject: 'Visita técnica · ajuste de porta e dobradiças', notes: null, due: -30, done: -30 },
+  { key: 'vt-7', account: 'pele-saude', contact: 0, kind: 'visit', subject: 'Visita técnica · balastro sem acionamento', notes: 'Unidade facial 900 parou de acender.', due: -1, done: null },
+  { key: 'vt-8', account: 'vitalle', contact: 0, kind: 'visit', subject: 'Visita técnica · instalação de kit facial', notes: null, due: 4, done: null },
+  { key: 'vt-9', account: 'sol-sul', contact: 0, kind: 'visit', subject: 'Visita técnica · medição de irradiância', notes: 'Laudo entregue ao cliente.', due: -8, done: -8 },
+  { key: 'vt-10', account: 'derma-sol', contact: 0, kind: 'visit', subject: 'Visita técnica · troca de vedação EPDM', notes: null, due: 1, done: null },
+  { key: 'vt-11', account: 'studio-verao', contact: 0, kind: 'visit', subject: 'Visita técnica · treinamento de operação', notes: null, due: -15, done: -15 },
+  { key: 'vt-12', account: 'bronze-foz', contact: 0, kind: 'visit', subject: 'Visita técnica · acrílico trincado', notes: 'Avaliar troca em garantia.', due: -4, done: null },
+  { key: 'vt-13', account: 'sol-interior', contact: 0, kind: 'visit', subject: 'Visita técnica · segunda cabine em obra', notes: null, due: 6, done: null },
+  { key: 'vt-14', account: 'tropical-bronze', contact: 0, kind: 'visit', subject: 'Visita técnica · revisão do lote de revenda', notes: null, due: -25, done: -25 },
+  { key: 'vt-15', account: 'sul-equip', contact: 0, kind: 'visit', subject: 'Visita técnica · calibração de timers', notes: null, due: 3, done: null },
+  { key: 'vt-16', account: 'bronze-manaus', contact: 0, kind: 'visit', subject: 'Visita técnica · pós-instalação em Manaus', notes: null, due: -40, done: -40 },
+  { key: 'vt-17', account: 'beleza-integral', contact: 0, kind: 'visit', subject: 'Visita técnica · reposição de lâmpadas faciais', notes: null, due: 8, done: null },
+
+  // Commercial follow-ups across the base.
+  { key: 'act-16', account: 'bronze-vida', contact: 0, kind: 'call', subject: 'Confirmar pagamento da segunda parcela · Bronze Vida', notes: null, due: 1, done: null },
+  { key: 'act-17', account: 'raio-sol', contact: 0, kind: 'email', subject: 'Enviar orçamento de lâmpadas de reposição · Raio de Sol', notes: null, due: 3, done: null },
+  { key: 'act-18', account: 'bronze-dourados', contact: 0, kind: 'call', subject: 'Confirmar recebimento das peças · Bronze Dourados', notes: null, due: -6, done: -6 },
+  { key: 'act-19', account: 'sol-mar', contact: 0, kind: 'visit', subject: 'Apresentar cabine vertical · Sol & Mar', notes: 'Levar catálogo e tabela de estúdios.', due: 5, done: null },
+  { key: 'act-20', account: 'belo-bronze', contact: 0, kind: 'call', subject: 'Revisar saldo em aberto · Belo Bronze', notes: null, due: 2, done: null },
+  { key: 'act-21', account: 'bronze-caxias', contact: 0, kind: 'email', subject: 'Enviar tabela de manutenção · Bronze Caxias', notes: null, due: 4, done: null },
+  { key: 'act-22', account: 'sol-nascente', contact: 1, kind: 'task', subject: 'Preparar renovação do contrato · Sol Nascente', notes: 'Contrato vence em oito dias.', due: 7, done: null },
+  { key: 'act-23', account: 'derma-luz', contact: 1, kind: 'email', subject: 'Enviar laudo de instalação elétrica · Derma Luz', notes: null, due: -9, done: -9 },
+  { key: 'act-24', account: 'lumiere', contact: 1, kind: 'call', subject: 'Alinhar visita de manutenção · Lumière', notes: null, due: 1, done: null },
+  { key: 'act-25', account: 'tropical-bronze', contact: 1, kind: 'task', subject: 'Revisar acordo de revenda · Tropical Bronze', notes: null, due: 10, done: null },
+  { key: 'act-26', account: 'sul-equip', contact: 1, kind: 'note', subject: 'Cliente pediu exclusividade em Novo Hamburgo', notes: 'Levar ao jurídico.', due: 12, done: null },
+  { key: 'act-27', account: 'litoral-dist', contact: 0, kind: 'call', subject: 'Confirmar previsão do lote · Litoral Distribuidora', notes: null, due: 2, done: null },
+  { key: 'act-28', account: 'central-beauty', contact: 0, kind: 'email', subject: 'Reenviar proposta de reposição · Central Beauty', notes: null, due: -3, done: -3 },
+  { key: 'act-29', account: 'estetica-aurora', contact: 0, kind: 'visit', subject: 'Demonstração de unidade facial · Estética Aurora', notes: null, due: 6, done: null },
+  { key: 'act-30', account: 'bronze-pelotas', contact: 0, kind: 'email', subject: 'Cobrar alvará para liberar entrega · Bronze Pelotas', notes: null, due: 8, done: null },
+  { key: 'act-31', account: 'sol-interior', contact: 1, kind: 'call', subject: 'Follow-up da segunda unidade · Sol Interior', notes: null, due: -5, done: null },
+  { key: 'act-32', account: 'bronze-beleza', contact: 0, kind: 'call', subject: 'Negociar prazo da fatura · Bronze & Beleza', notes: null, due: 3, done: null },
+  { key: 'act-33', account: 'pele-dourada', contact: 0, kind: 'email', subject: 'Reenviar proposta vencida · Pele Dourada', notes: null, due: -10, done: -10 },
+  { key: 'act-34', account: 'bronze-floripa', contact: 0, kind: 'call', subject: 'Confirmar entrega final · Bronze Floripa', notes: null, due: 1, done: null },
+  { key: 'act-35', account: 'bella-pele', contact: 1, kind: 'task', subject: 'Agendar treinamento da equipe · Bella Pele', notes: null, due: 9, done: null },
+  { key: 'act-36', account: 'studio-verao', contact: 1, kind: 'email', subject: 'Enviar certificado de garantia · Studio Verão', notes: null, due: 5, done: null },
+  { key: 'act-37', account: 'bronze-manaus', contact: 0, kind: 'call', subject: 'Checar instalação em Manaus · Bronze Manaus', notes: null, due: 4, done: null },
+  { key: 'act-38', account: 'bronze-cia', contact: 1, kind: 'task', subject: 'Abrir chamado de manutenção · Bronze & Cia', notes: 'Ventilador axial com ruído.', due: -7, done: null },
+  { key: 'act-39', account: 'derma-sol', contact: 1, kind: 'email', subject: 'Enviar boleto da terceira parcela · Derma Sol', notes: null, due: 2, done: null },
+  { key: 'act-40', account: 'vitalle', contact: 0, kind: 'visit', subject: 'Reunião de expansão · Vitalle', notes: null, due: 11, done: null },
+  { key: 'act-41', account: 'sol-sul', contact: 1, kind: 'email', subject: 'Enviar kit de reposição · Sol do Sul', notes: null, due: 6, done: null },
+  { key: 'act-42', account: 'sol-nascente', contact: 0, kind: 'call', subject: 'Retorno sobre irradiância · Sol Nascente', notes: null, due: -14, done: -14 },
+  { key: 'act-43', account: 'sol-mar', contact: 0, kind: 'email', subject: 'Enviar condições de pagamento · Sol & Mar', notes: null, due: -2, done: -2 },
+  { key: 'act-44', account: 'bronze-vida', contact: 1, kind: 'task', subject: 'Conferir notas do pedido · Bronze Vida', notes: null, due: 3, done: null },
+  { key: 'act-45', account: 'raio-sol', contact: 0, kind: 'note', subject: 'Cliente vai reformar a segunda sala em janeiro', notes: null, due: 1, done: null },
+  { key: 'act-46', account: 'pele-saude', contact: 0, kind: 'call', subject: 'Confirmar peça em garantia · Pele & Saúde', notes: null, due: -8, done: -8 },
+  { key: 'act-47', account: 'beleza-integral', contact: 0, kind: 'call', subject: 'Cobrar fatura vencida · Beleza Integral', notes: null, due: 7, done: null },
+  { key: 'act-48', account: 'derma-luz', contact: 0, kind: 'visit', subject: 'Reunião de renovação · Derma Luz', notes: null, due: 8, done: null },
+  { key: 'act-49', account: 'bronze-foz', contact: 0, kind: 'email', subject: 'Enviar orçamento de acrílico · Bronze Foz', notes: null, due: -2, done: null },
+  { key: 'act-50', account: 'belo-bronze', contact: 1, kind: 'task', subject: 'Revisar pedido de reposição · Belo Bronze', notes: null, due: 15, done: null },
+  { key: 'act-51', account: 'sol-interior', contact: 0, kind: 'email', subject: 'Enviar planta da segunda unidade · Sol Interior', notes: null, due: 5, done: null },
+  { key: 'act-52', account: 'litoral-dist', contact: 1, kind: 'visit', subject: 'Visita de relacionamento · Litoral Distribuidora', notes: null, due: 9, done: null },
+  { key: 'act-53', account: 'tropical-bronze', contact: 0, kind: 'email', subject: 'Enviar tabela de revenda 2026 · Tropical Bronze', notes: null, due: 2, done: null },
+  { key: 'act-54', account: 'bronze-pelotas', contact: 1, kind: 'call', subject: 'Confirmar data de entrega · Bronze Pelotas', notes: null, due: 3, done: null },
+  { key: 'act-55', account: 'central-beauty', contact: 1, kind: 'visit', subject: 'Fechamento da reposição anual · Central Beauty', notes: null, due: -4, done: -4 },
 ];
 
-// One deal at every pipeline stage, including won and lost.
-export const opportunities = [
+// Open and lost deals. Won opportunities are derived from the equipment orders below so the
+// opportunity value, quote total and order total can never drift apart.
+const openOpportunities = [
   { key: 'opp-lead-1', title: 'Studio Horizonte · duas cabines horizontais', account: 'sol-interior', contact: 0, stage: 'lead', value: 4980000, close: 40, probability: 20, source: 'web' },
   { key: 'opp-lead-2', title: 'Clínica Vitta · unidade facial', account: 'estetica-aurora', contact: 0, stage: 'lead', value: 1380000, close: 35, probability: 25, source: 'referral' },
   { key: 'opp-qual-1', title: 'Bronze Aracaju · renovação de frota', account: 'bronze-pelotas', contact: 0, stage: 'qualified', value: 5970000, close: 28, probability: 40, source: 'visit' },
@@ -206,18 +268,17 @@ export const opportunities = [
   { key: 'opp-prop-2', title: 'Central Beauty · reposição anual', account: 'central-beauty', contact: 1, stage: 'proposal', value: 3180000, close: 22, probability: 55, source: 'trade_show' },
   { key: 'opp-neg-1', title: 'Tropical Bronze · lote de quatro Helio 2000', account: 'tropical-bronze', contact: 0, stage: 'negotiation', value: 9960000, close: 12, probability: 75, source: 'visit' },
   { key: 'opp-neg-2', title: 'Derma Luz · três verticais com manutenção', account: 'derma-luz', contact: 1, stage: 'negotiation', value: 11670000, close: 9, probability: 80, source: 'web' },
-  { key: 'opp-won-1', title: 'Bella Pele · expansão da clínica', account: 'bella-pele', contact: 0, stage: 'won', value: 8970000, close: -6, probability: 100, source: 'referral' },
-  { key: 'opp-won-2', title: 'Sul Equipamentos · lote de revenda', account: 'sul-equip', contact: 0, stage: 'won', value: 11960000, close: -18, probability: 100, source: 'trade_show' },
-  { key: 'opp-won-3', title: 'Bronze & Cia · troca de cabines', account: 'bronze-cia', contact: 1, stage: 'won', value: 5980000, close: -30, probability: 100, source: 'visit' },
   { key: 'opp-lost-1', title: 'Clínica Sereno · unidade facial', account: 'derma-sol', contact: 0, stage: 'lost', value: 1290000, close: -12, probability: 0, source: 'web', lost: 'Optou por equipamento importado com prazo menor.' },
   { key: 'opp-lost-2', title: 'Pele Dourada · cabine vertical', account: 'pele-dourada', contact: 0, stage: 'lost', value: 3290000, close: -22, probability: 0, source: 'visit', lost: 'Concorrente local ofereceu instalação gratuita.' },
 ];
 
-export const quotes = [
+// Open, expired and declined quotes. Accepted quotes are derived from the orders below.
+const openQuotes = [
   { key: 'quote-draft', account: 'sol-interior', contact: 0, opportunity: 'opp-lead-1', status: 'draft', validDays: 12, notes: 'Aguardando definição do endereço de entrega.', lines: [['HLF-HZ-2000', 2, 0], ['KIT-LAMP-HZ', 2, 0]] },
+  { key: 'quote-draft-2', account: 'vitalle', contact: 1, opportunity: 'opp-qual-1', status: 'draft', validDays: 15, notes: 'Revisão interna antes de enviar ao cliente.', lines: [['HLF-FC-1200', 2, 100], ['SVC-INSTALL-01', 2, 0]] },
   { key: 'quote-sent', account: 'central-beauty', contact: 1, opportunity: 'opp-prop-2', status: 'sent', validDays: 10, notes: 'Revisão de reposição anual.', lines: [['KIT-LAMP-HZ', 24, 500], ['KIT-FACIAL', 12, 500], ['SAN-CLN-01', 48, 500]] },
+  { key: 'quote-sent-2', account: 'sol-nascente', contact: 0, opportunity: 'opp-prop-1', status: 'sent', validDays: 9, notes: 'Segunda unidade em obras; aguardando aprovação do sócio.', lines: [['HLF-HZ-2400', 2, 500], ['SVC-INSTALL-01', 2, 500]] },
   { key: 'quote-expired', account: 'pele-dourada', contact: 0, opportunity: 'opp-lost-2', status: 'sent', validDays: -5, notes: 'Proposta vencida sem retorno.', lines: [['HLF-VT-180', 1, 0], ['SVC-INSTALL-01', 1, 0]] },
-  { key: 'quote-accepted', account: 'bronze-vida', contact: 1, status: 'accepted', validDays: 15, notes: 'Pedido gerado a partir da aceitação.', lines: [['HLF-HZ-2000', 2, 300], ['KIT-LAMP-HZ', 2, 0]] },
   { key: 'quote-declined', account: 'renove', contact: 0, status: 'declined', validDays: 15, notes: 'Cliente recusou pelo prazo de entrega.', lines: [['HLF-FC-1200', 3, 0], ['SVC-VISIT-01', 3, 0]] },
   { key: 'quote-negotiation', account: 'tropical-bronze', contact: 0, opportunity: 'opp-neg-1', status: 'sent', validDays: 8, notes: 'Aguardando aprovação do comitê.', lines: [['HLF-HZ-2000', 4, 700], ['ACR-SPR-2000', 4, 700]] },
 ];
@@ -323,37 +384,65 @@ export const orders = [
   { n: 1, account: 'bella-pele', promised: 45, term: 'entrada4x', lines: [['HLF-HZ-2400', 1, 0], ['SVC-INSTALL-01', 1, 0]], status: 'draft', prod: 'none', ship: 'none', pay: 'none', note: 'Rascunho aguardando aprovação da clínica.' },
   { n: 2, account: 'raio-sol', promised: 20, term: 'tresx', lines: [['HLF-HZ-ECO', 1, 0]], status: 'cancelled', prod: 'none', ship: 'none', pay: 'none', note: 'Cliente desistiu após reforma do salão.' },
   { n: 3, account: 'bronze-caxias', promised: 15, term: 'sinal50', lines: [['KIT-LAMP-HZ', 10, 300], ['SAN-CLN-01', 20, 300]], status: 'cancelled', prod: 'none', ship: 'none', pay: 'none', note: 'Pedido duplicado; cliente pediu cancelamento.' },
-  { n: 4, account: 'sol-nascente', promised: 34, term: 'entrada5x', lines: [['HLF-HZ-2600', 2, 200], ['KIT-LAMP-HZ', 2, 0]], status: 'confirmed', gate: { production: 'first_installment', shipping: 'full' }, prod: 'planned', ship: 'prep', pay: 'none', shipDue: 4, note: 'Aguardando entrada de 30% para liberar produção.' },
-  { n: 5, account: 'derma-luz', promised: 42, term: 'entrada4x', lines: [['HLF-VT-220', 3, 100]], status: 'confirmed', gate: { production: 'full', shipping: 'full' }, prod: 'planned', ship: 'none', pay: 'none', note: 'Pedido grande; liberação somente com pagamento integral.' },
-  { n: 6, account: 'estetica-aurora', promised: 10, term: 'tresx', lines: [['HLF-FC-1200', 5, 0], ['SVC-VISIT-01', 5, 0]], status: 'confirmed', prod: 'planned', ship: 'prep', pay: 'first', shipDue: 2, note: 'Unidades faciais para nova ala da clínica.' },
-  { n: 7, account: 'sul-equip', promised: 58, term: 'sinal50', lines: [['HLF-HZ-2000', 4, 700], ['ACR-SPR-2000', 4, 700]], status: 'confirmed', gate: { production: 'first_installment', shipping: 'full' }, prod: 'released', ship: 'none', pay: 'first', note: 'Lote de revenda com desconto de tabela.' },
-  { n: 8, account: 'bronze-pelotas', promised: 35, term: 'avista30', lines: [['HLF-VT-180', 2, 0]], status: 'confirmed', prod: 'released', ship: 'none', pay: 'none', note: 'Cliente aguarda liberação do alvará.' },
-  { n: 9, account: 'bronze-cia', promised: 5, term: 'entrada4x', lines: [['HLF-HZ-2400', 1, 0], ['KIT-LAMP-HZ', 1, 0]], status: 'in_fulfillment', prod: 'started', ship: 'partial', pay: 'first', shipDue: -1, shipLine: 'KIT-LAMP-HZ', note: 'Kit já embarcado; cabine em montagem.' },
-  { n: 10, account: 'lumiere', promised: 7, term: 'tresx', lines: [['HLF-HZ-2000', 2, 100], ['ACR-SPR-2000', 2, 100]], status: 'in_fulfillment', prod: 'started', ship: 'partial', pay: 'first', shipDue: 6, shipLine: 'ACR-SPR-2000', note: 'Acrílicos de reposição enviados junto.' },
-  { n: 11, account: 'bronze-foz', promised: 2, term: 'entrada5x', lines: [['HLF-VT-180', 1, 0], ['KIT-LAMP-VT', 1, 0]], status: 'in_fulfillment', prod: 'started', ship: 'partial', pay: 'first', shipDue: 2, shipLine: 'KIT-LAMP-VT', note: 'Cabine vertical em produção; kit adiantado.' },
-  { n: 12, account: 'pele-saude', promised: 12, term: 'entrada5x', lines: [['HLF-FC-900', 4, 0], ['GOG-UV-01', 20, 0]], status: 'in_fulfillment', prod: 'started', ship: 'partial', deliverPartial: true, pay: 'first', shipDue: 8, shipLine: 'GOG-UV-01', note: 'Óculos enviados para treinamento da equipe.' },
-  { n: 13, account: 'bronze-vida', promised: -3, term: 'entrada4x', lines: [['HLF-HZ-2600', 1, 0], ['KIT-LAMP-HZ', 1, 0]], status: 'shipped', prod: 'done', ship: 'full', pay: 'first', shipDue: -3, note: 'Expedido na semana passada; entrega atrasada pela transportadora.' },
-  { n: 14, account: 'sol-interior', promised: -8, term: 'tresx', lines: [['HLF-HZ-ECO', 2, 0], ['SVC-INSTALL-01', 1, 0]], status: 'shipped', prod: 'done', ship: 'full', pay: 'none', shipDue: -8, note: 'Cliente ainda não pagou a primeira parcela.' },
-  { n: 15, account: 'belo-bronze', promised: -1, term: 'sinal50', lines: [['HLF-VT-220', 3, 500], ['ACR-SPR-VT180', 3, 500]], status: 'shipped', prod: 'done', ship: 'full', pay: 'first', shipDue: -1, note: 'Em trânsito para Minas.' },
-  { n: 16, account: 'sol-sul', promised: 2, term: 'entrada4x', lines: [['HLF-FC-1200', 6, 0]], status: 'shipped', prod: 'done', ship: 'full', pay: 'first', shipDue: 2, note: 'Entrega prevista para esta semana.' },
-  { n: 17, account: 'studio-verao', promised: -20, term: 'entrada4x', lines: [['HLF-HZ-2400', 2, 0], ['KIT-LAMP-HZ', 2, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -20, note: 'Instalado e treinado; pagamento concluído.' },
-  { n: 18, account: 'vitalle', promised: -15, term: 'tresx', lines: [['HLF-VT-180', 2, 0], ['SVC-VISIT-01', 2, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'partial2', shipDue: -15, note: 'Duas parcelas pagas; saldo em aberto.' },
-  { n: 19, account: 'derma-sol', promised: -30, term: 'entrada5x', lines: [['HLF-FC-900', 8, 0], ['GOG-UV-01', 30, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'partial2', shipDue: -30, note: 'Cliente com atraso na terceira parcela.' },
-  { n: 20, account: 'tropical-bronze', promised: -10, term: 'sinal50', lines: [['HLF-HZ-2000', 3, 700], ['ACR-SPR-2000', 3, 700]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'first', shipDue: -10, note: 'Sinal pago; saldo de entrega vence em breve.' },
-  { n: 21, account: 'bronze-beleza', promised: -5, term: 'avista30', lines: [['HLF-HZ-ECO', 1, 0], ['KIT-LAMP-HZ', 1, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'none', shipDue: -5, note: 'Fatura em aberto, cliente negociando prazo.' },
-  { n: 22, account: 'bronze-floripa', promised: -90, term: 'entrada5x', lines: [['HLF-HZ-2600', 2, 0], ['KIT-LAMP-HZ', 2, 0]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -90, note: 'Pedido encerrado e pago.' },
-  { n: 23, account: 'renove', promised: -120, term: 'entrada4x', lines: [['HLF-VT-220', 2, 0], ['SVC-INSTALL-01', 2, 0]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -120, note: 'Contrato de manutenção incluído.' },
-  { n: 24, account: 'litoral-dist', promised: -75, term: 'sinal50', lines: [['HLF-HZ-2000', 4, 700], ['ACR-SPR-2000', 4, 700]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -75, note: 'Revenda recebeu o lote completo.' },
-  { n: 25, account: 'pele-dourada', promised: -60, term: 'tresx', lines: [['HLF-FC-1200', 3, 0]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -60, note: 'Unidades faciais instaladas.' },
+  { n: 4, account: 'sol-nascente', promised: 34, quote: true, term: 'entrada5x', lines: [['HLF-HZ-2600', 2, 200], ['KIT-LAMP-HZ', 2, 0]], status: 'confirmed', gate: { production: 'first_installment', shipping: 'full' }, prod: 'planned', ship: 'prep', pay: 'none', shipDue: 4, note: 'Aguardando entrada de 30% para liberar produção.' },
+  { n: 5, account: 'derma-luz', promised: 42, quote: true, term: 'entrada4x', lines: [['HLF-VT-220', 3, 100]], status: 'confirmed', gate: { production: 'full', shipping: 'full' }, prod: 'planned', ship: 'none', pay: 'none', note: 'Pedido grande; liberação somente com pagamento integral.' },
+  { n: 6, account: 'estetica-aurora', promised: 10, quote: true, term: 'tresx', lines: [['HLF-FC-1200', 5, 0], ['SVC-VISIT-01', 5, 0]], status: 'confirmed', prod: 'planned', ship: 'prep', pay: 'first', shipDue: 2, note: 'Unidades faciais para nova ala da clínica.' },
+  { n: 7, account: 'sul-equip', promised: 58, quote: true, term: 'sinal50', lines: [['HLF-HZ-2000', 4, 700], ['ACR-SPR-2000', 4, 700]], status: 'confirmed', gate: { production: 'first_installment', shipping: 'full' }, prod: 'released', ship: 'none', pay: 'first', note: 'Lote de revenda com desconto de tabela.' },
+  { n: 8, account: 'bronze-pelotas', promised: 35, quote: true, term: 'avista30', lines: [['HLF-VT-180', 2, 0]], status: 'confirmed', prod: 'released', ship: 'none', pay: 'none', note: 'Cliente aguarda liberação do alvará.' },
+  { n: 9, account: 'bronze-cia', promised: 5, quote: true, term: 'entrada4x', lines: [['HLF-HZ-2400', 1, 0], ['KIT-LAMP-HZ', 1, 0]], status: 'in_fulfillment', prod: 'started', ship: 'partial', pay: 'first', shipDue: -1, shipLine: 'KIT-LAMP-HZ', note: 'Kit já embarcado; cabine em montagem.' },
+  { n: 10, account: 'lumiere', promised: 7, quote: true, term: 'tresx', lines: [['HLF-HZ-2000', 2, 100], ['ACR-SPR-2000', 2, 100]], status: 'in_fulfillment', prod: 'started', ship: 'partial', pay: 'first', shipDue: 6, shipLine: 'ACR-SPR-2000', note: 'Acrílicos de reposição enviados junto.' },
+  { n: 11, account: 'bronze-foz', promised: 2, quote: true, term: 'entrada5x', lines: [['HLF-VT-180', 1, 0], ['KIT-LAMP-VT', 1, 0]], status: 'in_fulfillment', prod: 'started', ship: 'partial', pay: 'first', shipDue: 2, shipLine: 'KIT-LAMP-VT', note: 'Cabine vertical em produção; kit adiantado.' },
+  { n: 12, account: 'pele-saude', promised: 12, quote: true, term: 'entrada5x', lines: [['HLF-FC-900', 4, 0], ['GOG-UV-01', 20, 0]], status: 'in_fulfillment', prod: 'started', ship: 'partial', deliverPartial: true, pay: 'first', shipDue: 8, shipLine: 'GOG-UV-01', note: 'Óculos enviados para treinamento da equipe.' },
+  { n: 13, account: 'bronze-vida', promised: -3, quote: true, term: 'entrada4x', lines: [['HLF-HZ-2600', 1, 0], ['KIT-LAMP-HZ', 1, 0]], status: 'shipped', prod: 'done', ship: 'full', pay: 'first', shipDue: -3, note: 'Expedido na semana passada; entrega atrasada pela transportadora.' },
+  { n: 14, account: 'sol-interior', promised: -8, quote: true, term: 'tresx', lines: [['HLF-HZ-ECO', 2, 0], ['SVC-INSTALL-01', 1, 0]], status: 'shipped', prod: 'done', ship: 'full', pay: 'none', shipDue: -8, note: 'Cliente ainda não pagou a primeira parcela.' },
+  { n: 15, account: 'belo-bronze', promised: -1, quote: true, term: 'sinal50', lines: [['HLF-VT-220', 3, 500], ['ACR-SPR-VT180', 3, 500]], status: 'shipped', prod: 'done', ship: 'full', pay: 'first', shipDue: -1, note: 'Em trânsito para Minas.' },
+  { n: 16, account: 'sol-sul', promised: 2, quote: true, term: 'entrada4x', lines: [['HLF-FC-1200', 6, 0]], status: 'shipped', prod: 'done', ship: 'full', pay: 'first', shipDue: 2, note: 'Entrega prevista para esta semana.' },
+  { n: 17, account: 'studio-verao', promised: -20, quote: true, term: 'entrada4x', lines: [['HLF-HZ-2400', 2, 0], ['KIT-LAMP-HZ', 2, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -20, note: 'Instalado e treinado; pagamento concluído.' },
+  { n: 18, account: 'vitalle', promised: -15, quote: true, term: 'tresx', lines: [['HLF-VT-180', 2, 0], ['SVC-VISIT-01', 2, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'partial2', shipDue: -15, note: 'Duas parcelas pagas; saldo em aberto.' },
+  { n: 19, account: 'derma-sol', promised: -30, quote: true, term: 'entrada5x', lines: [['HLF-FC-900', 8, 0], ['GOG-UV-01', 30, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'partial2', shipDue: -30, note: 'Cliente com atraso na terceira parcela.' },
+  { n: 20, account: 'tropical-bronze', promised: -10, quote: true, term: 'sinal50', lines: [['HLF-HZ-2000', 3, 700], ['ACR-SPR-2000', 3, 700]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'first', shipDue: -10, note: 'Sinal pago; saldo de entrega vence em breve.' },
+  { n: 21, account: 'bronze-beleza', promised: -5, quote: true, term: 'avista30', lines: [['HLF-HZ-ECO', 1, 0], ['KIT-LAMP-HZ', 1, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'none', shipDue: -5, note: 'Fatura em aberto, cliente negociando prazo.' },
+  { n: 22, account: 'bronze-floripa', promised: -90, quote: true, term: 'entrada5x', lines: [['HLF-HZ-2600', 2, 0], ['KIT-LAMP-HZ', 2, 0]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -90, note: 'Pedido encerrado e pago.' },
+  { n: 23, account: 'renove', promised: -120, quote: true, term: 'entrada4x', lines: [['HLF-VT-220', 2, 0], ['SVC-INSTALL-01', 2, 0]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -120, note: 'Contrato de manutenção incluído.' },
+  { n: 24, account: 'litoral-dist', promised: -75, quote: true, term: 'sinal50', lines: [['HLF-HZ-2000', 4, 700], ['ACR-SPR-2000', 4, 700]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -75, note: 'Revenda recebeu o lote completo.' },
+  { n: 25, account: 'pele-dourada', promised: -60, quote: true, term: 'tresx', lines: [['HLF-FC-1200', 3, 0]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -60, note: 'Unidades faciais instaladas.' },
   { n: 26, account: 'sol-nascente', promised: -100, term: 'avista30', lines: [['KIT-LAMP-HZ', 20, 300], ['GOG-UV-01', 30, 300], ['SAN-CLN-01', 40, 300]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -100, note: 'Reposição trimestral.' },
   { n: 27, account: 'bronze-cia', promised: -60, term: 'avista30', lines: [['KIT-LAMP-HZ', 12, 300], ['SAN-CLN-01', 24, 300]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -60, note: 'Reposição mensal de consumíveis.' },
   { n: 28, account: 'sol-sul', promised: -35, term: 'avista30', lines: [['KIT-LAMP-VT', 8, 300], ['GOG-UV-01', 20, 300]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -35, note: 'Reposição de lâmpadas verticais.' },
   { n: 29, account: 'beleza-integral', promised: -27, term: 'avista30', lines: [['KIT-FACIAL', 6, 300], ['SAN-CLN-01', 12, 300]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'none', shipDue: -27, note: 'Fatura vence nos próximos dias.' },
   { n: 30, account: 'raio-sol', promised: -45, term: 'avista30', lines: [['KIT-LAMP-HZ', 15, 300]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'none', shipDue: -45, note: 'Reposição em atraso.' },
   { n: 31, account: 'bronze-dourados', promised: -12, term: 'avista15', lines: [['KIT-LAMP-VT', 10, 300], ['FAN-REPL-01', 4, 300]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'none', shipDue: -12, note: 'Peças entregues; fatura a vencer.' },
-  { n: 32, account: 'tropical-bronze', promised: -4, term: 'sinal50', lines: [['HLF-HZ-ECO', 3, 700]], status: 'confirmed', prod: 'planned', ship: 'none', pay: 'none', note: 'Reposição de frota; prazo já venceu e produção não liberou.' },
-  { n: 33, account: 'bronze-manaus', promised: 2, term: 'entrada4x', lines: [['HLF-VT-180', 1, 0], ['KIT-LAMP-VT', 1, 0]], status: 'in_fulfillment', prod: 'started', ship: 'partial', pay: 'first', shipDue: 2, shipLine: 'KIT-LAMP-VT', note: 'Kit enviado; cabine em produção.' },
-  { n: 34, account: 'central-beauty', promised: -18, term: 'sinal50', lines: [['HLF-VT-220', 2, 500], ['ACR-SPR-VT180', 2, 500]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'first', shipDue: -18, note: 'Saldo de entrega em atraso.' },
+  { n: 32, account: 'tropical-bronze', promised: -4, quote: true, term: 'sinal50', lines: [['HLF-HZ-ECO', 3, 700]], status: 'confirmed', prod: 'planned', ship: 'none', pay: 'none', note: 'Reposição de frota; prazo já venceu e produção não liberou.' },
+  { n: 33, account: 'bronze-manaus', promised: 2, quote: true, term: 'entrada4x', lines: [['HLF-VT-180', 1, 0], ['KIT-LAMP-VT', 1, 0]], status: 'in_fulfillment', prod: 'started', ship: 'partial', pay: 'first', shipDue: 2, shipLine: 'KIT-LAMP-VT', note: 'Kit enviado; cabine em produção.' },
+  { n: 34, account: 'central-beauty', promised: -18, quote: true, term: 'sinal50', lines: [['HLF-VT-220', 2, 500], ['ACR-SPR-VT180', 2, 500]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'first', shipDue: -18, note: 'Saldo de entrega em atraso.' },
+  { n: 35, account: 'litoral-dist', promised: 25, quote: true, term: 'entrada4x', lines: [['HLF-FC-1200', 6, 500]], status: 'confirmed', prod: 'released', ship: 'none', pay: 'first', note: 'Reposição de frota da revenda para a temporada de verão.' },
+];
+
+const accountByKey = Object.fromEntries(accounts.map((a) => [a.key, a]));
+const orderTotal = (o) => o.lines.reduce((sum, [sku, qty, disc]) => sum + Math.round(qty * itemBySku[sku].price * (1 - disc / 10000)), 0);
+
+// The equipment orders marked `quote: true` were really sold the way a salesperson works:
+// a won opportunity, a quote sent and accepted, and the order that accept_quote generated.
+const quotedOrders = orders.filter((o) => o.quote);
+
+export const opportunities = [
+  ...openOpportunities,
+  ...quotedOrders.map((o) => ({
+    key: `opp-order-${o.n}`,
+    title: `${accountByKey[o.account].trade} · ${itemBySku[o.lines[0][0]].name}`,
+    account: o.account, contact: 0, stage: 'won', value: orderTotal(o),
+    close: o.promised - 14, probability: 100,
+    source: accountByKey[o.account].tag === 'reseller' ? 'trade_show' : 'visit',
+  })),
+];
+
+export const quotes = [
+  ...openQuotes,
+  ...quotedOrders.map((o) => ({
+    key: `order-${o.n}`, account: o.account, contact: 0, opportunity: `opp-order-${o.n}`,
+    status: 'accepted', validDays: 15, order: o.n, term: o.term,
+    notes: `Orçamento aceito · ${o.note}`, lines: o.lines,
+  })),
 ];
 
 export const bills = [

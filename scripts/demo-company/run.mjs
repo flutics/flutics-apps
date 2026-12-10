@@ -301,13 +301,14 @@ for (const q of d.quotes) {
       id: quoteId, account_id: id(`account:${q.account}`), contact_id: id(`contact:${q.account}-0`),
       opportunity_id: q.opportunity ? id(`opp:${q.opportunity}`) : undefined,
       valid_until: day(q.validDays), currency: 'BRL', notes: q.notes, client_ref: id(`quote-ref:${q.key}`),
+      payment_term_id: q.term ? id(`term:${q.term}`) : undefined,
     });
     let lineNo = 1;
     for (const [sku, qty, disc] of q.lines) {
       await cli.action('sales', 'save_quote_line', {
         id: id(`quote-line:${q.key}:${lineNo}`), quote_id: quoteId, line_no: lineNo,
-        product_id: id(`product:${sku}`), qty, unit_price_minor: d.itemBySku[sku].price,
-        discount_bp: disc, uom: d.itemBySku[sku].uom,
+        product_id: id(`product:${sku}`), description: d.itemBySku[sku].name, qty,
+        unit_price_minor: d.itemBySku[sku].price, discount_bp: disc, uom: d.itemBySku[sku].uom,
       });
       lineNo++;
     }
@@ -321,8 +322,8 @@ for (const q of d.quotes) {
       const [sku, qty, disc] = q.lines[i];
       await cli.action('sales', 'save_quote_line', {
         id: id(`quote-line:${q.key}:${i + 1}`), quote_id: quoteId, line_no: i + 1,
-        product_id: id(`product:${sku}`), qty, unit_price_minor: d.itemBySku[sku].price,
-        discount_bp: disc, uom: d.itemBySku[sku].uom,
+        product_id: id(`product:${sku}`), description: d.itemBySku[sku].name, qty,
+        unit_price_minor: d.itemBySku[sku].price, discount_bp: disc, uom: d.itemBySku[sku].uom,
       });
     }
   }
@@ -471,38 +472,62 @@ log('pedidos de venda');
 const orderNumberById = new Map();
 const orderIdByN = new Map();
 const orderLinesByN = new Map();
+const shipTo = (o) => {
+  const a = d.accounts.find((x) => x.key === o.account);
+  return { line1: a?.street, city: a?.city, region: a?.uf, postal_code: a?.cep };
+};
+async function orderByQuote(quoteId) {
+  return (await cli.queryAll('sales', 'orders_list', {})).find((x) => x.quote_id === quoteId);
+}
 for (const o of d.orders) {
-  const oid = id(`order:${o.n}`);
-  orderIdByN.set(o.n, oid);
-  const detail = (await all('sales', 'order_detail', { order_id: oid }))[0];
-  if (!detail) {
+  let oid;
+  let lines;
+  if (o.quote) {
+    // Equipment orders past draft come from the accepted quote; accept_quote already
+    // copied the quote lines, prices and discounts into the draft order.
+    const quoteId = id(`quote:order-${o.n}`);
+    let existing = await orderByQuote(quoteId);
+    if (!existing) {
+      await cli.action('sales', 'accept_quote', { quote_id: quoteId, client_ref: id(`quote-order:order-${o.n}`) });
+      existing = await orderByQuote(quoteId);
+    }
+    if (!existing) throw new Error(`pedido do orçamento ${o.n} não encontrado`);
+    oid = existing.id;
+    // accept_quote leaves the promised date and delivery address open; set them before confirming.
     await cli.action('sales', 'save_order', {
-      id: oid, account_id: id(`account:${o.account}`), promised_date: day(o.promised),
-      payment_term_id: id(`term:${o.term}`), notes: o.note,
-      ship_to: {
-        line1: d.accounts.find((a) => a.key === o.account)?.street,
-        city: d.accounts.find((a) => a.key === o.account)?.city,
-        region: d.accounts.find((a) => a.key === o.account)?.uf,
-        postal_code: d.accounts.find((a) => a.key === o.account)?.cep,
-      },
-      client_ref: id(`order-ref:${o.n}`),
+      id: oid, account_id: id(`account:${o.account}`), quote_id: quoteId,
+      promised_date: day(o.promised), payment_term_id: id(`term:${o.term}`), notes: o.note,
+      ship_to: shipTo(o), client_ref: id(`quote-order:order-${o.n}`),
     });
+    lines = await all('sales', 'order_lines', { order_id: oid });
+  } else {
+    oid = id(`order:${o.n}`);
+    const detail = (await all('sales', 'order_detail', { order_id: oid }))[0];
+    if (!detail) {
+      await cli.action('sales', 'save_order', {
+        id: oid, account_id: id(`account:${o.account}`), promised_date: day(o.promised),
+        payment_term_id: id(`term:${o.term}`), notes: o.note, ship_to: shipTo(o),
+        client_ref: id(`order-ref:${o.n}`),
+      });
+    }
+    const known = await all('sales', 'order_lines', { order_id: oid });
+    const lineNos = new Set(known.map((l) => l.line_no));
+    for (let i = 0; i < o.lines.length; i++) {
+      if (lineNos.has(i + 1)) continue;
+      const [sku, qty, disc] = o.lines[i];
+      const it = d.itemBySku[sku];
+      await cli.action('sales', 'save_order_line', {
+        id: id(`order-line:${o.n}:${i + 1}`), order_id: oid, line_no: i + 1,
+        product_id: id(`product:${sku}`), description: it.name, qty, uom: it.uom,
+        unit_price_minor: it.price, discount_bp: disc, promised_date: day(o.promised),
+      });
+    }
+    lines = await all('sales', 'order_lines', { order_id: oid });
   }
-  const lines = await all('sales', 'order_lines', { order_id: oid });
-  const lineNos = new Set(lines.map((l) => l.line_no));
-  for (let i = 0; i < o.lines.length; i++) {
-    if (lineNos.has(i + 1)) continue;
-    const [sku, qty, disc] = o.lines[i];
-    const it = d.itemBySku[sku];
-    await cli.action('sales', 'save_order_line', {
-      id: id(`order-line:${o.n}:${i + 1}`), order_id: oid, line_no: i + 1,
-      product_id: id(`product:${sku}`), description: it.name, qty, uom: it.uom,
-      unit_price_minor: it.price, discount_bp: disc, promised_date: day(o.promised),
-    });
-  }
+  orderIdByN.set(o.n, oid);
   const fresh = (await all('sales', 'order_detail', { order_id: oid }))[0];
   orderNumberById.set(o.n, fresh.number);
-  orderLinesByN.set(o.n, await all('sales', 'order_lines', { order_id: oid }));
+  orderLinesByN.set(o.n, lines);
 }
 
 // confirm / cancel
@@ -733,12 +758,17 @@ await cli.action('inventory', 'generate_purchase_drafts', {
   scope: 'low_stock', client_ref: id('run:low-stock'),
 }, { idem: true });
 let drafts = await all('inventory', 'drafts_list', { status: 'all' });
-const draftBySupplier = byKey(drafts, (r) => r.supplier);
+// Pick the oldest draft of a supplier (stable by number). Alert-driven drafts can appear on
+// later runs; always taking the newest would approve and receive a brand-new draft each run.
+function draftFor(name) {
+  return drafts.filter((d) => d.supplier === name).sort((a, b) => a.number.localeCompare(b.number))[0];
+}
 async function draftLines(draft) {
   return all('inventory', 'draft_lines', { draft_id: draft.id });
 }
 async function approveDraft(name, expectedOn) {
-  const draft = draftBySupplier.get(name);
+  drafts = await all('inventory', 'drafts_list', { status: 'all' });
+  const draft = draftFor(name);
   if (!draft || draft.status === 'cancelled' || draft.status === 'received') return;
   if (draft.status === 'draft') {
     await cli.action('inventory', 'approve_purchase_draft', { draft_id: draft.id });
@@ -750,15 +780,17 @@ async function approveDraft(name, expectedOn) {
   }
 }
 async function receiveDraft(name, fraction) {
-  const draft = draftBySupplier.get(name);
+  drafts = await all('inventory', 'drafts_list', { status: 'all' });
+  const draft = draftFor(name);
   if (!draft) return;
-  const current = (await all('inventory', 'drafts_list', { status: 'all' })).find((x) => x.id === draft.id);
+  const current = drafts.find((x) => x.id === draft.id);
   if (!current || !['approved', 'sent'].includes(current.status)) return;
   const lines = await draftLines(current);
   for (const l of lines) {
-    const remaining = num(l.qty) - num(l.received_qty);
-    if (remaining <= 0) continue;
-    const qty = fraction >= 1 ? remaining : Math.max(1, Math.floor(remaining * fraction));
+    // Absolute target, so a resumed run never receives the rest of a half-received line.
+    const target = fraction >= 1 ? num(l.qty) : Math.max(1, Math.floor(num(l.qty) * fraction));
+    const qty = target - num(l.received_qty);
+    if (qty <= 0) continue;
     await cli.action('inventory', 'receive_draft_line', {
       line_id: l.id, item_id: l.item_id, qty, location_id: loc('factory'),
     }, { idem: true });
@@ -771,7 +803,8 @@ await approveDraft('Circuito Componentes Ltda', day(5));
 await receiveDraft('Composul Compósitos Ltda', 0.5);
 await receiveDraft('Circuito Componentes Ltda', 1);
 {
-  const caixa = draftBySupplier.get('Embala Sul Embalagens Ltda');
+  drafts = await all('inventory', 'drafts_list', { status: 'all' });
+  const caixa = draftFor('Embala Sul Embalagens Ltda');
   if (caixa?.status === 'draft') await cli.action('inventory', 'cancel_purchase_draft', { draft_id: caixa.id });
 }
 

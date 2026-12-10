@@ -20,7 +20,7 @@ function ok(label, cond, detail = '') {
 }
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
-const [items, accounts, contacts, products, orders, quotes, opps, drafts, bills, campaigns, contracts, people, candidates] = await Promise.all([
+const [items, accounts, contacts, products, orders, quotes, opps, activities, drafts, bills, campaigns, contracts, people, candidates] = await Promise.all([
   cli.queryAll('inventory', 'stock_list', {}),
   cli.query('sales', 'accounts_list', { limit: 200 }),
   cli.query('sales', 'contacts_list', { limit: 200 }),
@@ -28,6 +28,7 @@ const [items, accounts, contacts, products, orders, quotes, opps, drafts, bills,
   cli.queryAll('sales', 'orders_list', {}),
   cli.query('sales', 'quotes_list', { limit: 200 }),
   cli.query('sales', 'pipeline'),
+  cli.query('sales', 'activities_list', {}),
   cli.query('inventory', 'drafts_list', { status: 'all' }),
   cli.query('billing', 'bills_list', { limit: 1000 }),
   cli.query('marketing', 'campaigns_list', { limit: 500 }),
@@ -43,7 +44,10 @@ const invoices = await cli.queryAll('billing', 'invoices_list', {});
 ok('catálogo com pelo menos 40 SKUs', items.length >= 40, `${items.length}`);
 ok('pelo menos 30 empresas', accounts.length >= 30, `${accounts.length}`);
 ok('pelo menos 60 contatos', contacts.length >= 60, `${contacts.length}`);
-ok('pelo menos 34 pedidos', orders.length >= 34, `${orders.length}`);
+ok('pelo menos 35 pedidos', orders.length >= 35, `${orders.length}`);
+ok('pelo menos 30 oportunidades', opps.length >= 30, `${opps.length}`);
+ok('pelo menos 30 orçamentos', quotes.length >= 30, `${quotes.length}`);
+ok('pelo menos 70 atividades', activities.length >= 70, `${activities.length}`);
 ok('pelo menos 25 faturas', invoices.length >= 25, `${invoices.length}`);
 ok('6 campanhas', campaigns.length >= 6, `${campaigns.length}`);
 ok('pelo menos 10 contratos', contracts.length >= 10, `${contracts.length}`);
@@ -92,6 +96,59 @@ ok('toda ordem de produção aponta para um pedido existente', workOrders.every(
 ok('toda ordem de produção aponta para uma linha existente', workOrders.every((w) => !w.sales_order_line_id || lineIds.has(w.sales_order_line_id)));
 ok('toda remessa aponta para um pedido existente', shipments.every((s) => !s.sales_order_ref || orderNumbers.has(s.sales_order_ref)));
 ok('toda fatura aponta para um pedido existente', invoices.every((i) => !i.sales_order_id || orderById.has(i.sales_order_id)));
+
+// Equipment orders past draft must come from an accepted quote linked to a won opportunity,
+// with the same line values in quote and order.
+const oppById = new Map(opps.map((o) => [o.id, o]));
+const orderByQuoteId = new Map(orders.filter((o) => o.quote_id).map((o) => [o.quote_id, o]));
+const linesByOrder = new Map();
+for (const o of orders) linesByOrder.set(o.id, await cli.query('sales', 'order_lines', { order_id: o.id }));
+let equipmentOrders = 0;
+let noQuote = 0;
+let badQuoteStatus = 0;
+let badQuoteTotal = 0;
+let badQuoteOpp = 0;
+let badQuoteLines = 0;
+let badOppValue = 0;
+for (const o of orders) {
+  if (['draft', 'cancelled'].includes(o.status)) continue;
+  const lines = linesByOrder.get(o.id);
+  if (!lines.some((l) => productById.get(l.product_id)?.make_policy === 'make')) continue;
+  equipmentOrders++;
+  if (!o.quote_id) { noQuote++; continue; }
+  const quote = (await cli.query('sales', 'quote_detail', { quote_id: o.quote_id }))[0];
+  if (!quote || quote.status !== 'accepted') { badQuoteStatus++; continue; }
+  if (n(quote.total_minor) !== n(o.total_minor)) badQuoteTotal++;
+  const opp = oppById.get(quote.opportunity_id);
+  if (!opp || opp.stage !== 'won') badQuoteOpp++;
+  else if (n(opp.value_minor) !== n(o.total_minor)) badOppValue++;
+  const qLines = (await cli.query('sales', 'quote_lines_list', { quote_id: o.quote_id })).sort((a, b) => a.line_no - b.line_no);
+  const oLines = [...lines].sort((a, b) => a.line_no - b.line_no);
+  if (qLines.length !== oLines.length) badQuoteLines++;
+  else for (let i = 0; i < qLines.length; i++) {
+    const q = qLines[i];
+    const l = oLines[i];
+    if (q.product_id !== l.product_id || n(q.qty) !== n(l.qty) || n(q.unit_price_minor) !== n(l.unit_price_minor) || n(q.discount_bp) !== n(l.discount_bp)) badQuoteLines++;
+  }
+}
+ok('pelo menos 25 pedidos de equipamento fora de rascunho', equipmentOrders >= 25, `${equipmentOrders}`);
+ok('pedido de equipamento fora de rascunho tem orçamento de origem', noQuote === 0, `${noQuote} sem orçamento`);
+ok('orçamento de origem está aceito', badQuoteStatus === 0, `${badQuoteStatus} fora de aceito`);
+ok('total do pedido é igual ao total do orçamento', badQuoteTotal === 0, `${badQuoteTotal} divergentes`);
+ok('valor da oportunidade é igual ao total do pedido', badOppValue === 0, `${badOppValue} divergentes`);
+ok('orçamento de origem aponta para oportunidade ganha', badQuoteOpp === 0, `${badQuoteOpp} sem oportunidade ganha`);
+ok('itens, quantidades, preços e descontos do orçamento batem com o pedido', badQuoteLines === 0, `${badQuoteLines} divergentes`);
+const acceptedQuotes = quotes.filter((q) => q.status === 'accepted');
+ok('pelo menos 24 orçamentos aceitos', acceptedQuotes.length >= 24, `${acceptedQuotes.length}`);
+ok('todo orçamento aceito gerou um pedido', acceptedQuotes.every((q) => orderByQuoteId.has(q.id)), `${acceptedQuotes.filter((q) => !orderByQuoteId.has(q.id)).length} sem pedido`);
+
+// Technical visits: done, due soon and overdue.
+const visits = activities.filter((a) => a.kind === 'visit' && a.subject.startsWith('Visita técnica'));
+const dueDay = (a) => (a.due_at ? a.due_at.slice(0, 10) : '');
+ok('pelo menos 12 visitas técnicas', visits.length >= 12, `${visits.length}`);
+ok('visita técnica concluída', visits.some((v) => v.done_at), `${visits.filter((v) => v.done_at).length} concluídas`);
+ok('visita técnica atrasada', visits.some((v) => !v.done_at && dueDay(v) < today), `${visits.filter((v) => !v.done_at && dueDay(v) < today).length} atrasadas`);
+ok('visita técnica a vencer', visits.some((v) => !v.done_at && dueDay(v) >= today && dueDay(v) <= addDays(today, 7)), `${visits.filter((v) => !v.done_at && dueDay(v) >= today && dueDay(v) <= addDays(today, 7)).length} a vencer`);
 
 // ------------------------------------------------------------------ invoice arithmetic
 let badLines = 0;
