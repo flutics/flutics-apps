@@ -1,7 +1,7 @@
 manifest: 1
 name: Marketing
 slug: marketing
-version: 0.2.0
+version: 0.2.1
 description: Campanhas, canais, leads e funil de conversão em um só lugar.
 category: Marketing
 color: "#B0286B"
@@ -317,6 +317,19 @@ tables:
           if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.marketing_seed_demo();
         end; $auto$;
+      - |
+        create or replace function {schema}.marketing_clear_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        declare v_ids uuid[] := array['3a7d0000-0000-4000-8000-000000000001','3a7d0000-0000-4000-8000-000000000002','3a7d0000-0000-4000-8000-000000000003','3a7d0000-0000-4000-8000-000000000004','3a7d0000-0000-4000-8000-000000000005','3a7d0000-0000-4000-8000-000000000006','3a7d0000-0000-4000-8000-000000000007','3a7d0000-0000-4000-8000-000000000008']::uuid[];
+        begin
+          -- Fixture rows only: the sample campaigns by their fixed ids and the rows that belong to them.
+          delete from {schema}.channel_metrics where deleted_at is null and campaign_id = any(v_ids);
+          delete from {schema}.campaigns_events where deleted_at is null and campaign_id = any(v_ids);
+          delete from {schema}.campaigns where deleted_at is null and id = any(v_ids);
+          insert into {schema}.settings (singleton, demo_mode) values ('main', false)
+          on conflict (singleton) where deleted_at is null do update set demo_mode = false;
+          return true;
+        end; $clear$;
     rls:
       select: "has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
       insert: "has_group('ops-admin')"
@@ -530,6 +543,24 @@ queries:
       weeks: { type: int, optional: true, default: 12, min: 1, max: 52, description: Quantidade de semanas. }
     rate_limit: 120/min
 
+  - id: channel_metrics_list
+    description: Resultado diário por canal, filtrável por período e canal.
+    sql: |
+      select id, day, channel::text as channel, campaign_id, spend_minor, impressions, clicks, leads, orders
+      from channel_metrics
+      where deleted_at is null
+        and (:from is null or day >= :from)
+        and (:to is null or day <= :to)
+        and (:channel is null or channel::text = :channel)
+      order by day, channel::text, id
+      limit coalesce(:limit, 2000)
+    args:
+      from: { type: date, optional: true, description: Início do período. }
+      to: { type: date, optional: true, description: Fim do período. }
+      channel: { type: text, optional: true, max_length: 24, description: Canal. }
+      limit: { type: int, optional: true, default: 2000, min: 1, max: 5000, description: Limite de linhas. }
+    rate_limit: 120/min
+
 actions:
   - id: create_campaign
     description: Cria uma campanha.
@@ -649,6 +680,17 @@ actions:
       - id: seed_ok
         sql: "select marketing_seed_demo()"
         error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
+
+  - id: clear_sample_data
+    description: Remove os dados de demonstração criados pelo seed, sem tocar no que as pessoas criaram.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    assertions:
+      - id: clear_ok
+        sql: "select marketing_clear_sample()"
+        error: { code: CLEAR_FAILED, message: Falha ao limpar dados de demonstração. }
     rate_limit: 5/min
 
   - id: save_layout

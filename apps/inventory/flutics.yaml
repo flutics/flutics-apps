@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.2
+version: 0.5.4
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -368,11 +368,16 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
         begin
           delete from {schema}.line_progress where sales_order_line_id in ('b0020000-0000-4000-8000-000000000011','b0020000-0000-4000-8000-000000000012','b0020000-0000-4000-8000-000000000021','b0020000-0000-4000-8000-000000000022','b0020000-0000-4000-8000-000000000023','b0020000-0000-4000-8000-000000000031','b0020000-0000-4000-8000-000000000032','b0020000-0000-4000-8000-000000000041','b0020000-0000-4000-8000-000000000042','b0020000-0000-4000-8000-000000000051','b0020000-0000-4000-8000-000000000052','b0020000-0000-4000-8000-000000000061','b0020000-0000-4000-8000-000000000062','b0020000-0000-4000-8000-000000000071','b0020000-0000-4000-8000-000000000072','b0020000-0000-4000-8000-000000000081','b0020000-0000-4000-8000-000000000082','b0020000-0000-4000-8000-000000000091','b0020000-0000-4000-8000-000000000092','b0020000-0000-4000-8000-000000000101','b0020000-0000-4000-8000-000000000102');
-          delete from {schema}.purchase_draft_lines where deleted_at is null and item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null);
-          delete from {schema}.purchase_drafts where deleted_at is null and (number like 'MC-%' and (notes in ('Gerado por alerta', 'Minuta demo Lumina Bronze', 'Pedido LED enviado')));
+          delete from {schema}.purchase_draft_lines where deleted_at is null and (draft_id in ('5b010000-0000-4000-8000-000000000001','5b010000-0000-4000-8000-000000000002') or item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null));
+          -- Fixture drafts by id; an alert draft only when every line it had was a fixture item (so a real alert draft stays).
+          delete from {schema}.purchase_drafts d where d.deleted_at is null and (d.id in ('5b010000-0000-4000-8000-000000000001','5b010000-0000-4000-8000-000000000002')
+            or (d.notes = 'Gerado por alerta' and not exists (select 1 from {schema}.purchase_draft_lines l where l.draft_id = d.id and l.deleted_at is null)));
           delete from {schema}.stock_movements where deleted_at is null and (reason in ('Saldo inicial demo', 'Produção concluída (demo)') or item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null));
           delete from {schema}.reservations where deleted_at is null and (sales_order_id in ('b0010000-0000-4000-8000-000000000001','b0010000-0000-4000-8000-000000000002','b0010000-0000-4000-8000-000000000003','b0010000-0000-4000-8000-000000000004','b0010000-0000-4000-8000-000000000005','b0010000-0000-4000-8000-000000000006','b0010000-0000-4000-8000-000000000007','b0010000-0000-4000-8000-000000000008','b0010000-0000-4000-8000-000000000009','b0010000-0000-4000-8000-000000000010') or order_number = 'PV-24088');
           delete from {schema}.shortages where deleted_at is null and (sales_order_id in ('b0010000-0000-4000-8000-000000000001','b0010000-0000-4000-8000-000000000002','b0010000-0000-4000-8000-000000000003','b0010000-0000-4000-8000-000000000004','b0010000-0000-4000-8000-000000000005','b0010000-0000-4000-8000-000000000006','b0010000-0000-4000-8000-000000000007','b0010000-0000-4000-8000-000000000008','b0010000-0000-4000-8000-000000000009','b0010000-0000-4000-8000-000000000010') or order_number = 'PV-24088');
+          delete from {schema}.stock_alert_email_outbox where alert_id in (select id from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null));
+          delete from {schema}.stock_alert_events where alert_id in (select id from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null));
+          delete from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null);
           delete from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null;
           delete from {schema}.suppliers where name in ('Vidraria Horizonte','Fundição Vale do Bronze','Eletro Lâmpadas Sul') and deleted_at is null;
           insert into {schema}.settings (singleton, demo_mode) values ('main', false)
@@ -2177,6 +2182,22 @@ actions:
         row: draft_id
         event: approve
     rate_limit: 30/min
+
+  - id: set_purchase_expected_on
+    description: Registra a previsão de entrega de uma minuta em aberto.
+    kind: transaction
+    require: purchasing-lead
+    agent: true
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+      expected_on: { type: date, required: true, description: Previsão de entrega do fornecedor. }
+    mutations:
+      - kind: update
+        table: purchase_drafts
+        where: "id = :draft_id and deleted_at is null and status not in ('received', 'cancelled')"
+        set:
+          expected_on: ":expected_on"
+    rate_limit: 60/min
 
   - id: send_purchase_draft
     description: Envia minuta aprovada ao fornecedor por e-mail.

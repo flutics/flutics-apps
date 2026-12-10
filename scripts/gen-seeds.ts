@@ -222,15 +222,21 @@ function inventoryClear() {
   // The previous demo's three extra SKUs and its PV-24088 rows go too, so a legacy reseed leaves no orphan.
   const skus = [...f.items.map((i) => i.sku), 'SF-LUM80', 'PA-LUM80', 'PA-LUM40'].map(q).join(',');
   const orders = f.orders.map((x) => `'${f.orderId(x.n)}'`).join(',');
+  const drafts = [f.uid('5b01', 1), f.uid('5b01', 2)].map((x) => `'${x}'`).join(',');
   return `create or replace function {schema}.lumina_clear_sample() returns boolean
 language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
 begin
   delete from {schema}.line_progress where sales_order_line_id in (${f.orders.flatMap((x) => x.lines.map((_, i) => `'${f.orderLineId(x.n, i + 1)}'`)).join(',')});
-  delete from {schema}.purchase_draft_lines where deleted_at is null and item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null);
-  delete from {schema}.purchase_drafts where deleted_at is null and (number like 'MC-%' and (notes in ('Gerado por alerta', 'Minuta demo Lumina Bronze', 'Pedido LED enviado')));
+  delete from {schema}.purchase_draft_lines where deleted_at is null and (draft_id in (${drafts}) or item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
+  -- Fixture drafts by id; an alert draft only when every line it had was a fixture item (so a real alert draft stays).
+  delete from {schema}.purchase_drafts d where d.deleted_at is null and (d.id in (${drafts})
+    or (d.notes = 'Gerado por alerta' and not exists (select 1 from {schema}.purchase_draft_lines l where l.draft_id = d.id and l.deleted_at is null)));
   delete from {schema}.stock_movements where deleted_at is null and (reason in ('Saldo inicial demo', 'Produção concluída (demo)') or item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
   delete from {schema}.reservations where deleted_at is null and (sales_order_id in (${orders}) or order_number = 'PV-24088');
   delete from {schema}.shortages where deleted_at is null and (sales_order_id in (${orders}) or order_number = 'PV-24088');
+  delete from {schema}.stock_alert_email_outbox where alert_id in (select id from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
+  delete from {schema}.stock_alert_events where alert_id in (select id from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
+  delete from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null);
   delete from {schema}.items where sku in (${skus}) and deleted_at is null;
   delete from {schema}.suppliers where name in (${f.suppliers.map((s) => q(s.name)).join(',')}) and deleted_at is null;
   insert into {schema}.settings (singleton, demo_mode) values ('main', false)

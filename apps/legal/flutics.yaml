@@ -1,7 +1,7 @@
 manifest: 1
 name: Jurídico
 slug: legal
-version: 0.1.5
+version: 0.1.6
 description: Contratos, vencimentos, processos e obrigações legais.
 category: Legal
 color: "#8A2B43"
@@ -87,6 +87,25 @@ tables:
           if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.legal_seed_demo();
         end; $auto$;
+      - |
+        create or replace function {schema}.legal_clear_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        declare v_ids uuid[] := array['1e9a0000-0000-4000-8000-000000000001','1e9a0000-0000-4000-8000-000000000002','1e9a0000-0000-4000-8000-000000000003','1e9a0000-0000-4000-8000-000000000004','1e9a0000-0000-4000-8000-000000000005','1e9a0000-0000-4000-8000-000000000006','1e9a0000-0000-4000-8000-000000000007','1e9a0000-0000-4000-8000-000000000008','1e9a0000-0000-4000-8000-000000000009','1e9a0000-0000-4000-8000-000000000010','1e9a0000-0000-4000-8000-000000000011','1e9a0000-0000-4000-8000-000000000012','1e9a0000-0000-4000-8000-000000000013']::uuid[];
+        begin
+          -- Fixture rows only: demo contracts by their fixed client refs, their obligations/events,
+          -- and the demo matters (numbered DEMO-*).
+          delete from {schema}.obligations where deleted_at is null
+            and (contract_id in (select id from {schema}.contracts where client_ref = any(v_ids) and deleted_at is null)
+              or (title in ('Renovar certidão negativa federal','Atualizar procuração do despachante','Protocolar defesa · auto de infração ICMS')
+                  and created_at <= coalesce((select max(c.created_at) from {schema}.contracts c where c.client_ref = any(v_ids) and c.deleted_at is null), 'epoch')));
+          delete from {schema}.contracts_events where deleted_at is null
+            and contract_id in (select id from {schema}.contracts where client_ref = any(v_ids) and deleted_at is null);
+          delete from {schema}.matters where deleted_at is null and number like 'DEMO-%';
+          delete from {schema}.contracts where deleted_at is null and client_ref = any(v_ids);
+          insert into {schema}.settings (singleton, demo_mode) values ('main', false)
+          on conflict (singleton) where deleted_at is null do update set demo_mode = false;
+          return true;
+        end; $clear$;
     rls:
       select: "has_group('legal') or has_group('ops-admin')"
       insert: "has_group('ops-admin')"
@@ -515,6 +534,17 @@ actions:
       - id: seed_ok
         sql: "select legal_seed_demo()"
         error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
+
+  - id: clear_sample_data
+    description: Remove os dados de demonstração criados pelo seed, sem tocar no que as pessoas criaram.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    assertions:
+      - id: clear_ok
+        sql: "select legal_clear_sample()"
+        error: { code: CLEAR_FAILED, message: Falha ao limpar dados de demonstração. }
     rate_limit: 5/min
 
 exports:

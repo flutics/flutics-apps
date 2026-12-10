@@ -70,22 +70,30 @@ for app in "${ORDER[@]}"; do
 done
 echo "fresh-install: ok (${#ORDER[@]} apps)"
 
-# BEHAVIOR=1 also runs tests/behavior/*.sh against this fresh server.
-if [ "${BEHAVIOR:-0}" = 1 ]; then
-  # The tests act as the seeded admin, who needs every workspace group the apps check (has_group, require:).
-  GROUPS_USED=$(grep -rhoE "has_group\('[a-z-]+'\)|^\s+require: [a-z-]+" "$ROOT"/apps/*/flutics.yaml | grep -oE "[a-z]+(-[a-z]+)*" | grep -vxE "has|group|require" | sort -u)
-  for g in $GROUPS_USED; do
+umask 077; printf '%s' "$PASSWORD" >"$WORK/pw"
+export FLUTICS_PSQL="$PG_BIN/psql -q -h 127.0.0.1 -p $PG_PORT -U flutics flutics" FLUTICS_CLI="$FL" FLUTICS_URL="http://127.0.0.1:$APP_PORT" \
+  FLUTICS_EMAIL=admin@acme.test FLUTICS_PASSWORD_FILE="$WORK/pw" FLUTICS_WORKSPACE="$WS"
+
+# The tests and the demo act as the seeded admin, who needs every workspace group the apps check
+# (has_group, require:). This SQL is local test setup, not part of the demo script.
+seed_groups() {
+  local groups_used g
+  groups_used=$(grep -rhoE "has_group\('[a-z-]+'\)|^\s+require: [a-z-]+" "$ROOT"/apps/*/flutics.yaml | grep -oE "[a-z]+(-[a-z]+)*" | grep -vxE "has|group|require" | sort -u)
+  for g in $groups_used; do
     "$PG_BIN/psql" -q -h 127.0.0.1 -p "$PG_PORT" -U flutics flutics -c "
       insert into flutics.groups(workspace_id, name, slug) select w.id, '$g', '$g' from flutics.workspaces w where w.slug = '$WS' on conflict do nothing;
       insert into flutics.group_members(group_id, user_id) select g.id, u.id from flutics.groups g join flutics.workspaces w on w.id = g.workspace_id and w.slug = '$WS'
         cross join flutics.users u where u.email = 'admin@acme.test' and g.slug = '$g' on conflict do nothing"
   done
+}
+
+# BEHAVIOR=1 also runs tests/behavior/*.sh against this fresh server.
+if [ "${BEHAVIOR:-0}" = 1 ]; then
+  seed_groups
   # production-work-orders.sh also logs in as the seeded sales (alex) and finance (casey) users.
   "$PG_BIN/psql" -q -h 127.0.0.1 -p "$PG_PORT" -U flutics flutics -c "insert into flutics.group_members(group_id, user_id)
     select g.id, u.id from flutics.groups g join flutics.workspaces w on w.id = g.workspace_id and w.slug = '$WS'
     join flutics.users u on (u.email, g.slug) in (('alex@acme.test', 'sales'), ('casey@acme.test', 'finance')) on conflict do nothing"
-  umask 077; printf '%s' "$PASSWORD" >"$WORK/pw"
-  export FLUTICS_PSQL="$PG_BIN/psql -q -h 127.0.0.1 -p $PG_PORT -U flutics flutics" FLUTICS_CLI="$FL" FLUTICS_URL="http://127.0.0.1:$APP_PORT" FLUTICS_PASSWORD_FILE="$WORK/pw" FLUTICS_WORKSPACE="$WS"
   failed=()
   for t in "$ROOT"/tests/behavior/*.sh; do
     [ "$(basename "$t")" = lib.sh ] && continue
@@ -94,4 +102,24 @@ if [ "${BEHAVIOR:-0}" = 1 ]; then
   done
   [ "${#failed[@]}" = 0 ] || { echo "fresh-install: behavior tests failed: ${failed[*]}" >&2; exit 1; }
   echo "fresh-install: behavior tests ok"
+fi
+
+# DEMO=1 builds the Helioforma company, runs it twice with --clear-sample and proves the second run
+# creates no rows, then checks every link and Command Center KPI.
+if [ "${DEMO:-0}" = 1 ]; then
+  seed_groups
+  echo "== demo company (first run)"
+  node "$ROOT/scripts/demo-company/run.mjs" --workspace "$WS" --clear-sample
+  BEFORE=$(node "$ROOT/scripts/demo-company/counts.mjs" --workspace "$WS")
+  echo "== demo company (second run)"
+  node "$ROOT/scripts/demo-company/run.mjs" --workspace "$WS" --clear-sample
+  AFTER=$(node "$ROOT/scripts/demo-company/counts.mjs" --workspace "$WS")
+  if [ "$BEFORE" != "$AFTER" ]; then
+    echo "fresh-install: second demo run changed row counts" >&2
+    diff <(jq -S . <<<"$BEFORE") <(jq -S . <<<"$AFTER") >&2 || true
+    exit 1
+  fi
+  echo "fresh-install: second demo run created nothing (counts: $AFTER)"
+  node "$ROOT/scripts/demo-company/check.mjs" --workspace "$WS"
+  echo "fresh-install: demo company ok"
 fi
