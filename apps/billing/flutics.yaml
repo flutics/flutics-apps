@@ -13,7 +13,7 @@ imports:
   - sales.order_lines_v2
   - sales.accounts_v1
   - sales.account_merges_v1
-  - sales.order_payment_plan_v1
+  - sales.order_payment_plan_v2
   - inventory.receipts_v1
   - inventory.receipt_reversals_v1
 
@@ -179,7 +179,8 @@ tables:
         $fn$;
         -- Confirmed order with agreed installments: one invoice for the order total, its installments from the schedule. The order id is the idempotency key.
         drop function if exists {schema}.billing_invoice_order(uuid, text, uuid, text, bigint, json);
-        create or replace function {schema}.billing_invoice_order(p_order_id uuid, p_order_number text, p_client_id uuid, p_currency text, p_total bigint, p_plan json, p_lines json) returns uuid
+        drop function if exists {schema}.billing_invoice_order(uuid, text, uuid, text, bigint, json, json, timestamptz);
+        create or replace function {schema}.billing_invoice_order(p_order_id uuid, p_order_number text, p_client_id uuid, p_currency text, p_total bigint, p_plan json, p_lines json, p_issued_at timestamptz default null) returns uuid
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
         declare v_inv uuid; v_e json; v_ln int := 0;
         begin
@@ -193,7 +194,7 @@ tables:
           end if;
           insert into {schema}.invoices (number, client_id, status, currency, sales_order_id, sales_order_number, client_ref, subtotal_minor, total_minor, issued_at)
           values ('NF-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nf')::text, 4, '0'), p_client_id, 'issued', coalesce(p_currency, 'BRL'),
-                  p_order_id, p_order_number, p_order_id, p_total, p_total, now())
+                  p_order_id, p_order_number, p_order_id, p_total, p_total, coalesce(p_issued_at, now()))
           returning id into v_inv;
           for v_e in select * from json_array_elements(p_plan) loop
             insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
@@ -225,13 +226,16 @@ tables:
         -- Money pays the oldest installments first; invoice and installment status follow from the total paid.
         create or replace function {schema}.billing_apply_payments(p_invoice_id uuid) returns void
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $apply$
-        declare v_paid bigint; v_total bigint;
+        declare v_paid bigint; v_total bigint; v_paid_at timestamptz;
         begin
           select total_minor into v_total from {schema}.invoices where id = p_invoice_id;
           v_paid := {schema}.billing_net_paid(p_invoice_id);
+          -- The invoice's paid date is the last money-in date, not the moment the balance closed.
+          select max(paid_at) into v_paid_at from {schema}.payments
+          where invoice_id = p_invoice_id and status = 'posted' and reverses_id is null and deleted_at is null;
           update {schema}.installments i set
             status = case when c.upto <= v_paid then 'paid' else 'open' end,
-            paid_at = case when c.upto <= v_paid then coalesce(i.paid_at, now()) end
+            paid_at = case when c.upto <= v_paid then coalesce(i.paid_at, v_paid_at, now()) end
           from (
             select id, sum(amount_minor) over (order by seq, id) as upto from {schema}.installments
             where invoice_id = p_invoice_id and deleted_at is null and status <> 'void'
@@ -239,7 +243,7 @@ tables:
           where i.id = c.id;
           update {schema}.invoices set
             status = case when v_paid >= v_total then 'paid' when v_paid > 0 then 'partial' else 'issued' end,
-            paid_at = case when v_paid >= v_total then coalesce(paid_at, now()) end
+            paid_at = case when v_paid >= v_total then coalesce(paid_at, v_paid_at, now()) end
           where id = p_invoice_id and status <> 'void';
         end;
         $apply$;
@@ -425,13 +429,16 @@ tables:
         declare v_invoices uuid[] := array['9a010000-0000-4000-8000-000000000001','9a010000-0000-4000-8000-000000000002','9a010000-0000-4000-8000-000000000003']::uuid[];
         begin
           -- Fixture rows only: the sample invoice set and the clients it points at. Invoices created by
-          -- the demo company or by people are left alone.
+          -- the demo company or by people are left alone. The first seed version wrote invoices with
+          -- generated ids pointing at the fake a100… sales orders; include those so they do not survive.
+          v_invoices := v_invoices || coalesce((select array_agg(id) from {schema}.invoices
+            where deleted_at is null and sales_order_id::text like 'a1000000-0000-4000-8000-%'), '{}');
           delete from {schema}.credit_notes where deleted_at is null and invoice_id = any(v_invoices);
           delete from {schema}.payments where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a040000-0000-4000-8000-%');
           delete from {schema}.installments where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a030000-0000-4000-8000-%');
           delete from {schema}.invoice_lines where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a020000-0000-4000-8000-%');
           delete from {schema}.invoices where deleted_at is null and (id = any(v_invoices) or id::text like '9a010000-0000-4000-8000-%');
-          delete from {schema}.receivables where deleted_at is null and (sales_order_id in ('b0010000-0000-4000-8000-000000000001','b0010000-0000-4000-8000-000000000002','b0010000-0000-4000-8000-000000000003','b0010000-0000-4000-8000-000000000004','b0010000-0000-4000-8000-000000000005','b0010000-0000-4000-8000-000000000006','b0010000-0000-4000-8000-000000000007','b0010000-0000-4000-8000-000000000008','b0010000-0000-4000-8000-000000000009','b0010000-0000-4000-8000-000000000010') or id::text like '9a050000-0000-4000-8000-%');
+          delete from {schema}.receivables where deleted_at is null and (sales_order_id in ('b0010000-0000-4000-8000-000000000001','b0010000-0000-4000-8000-000000000002','b0010000-0000-4000-8000-000000000003','b0010000-0000-4000-8000-000000000004','b0010000-0000-4000-8000-000000000005','b0010000-0000-4000-8000-000000000006','b0010000-0000-4000-8000-000000000007','b0010000-0000-4000-8000-000000000008','b0010000-0000-4000-8000-000000000009','b0010000-0000-4000-8000-000000000010') or sales_order_id::text like 'a1000000-0000-4000-8000-%' or id::text like '9a050000-0000-4000-8000-%');
           delete from {schema}.clients where deleted_at is null and id::text like '9c010000-0000-4000-8000-%';
           insert into {schema}.settings (singleton, demo_mode) values ('main', false)
           on conflict (singleton) where deleted_at is null do update set demo_mode = false;
@@ -1029,7 +1036,7 @@ queries:
   - id: invoices_list
     description: Lista de faturas com filtros.
     sql: |
-      select i.id, i.number, i.status, i.currency, i.total_minor, i.issued_at, i.sales_order_id, i.sales_order_number,
+      select i.id, i.number, i.status, i.currency, i.total_minor, i.issued_at, i.paid_at, i.sales_order_id, i.sales_order_number,
              c.id as client_id, coalesce(c.trade_name, c.legal_name) as client_name,
              -- Past-due installments not yet covered by payments and credit notes (they cover the oldest installment first).
              case when i.status in ('issued', 'partial') then greatest(0,
@@ -1348,7 +1355,7 @@ actions:
         error: { code: FORBIDDEN, message: Sem permissão para faturar pedidos. }
       - id: invoiced
         sql: |
-          with p as (select * from order_payment_plan_v1 where order_id = :order_id),
+          with p as (select * from order_payment_plan_v2 where order_id = :order_id),
                a as (select coalesce((select merged_into from account_merges_v1 where id = (select account_id from p limit 1)), (select account_id from p limit 1)) as id)
           select case when not exists (select 1 from p) then true else billing_invoice_order(
             :order_id, (select order_number from p limit 1),
@@ -1358,9 +1365,31 @@ actions:
             (select json_agg(json_build_object('seq', seq, 'amount_minor', amount_minor, 'due_date', due_date) order by seq) from p),
             (select json_agg(json_build_object('id', ol.id, 'product_id', ol.product_id, 'product_code', ol.product_code, 'qty', ol.qty, 'uom', ol.uom,
                                                'line_total_minor', ol.line_total_minor, 'description', ol.product_code) order by ol.line_no)
-             from order_lines_v2 ol where ol.order_id = :order_id and ol.cancelled is not true and ol.qty > 0)
+             from order_lines_v2 ol where ol.order_id = :order_id and ol.cancelled is not true and ol.qty > 0),
+            (select issued_at from p limit 1)
           ) is not null end
         error: { code: INVOICE_FAILED, message: Não foi possível criar as parcelas do pedido. }
+    rate_limit: 120/min
+
+  - id: set_invoice_dates
+    description: "Ajusta as datas comerciais de emissão e pagamento de uma fatura (reparo de dados históricos)."
+    kind: transaction
+    require: finance
+    args:
+      invoice_id: { type: uuid, required: true }
+      issued_at: { type: timestamp, optional: true }
+      paid_at: { type: timestamp, optional: true }
+    assertions:
+      - id: updated
+        sql: "select exists (select 1 from invoices where id = :invoice_id and deleted_at is null for update)"
+        error: { code: INVOICE_NOT_FOUND, message: Fatura não encontrada. }
+    mutations:
+      - kind: update
+        table: invoices
+        where: "id = :invoice_id"
+        set:
+          issued_at: ":issued_at"
+          paid_at: ":paid_at"
     rate_limit: 120/min
 
   - id: record_payment
