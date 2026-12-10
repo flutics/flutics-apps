@@ -11,6 +11,7 @@ agent: all
 
 imports:
   - inventory.items_v1
+  - inventory.supplier_items_v1
   - inventory.stock_v1
   - inventory.reservations_v1
   - inventory.line_progress_v1
@@ -1044,6 +1045,7 @@ tables:
       total_minor: { type: bigint, default: 0, min: 0 }
       payment_term_id: { type: ref, table: payment_terms, on_delete: "set null" }
       notes: { type: text, max_length: 4000 }
+      quote_date: { type: date }
       owner: { type: user, default: $user_id }
       client_ref: { type: uuid, unique: true }
     indexes: [[status, account_id]]
@@ -1182,7 +1184,7 @@ tables:
         declare v_line record; v_pol text; v_fg uuid; v_rev int; v_use_item boolean;
         begin
         if tg_op = 'UPDATE' and new.status = 'confirmed' and old.status is distinct from 'confirmed' then
-          update {schema}.sales_orders set confirmed_at = coalesce(confirmed_at, now()) where id = new.id and confirmed_at is null;
+          update {schema}.sales_orders set confirmed_at = coalesce(confirmed_at, new.confirmed_at, now()) where id = new.id and confirmed_at is null;
         end if;
         if tg_op = 'UPDATE' and new.status = 'confirmed' and (old.status is distinct from 'confirmed' or new.revision > old.revision) then
           delete from {schema}.order_line_requirements olr
@@ -1231,10 +1233,10 @@ tables:
           new.reserved_at := case when new.reservation_state = 'full' then coalesce(old.reserved_at, now()) else null end;
         end if;
         if new.status is distinct from old.status then
-          if new.status = 'shipped' then new.shipped_at := coalesce(old.shipped_at, now()); end if;
-          if new.status = 'delivered' then new.delivered_at := coalesce(old.delivered_at, now()); end if;
+          if new.status = 'shipped' then new.shipped_at := coalesce(old.shipped_at, new.shipped_at, now()); end if;
+          if new.status = 'delivered' then new.delivered_at := coalesce(old.delivered_at, new.delivered_at, now()); end if;
           -- closed is the payment event today (billing.invoice_paid.v1 calls close_order_v1).
-          if new.status = 'closed' then new.paid_at := coalesce(old.paid_at, now()); end if;
+          if new.status = 'closed' then new.paid_at := coalesce(old.paid_at, new.paid_at, now()); end if;
         end if;
         return new;
         end; $$;
@@ -1333,7 +1335,8 @@ tables:
         end; $$;
       - |
         -- Installments of a term for an order total, as [{seq, amount_minor, due_date}]. Each amount is the share rounded down to the minor unit; the last installment absorbs the remainder, so the sum is always the total.
-        create or replace function {schema}.sales_schedule_of(p_term uuid, p_total bigint, p_promised date) returns jsonb
+        drop function if exists {schema}.sales_schedule_of(uuid, bigint, date);
+        create or replace function {schema}.sales_schedule_of(p_term uuid, p_total bigint, p_promised date, p_confirmed date default null) returns jsonb
         language plpgsql stable security definer set search_path = {schema}, flutics_rt, public as $$
         declare v_items jsonb; v_item jsonb; v_n int; v_i int := 0; v_left bigint := p_total; v_amt bigint; v_out jsonb := '[]'::jsonb;
         begin
@@ -1345,7 +1348,9 @@ tables:
             v_amt := case when v_i = v_n then v_left else floor(p_total::numeric * (v_item->>'bp')::int / 10000)::bigint end;
             v_left := v_left - v_amt;
             v_out := v_out || jsonb_build_object('seq', v_i, 'amount_minor', v_amt,
-              'due_date', (case when v_item->>'from' = 'promised' then coalesce(p_promised, {schema}.sales_today()) else {schema}.sales_today() end) + (v_item->>'days')::int);
+              -- "confirm" entries start at the business confirmation (or, before it is stamped, a lead before the promise), never at today.
+              'due_date', (case when v_item->>'from' = 'promised' then coalesce(p_promised, {schema}.sales_today())
+                                else coalesce(p_confirmed, least(coalesce(p_promised - 30, {schema}.sales_today()), {schema}.sales_today())) end) + (v_item->>'days')::int);
           end loop;
           return v_out;
         end; $$;
@@ -1360,7 +1365,7 @@ tables:
             update {schema}.sales_orders set payment_schedule = null where id = p_order;
             return true;
           end if;
-          v_plan := {schema}.sales_schedule_of(o.payment_term_id, o.total_minor, o.promised_date);
+          v_plan := {schema}.sales_schedule_of(o.payment_term_id, o.total_minor, o.promised_date, o.confirmed_at::date);
           if v_plan is null then raise exception 'A condição de pagamento foi removida. Escolha outra.'; end if;
           if exists (select 1 from jsonb_array_elements(v_plan) e where (e->>'amount_minor')::bigint <= 0) then
             raise exception 'O total é pequeno demais para o número de parcelas.';
@@ -1501,6 +1506,26 @@ tables:
         where l.id = c.id and c.cost is not null;
         return true;
         end; $$;
+        -- Item id -> unit cost for cost snapshots. Standard cost wins; an item without one uses its
+        -- last purchase receipt cost, then its preferred supplier price. Hooks cannot read imported
+        -- views, so the action body calls this and passes the map to sales_snapshot_costs.
+        create or replace function {schema}.sales_cost_map() returns jsonb
+        language plpgsql stable as $$
+        declare v jsonb;
+        begin
+          select coalesce(jsonb_object_agg(i.id::text, c.cost), '{}'::jsonb) into v
+          from items_v1 i
+          cross join lateral (select coalesce(
+            nullif(i.std_cost_minor, 0),
+            (select m.unit_cost_minor from stock_movements_v2 m
+             where m.item_id = i.id and m.kind = 'receipt' and m.unit_cost_minor is not null
+             order by m.created_at desc, m.id desc limit 1),
+            (select si.price_minor from supplier_items_v1 si
+             where si.item_id = i.id and si.price_minor > 0 and si.active
+             order by si.preferred desc, si.price_minor, si.updated_at desc limit 1)) as cost) c
+          where c.cost is not null and c.cost > 0;
+          return coalesce(v, '{}'::jsonb);
+        end; $$;
       - |
         create or replace function {schema}.trg_order_line_draft() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
@@ -1583,12 +1608,13 @@ tables:
         v_line := new.order_line_id;
         select order_id into v_order from {schema}.sales_order_lines where id = v_line;
         select coalesce(sum(qty), 0) into v_delivered from {schema}.deliveries where order_line_id = v_line and deleted_at is null;
-        update {schema}.sales_order_lines set delivered_qty = v_delivered, delivered_at = case when v_delivered > 0 then now() else null end where id = v_line;
+        update {schema}.sales_order_lines set delivered_qty = v_delivered, delivered_at = case when v_delivered > 0 then new.delivered_on::timestamp else null end where id = v_line;
         insert into {schema}.order_events (order_id, order_line_id, kind, data) values (v_order, v_line, 'delivered', json_build_object('qty', new.qty, 'delivered_on', new.delivered_on));
         select count(*) into v_active from {schema}.sales_order_lines where order_id = v_order and deleted_at is null and not cancelled;
         select count(*) into v_all_delivered from {schema}.sales_order_lines where order_id = v_order and deleted_at is null and not cancelled and delivered_qty >= qty;
         if v_active > 0 and v_all_delivered = v_active then
-          update {schema}.sales_orders set status = 'delivered' where id = v_order and status not in ('closed','cancelled');
+          update {schema}.sales_orders set status = 'delivered', delivered_at = coalesce(delivered_at, new.delivered_on::timestamp)
+          where id = v_order and status not in ('closed','cancelled');
         end if;
         return new;
         end; $$;
@@ -1598,7 +1624,7 @@ tables:
         -- Applies a shipment's dispatch or delivery to the order. SECURITY INVOKER with no pinned search_path:
         -- the action session sees the imported shipping.shipment_lines_v1. Unknown, draft, cancelled or closed
         -- orders are a no-op (the event may arrive after a cancellation); a dispatched order never moves backwards.
-        create or replace function {schema}.sales_apply_shipment(p_order text, p_shipment uuid, p_state text) returns boolean
+        create or replace function {schema}.sales_apply_shipment(p_order text, p_shipment uuid, p_state text, p_occurred_at timestamptz default null) returns boolean
         language plpgsql as $as$
         declare v_order record; v_has boolean; v_all boolean; v_line record; v_qty numeric;
         begin
@@ -1632,7 +1658,7 @@ tables:
                 v_qty := least(v_line.qty, v_line.remaining);
                 if v_qty > 0 then
                   insert into {schema}.deliveries (order_line_id, qty, delivered_on, source_key)
-                  values (v_line.id, v_qty, current_date, 'shp:' || p_shipment::text || ':' || v_line.id::text)
+                  values (v_line.id, v_qty, coalesce(p_occurred_at::date, current_date), 'shp:' || p_shipment::text || ':' || v_line.id::text)
                   on conflict do nothing;
                 end if;
               end loop;
@@ -1644,11 +1670,12 @@ tables:
               loop
                 if v_line.remaining > 0 then
                   insert into {schema}.deliveries (order_line_id, qty, delivered_on, source_key)
-                  values (v_line.id, v_line.remaining, current_date, 'shp:' || p_shipment::text || ':' || v_line.id::text)
+                  values (v_line.id, v_line.remaining, coalesce(p_occurred_at::date, current_date), 'shp:' || p_shipment::text || ':' || v_line.id::text)
                   on conflict do nothing;
                 end if;
               end loop;
             end if;
+            update {schema}.sales_orders set delivered_at = coalesce(delivered_at, p_occurred_at) where id = v_order.id;
             return true;
           end if;
           if v_order.status not in ('confirmed', 'in_fulfillment') then return true; end if;
@@ -1666,7 +1693,8 @@ tables:
             v_all := true;
           end if;
           if coalesce(v_all, false) then
-            update {schema}.sales_orders set status = 'shipped' where id = v_order.id and status in ('confirmed', 'in_fulfillment');
+            update {schema}.sales_orders set status = 'shipped', shipped_at = coalesce(shipped_at, p_occurred_at)
+            where id = v_order.id and status in ('confirmed', 'in_fulfillment');
             insert into {schema}.order_events (order_id, kind, data) values (v_order.id, 'shipped', json_build_object('shipment_id', p_shipment));
           else
             update {schema}.sales_orders set status = 'in_fulfillment' where id = v_order.id and status = 'confirmed';
@@ -2781,7 +2809,7 @@ queries:
   - id: quotes_list
     description: Orçamentos com filtros de status e conta.
     sql: |
-      select q.id, q.number, q.status, q.valid_until, q.total_minor, q.currency, q.account_id,
+      select q.id, q.number, q.status, q.valid_until, q.quote_date, q.total_minor, q.currency, q.account_id,
              a.legal_name as account_name, q.owner,
              (q.status = 'sent' and q.valid_until < sales_today()) as expired
       from quotes q
@@ -2800,7 +2828,10 @@ queries:
   - id: quote_detail
     description: Cabeçalho de orçamento.
     sql: |
-      select q.*, a.legal_name as account_name, c.full_name as contact_name, o.stage as opportunity_stage,
+      select q.id, q.number, q.account_id, q.contact_id, q.opportunity_id, q.status, q.revision, q.revises_id,
+             q.valid_until, q.currency, q.subtotal_minor, q.discount_minor, q.tax_minor, q.total_minor,
+             q.payment_term_id, q.notes, q.quote_date, q.owner, q.client_ref, q.created_at, q.created_by, q.updated_at,
+             a.legal_name as account_name, c.full_name as contact_name, o.stage as opportunity_stage,
              (q.status = 'sent' and q.valid_until < sales_today()) as expired,
              (select p.number from quotes p where p.id = q.revises_id) as revises_number,
              (select n.id from quotes n where n.revises_id = q.id and n.deleted_at is null limit 1) as revised_by_id,
@@ -3326,6 +3357,7 @@ actions:
       currency: { optional: true, description: Moeda. }
       payment_term_id: { optional: true, description: Condição de pagamento (vazio usa a da empresa). }
       notes: { optional: true, description: Observações. }
+      quote_date: { optional: true, description: Data do orçamento (data comercial; não é o created_at técnico). }
       client_ref: { optional: true, description: Chave idempotente do cliente. }
     rate_limit: 60/min
 
@@ -3400,6 +3432,10 @@ actions:
       payment_terms: { optional: true, description: Condições de pagamento. }
       payment_term_id: { optional: true, description: Condição de pagamento estruturada (parcelas); vazio usa a da empresa. }
       notes: { optional: true, description: Observações. }
+      confirmed_at: { optional: true, description: "Data comercial da confirmação (reparo de dados históricos)." }
+      shipped_at: { optional: true, description: "Data comercial do despacho (reparo de dados históricos)." }
+      delivered_at: { optional: true, description: "Data comercial da entrega (reparo de dados históricos)." }
+      paid_at: { optional: true, description: "Data comercial do último pagamento (reparo de dados históricos)." }
       client_ref: { optional: true, description: Idempotência. }
     rate_limit: 60/min
 
@@ -3420,6 +3456,7 @@ actions:
       unit_price_minor: { optional: true, description: Preço unitário. }
       discount_bp: { optional: true, description: Desconto. }
       promised_date: { optional: true, description: Data prometida da linha. }
+      unit_cost_minor: { optional: true, description: "Custo unitário da linha (reparo/dados históricos)." }
       cancelled: { optional: true, description: Linha cancelada. }
     rate_limit: 120/min
 
@@ -3429,6 +3466,7 @@ actions:
     require: sales
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
+      confirmed_at: { type: timestamp, optional: true, description: "Data da confirmação (data comercial); omitida usa agora." }
     assertions:
       - id: is_draft
         sql: "select status = 'draft' from sales_orders where id = :order_id for update"
@@ -3452,7 +3490,7 @@ actions:
           )
         error: { code: NO_MATERIAL, message: Linha sem item de estoque ou BOM para reserva. }
       - id: snapshot_cost
-        sql: "select sales_snapshot_costs(:order_id, (select coalesce(jsonb_object_agg(id::text, std_cost_minor), '{}'::jsonb) from items_v1 where std_cost_minor > 0))"
+        sql: "select sales_snapshot_costs(:order_id, sales_cost_map())"
         error: { code: COST_SNAPSHOT_FAILED, message: Falha ao registrar o custo das linhas. }
       - id: schedule
         sql: "select sales_build_schedule(:order_id)"
@@ -3468,6 +3506,7 @@ actions:
         set:
           revision: "1"
           reservation_state: pending
+          confirmed_at: ":confirmed_at"
     emits:
       - type: sales.order_confirmed.v1
         required: [order_id]
@@ -3553,7 +3592,7 @@ actions:
                    'order_id', o.id, 'order_number', o.number, 'line_id', l.id,
                    'title', p.name || ' · ' || o.number, 'product', p.name, 'qty', round(l.qty)::int,
                    'due_date', coalesce(l.promised_date, o.promised_date, current_date),
-                   'planned_start', current_date,
+                   'planned_start', least(coalesce(l.promised_date, o.promised_date, current_date) - 20, current_date),
                    'customer', coalesce(a.trade_name, a.legal_name)) as data
           from sales_order_lines l
           join sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status in ('confirmed','in_fulfillment')
@@ -3563,6 +3602,23 @@ actions:
             and (:line_id = '' or l.id::text = :line_id)
             and not exists (select 1 from work_order_progress_v2 w where w.sales_order_line_id = l.id)
     rate_limit: 60/min
+
+  - id: start_fulfillment_v1
+    description: Move um pedido confirmado para em atendimento quando a produção ou uma remessa parcial começou.
+    kind: transaction
+    require: sales
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    assertions:
+      - id: valid_state
+        sql: "select status = 'confirmed' from sales_orders where id = :order_id and deleted_at is null for update"
+        error: { code: INVALID_STATE, message: Pedido não está confirmado. }
+    mutations:
+      - kind: transition
+        machine: sales_order
+        row: order_id
+        event: fulfill
+    rate_limit: 120/min
 
   - id: set_order_gate
     description: Define, para um pedido, quando a produção e a expedição podem começar em relação ao pagamento. Valores vazios voltam à regra do workspace.
@@ -4204,9 +4260,10 @@ actions:
       order_number: { type: text, required: true, max_length: 64, description: Número do pedido de venda. }
       shipment_id: { type: uuid, required: true, description: Id da remessa. }
       state: { type: text, required: true, max_length: 16, description: "dispatched ou delivered." }
+      occurred_at: { type: text, optional: true, default: "", description: "Data do despacho ou da entrega (ISO)." }
     assertions:
       - id: applied
-        sql: "select sales_apply_shipment(:order_number, :shipment_id, :state)"
+        sql: "select sales_apply_shipment(:order_number, :shipment_id, :state, nullif(:occurred_at, '')::timestamptz)"
         error: { code: SHIPMENT_NOT_APPLIED, message: Não foi possível aplicar a remessa ao pedido. }
     emits:
       - type: sales.delivery_recorded.v1
@@ -4365,7 +4422,7 @@ actions:
     args: {}
     assertions:
       - id: backfill_ok
-        sql: "select sales_snapshot_costs(null::uuid, (select coalesce(jsonb_object_agg(id::text, std_cost_minor), '{}'::jsonb) from items_v1 where std_cost_minor > 0))"
+        sql: "select sales_snapshot_costs(null::uuid, sales_cost_map())"
         error: { code: BACKFILL_FAILED, message: Falha ao preencher os custos. }
     rate_limit: 5/min
 
@@ -4590,6 +4647,7 @@ subscribes:
       order_number: "{{data.order_number}}"
       shipment_id: "{{data.shipment_id}}"
       state: "{{data.state}}"
+      occurred_at: "{{data.occurred_at}}"
   - on: shipping.shipment_delivered.v1
     action: apply_shipment_v1
     groups: [sales, shipping]
@@ -4597,6 +4655,7 @@ subscribes:
       order_number: "{{data.order_number}}"
       shipment_id: "{{data.shipment_id}}"
       state: "{{data.state}}"
+      occurred_at: "{{data.occurred_at}}"
 
 exports:
   - name: sales_health_v1
@@ -4652,6 +4711,27 @@ exports:
       account_id: uuid
       currency: text
       total_minor: bigint
+      seq: int
+      amount_minor: bigint
+      due_date: date
+
+  - name: order_payment_plan_v2
+    description: Parcelas combinadas de cada pedido confirmado, com a data comercial da confirmação para a fatura.
+    visibility: protected
+    share_with: [app:billing]
+    sql: |
+      select o.id as order_id, o.number as order_number, o.account_id, o.currency, o.total_minor,
+             o.confirmed_at as issued_at,
+             (e->>'seq')::int as seq, (e->>'amount_minor')::bigint as amount_minor, (e->>'due_date')::date as due_date
+      from sales_orders o cross join lateral jsonb_array_elements(o.payment_schedule::jsonb) e
+      where o.deleted_at is null and o.confirmed_at is not null and o.status <> 'cancelled'
+    columns:
+      order_id: uuid
+      order_number: text
+      account_id: uuid
+      currency: text
+      total_minor: bigint
+      issued_at: timestamp
       seq: int
       amount_minor: bigint
       due_date: date

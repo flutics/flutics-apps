@@ -209,6 +209,90 @@ ok('parcelas de toda fatura somam o total', badInstallments === 0, `${badInstall
 ok('pago + em aberto é igual ao total da fatura', badPaid === 0, `${badPaid} faturas`);
 ok('situação da fatura bate com o pago e o em aberto', badStatus === 0, `${badStatus} faturas`);
 
+// ------------------------------------------------------------------ costs, orphan rows and services
+let uncosted = 0;
+for (const o of orders) {
+  for (const l of linesByOrder.get(o.id) ?? []) {
+    if (l.cancelled) continue;
+    if (l.unit_cost_minor == null || n(l.unit_cost_minor) <= 0) uncosted++;
+  }
+}
+ok('toda linha de pedido tem custo unitário', uncosted === 0, `${uncosted} sem custo`);
+
+const allOrderNumbers = new Set(allOrders.map((o) => o.number));
+const allOrderIds = new Set(allOrders.map((o) => o.id));
+const allShipments = await cli.queryAll('shipping', 'shipments_list', {});
+const allInvoices = await cli.queryAll('billing', 'invoices_list', {});
+const orphanShipments = allShipments.filter((s) => s.sales_order_ref && !allOrderNumbers.has(s.sales_order_ref));
+const orphanInvoices = allInvoices.filter((i) => i.sales_order_id && !allOrderIds.has(i.sales_order_id));
+const orphanStock = await cli.query('inventory', 'orphan_stock_balances', {});
+ok('nenhuma remessa órfã (pedido inexistente)', orphanShipments.length === 0, `${orphanShipments.length}`);
+ok('nenhuma fatura órfã (pedido inexistente)', orphanInvoices.length === 0, `${orphanInvoices.length}`);
+ok('nenhum saldo de estoque órfão', orphanStock.length === 0, `${orphanStock.length}`);
+
+const serviceSkus = new Set(d.items.filter((i) => i.category === 'Serviços').map((i) => i.sku));
+const serviceStock = items.filter((i) => serviceSkus.has(i.sku) && n(i.on_hand) > 0);
+ok('serviços não ficam em estoque', serviceStock.length === 0, `${serviceStock.length}`);
+let serviceOnShipment = 0;
+for (const o of orders) {
+  const shipped = new Set((await cli.query('sales', 'order_line_freight', { order_id: o.id })).map((f) => f.order_line_id));
+  for (const l of linesByOrder.get(o.id) ?? []) {
+    const p = productById.get(l.product_id);
+    if (shipped.has(l.id) && p && serviceSkus.has(p.code)) serviceOnShipment++;
+  }
+}
+ok('serviços não aparecem em remessas', serviceOnShipment === 0, `${serviceOnShipment}`);
+ok('todo item de estoque tem custo padrão', items.every((i) => n(i.std_cost_minor) > 0), `${items.filter((i) => n(i.std_cost_minor) <= 0).length} sem custo`);
+
+let badScrap = 0;
+let badMaterials = 0;
+for (const w of workOrders) {
+  if (n(w.produced_qty) + n(w.scrap_qty) > n(w.qty)) badScrap++;
+  if (w.stage === 'concluida') {
+    const cost = (await cli.query('production', 'work_order_cost', { work_order_id: w.id }))[0];
+    if (!cost || n(cost.materials_minor) <= 0) badMaterials++;
+  }
+}
+ok('produzido + refugo não passa da quantidade da ordem', badScrap === 0, `${badScrap} ordens`);
+ok('toda ordem concluída tem custo de material', badMaterials === 0, `${badMaterials} ordens`);
+
+ok('campanhas com investimento, leads e progresso', campaigns.some((c) => n(c.spent_minor) > 0) && campaigns.some((c) => n(c.leads) > 0) && campaigns.filter((c) => c.stage === 'no_ar').every((c) => n(c.progress) > 0), '');
+ok('contrato vigente não tem fim no passado', contracts.filter((c) => c.stage === 'vigente' && c.end_date).every((c) => String(c.end_date).slice(0, 10) >= today), `${contracts.filter((c) => c.stage === 'vigente' && c.end_date && String(c.end_date).slice(0, 10) < today).length}`);
+
+// ------------------------------------------------------------------ monotonic business dates
+const dateOf = (v) => (v ? String(v).slice(0, 10) : null);
+const dateIssues = [];
+const badDate = (label, before, after) => {
+  if (before && after && dateOf(before) > dateOf(after)) dateIssues.push(`${label}: ${dateOf(before)} > ${dateOf(after)}`);
+};
+for (const o of orders) {
+  if (['draft', 'cancelled'].includes(o.status)) continue;
+  const detail = (await cli.query('sales', 'order_detail', { order_id: o.id }))[0] ?? o;
+  if (!detail.confirmed_at) { dateIssues.push(`${o.number} sem confirmação`); continue; }
+  if (o.quote_id) {
+    const q = (await cli.query('sales', 'quote_detail', { quote_id: o.quote_id }))[0];
+    badDate(`${o.number} orçamento→confirmação`, q?.quote_date ?? q?.created_at, detail.confirmed_at);
+  }
+  const orderWorkOrders = workOrders.filter((w) => w.sales_order_ref === o.number);
+  for (const w of orderWorkOrders) {
+    badDate(`${w.number} confirmação→início planejado`, detail.confirmed_at, w.planned_start);
+    badDate(`${w.number} início→fim planejado`, w.planned_start, w.planned_end);
+    if (w.actual_start) badDate(`${w.number} confirmação→início real`, detail.confirmed_at, w.actual_start);
+    if (w.actual_start && w.actual_end) badDate(`${w.number} início→fim real`, w.actual_start, w.actual_end);
+  }
+  const productionEnd = orderWorkOrders.map((w) => w.actual_end).filter(Boolean).sort().pop();
+  for (const s of shipments.filter((x) => x.sales_order_ref === o.number)) {
+    if (productionEnd) badDate(`${o.number} produção→envio`, productionEnd, s.shipped_at);
+    badDate(`${o.number} envio→entrega`, s.shipped_at, s.delivered_at);
+  }
+  for (const inv of invoices.filter((i) => i.sales_order_id === o.id)) {
+    badDate(`${inv.number} confirmação→emissão`, detail.confirmed_at, inv.issued_at);
+    badDate(`${inv.number} emissão→pagamento`, inv.issued_at, inv.paid_at);
+    if (detail.delivered_at && inv.paid_at) badDate(`${inv.number} entrega→pagamento`, detail.delivered_at, inv.paid_at);
+  }
+}
+ok('datas coerentes (orçamento ≤ confirmação ≤ produção ≤ envio ≤ entrega ≤ pagamento)', dateIssues.length === 0, dateIssues.slice(0, 4).join('; '));
+
 // ------------------------------------------------------------------ business coverage
 const stages = new Set(opps.map((o) => o.stage));
 for (const s of ['lead', 'qualified', 'proposal', 'negotiation', 'won', 'lost']) ok(`oportunidade no estágio ${s}`, stages.has(s));
@@ -259,8 +343,7 @@ const pipelineStage = (r) => {
   if (r.status === 'delivered') return 'billing';
   if (r.status === 'shipped') return 'shipping';
   if (r.status === 'in_fulfillment') {
-    const shipped = n(r.shipments);
-    return shipped > 0 && n(r.shipments_delivered) < shipped ? 'shipping' : 'production';
+    return ['transito', 'entregue'].includes(r.shipment_stage) ? 'shipping' : 'production';
   }
   return 'confirmed';
 };

@@ -380,6 +380,9 @@ tables:
           delete from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null);
           delete from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null;
           delete from {schema}.suppliers where name in ('Vidraria Horizonte','Fundição Vale do Bronze','Eletro Lâmpadas Sul') and deleted_at is null;
+          -- Balances left behind by items that are gone or archived (old seed versions hard-deleted some items).
+          delete from {schema}.stock_balances b where b.deleted_at is null
+            and not exists (select 1 from {schema}.items i where i.id = b.item_id and i.deleted_at is null);
           insert into {schema}.settings (singleton, demo_mode) values ('main', false)
           on conflict (singleton) where deleted_at is null do update set demo_mode = false;
           return true;
@@ -903,12 +906,46 @@ tables:
             perform pg_advisory_xact_lock_shared(hashtextextended(new.sales_order_line_id::text, 0));
           end if;
           if new.unit_cost_minor is null and new.kind in ('issue', 'assembly_consume', 'ship') then
-            select std_cost_minor into new.unit_cost_minor from {schema}.items where id = new.item_id;
+            -- Standard cost first; an item without one still leaves at its last receipt cost.
+            select coalesce(i.std_cost_minor,
+                            (select m.unit_cost_minor from {schema}.stock_movements m
+                             where m.item_id = new.item_id and m.kind = 'receipt' and m.unit_cost_minor is not null and m.deleted_at is null
+                             order by m.created_at desc, m.id desc limit 1))
+              into new.unit_cost_minor
+              from {schema}.items i where i.id = new.item_id;
           end if;
           return new;
         end; $$;
         drop trigger if exists trg_stock_movement_cost on {schema}.stock_movements;
         create trigger trg_stock_movement_cost before insert on {schema}.stock_movements for each row execute function {schema}.trg_stock_movement_cost();
+      - |
+        -- Repair legacy consumption rows written before the cost trigger existed: standard cost, then last receipt.
+        create or replace function {schema}.inventory_backfill_movement_costs() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $bc$
+        begin
+          update {schema}.stock_movements m set unit_cost_minor = c.cost
+          from (
+            select m2.id, coalesce(i.std_cost_minor,
+              (select r.unit_cost_minor from {schema}.stock_movements r
+               where r.item_id = m2.item_id and r.kind = 'receipt' and r.unit_cost_minor is not null and r.deleted_at is null
+               order by r.created_at desc, r.id desc limit 1)) as cost
+            from {schema}.stock_movements m2
+            join {schema}.items i on i.id = m2.item_id
+            where m2.deleted_at is null and m2.unit_cost_minor is null
+              and m2.kind in ('assembly_consume', 'issue', 'ship')
+          ) c
+          where m.id = c.id and c.cost is not null and c.cost > 0;
+          return true;
+        end; $bc$;
+        -- A service is not stock: drop any balance (and its reservations) an older demo left behind.
+        create or replace function {schema}.inventory_clear_service_stock(p_item uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $cs$
+        begin
+          if not exists (select 1 from {schema}.items where id = p_item and category = 'Serviços' and deleted_at is null) then return false; end if;
+          update {schema}.reservations set status = 'released' where item_id = p_item and status = 'active' and deleted_at is null;
+          delete from {schema}.stock_balances where item_id = p_item and deleted_at is null;
+          return true;
+        end; $cs$;
       - |
         -- E11: a receipt may pass the ordered quantity only up to the tolerance (percent of the line quantity).
         create or replace function {schema}.trg_receipt_tolerance() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rt$
@@ -1203,6 +1240,8 @@ tables:
         for v_line in select * from jsonb_array_elements(v_payload) loop
         v_line_id := (v_line->>'sales_order_line_id')::uuid;
         v_item := (v_line->>'item_id')::uuid;
+        -- A service is sold, not stocked: delivering it neither issues stock nor opens a shortage.
+        if exists (select 1 from {schema}.items i where i.id = v_item and i.category = 'Serviços') then continue; end if;
         v_need := (v_line->>'qty')::numeric;
         v_delivered_total := nullif(v_line->>'delivered_total', '')::numeric;
         if v_delivered_total is not null then
@@ -1525,7 +1564,7 @@ queries:
         from stock_alerts where status in ('open','acknowledged') and deleted_at is null
         order by item_id, last_triggered_at desc
       )
-      select i.id, i.sku, i.name, i.kind, i.uom, i.min_qty, i.reorder_qty,
+      select i.id, i.sku, i.name, i.kind, i.uom, i.min_qty, i.reorder_qty, i.std_cost_minor,
              coalesce(bal.on_hand,0) as on_hand, coalesce(bal.reserved,0) as reserved,
              coalesce(bal.available,0) as available, coalesce(inc.incoming_qty,0) as incoming_qty,
              a.severity as alert_severity,
@@ -1569,6 +1608,16 @@ queries:
       order by i.id
     args:
       item_id: { type: uuid, required: true, description: Id do item. }
+    rate_limit: 120/min
+
+  - id: orphan_stock_balances
+    description: Saldos sem item ativo (itens removidos ou arquivados), usados na verificação e na limpeza.
+    sql: |
+      select b.id, b.item_id, b.location_id, b.on_hand, b.reserved
+      from stock_balances b
+      where b.deleted_at is null
+        and not exists (select 1 from items i where i.id = b.item_id and i.deleted_at is null)
+      order by b.item_id, b.location_id, b.id
     rate_limit: 120/min
 
   - id: item_balances
@@ -2398,6 +2447,7 @@ actions:
       category: { optional: true, description: Categoria. }
       min_qty: { optional: true, description: Estoque mínimo. }
       reorder_qty: { optional: true, description: Quantidade de recompra. }
+      std_cost_minor: { optional: true, description: Custo unitário padrão em centavos. }
       active: { optional: true, description: Ativo. }
     rate_limit: 60/min
 
@@ -2512,6 +2562,29 @@ actions:
       - id: clear_ok
         sql: "select lumina_clear_sample()"
         error: { code: CLEAR_FAILED, message: Falha ao limpar dados de exemplo. }
+    rate_limit: 5/min
+
+  - id: clear_service_stock
+    description: Remove saldo e reservas de um item de serviço (serviço não é estoque). Seguro repetir.
+    kind: transaction
+    require: ops-admin
+    args:
+      item_id: { type: uuid, required: true, description: Item de serviço. }
+    assertions:
+      - id: cleared
+        sql: "select inventory_clear_service_stock(:item_id)"
+        error: { code: CLEAR_FAILED, message: Falha ao limpar o saldo do serviço. }
+    rate_limit: 60/min
+
+  - id: backfill_movement_costs
+    description: Preenche o custo das saídas e consumos antigos sem custo (custo padrão, senão o último recebimento). Seguro repetir.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    assertions:
+      - id: backfilled
+        sql: "select inventory_backfill_movement_costs()"
+        error: { code: BACKFILL_FAILED, message: Falha ao preencher os custos dos movimentos. }
     rate_limit: 5/min
 
 # Sales reports products still without an inventory item; create the missing item and the next sync links it.
@@ -2658,6 +2731,22 @@ exports:
       min_order_minor: bigint
       currency: text
       rating: int
+      active: boolean
+      updated_at: timestamp
+
+  - name: supplier_items_v1
+    description: Preços de compra por fornecedor, para custear itens sem custo padrão.
+    visibility: protected
+    share_with: [app:sales]
+    sql: |
+      select id, supplier_id, item_id, price_minor, preferred, active, updated_at
+      from supplier_items where deleted_at is null
+    columns:
+      id: uuid
+      supplier_id: uuid
+      item_id: uuid
+      price_minor: bigint
+      preferred: boolean
       active: boolean
       updated_at: timestamp
 

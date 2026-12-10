@@ -66,9 +66,10 @@ seeds every group referenced by the manifests (`ops-admin`, `sales`, `sales-mana
 
 ## Known limit: timestamps
 
-App actions cannot set `created_at`, and backdating is not a feature of the apps. The
-six-month story lives in business dates: order promised dates, invoice due dates and paid
-dates, delivery dates (`mark_line_delivered_v1`), contract/obligation due dates, campaign
-and work-order due dates and purchase forecasts. Some header timestamps are stamped when
-the action runs (invoice `issued_at`, shipment `delivered_at`), so a few operational
-timestamps look like today even when the business date is months old.
+Technical `created_at` values are stamped when the action runs. The six-month story lives
+in business dates: quote date, order promised and confirmation dates, work-order
+planned/actual dates, shipment dispatch/delivery dates, invoice issue and paid dates,
+contract/obligation due dates, campaign and work-order due dates and purchase forecasts.
+The actions accept these dates (`confirm_order.confirmed_at`, `dispatch_shipment.shipped_at`,
+`mark_line_delivered_v1.delivered_on`, `set_invoice_dates`, `start_work_order.started_on`,
+`complete_work_order.completed_on`), so the demo timeline is historical and monotonic.
