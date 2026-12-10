@@ -85,7 +85,7 @@ components:
     OrderCancelled:       { name: sales.order_cancelled.v1,           payload: { $ref: '#/components/schemas/OrderCancelledRef' } }
     OrderGateChanged:     { description: After a confirmation, a payment change or a gate override; says whether production and shipping may go ahead., name: sales.order_gate_changed.v1, payload: { $ref: '#/components/schemas/OrderGateRef' } }
     ProductNeedsItem:     { name: sales.product_needs_item.v1,        payload: { $ref: '#/components/schemas/ProductNeedsItemRef' } }
-    DeliveryRecorded:     { name: sales.delivery_recorded.v1,         payload: { $ref: '#/components/schemas/DeliveryRecordedRef' } }
+    DeliveryRecorded:     { description: One recorded delivery; a line whose delivered quantity now covers the ordered quantity also releases the component reservations still active on it., name: sales.delivery_recorded.v1, payload: { $ref: '#/components/schemas/DeliveryRecordedRef' } }
     ReservationRequested: { name: sales.reservation_requested.v1,      payload: { $ref: '#/components/schemas/ReservationRequestedRef' } }
     WorkOrderRequested:   { name: sales.work_order_requested.v1,      payload: { $ref: '#/components/schemas/WorkOrderRequestedRef' } }
     OrderReserved:        { description: The result of replacing an order's reservation; short is the quantity that could not be reserved., name: inventory.order_reserved.v1, payload: { $ref: '#/components/schemas/OrderReservedRef' } }
@@ -107,7 +107,7 @@ components:
         type: { type: string, description: Channel name with version. }
         time: { type: string, format: date-time }
         subject: { type: string, description: Entity id the event is about. }
-        correlationid: { type: string, description: Order id; ties the whole order-to-cash chain together. }
+        correlationid: { type: string, description: Order id (the order number for shipping events); ties the whole order-to-cash chain together. }
         data: { type: object }
     OrderRef:
       type: object
@@ -150,12 +150,13 @@ components:
           type: array
           items:
             type: object
-            required: [sales_order_line_id, item_id, qty]
+            required: [sales_order_line_id, item_id, qty, line_done]
             properties:
               sales_order_line_id: { type: string, format: uuid }
               item_id: { type: string, format: uuid }
               order_number: { type: string }
               qty: { type: number }
+              line_done: { type: boolean, description: True when this delivery makes the line's delivered quantity cover the ordered quantity; Inventory then releases the line's remaining active reservations. }
     ReservationRequestedRef:
       type: object
       required: [order_id, revision, source_key, payload]

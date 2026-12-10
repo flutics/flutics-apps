@@ -8,8 +8,8 @@ Routes: `/` orders, `/pedidos/:id`, `/pipeline` (board), `/pipeline/lista` (list
 
 **Inventory (phase 1, required):** imports in `flutics.yaml`:
 
-- Views: `inventory.items_v1`, `inventory.stock_v1`, `inventory.reservations_v1`, `inventory.line_progress_v1`, `inventory.stock_movements_v1`
-- Actions: `inventory.reserve_for_order_v1`, `inventory.release_order_v1`
+- Views: `inventory.items_v1`, `inventory.stock_v1`, `inventory.reservations_v1`, `inventory.line_progress_v1`, `inventory.stock_movements_v1`, `inventory.stock_movements_v2`
+- No Inventory actions are imported: reservations travel as events (`sales.reservation_requested.v1` / `inventory.order_reserved.v1`), see `docs/catalog/automations.md`.
 
 **Billing / Inbox:** Sales does not import them. Both already import Sales, and importing back would make a publish cycle.
 

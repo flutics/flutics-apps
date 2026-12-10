@@ -93,6 +93,7 @@ SHB=$(qry shipping shipments_list | jq -r "select(.sales_order_ref==\"$N\" and .
 act shipping save_shipment_line "{\"id\":\"$(uuid)\",\"shipment_id\":\"$SHB\",\"sales_order_line_id\":\"$L2\",\"qty\":3}" >/dev/null
 order_status() { qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O\")|.status"; }
 stock_pair() { qry inventory stock_list "{\"q\":\"CH-$T\"}" | jq -r '"\(.on_hand|tonumber|floor)/\(.reserved|tonumber|floor)"'; }
+pair_of() { qry inventory stock_list "{\"q\":\"$1\"}" | jq -r '"\(.on_hand|tonumber|floor)/\(.reserved|tonumber|floor)"'; }
 act shipping dispatch_shipment "{\"id\":\"$SHID\"}" >/dev/null
 for _ in $(seq 20); do [[ $(order_status) == in_fulfillment ]] && break; sleep 1; done
 expect "partial dispatch moves the order to in_fulfillment" "$(order_status)" "in_fulfillment"
@@ -181,6 +182,33 @@ expect "the cancelled order reserved before cancelling" "$(active_reserved)" "1"
 act sales cancel_order "{\"order_id\":\"$O5\"}" >/dev/null
 for _ in $(seq 40); do [[ $(active_reserved) == 0 ]] && break; sleep 0.5; done
 expect "cancelling releases the reservation" "$(active_reserved)" "0"
+
+echo "== sales: a make line with a BOM releases its component reservations when delivered in full"
+CP_SKU="CP-$T"; FG_SKU="FG-$T"
+act inventory save_item "{\"sku\":\"$CP_SKU\",\"name\":\"Componente $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+CP=$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r .id)
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$CP\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
+act inventory save_item "{\"sku\":\"$FG_SKU\",\"name\":\"Acabado $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+FG=$(qry inventory stock_list "{\"q\":\"$FG_SKU\"}" | jq -r .id)
+P6=$(uuid); O6=$(uuid); L61=$(uuid)
+act sales save_product "{\"id\":\"$P6\",\"code\":\"$FG_SKU\",\"name\":\"Produto montado $T\",\"make_policy\":\"make\",\"inventory_item_id\":\"$FG\",\"list_price_minor\":9000}" >/dev/null
+act sales save_bom_line "{\"id\":\"$(uuid)\",\"product_id\":\"$P6\",\"component_item_id\":\"$CP\",\"qty_per\":1,\"uom\":\"un\",\"revision\":1}" >/dev/null
+act sales save_order "{\"id\":\"$O6\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L61\",\"order_id\":\"$O6\",\"line_no\":1,\"product_id\":\"$P6\",\"qty\":4,\"unit_price_minor\":9000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O6\"}" >/dev/null
+cp_reserved() { qry inventory item_reservations "{\"item_id\":\"$CP\"}" | jq -s '[.[]|select(.status=="active")]|map(.qty|tonumber)|add // 0'; }
+for _ in $(seq 40); do [[ $(cp_reserved) == 4 ]] && break; sleep 0.5; done
+expect "the make line reserves its component" "$(cp_reserved)" "4"
+expect "the component stock is reserved" "$(pair_of "$CP_SKU")" "10/4"
+act sales record_delivery "{\"order_line_id\":\"$L61\",\"qty\":2,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+sleep 2
+expect "a partial delivery keeps the component reservations" "$(cp_reserved)" "4"
+expect "a partial delivery keeps the reserved balance" "$(pair_of "$CP_SKU")" "10/4"
+act sales record_delivery "{\"order_line_id\":\"$L61\",\"qty\":2,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+for _ in $(seq 20); do [[ $(cp_reserved) == 0 ]] && break; sleep 1; done
+expect "the full delivery releases the leftover component reservations" "$(cp_reserved)" "0"
+expect "the reserved balance returns to zero" "$(pair_of "$CP_SKU")" "10/0"
+expect "the component on_hand is unchanged" "$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r '.on_hand|tonumber|floor')" "10"
 
 echo "== Command Center sees the order"
 expect "pipeline row for the order" "$(qry command-center order_pipeline | jq -r "select(.number==\"$N\")|.number")" "$N"

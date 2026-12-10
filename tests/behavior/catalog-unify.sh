@@ -81,8 +81,54 @@ if [[ -n ${FLUTICS_PSQL:-} ]]; then
   done
   expect "the missing item is created and then linked" "$(pfield "$LEG2" '.inventory_item_id')" "$(qry inventory stock_list "{\"q\":\"$LEG2_SKU\"}" | jq -r .id)"
   expect "the created item carries the product name" "$(qry inventory stock_list "{\"q\":\"$LEG2_SKU\"}" | jq -r .name)" "Produto sem item $T"
+
+  # 7. A product that stays unlinked (two items match its SKU only in case) is asked for again on the next sync;
+  #    a code longer than the Inventory SKU limit is never sent.
+  AMB=$(uuid); AMB_CODE="Amb-$T"
+  act inventory save_item "{\"sku\":\"AMB-$T\",\"name\":\"Item Ambíguo 1 $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+  act inventory save_item "{\"sku\":\"amb-$T\",\"name\":\"Item Ambíguo 2 $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+  LONG=$(uuid); LONG_CODE="LONGCODE-$T-XXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+  $FLUTICS_PSQL -qc "insert into $SCHEMA.products (id, code, name, make_policy, list_price_minor, status, bom_revision) values
+    ('$AMB', '$AMB_CODE', 'Produto ambíguo $T', 'make', 100, 'active', 1),
+    ('$LONG', '$LONG_CODE', 'Produto com código longo $T', 'make', 100, 'active', 1)" >/dev/null
+  evcount() { $FLUTICS_PSQL -Atc "select count(*) from flutics.app_events where type = 'sales.product_needs_item.v1' and subject = '$1'"; }
+  act sales sync_catalog '{}' >/dev/null
+  E1=$(evcount "$AMB")
+  act sales sync_catalog '{}' >/dev/null
+  E2=$(evcount "$AMB")
+  expect "a still unlinked product is asked for again on the next sync" "$([[ ${E2:-0} -gt ${E1:-0} ]] && echo yes || echo no)" "yes"
+  expect "a code longer than the item SKU limit is not sent" "$(evcount "$LONG")" "0"
+
+  # 8. Another live product already owns the item's SKU as its code: same clear message, not a raw unique violation.
+  DUP_SKU="DUPLIC-$T"
+  act inventory save_item "{\"sku\":\"$DUP_SKU\",\"name\":\"Item Duplicado $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+  DUP_ITEM=$(qry inventory stock_list "{\"q\":\"$DUP_SKU\"}" | jq -r .id)
+  $FLUTICS_PSQL -qc "insert into $SCHEMA.products (id, code, name, make_policy, list_price_minor, status, bom_revision) values
+    ('$(uuid)', '$DUP_SKU', 'Legado dono do SKU $T', 'resell', 100, 'active', 1)" >/dev/null
+  DUP_ERR=$("$FLUTICS_CLI" action sales save_product --args "{\"id\":\"$(uuid)\",\"code\":\"$DUP_SKU\",\"name\":\"Novo $T\",\"inventory_item_id\":\"$DUP_ITEM\",\"list_price_minor\":200}" 2>&1 || true)
+  expect "a code that already owns the item SKU is refused with the link message" "$(grep -c 'já está vinculado a outro produto' <<<"$DUP_ERR")" "1"
 else
   echo "skip: the legacy-row step needs FLUTICS_PSQL"
+fi
+
+# 9. A workspace member with no groups cannot drive the actions that reach security-definer functions.
+if [[ -n ${FLUTICS_PSQL:-} ]]; then
+  NG="nogroup-$T@acme.test"
+  $FLUTICS_PSQL -qc "insert into flutics.users (org_id, email, name, password_hash, source)
+    select org_id, '$NG', 'Sem grupo', password_hash, 'local' from flutics.users where email = '$FLUTICS_EMAIL';
+    insert into flutics.workspace_members (workspace_id, user_id)
+    select w.id, u.id from flutics.workspaces w, flutics.users u
+    where w.slug = '$FLUTICS_WORKSPACE' and u.email = '$NG';" >/dev/null
+  export FLUTICS_CONFIG_DIR=$(mktemp -d)
+  "$FLUTICS_CLI" login --url "$FLUTICS_URL" --email "$NG" --password-stdin < "$FLUTICS_PASSWORD_FILE" >/dev/null 2>&1
+  ngact() { "$FLUTICS_CLI" action "$1" "$2" --args "$3" >/dev/null 2>&1 && echo accepted || echo refused; }
+  expect "a user with no groups cannot replace a reservation" "$(ngact inventory replace_reservation_v1 "{\"sales_order_id\":\"$(uuid)\",\"revision\":1,\"source_key\":\"ng-$T\",\"payload\":[]}")" "refused"
+  expect "a user with no groups cannot ensure an item" "$(ngact inventory ensure_item_v1 "{\"sku\":\"NG-$T\",\"name\":\"Sem grupo\"}")" "refused"
+  expect "a user with no groups cannot apply a reservation result" "$(ngact sales apply_reservation_v1 "{\"order_id\":\"$(uuid)\",\"short\":0}")" "refused"
+  unset FLUTICS_CONFIG_DIR
+  expect "the refused ensure did not create the item" "$(qry inventory stock_list "{\"q\":\"NG-$T\"}" | wc -l | tr -d ' ')" "0"
+else
+  echo "skip: the no-group check needs FLUTICS_PSQL"
 fi
 
 finish

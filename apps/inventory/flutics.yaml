@@ -1196,6 +1196,25 @@ tables:
           where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active'), 0)
         where b.item_id = v_item and b.lot_key = '';
         end loop;
+        -- A line delivered in full no longer holds its component reservations. Release what is still active
+        -- (no movement and no on_hand change: the goods never left the stock) and cancel its open shortages.
+        for v_row in
+        select distinct (elem->>'sales_order_line_id')::uuid as line_id
+        from jsonb_array_elements(v_payload) elem
+        where coalesce((elem->>'line_done')::boolean, false)
+        loop
+        update {schema}.stock_balances b set reserved = greatest(0, b.reserved - r.qty)
+        from (
+          select item_id, location_id, sum(qty) as qty from {schema}.reservations
+          where sales_order_line_id = v_row.line_id and status = 'active'
+          group by item_id, location_id
+        ) r
+        where r.item_id = b.item_id and r.location_id = b.location_id;
+        update {schema}.reservations set status = 'released'
+        where sales_order_line_id = v_row.line_id and status = 'active';
+        update {schema}.shortages set status = 'cancelled'
+        where sales_order_line_id = v_row.line_id and status = 'open';
+        end loop;
         update {schema}.reservation_requests set status = case when v_total_short > 0 then 'partial' else 'done' end,
         result = json_build_object('issued', v_total_reserved, 'short', v_total_short) where id = new.id;
         end if;
@@ -1963,6 +1982,9 @@ actions:
       source_key: { type: text, required: true, max_length: 200, description: Chave idempotente. }
       payload: { type: json, required: true, description: "Lista JSON de linhas com item_id, qty e sales_order_line_id." }
     assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para processar a requisição de reserva. }
       - id: replaced
         sql: "select inventory_replace_reservation(:sales_order_id, :revision, :source_key, :payload::jsonb)"
         error: { code: DUPLICATE, message: Requisição já processada. }
@@ -2261,6 +2283,9 @@ actions:
       name: { type: text, required: true, max_length: 200, description: Nome do item. }
       uom: { type: text, optional: true, default: un, max_length: 16, description: Unidade. }
     assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para criar o item do produto. }
       - id: ensured
         sql: "select inventory_ensure_item(:sku, :name, :uom)"
         error: { code: ENSURE_FAILED, message: Não foi possível garantir o item do produto. }
