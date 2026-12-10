@@ -36,7 +36,7 @@ export function ItemFormModal({ open, onClose, refetch }: { open: boolean; onClo
         <Row gutter={12}>
           <Col xs={24} sm={10}>
             <Form.Item name="sku" label="SKU" rules={[{ required: true, whitespace: true, message: 'Informe o SKU' }]} extra="Se o SKU já existir, o cadastro é atualizado.">
-              <Input placeholder="Ex.: DV-LIS" maxLength={40} style={{ textTransform: 'uppercase' }} />
+              <Input placeholder="Ex.: DV-LIS" maxLength={64} style={{ textTransform: 'uppercase' }} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={14}>

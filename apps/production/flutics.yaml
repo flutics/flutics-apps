@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.4.1
+version: 0.4.3
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -76,15 +76,15 @@ tables:
           ('Montagem', 'montagem', 'setup', 40, null, 'Setup de gabarito', 4),
           ('Embalagem', 'expedição', 'idle', 90, null, 'Aguardando peças da montagem', 5)
         on conflict (name) where deleted_at is null do nothing;
-        insert into {schema}.downtime_events (station_id, cause, started_at, ended_at, note)
-        select s.id, v.cause, now() - make_interval(hours => v.h), case when v.mins is null then null else now() - make_interval(hours => v.h) + make_interval(mins => v.mins) end, v.note
+        insert into {schema}.downtime_events (client_ref, station_id, cause, started_at, ended_at, note)
+        select v.client_ref, s.id, v.cause, now() - make_interval(hours => v.h), case when v.mins is null then null else now() - make_interval(hours => v.h) + make_interval(mins => v.mins) end, v.note
         from (values
-          ('Solda', 'tool_change', 1, null, 'Troca de eletrodo'), ('Corte a laser', 'tool_change', 20, 60, 'Troca de bico de corte'), ('Dobra', 'tool_change', 44, 90, 'Troca de matriz'),
-          ('Montagem', 'material_shortage', 30, 120, 'Falta de parafusos'), ('Embalagem', 'material_shortage', 52, 48, 'Aguardando peças da montagem'),
-          ('Solda', 'corrective_maintenance', 72, 131, 'Reparo da tocha'), ('Banho e pintura', 'setup', 96, 96, 'Troca de cor'), ('Corte a laser', 'quality_adjustment', 120, 54, 'Ajuste de foco')
-        ) as v(station, cause, h, mins, note)
+          ('seed:downtime-1', 'Solda', 'tool_change', 1, null, 'Troca de eletrodo'), ('seed:downtime-2', 'Corte a laser', 'tool_change', 20, 60, 'Troca de bico de corte'), ('seed:downtime-3', 'Dobra', 'tool_change', 44, 90, 'Troca de matriz'),
+          ('seed:downtime-4', 'Montagem', 'material_shortage', 30, 120, 'Falta de parafusos'), ('seed:downtime-5', 'Embalagem', 'material_shortage', 52, 48, 'Aguardando peças da montagem'),
+          ('seed:downtime-6', 'Solda', 'corrective_maintenance', 72, 131, 'Reparo da tocha'), ('seed:downtime-7', 'Banho e pintura', 'setup', 96, 96, 'Troca de cor'), ('seed:downtime-8', 'Corte a laser', 'quality_adjustment', 120, 54, 'Ajuste de foco')
+        ) as v(client_ref, station, cause, h, mins, note)
         join {schema}.stations s on s.name = v.station and s.deleted_at is null
-        where not exists (select 1 from {schema}.downtime_events d where d.station_id = s.id and d.note = v.note and d.deleted_at is null);
+        where not exists (select 1 from {schema}.downtime_events d where d.client_ref = v.client_ref and d.deleted_at is null);
         insert into {schema}.settings (singleton, demo_mode, seed_version) values ('main', true, 2)
         on conflict (singleton) where deleted_at is null do update set demo_mode = true, seed_version = 2;
         return true;
@@ -126,6 +126,22 @@ tables:
           if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.production_seed_demo();
         end; $auto$;
+      - |
+        create or replace function {schema}.production_clear_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        declare v_ids uuid[] := array['6d4f0000-0000-4000-8000-000000000001','6d4f0000-0000-4000-8000-000000000002','6d4f0000-0000-4000-8000-000000000003','6d4f0000-0000-4000-8000-000000000004','6d4f0000-0000-4000-8000-000000000005','6d4f0000-0000-4000-8000-000000000006','6d4f0000-0000-4000-8000-000000000007','6d4f0000-0000-4000-8000-000000000008','6d4f0000-0000-4000-8000-000000000009','6d4f0000-0000-4000-8000-000000000010','6d4f0000-0000-4000-8000-000000000011','6d4f0000-0000-4000-8000-000000000012','6d4f0000-0000-4000-8000-000000000013','6d4f0000-0000-4000-8000-000000000014']::uuid[];
+        begin
+          -- Fixture rows only: demo work orders, their time/events, and the demo downtime notes.
+          -- Stations and resources stay: real work orders point at them.
+          delete from {schema}.work_order_time where deleted_at is null and work_order_id = any(v_ids);
+          delete from {schema}.work_orders_events where deleted_at is null and work_order_id = any(v_ids);
+          delete from {schema}.work_order_status where work_order_id = any(v_ids);
+          delete from {schema}.downtime_events where deleted_at is null and client_ref like 'seed:downtime-%';
+          delete from {schema}.work_orders where deleted_at is null and id = any(v_ids);
+          insert into {schema}.settings (singleton, demo_mode) values ('main', false)
+          on conflict (singleton) where deleted_at is null do update set demo_mode = false;
+          return true;
+        end; $clear$;
     rls:
       select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
       insert: "has_group('ops-admin')"
@@ -456,6 +472,7 @@ tables:
       started_at: { type: timestamp, default: $now }
       ended_at: { type: timestamp }
       note: { type: text, max_length: 400 }
+      client_ref: { type: text, max_length: 64 }
     indexes: [[station_id, started_at]]
     rls:
       select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
@@ -767,6 +784,17 @@ actions:
       - id: seed_ok
         sql: "select production_seed_demo()"
         error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
+
+  - id: clear_sample_data
+    description: Remove os dados de demonstração criados pelo seed, sem tocar no que as pessoas criaram.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    assertions:
+      - id: clear_ok
+        sql: "select production_clear_sample()"
+        error: { code: CLEAR_FAILED, message: Falha ao limpar dados de demonstração. }
     rate_limit: 5/min
 
   - id: save_layout
