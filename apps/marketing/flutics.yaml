@@ -581,6 +581,9 @@ actions:
       channel: { optional: true, description: "Canal: instagram, google, email, whatsapp, feira ou outro." }
       start_date: { optional: true, description: Início. }
       end_date: { optional: true, description: Fim. }
+      spent_minor: { optional: true, description: Investimento acumulado em centavos. }
+      leads: { optional: true, description: Leads gerados. }
+      progress: { optional: true, description: Avanço de 0 a 100. }
     rate_limit: 60/min
 
   - id: move_campaign
@@ -617,6 +620,8 @@ actions:
       due_date: { optional: true, description: Prazo. }
       amount_minor: { optional: true, description: Valor em centavos. }
       progress: { optional: true, description: Avanço de 0 a 100. }
+      spent_minor: { optional: true, description: Investimento acumulado em centavos. }
+      leads: { optional: true, description: Leads gerados. }
       flag: { optional: true, description: Prioridade. }
       custom: { optional: true, description: Campos personalizados. }
     rate_limit: 120/min

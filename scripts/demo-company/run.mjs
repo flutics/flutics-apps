@@ -38,6 +38,34 @@ const day = (n) => dayOffset(today, n);
 const num = (v) => Number(v ?? 0);
 const id = (key) => uid(`helioforma:${key}`);
 const log = (msg) => console.log(`[demo] ${msg}`);
+// Business dates are offsets from today; timestamps stay at noon UTC to compare cleanly.
+const at = (offset) => `${day(offset)}T12:00:00Z`;
+const offsetOf = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+// The order's business timeline, always quote <= confirmation <= production <= shipping <= delivery.
+const timelineOf = (o) => {
+  const promised = o.promised;
+  return {
+    confirmed: Math.min(promised - 30, -7),
+    prodStart: Math.min(promised - 20, -3),
+    prodEnd: Math.min(promised - 5, -2),
+    shipped: Math.min(o.shipDue ?? promised, -1),
+    delivered: Math.min(promised, -1),
+  };
+};
+const quoteDateOf = (q) => {
+  if (!q.order) return day(q.validDays - 15);
+  const order = d.orders.find((o) => o.n === q.order);
+  return day(timelineOf(order).confirmed - 15);
+};
+// Unit cost mirroring sales_snapshot_costs: a made-to-order BOM explodes into components, otherwise the item cost.
+const lineCostOf = (sku) => {
+  const it = d.itemBySku[sku];
+  const bom = d.boms[sku];
+  const cost = bom
+    ? bom.reduce((sum, [component, qtyPer, scrap]) => sum + qtyPer * (1 + (scrap ?? 0) / 100) * d.itemBySku[component].cost, 0)
+    : it.cost;
+  return Math.round(cost);
+};
 
 async function waitFor(label, fn, ok, timeoutMs = 45000) {
   const start = Date.now();
@@ -120,10 +148,19 @@ log('itens de estoque (SKUs)');
 let stockRows = await cli.queryAll('inventory', 'stock_list', {});
 let stockBySku = byKey(stockRows, (r) => r.sku);
 for (const it of d.items) {
-  if (stockBySku.has(it.sku)) continue;
+  const known = stockBySku.get(it.sku);
+  if (known) {
+    // Repair items created before cost support or without a cost; a receipt's moving average wins.
+    if (num(known.std_cost_minor) <= 0) {
+      await cli.action('inventory', 'save_item', {
+        sku: it.sku, name: it.name, std_cost_minor: it.cost,
+      });
+    }
+    continue;
+  }
   await cli.action('inventory', 'save_item', {
     sku: it.sku, name: it.name, kind: it.kind, uom: it.uom, category: it.category,
-    min_qty: it.min, reorder_qty: it.reorder,
+    min_qty: it.min, reorder_qty: it.reorder, std_cost_minor: it.cost,
   });
 }
 stockRows = await cli.queryAll('inventory', 'stock_list', {});
@@ -176,6 +213,15 @@ for (const it of d.items.filter((x) => x.stock > 0)) {
 }
 stockRows = await cli.queryAll('inventory', 'stock_list', {});
 stockBySku = byKey(stockRows, (r) => r.sku);
+
+// Services are sold, not stocked. Zero any balance an earlier version left behind.
+log('zerando estoque de serviços');
+for (const it of d.items.filter((x) => x.category === 'Serviços')) {
+  await cli.action('inventory', 'clear_service_stock', { item_id: itemId(it.sku) });
+}
+
+log('reparando custos de movimentos antigos');
+await cli.action('inventory', 'backfill_movement_costs', {});
 
 // ---------------------------------------------------------------- catalog and BOM
 log('catálogo comercial e listas de materiais');
@@ -315,7 +361,7 @@ for (const q of d.quotes) {
       id: quoteId, account_id: id(`account:${q.account}`), contact_id: id(`contact:${q.account}-0`),
       opportunity_id: q.opportunity ? id(`opp:${q.opportunity}`) : undefined,
       valid_until: day(q.validDays), currency: 'BRL', notes: q.notes, client_ref: id(`quote-ref:${q.key}`),
-      payment_term_id: q.term ? id(`term:${q.term}`) : undefined,
+      payment_term_id: q.term ? id(`term:${q.term}`) : undefined, quote_date: quoteDateOf(q),
     });
     let lineNo = 1;
     for (const [sku, qty, disc] of q.lines) {
@@ -326,6 +372,12 @@ for (const q of d.quotes) {
       });
       lineNo++;
     }
+  }
+  if (exists) {
+    // Repair quotes created before the business date existed; status is left untouched.
+    await cli.action('sales', 'save_quote', {
+      id: quoteId, account_id: id(`account:${q.account}`), quote_date: quoteDateOf(q),
+    });
   }
   const current = exists ? existingQuotes.get(quoteId) : (await all('sales', 'quote_detail', { quote_id: quoteId }))[0];
   const status = current?.status;
@@ -362,12 +414,20 @@ log('campanhas e métricas de canal');
 let campaignRows = await all('marketing', 'campaigns_list', { limit: 500 });
 let campaignByTitle = byKey(campaignRows, (r) => r.title);
 for (const c of d.campaigns) {
-  if (!campaignByTitle.has(c.title)) {
+  const current = campaignByTitle.get(c.title);
+  const fields = {
+    progress: c.progress, spent_minor: c.spent, leads: c.leads,
+  };
+  if (!current) {
     await cli.action('marketing', 'create_campaign', {
       title: c.title, stage: c.stage, due_date: day(c.due), amount_minor: c.amount,
       flag: c.amount >= 3000000 ? 'high' : 'normal', channel: c.channel,
       start_date: day(c.start), end_date: day(c.end), client_ref: id(`campaign:${c.key}`),
+      ...fields,
     }, { idem: true });
+  } else {
+    // Repair campaigns created before spend/leads/progress were accepted by the action.
+    await cli.action('marketing', 'update_campaign', { id: current.id, ...fields });
   }
 }
 campaignRows = await all('marketing', 'campaigns_list', { limit: 500 });
@@ -389,14 +449,21 @@ if (missing.length) {
 // ---------------------------------------------------------------- legal
 log('contratos, processos e obrigações');
 const contractRows = await all('legal', 'contracts_list', { limit: 500 });
-const contractTitle = new Set(contractRows.map((r) => r.title));
+let contractIdByTitle = new Map(contractRows.map((r) => [r.title, r.id]));
 for (const c of d.contracts) {
-  if (contractTitle.has(c.title)) continue;
+  const fields = {
+    stage: c.stage, due_date: day(c.due), amount_minor: c.amount, kind: c.kind,
+    start_date: c.start == null ? undefined : day(c.start),
+    end_date: c.end == null ? undefined : day(c.end), auto_renew: c.renew, notice_days: c.notice, risk: c.risk,
+  };
+  const existingId = contractIdByTitle.get(c.title);
+  if (existingId) {
+    // Repair contracts built by an older script (ended but vigente, reseller kind as service).
+    await cli.action('legal', 'update_contract', { id: existingId, ...fields });
+    continue;
+  }
   await cli.action('legal', 'create_contract', {
-    title: c.title, stage: c.stage, due_date: day(c.due), amount_minor: c.amount,
-    counterparty: c.counterparty, kind: c.kind, start_date: c.start == null ? undefined : day(c.start),
-    end_date: c.end == null ? undefined : day(c.end), auto_renew: c.renew, notice_days: c.notice,
-    risk: c.risk, client_ref: id(`contract:${c.key}`),
+    title: c.title, ...fields, counterparty: c.counterparty, client_ref: id(`contract:${c.key}`),
   }, { idem: true });
 }
 const matterRows = await all('legal', 'matters_list', {});
@@ -412,7 +479,7 @@ const mattersAfter = await all('legal', 'matters_list', {});
 const obligationRows = await all('legal', 'obligations_due', { until: day(400) });
 const obligationTitle = new Set(obligationRows.map((r) => r.title));
 // Re-read after create_contract: the ids are server-generated and the obligations need them.
-const contractIdByTitle = new Map((await all('legal', 'contracts_list', { limit: 500 })).map((r) => [r.title, r.id]));
+contractIdByTitle = new Map((await all('legal', 'contracts_list', { limit: 500 })).map((r) => [r.title, r.id]));
 for (const o of d.obligations) {
   if (obligationTitle.has(o.title)) continue;
   const contract = o.contract ? d.contracts.find((c) => c.key === o.contract) : null;
@@ -535,6 +602,7 @@ for (const o of d.orders) {
         id: id(`order-line:${o.n}:${i + 1}`), order_id: oid, line_no: i + 1,
         product_id: id(`product:${sku}`), description: it.name, qty, uom: it.uom,
         unit_price_minor: it.price, discount_bp: disc, promised_date: day(o.promised),
+        unit_cost_minor: lineCostOf(sku),
       });
     }
     lines = await all('sales', 'order_lines', { order_id: oid });
@@ -543,6 +611,21 @@ for (const o of d.orders) {
   const fresh = (await all('sales', 'order_detail', { order_id: oid }))[0];
   orderNumberById.set(o.n, fresh.number);
   orderLinesByN.set(o.n, lines);
+}
+
+// Repair line costs on rows created by an older run (draft and cancelled lines included).
+for (const o of d.orders) {
+  const oid = orderIdByN.get(o.n);
+  for (const l of orderLinesByN.get(o.n) ?? []) {
+    if (l.unit_cost_minor != null) continue;
+    const sku = skuByName.get(l.description);
+    if (!sku) continue;
+    await cli.action('sales', 'save_order_line', {
+      id: l.id, order_id: oid, line_no: l.line_no, product_id: l.product_id,
+      qty: num(l.qty), unit_price_minor: num(l.unit_price_minor), discount_bp: num(l.discount_bp),
+      unit_cost_minor: lineCostOf(sku),
+    });
+  }
 }
 
 // confirm / cancel
@@ -556,10 +639,17 @@ for (const o of d.orders) {
     continue;
   }
   if (o.status === 'draft') continue;
+  const tl = timelineOf(o);
   if (detail.status === 'draft') {
-    await cli.action('sales', 'confirm_order', { order_id: oid });
+    await cli.action('sales', 'confirm_order', { order_id: oid, confirmed_at: at(tl.confirmed) });
     detail = (await all('sales', 'order_detail', { order_id: oid }))[0];
   }
+  // Repair orders built by an older script (confirmed/shipped stamped at run time, delivery empty).
+  const repair = { id: oid, account_id: id(`account:${o.account}`), confirmed_at: at(tl.confirmed) };
+  if (['shipped', 'delivered', 'closed'].includes(o.status)) repair.shipped_at = at(tl.shipped);
+  if (['delivered', 'closed'].includes(o.status)) repair.delivered_at = at(tl.delivered);
+  if (o.status === 'closed') repair.paid_at = at(Math.min(o.promised + 3, -1));
+  await cli.action('sales', 'save_order', repair);
 }
 
 // release gates
@@ -590,17 +680,31 @@ for (const o of d.orders.filter((x) => x.pay !== 'none')) {
   const invoice = (await all('billing', 'invoices_list', { q: number, limit: 200 })).find((i) => i.sales_order_id === orderIdByN.get(o.n));
   const installments = await all('billing', 'installments_list', { invoice_id: invoice.id });
   const count = o.pay === 'first' ? 1 : o.pay === 'all' ? installments.length : 2;
+  const tl = timelineOf(o);
   for (const ins of installments.slice(0, count)) {
     if (ins.status === 'paid') continue;
-    const paidOn = ins.due_date < today ? dayOffset(ins.due_date, -1) : today;
+    const due = offsetOf(String(ins.due_date).slice(0, 10));
+    const paidOff = Math.max(tl.confirmed, Math.min(due < 0 ? due - 1 : o.promised + 3, -1));
     await cli.action('billing', 'record_payment', {
       invoice_id: invoice.id, installment_id: ins.id, amount_minor: num(ins.amount_minor),
-      method: ['pix', 'transfer', 'boleto'][(o.n + ins.seq) % 3], paid_at: paidOn,
+      method: ['pix', 'transfer', 'boleto'][(o.n + ins.seq) % 3], paid_at: at(paidOff),
       client_ref: id(`payment:${o.n}:${ins.seq}`),
     }, { idem: true });
   }
 }
 await sleep(2000);
+
+// Repair invoice business dates on rows built by an older run (issued at run time, paid date today).
+for (const o of d.orders) {
+  if (['draft', 'cancelled'].includes(o.status)) continue;
+  const number = orderNumberById.get(o.n);
+  const oid = orderIdByN.get(o.n);
+  const invoice = (await all('billing', 'invoices_list', { q: number, limit: 200 })).find((i) => i.sales_order_id === oid);
+  if (!invoice) continue;
+  const patch = { invoice_id: invoice.id, issued_at: at(timelineOf(o).confirmed) };
+  if (o.pay === 'all') patch.paid_at = at(Math.min(o.promised + 3, -1));
+  await cli.action('billing', 'set_invoice_dates', patch);
+}
 
 // work orders requested by Sales
 log('ordens de produção');
@@ -618,6 +722,17 @@ for (const o of d.orders.filter((x) => !['draft', 'cancelled'].includes(x.status
   }
 }
 workOrders = await cli.queryAll('production', 'work_orders_list', {});
+// Repair work orders built by an older script (planned start after planned end, run-time actual dates).
+const orderByNumber = new Map(d.orders.map((o) => [orderNumberById.get(o.n), o]));
+for (const wo of workOrders) {
+  const o = orderByNumber.get(wo.sales_order_ref);
+  if (!o) continue;
+  const tl = timelineOf(o);
+  const patch = { id: wo.id, planned_start: day(tl.prodStart), planned_end: day(o.promised) };
+  if (['producao', 'inspecao', 'concluida'].includes(wo.stage)) patch.actual_start = day(tl.prodStart);
+  if (wo.stage === 'concluida') patch.actual_end = day(tl.prodEnd);
+  await cli.action('production', 'update_work_order', patch);
+}
 const woFor = (number) => workOrders.filter((w) => w.sales_order_ref === number);
 
 // work order progression
@@ -630,6 +745,7 @@ for (const o of d.orders) {
   const expectedDone = ['shipped', 'delivered', 'closed'].includes(o.status) || target === 'done';
   if (!orderNumberById.has(o.n)) continue;
   const lines = orderLinesByN.get(o.n) ?? [];
+  const tl = timelineOf(o);
   for (const wo of woFor(number)) {
     const makeLine = lines.find((l) => l.id === wo.sales_order_line_id);
     if (!makeLine) continue;
@@ -660,11 +776,11 @@ for (const o of d.orders) {
       await cli.action('production', 'report_output', { id: wo.id, produced_qty: lineQty, scrap_qty: 0, progress: 100 });
       await cli.action('production', 'log_time', {
         work_order_id: wo.id, resource_key: 'assembly', hours: 4 + (o.n % 4),
-        work_date: day(Math.min(o.promised, -1)), client_ref: id(`time:${o.n}:${wo.id}:1`),
+        work_date: day(tl.prodEnd - 1), client_ref: id(`time:${o.n}:${wo.id}:1`),
       }, { idem: true });
       await cli.action('production', 'log_time', {
         work_order_id: wo.id, resource_key: 'qc', hours: 1,
-        work_date: day(Math.min(o.promised + 1, -1)), client_ref: id(`time:${o.n}:${wo.id}:2`),
+        work_date: day(tl.prodEnd), client_ref: id(`time:${o.n}:${wo.id}:2`),
       }, { idem: true });
       if (wo.stage === 'producao') await cli.action('production', 'send_to_qc', { id: wo.id });
       const cost = (await all('production', 'work_order_cost', { work_order_id: wo.id }))[0];
@@ -672,21 +788,42 @@ for (const o of d.orders) {
         await cli.action('production', 'complete_work_order', { id: wo.id, materials_cost_minor: num(cost.materials_minor) });
       }
     } else if (target === 'started') {
-      if (wo.stage === 'producao' && num(wo.produced_qty) > 0) continue;
+      if (wo.stage === 'producao' && num(wo.produced_qty) > 0 && num(wo.produced_qty) + num(wo.scrap_qty) <= lineQty) continue;
       if (wo.stage === 'planejada') { await cli.action('production', 'release_work_order', { id: wo.id }); wo.stage = 'separacao'; }
       if (wo.stage === 'separacao') { await cli.action('production', 'start_work_order', { id: wo.id }); wo.stage = 'producao'; }
       if (num(wo.produced_qty) === 0) {
-        await cli.action('production', 'report_output', { id: wo.id, produced_qty: Math.max(1, Math.floor(lineQty / 2)), scrap_qty: 1, progress: 50 });
+        await cli.action('production', 'report_output', { id: wo.id, produced_qty: Math.max(1, Math.floor(lineQty / 2)), scrap_qty: lineQty > 1 ? 1 : 0, progress: 50 });
+      } else if (num(wo.produced_qty) + num(wo.scrap_qty) > lineQty || (lineQty <= 1 && num(wo.scrap_qty) > 0)) {
+        const produced = Math.min(lineQty, Math.max(1, Math.floor(lineQty / 2)));
+        await cli.action('production', 'report_output', {
+          id: wo.id, produced_qty: produced, scrap_qty: lineQty > 1 && produced < lineQty ? 1 : 0,
+          progress: num(wo.progress) || 50,
+        });
       }
       await cli.action('production', 'log_time', {
         work_order_id: wo.id, resource_key: 'assembly', hours: 3,
-        work_date: day(Math.min(o.promised - 1, -1)), client_ref: id(`time:${o.n}:${wo.id}:1`),
+        work_date: day(tl.prodStart), client_ref: id(`time:${o.n}:${wo.id}:1`),
       }, { idem: true });
     } else if (target === 'released') {
       if (wo.stage === 'planejada') await cli.action('production', 'release_work_order', { id: wo.id });
     }
   }
 }
+workOrders = await cli.queryAll('production', 'work_orders_list', {});
+for (const wo of workOrders) {
+  const o = orderByNumber.get(wo.sales_order_ref);
+  if (!o || ['planejada', 'cancelada'].includes(wo.stage)) continue;
+  const tl = timelineOf(o);
+  const patch = {
+    id: wo.id, planned_start: day(tl.prodStart), planned_end: day(o.promised),
+    released_at: at(tl.prodStart - 2),
+  };
+  if (['producao', 'inspecao', 'concluida'].includes(wo.stage)) patch.actual_start = day(tl.prodStart);
+  if (['inspecao', 'concluida'].includes(wo.stage)) patch.qc_at = at(tl.prodEnd);
+  if (wo.stage === 'concluida') patch.actual_end = day(tl.prodEnd);
+  await cli.action('production', 'update_work_order', patch);
+}
+await cli.action('production', 'backfill_materials_cost', {});
 if (way) await cli.action('production', 'set_station_status', { id: way.id, status: 'running', status_note: 'Montagem das cabines do lote de agosto' });
 if (insp) await cli.action('production', 'set_station_status', { id: insp.id, status: 'setup', status_note: 'Preparando bancada de teste elétrico' });
 
@@ -723,7 +860,16 @@ for (const o of d.orders.filter((x) => x.ship && x.ship !== 'none')) {
     if (shipment) shipmentByRef.set(number, shipment);
   }
   if (!shipment) throw new Error(`remessa do pedido ${number} não encontrada`);
-  const toShip = o.ship === 'partial' ? [shipLine].filter(Boolean) : lines;
+  const tl = timelineOf(o);
+  const physical = lines.filter((l) => d.itemBySku[skuByName.get(l.description)]?.category !== 'Serviços');
+  // Partial shipments carry the accessory only and stay in preparation until the cabin is ready.
+  const toShip = o.ship === 'partial' ? [shipLine].filter(Boolean) : physical;
+  const keep = new Set(toShip.map((l) => l.id));
+  for (const l of lines) {
+    if (keep.has(l.id)) continue;
+    // Drop lines an older run put on the shipment (service or a partial shipment's other items).
+    await cli.action('shipping', 'delete_shipment_line', { id: id(`ship-line:${o.n}:${l.line_no}`) });
+  }
   for (const l of toShip) {
     if (!l) continue;
     const [sku] = o.lines.find(([s]) => d.itemBySku[s].name === l.description) ?? [];
@@ -732,25 +878,40 @@ for (const o of d.orders.filter((x) => x.ship && x.ship !== 'none')) {
       qty: num(l.qty), weight_g: (d.boms[sku] ? 180000 : 4000) * num(l.qty), amount_minor: num(l.line_total_minor),
     }, { idem: true });
   }
-  if (o.ship === 'prep') continue;
-  if (!shipment.shipped_at && o.ship !== 'prep') {
+  if (o.ship === 'prep' || o.ship === 'partial') {
+    const wantedStage = o.ship === 'prep' ? 'coleta' : 'separar';
+    if (shipment.stage !== wantedStage && shipment.stage !== 'cancelada') {
+      await cli.action('shipping', 'move_shipment', { id: shipment.id, stage: wantedStage });
+    }
+    await cli.action('shipping', 'update_shipment', { id: shipment.id, shipped_at: null, delivered_at: null });
+    if (o.status === 'in_fulfillment') {
+      const current = (await all('sales', 'order_detail', { order_id: oid }))[0];
+      if (current?.status === 'confirmed') await cli.action('sales', 'start_fulfillment_v1', { order_id: oid });
+    }
+    continue;
+  }
+  await cli.action('shipping', 'update_shipment', {
+    id: shipment.id, shipped_at: at(tl.shipped),
+    delivered_at: ['delivered', 'closed'].includes(o.status) && o.ship === 'delivered' ? at(tl.delivered) : null,
+  });
+  if (!['transito', 'entregue'].includes(shipment.stage)) {
     await cli.action('shipping', 'dispatch_shipment', {
       id: shipment.id, tracking_code: `HF${String(o.n).padStart(4, '0')}${String(9000 + o.n)}`,
+      shipped_at: at(tl.shipped),
     });
-    await sleep(600);
+    await sleep(700);
   }
-  if (o.deliverPartial) {
-    const fresh = (await cli.queryAll('shipping', 'shipments_list', {})).find((s) => s.sales_order_ref === number);
-    if (fresh && fresh.stage !== 'entregue') await cli.action('shipping', 'move_shipment', { id: fresh.id, stage: 'entregue' });
-    continue;
+  // A service line is not shipped, so the shipment does not cover it: move the order by hand when due.
+  const afterDispatch = (await all('sales', 'order_detail', { order_id: oid }))[0];
+  if (['shipped', 'delivered', 'closed'].includes(o.status) && ['confirmed', 'in_fulfillment'].includes(afterDispatch?.status)) {
+    await cli.action('sales', 'mark_shipped_v1', { order_id: oid });
   }
   if (['delivered', 'closed'].includes(o.status) && o.ship === 'delivered') {
     for (const l of lines) {
       const delivered = num(l.delivered_qty);
       if (delivered >= num(l.qty)) continue;
-      const deliveredOn = day(Math.max(o.promised, -179));
       await cli.action('sales', 'mark_line_delivered_v1', {
-        order_line_id: l.id, qty: num(l.qty) - delivered, delivered_on: deliveredOn,
+        order_line_id: l.id, qty: num(l.qty) - delivered, delivered_on: day(tl.delivered),
         source_key: `demo-dlv-${o.n}-${l.id}`, received_by: `${account.trade} · recebimento`,
       }, { idem: true });
     }

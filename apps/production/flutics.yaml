@@ -270,6 +270,26 @@ tables:
         end; $$;
         drop trigger if exists trg_work_order_before on {schema}.work_orders;
         create trigger trg_work_order_before before insert or update on {schema}.work_orders for each row execute function {schema}.trg_work_order_before();
+      - |
+        -- Repair completed orders frozen before material consumption carried a cost. Reads Inventory's
+        -- exported movements as the caller; only touches completed rows still at zero.
+        create or replace function {schema}.production_backfill_materials() returns boolean
+        language plpgsql as $bm$
+        begin
+          update {schema}.work_orders w set
+            materials_cost_minor = m.v,
+            cost_total_minor = m.v + coalesce(w.labor_cost_minor, 0) + coalesce(w.machine_cost_minor, 0) + coalesce(w.overhead_cost_minor, 0),
+            unit_cost_minor = case when w.produced_qty > 0 then round((m.v + coalesce(w.labor_cost_minor, 0) + coalesce(w.machine_cost_minor, 0) + coalesce(w.overhead_cost_minor, 0))::numeric / w.produced_qty)::bigint end
+          from (
+            select sales_order_line_id, round(sum(qty * coalesce(unit_cost_minor, 0)))::bigint as v
+            from stock_movements_v2
+            where kind = 'assembly_consume' and sales_order_line_id is not null
+            group by sales_order_line_id
+          ) m
+          where w.stage = 'concluida' and coalesce(w.materials_cost_minor, 0) = 0
+            and w.sales_order_line_id = m.sales_order_line_id and m.v > 0;
+          return true;
+        end; $bm$;
     rls:
       select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer') or has_group('finance')"
       insert: "has_group('production') or has_group('ops-admin')"
@@ -721,6 +741,12 @@ actions:
       due_date: { optional: true, description: Prazo. }
       amount_minor: { optional: true, description: Valor em centavos. }
       progress: { optional: true, description: Avanço de 0 a 100. }
+      planned_start: { optional: true, description: Início planejado. }
+      planned_end: { optional: true, description: Fim planejado. }
+      actual_start: { optional: true, description: Início real. }
+      actual_end: { optional: true, description: Fim real. }
+      released_at: { optional: true, description: "Data/hora da liberação (reparo)." }
+      qc_at: { optional: true, description: "Data/hora da inspeção (reparo)." }
       flag: { optional: true, description: Prioridade. }
       custom: { optional: true, description: Campos personalizados. }
     rate_limit: 120/min
@@ -1000,6 +1026,17 @@ actions:
           kind: moved
           text: concluida
     rate_limit: 120/min
+
+  - id: backfill_materials_cost
+    description: Recalcula o custo de material de ordens concluídas que ficaram com zero (dados antigos). Seguro repetir.
+    kind: transaction
+    require: production
+    args: {}
+    assertions:
+      - id: backfilled
+        sql: "select production_backfill_materials()"
+        error: { code: BACKFILL_FAILED, message: Falha ao preencher o custo de material das ordens. }
+    rate_limit: 5/min
 
   - id: cancel_work_order
     description: Cancela uma ordem que ainda não foi concluída.
