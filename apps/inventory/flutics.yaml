@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.1
+version: 0.5.2
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -466,7 +466,7 @@ tables:
 
   items:
     columns:
-      sku: { type: text, required: true, unique: true, max_length: 40 }
+      sku: { type: text, required: true, unique: true, max_length: 64 }
       name: { type: text, required: true, max_length: 200 }
       kind: { type: enum, values: [raw_material, component, semi_finished, finished_good, packaging, consumable], required: true }
       uom: { type: text, default: un, max_length: 16 }
@@ -1067,6 +1067,29 @@ tables:
       source_key: { type: text, unique: true, max_length: 200 }
     hooks:
       - |
+        -- A movement consumed every active reservation of the line+item. Keep active the first p_qty units
+        -- (consumed) and re-create the remainder of a split reservation; the caller recomputes balances.
+        create or replace function {schema}.inventory_split_reservations(p_ids uuid[], p_qty numeric, p_key text)
+        returns void language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_here numeric := p_qty; v_row record;
+        begin
+        if p_ids is null or cardinality(p_ids) = 0 then return; end if;
+        update {schema}.reservations set status = 'active' where id = any(p_ids);
+        for v_row in select * from {schema}.reservations where id = any(p_ids) order by created_at, id loop
+        exit when v_here <= 0;
+        if v_row.qty <= v_here then
+        update {schema}.reservations set status = 'consumed' where id = v_row.id;
+        v_here := v_here - v_row.qty;
+        else
+        update {schema}.reservations set status = 'consumed', qty = v_here where id = v_row.id;
+        insert into {schema}.reservations (sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key)
+        values (v_row.sales_order_line_id, v_row.sales_order_id, v_row.order_number, v_row.item_id, v_row.location_id,
+        v_row.qty - v_here, 'active', v_row.revision, p_key || v_row.id::text);
+        v_here := 0;
+        end if;
+        end loop;
+        end; $$;
+
         create or replace function {schema}.trg_reservation_request() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         
         declare
@@ -1085,6 +1108,19 @@ tables:
         v_ids uuid[];
         v_here numeric(18,4);
         v_row record;
+        v_line_id uuid;
+        v_delivered numeric(18,4);
+        v_delivered_total numeric(18,4);
+        v_issued numeric(18,4);
+        v_prev_shipped numeric(18,4);
+        v_materials jsonb;
+        v_mat jsonb;
+        v_mat_item uuid;
+        v_mat_req numeric(18,4);
+        v_mat_done numeric(18,4);
+        v_take numeric(18,4);
+        v_units numeric(18,4);
+        v_processed numeric(18,4);
         begin
         if new.status <> 'done' and new.status is not null then return new; end if;
         v_payload := coalesce(new.payload, '[]'::jsonb);
@@ -1151,15 +1187,32 @@ tables:
         update {schema}.reservation_requests set status = 'done', result = json_build_object('released', true) where id = new.id;
         elsif new.kind = 'issue' then
         -- Delivery: ship each line from the locations holding its reservation first, then any with stock.
+        -- Sales' delivered_total is a high-water mark, so Inventory never issues more units for a line than
+        -- Sales says were delivered and an event plus a manual call for the same delivery issue it once.
         -- The ship trigger consumes every active reservation of the line and lowers reserved by the shipped qty,
         -- so afterwards reservations are re-applied for the delivered qty only and balances.reserved is
         -- recomputed from the active reservations (its invariant).
         for v_line in select * from jsonb_array_elements(v_payload) loop
+        v_line_id := (v_line->>'sales_order_line_id')::uuid;
         v_item := (v_line->>'item_id')::uuid;
         v_need := (v_line->>'qty')::numeric;
+        v_delivered_total := nullif(v_line->>'delivered_total', '')::numeric;
+        if v_delivered_total is not null then
+        insert into {schema}.line_progress (sales_order_line_id, delivered_qty)
+        values (v_line_id, v_delivered_total)
+        on conflict (sales_order_line_id) where deleted_at is null do update
+        set delivered_qty = greatest(coalesce({schema}.line_progress.delivered_qty, 0), excluded.delivered_qty);
+        end if;
+        select coalesce(shipped_qty, 0), delivered_qty, issued_qty
+        into v_prev_shipped, v_delivered, v_issued
+        from {schema}.line_progress where sales_order_line_id = v_line_id and deleted_at is null;
+        v_issued := coalesce(v_issued, v_prev_shipped, 0);
+        if v_delivered is not null then
+        v_need := least(v_need, greatest(0, v_delivered - v_issued));
+        end if;
         v_here := v_need;
         select coalesce(array_agg(id), '{}') into v_ids from {schema}.reservations
-        where sales_order_line_id = (v_line->>'sales_order_line_id')::uuid and item_id = v_item and status = 'active';
+        where sales_order_line_id = v_line_id and item_id = v_item and status = 'active';
         for v_loc in
         select b.location_id, b.on_hand from {schema}.stock_balances b
         left join (select location_id, sum(qty) as q from {schema}.reservations where id = any(v_ids) group by location_id) r
@@ -1171,30 +1224,69 @@ tables:
         v_reserved := least(v_need, v_loc.on_hand);
         insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, sales_order_line_id, reason)
         values ('MV-DLV-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'ship', v_item, v_loc.location_id, v_reserved,
-        (v_line->>'sales_order_line_id')::uuid, 'Entrega ' || coalesce(v_line->>'order_number', ''));
+        v_line_id, 'Entrega ' || coalesce(v_line->>'order_number', ''));
         v_need := v_need - v_reserved;
         v_total_reserved := v_total_reserved + v_reserved;
         end loop;
         v_total_short := v_total_short + v_need;
-        -- v_here: delivered qty still to be matched against the reservations the ship trigger consumed
+        -- v_here: units shipped, to be matched against the reservations the ship trigger consumed
         v_here := v_here - v_need;
-        update {schema}.reservations set status = 'active' where id = any(v_ids);
-        for v_row in select * from {schema}.reservations where id = any(v_ids) order by created_at, id loop
-          exit when v_here <= 0;
-          if v_row.qty <= v_here then
-            update {schema}.reservations set status = 'consumed' where id = v_row.id;
-            v_here := v_here - v_row.qty;
-          else
-            update {schema}.reservations set status = 'consumed', qty = v_here where id = v_row.id;
-            insert into {schema}.reservations (sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key)
-            values (v_row.sales_order_line_id, v_row.sales_order_id, v_row.order_number, v_row.item_id, v_row.location_id,
-            v_row.qty - v_here, 'active', v_row.revision, new.source_key || ':rest:' || v_row.id::text);
-            v_here := 0;
-          end if;
-        end loop;
+        perform {schema}.inventory_split_reservations(v_ids, v_here, new.source_key || ':rest:');
         update {schema}.stock_balances b set reserved = coalesce((select sum(r.qty) from {schema}.reservations r
           where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active'), 0)
         where b.item_id = v_item and b.lot_key = '';
+        -- Made-to-order units the delivery could not ship from finished stock leave as their materials: consume
+        -- each component for the short units, capped by what the line still needs, and never take stock that
+        -- another order reserved. Already-assembled units were consumed by their work order, so no double deduction.
+        v_processed := v_here;
+        if v_need > 0 then
+        v_materials := coalesce(v_line->'materials', '[]'::jsonb);
+        if jsonb_typeof(v_materials) = 'array' and jsonb_array_length(v_materials) > 0 then
+        v_processed := v_processed + v_need;
+        for v_mat in select * from jsonb_array_elements(v_materials) loop
+        v_mat_item := (v_mat->>'item_id')::uuid;
+        v_mat_req := (v_mat->>'qty_required')::numeric;
+        select coalesce(sum(m.qty), 0) into v_mat_done from {schema}.stock_movements m
+        where m.sales_order_line_id = v_line_id and m.item_id = v_mat_item
+          and m.kind = 'assembly_consume' and m.deleted_at is null;
+        v_take := least(
+          {schema}.round_half_even(coalesce((v_mat->>'qty_per_unit')::numeric, 0) * v_need, 4),
+          greatest(0, coalesce(v_mat_req, 0) - v_mat_done));
+        if v_take > 0 then
+        select coalesce(array_agg(id), '{}') into v_ids from {schema}.reservations
+        where sales_order_line_id = v_line_id and item_id = v_mat_item and status = 'active';
+        v_units := v_take;
+        for v_loc in
+        select b.location_id, b.on_hand,
+               greatest(0, b.on_hand - greatest(0, b.reserved - coalesce(r.q, 0))) as avail
+        from {schema}.stock_balances b
+        left join (select location_id, sum(qty) as q from {schema}.reservations where id = any(v_ids) group by location_id) r
+          on r.location_id = b.location_id
+        where b.item_id = v_mat_item and b.deleted_at is null and b.on_hand > 0 and b.lot_key = ''
+        order by coalesce(r.q, 0) desc, b.on_hand desc
+        loop
+        exit when v_units <= 0;
+        v_avail := least(v_units, v_loc.avail);
+        if v_avail <= 0 then continue; end if;
+        insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, sales_order_line_id, reason)
+        values ('MV-DLV-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'assembly_consume', v_mat_item, v_loc.location_id, v_avail,
+        v_line_id, 'Entrega ' || coalesce(v_line->>'order_number', ''));
+        v_units := v_units - v_avail;
+        end loop;
+        perform {schema}.inventory_split_reservations(v_ids, v_take - v_units, new.source_key || ':mat:' || v_mat_item::text || ':');
+        update {schema}.stock_balances b set reserved = coalesce((select sum(r.qty) from {schema}.reservations r
+          where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active'), 0)
+        where b.item_id = v_mat_item and b.lot_key = '';
+        end if;
+        end loop;
+        end if;
+        end if;
+        -- Only units that left stock count as issued: shipped stock and materials consumed for short units.
+        if v_processed > 0 then
+        insert into {schema}.line_progress (sales_order_line_id, issued_qty) values (v_line_id, v_issued + v_processed)
+        on conflict (sales_order_line_id) where deleted_at is null do update
+        set issued_qty = coalesce({schema}.line_progress.issued_qty, v_prev_shipped, 0) + v_processed;
+        end if;
         end loop;
         -- A line delivered in full no longer holds its component reservations. Release what is still active
         -- (no movement and no on_hand change: the goods never left the stock) and cancel its open shortages.
@@ -1341,6 +1433,9 @@ tables:
       finished_at: { type: timestamp }
       shipped_qty: { type: "numeric(18,4)", default: 0, min: 0 }
       shipped_at: { type: timestamp }
+      # High-water marks fed by Sales: how much the line delivered and how much Inventory already issued.
+      delivered_qty: { type: "numeric(18,4)" }
+      issued_qty: { type: "numeric(18,4)" }
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('viewer')"
       insert: "false"
@@ -2279,7 +2374,7 @@ actions:
     description: Garante um item acabado para um produto de Vendas, pelo SKU (contrato v1).
     kind: transaction
     args:
-      sku: { type: text, required: true, max_length: 40, description: SKU do produto. }
+      sku: { type: text, required: true, max_length: 64, description: SKU do produto. }
       name: { type: text, required: true, max_length: 200, description: Nome do item. }
       uom: { type: text, optional: true, default: un, max_length: 16, description: Unidade. }
     assertions:
