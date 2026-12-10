@@ -4,7 +4,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-FORBIDDEN='Meadow|allanbr|Allan|Brunstein|app\.allanbr\.net'
+# no personal email addresses or old branding in staged files
+FORBIDDEN='Meadow|@gmail\.com|@hotmail\.com|@outlook\.com|@yahoo\.com'
 STAGED=()
 if git rev-parse --git-dir >/dev/null 2>&1; then
   mapfile -t STAGED < <(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
