@@ -222,15 +222,21 @@ function inventoryClear() {
   // The previous demo's three extra SKUs and its PV-24088 rows go too, so a legacy reseed leaves no orphan.
   const skus = [...f.items.map((i) => i.sku), 'SF-LUM80', 'PA-LUM80', 'PA-LUM40'].map(q).join(',');
   const orders = f.orders.map((x) => `'${f.orderId(x.n)}'`).join(',');
+  const drafts = [f.uid('5b01', 1), f.uid('5b01', 2)].map((x) => `'${x}'`).join(',');
   return `create or replace function {schema}.lumina_clear_sample() returns boolean
 language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
 begin
   delete from {schema}.line_progress where sales_order_line_id in (${f.orders.flatMap((x) => x.lines.map((_, i) => `'${f.orderLineId(x.n, i + 1)}'`)).join(',')});
-  delete from {schema}.purchase_draft_lines where deleted_at is null and item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null);
-  delete from {schema}.purchase_drafts where deleted_at is null and (number like 'MC-%' and (notes in ('Gerado por alerta', 'Minuta demo Lumina Bronze', 'Pedido LED enviado')));
+  delete from {schema}.purchase_draft_lines where deleted_at is null and (draft_id in (${drafts}) or item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
+  -- Fixture drafts by id; an alert draft only when every line it had was a fixture item (so a real alert draft stays).
+  delete from {schema}.purchase_drafts d where d.deleted_at is null and (d.id in (${drafts})
+    or (d.notes = 'Gerado por alerta' and not exists (select 1 from {schema}.purchase_draft_lines l where l.draft_id = d.id and l.deleted_at is null)));
   delete from {schema}.stock_movements where deleted_at is null and (reason in ('Saldo inicial demo', 'Produção concluída (demo)') or item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
   delete from {schema}.reservations where deleted_at is null and (sales_order_id in (${orders}) or order_number = 'PV-24088');
   delete from {schema}.shortages where deleted_at is null and (sales_order_id in (${orders}) or order_number = 'PV-24088');
+  delete from {schema}.stock_alert_email_outbox where alert_id in (select id from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
+  delete from {schema}.stock_alert_events where alert_id in (select id from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
+  delete from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null);
   delete from {schema}.items where sku in (${skus}) and deleted_at is null;
   delete from {schema}.suppliers where name in (${f.suppliers.map((s) => q(s.name)).join(',')}) and deleted_at is null;
   insert into {schema}.settings (singleton, demo_mode) values ('main', false)
@@ -346,15 +352,15 @@ ${f.workOrders.map((w) => {
   ('Montagem', 'montagem', 'setup', 40, null, 'Setup de gabarito', 4),
   ('Embalagem', 'expedição', 'idle', 90, null, 'Aguardando peças da montagem', 5)
 on conflict (name) where deleted_at is null do nothing;
-insert into {schema}.downtime_events (station_id, cause, started_at, ended_at, note)
-select s.id, v.cause, now() - make_interval(hours => v.h), case when v.mins is null then null else now() - make_interval(hours => v.h) + make_interval(mins => v.mins) end, v.note
+insert into {schema}.downtime_events (client_ref, station_id, cause, started_at, ended_at, note)
+select v.client_ref, s.id, v.cause, now() - make_interval(hours => v.h), case when v.mins is null then null else now() - make_interval(hours => v.h) + make_interval(mins => v.mins) end, v.note
 from (values
-  ('Solda', 'tool_change', 1, null, 'Troca de eletrodo'), ('Corte a laser', 'tool_change', 20, 60, 'Troca de bico de corte'), ('Dobra', 'tool_change', 44, 90, 'Troca de matriz'),
-  ('Montagem', 'material_shortage', 30, 120, 'Falta de parafusos'), ('Embalagem', 'material_shortage', 52, 48, 'Aguardando peças da montagem'),
-  ('Solda', 'corrective_maintenance', 72, 131, 'Reparo da tocha'), ('Banho e pintura', 'setup', 96, 96, 'Troca de cor'), ('Corte a laser', 'quality_adjustment', 120, 54, 'Ajuste de foco')
-) as v(station, cause, h, mins, note)
+  ('seed:downtime-1', 'Solda', 'tool_change', 1, null, 'Troca de eletrodo'), ('seed:downtime-2', 'Corte a laser', 'tool_change', 20, 60, 'Troca de bico de corte'), ('seed:downtime-3', 'Dobra', 'tool_change', 44, 90, 'Troca de matriz'),
+  ('seed:downtime-4', 'Montagem', 'material_shortage', 30, 120, 'Falta de parafusos'), ('seed:downtime-5', 'Embalagem', 'material_shortage', 52, 48, 'Aguardando peças da montagem'),
+  ('seed:downtime-6', 'Solda', 'corrective_maintenance', 72, 131, 'Reparo da tocha'), ('seed:downtime-7', 'Banho e pintura', 'setup', 96, 96, 'Troca de cor'), ('seed:downtime-8', 'Corte a laser', 'quality_adjustment', 120, 54, 'Ajuste de foco')
+) as v(client_ref, station, cause, h, mins, note)
 join {schema}.stations s on s.name = v.station and s.deleted_at is null
-where not exists (select 1 from {schema}.downtime_events d where d.station_id = s.id and d.note = v.note and d.deleted_at is null);`);
+where not exists (select 1 from {schema}.downtime_events d where d.client_ref = v.client_ref and d.deleted_at is null);`);
   o.push(done());
   o.push('return true;');
   return fn('production_seed_demo', o.join('\n'));

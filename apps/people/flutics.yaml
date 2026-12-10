@@ -1,7 +1,7 @@
 manifest: 1
 name: RH
 slug: people
-version: 0.2.0
+version: 0.2.1
 description: Seleção de candidatos, pessoas, férias e cobertura da equipe.
 category: People
 color: "#5B4BDB"
@@ -101,6 +101,22 @@ tables:
           if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.people_seed_demo();
         end; $auto$;
+      - |
+        create or replace function {schema}.people_clear_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        declare v_candidates uuid[] := array['4b2d0000-0000-4000-8000-000000000001','4b2d0000-0000-4000-8000-000000000002','4b2d0000-0000-4000-8000-000000000003','4b2d0000-0000-4000-8000-000000000004','4b2d0000-0000-4000-8000-000000000005','4b2d0000-0000-4000-8000-000000000006','4b2d0000-0000-4000-8000-000000000007','4b2d0000-0000-4000-8000-000000000008']::uuid[];
+          v_people uuid[] := array['5c3e0000-0000-4000-8000-000000000001','5c3e0000-0000-4000-8000-000000000002','5c3e0000-0000-4000-8000-000000000003','5c3e0000-0000-4000-8000-000000000004','5c3e0000-0000-4000-8000-000000000005','5c3e0000-0000-4000-8000-000000000006','5c3e0000-0000-4000-8000-000000000007','5c3e0000-0000-4000-8000-000000000008','5c3e0000-0000-4000-8000-000000000009','5c3e0000-0000-4000-8000-000000000010','5c3e0000-0000-4000-8000-000000000011','5c3e0000-0000-4000-8000-000000000012','5c3e0000-0000-4000-8000-000000000013','5c3e0000-0000-4000-8000-000000000014']::uuid[];
+        begin
+          -- Fixture rows only: demo candidates, demo people and the time off that belongs to those people.
+          delete from {schema}.candidates_events where deleted_at is null and candidate_id = any(v_candidates);
+          delete from {schema}.time_off t where t.deleted_at is null and t.person_id = any(v_people)
+            and t.created_at <= coalesce((select max(p.created_at) from {schema}.people p where p.id = any(v_people) and p.deleted_at is null), 'epoch');
+          delete from {schema}.candidates where deleted_at is null and id = any(v_candidates);
+          delete from {schema}.people where deleted_at is null and id = any(v_people);
+          insert into {schema}.settings (singleton, demo_mode) values ('main', false)
+          on conflict (singleton) where deleted_at is null do update set demo_mode = false;
+          return true;
+        end; $clear$;
     rls:
       select: "has_group('people') or has_group('ops-admin')"
       insert: "has_group('ops-admin')"
@@ -471,6 +487,17 @@ actions:
       - id: seed_ok
         sql: "select people_seed_demo()"
         error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
+
+  - id: clear_sample_data
+    description: Remove os dados de demonstração criados pelo seed, sem tocar no que as pessoas criaram.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    assertions:
+      - id: clear_ok
+        sql: "select people_clear_sample()"
+        error: { code: CLEAR_FAILED, message: Falha ao limpar dados de demonstração. }
     rate_limit: 5/min
 
   - id: save_layout

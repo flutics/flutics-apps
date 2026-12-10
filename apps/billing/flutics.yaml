@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.6.0
+version: 0.6.1
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -422,14 +422,17 @@ tables:
         $imp$;
         create or replace function {schema}.billing_clear_sample() returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        declare v_invoices uuid[] := array['9a010000-0000-4000-8000-000000000001','9a010000-0000-4000-8000-000000000002','9a010000-0000-4000-8000-000000000003']::uuid[];
         begin
-          delete from {schema}.credit_notes where deleted_at is null;
-          delete from {schema}.payments where deleted_at is null;
-          delete from {schema}.installments where deleted_at is null;
-          delete from {schema}.invoice_lines where deleted_at is null;
-          delete from {schema}.invoices where deleted_at is null;
-          delete from {schema}.receivables where deleted_at is null;
-          delete from {schema}.clients where deleted_at is null;
+          -- Fixture rows only: the sample invoice set and the clients it points at. Invoices created by
+          -- the demo company or by people are left alone.
+          delete from {schema}.credit_notes where deleted_at is null and invoice_id = any(v_invoices);
+          delete from {schema}.payments where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a040000-0000-4000-8000-%');
+          delete from {schema}.installments where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a030000-0000-4000-8000-%');
+          delete from {schema}.invoice_lines where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a020000-0000-4000-8000-%');
+          delete from {schema}.invoices where deleted_at is null and (id = any(v_invoices) or id::text like '9a010000-0000-4000-8000-%');
+          delete from {schema}.receivables where deleted_at is null and (sales_order_id in ('b0010000-0000-4000-8000-000000000001','b0010000-0000-4000-8000-000000000002','b0010000-0000-4000-8000-000000000003','b0010000-0000-4000-8000-000000000004','b0010000-0000-4000-8000-000000000005','b0010000-0000-4000-8000-000000000006','b0010000-0000-4000-8000-000000000007','b0010000-0000-4000-8000-000000000008','b0010000-0000-4000-8000-000000000009','b0010000-0000-4000-8000-000000000010') or id::text like '9a050000-0000-4000-8000-%');
+          delete from {schema}.clients where deleted_at is null and id::text like '9c010000-0000-4000-8000-%';
           insert into {schema}.settings (singleton, demo_mode) values ('main', false)
           on conflict (singleton) where deleted_at is null do update set demo_mode = false;
           return true;
