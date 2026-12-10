@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.0
+version: 0.5.1
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -494,6 +494,19 @@ tables:
         end; $ia$;
         drop trigger if exists trg_item_alert on {schema}.items;
         create trigger trg_item_alert after insert or update of min_qty, reorder_qty on {schema}.items for each row execute function {schema}.trg_item_alert();
+      - |
+        -- A Sales product asks for its inventory item by SKU; create it only when the SKU is new, so a repeat is harmless.
+        create or replace function {schema}.inventory_ensure_item(p_sku text, p_name text, p_uom text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ei$
+        begin
+          if exists (select 1 from {schema}.items where deleted_at is null and lower(sku) = lower(p_sku)) then
+            return true;
+          end if;
+          insert into {schema}.items (sku, name, kind, uom, active)
+          values (p_sku, p_name, 'finished_good', coalesce(nullif(p_uom, ''), 'un'), true)
+          on conflict (sku) where deleted_at is null do nothing;
+          return true;
+        end; $ei$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer') or has_group('production')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
@@ -1183,6 +1196,25 @@ tables:
           where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active'), 0)
         where b.item_id = v_item and b.lot_key = '';
         end loop;
+        -- A line delivered in full no longer holds its component reservations. Release what is still active
+        -- (no movement and no on_hand change: the goods never left the stock) and cancel its open shortages.
+        for v_row in
+        select distinct (elem->>'sales_order_line_id')::uuid as line_id
+        from jsonb_array_elements(v_payload) elem
+        where coalesce((elem->>'line_done')::boolean, false)
+        loop
+        update {schema}.stock_balances b set reserved = greatest(0, b.reserved - r.qty)
+        from (
+          select item_id, location_id, sum(qty) as qty from {schema}.reservations
+          where sales_order_line_id = v_row.line_id and status = 'active'
+          group by item_id, location_id
+        ) r
+        where r.item_id = b.item_id and r.location_id = b.location_id;
+        update {schema}.reservations set status = 'released'
+        where sales_order_line_id = v_row.line_id and status = 'active';
+        update {schema}.shortages set status = 'cancelled'
+        where sales_order_line_id = v_row.line_id and status = 'open';
+        end loop;
         update {schema}.reservation_requests set status = case when v_total_short > 0 then 'partial' else 'done' end,
         result = json_build_object('issued', v_total_reserved, 'short', v_total_short) where id = new.id;
         end if;
@@ -1192,6 +1224,23 @@ tables:
         $$;
         drop trigger if exists trg_trg_reservation_request on {schema}.reservation_requests;
         create trigger trg_trg_reservation_request after insert on {schema}.reservation_requests for each row execute function {schema}.trg_reservation_request();
+      - |
+        -- Replaces the order's active reservations of one revision: a release row and a reserve row in one
+        -- transaction, so a repeat request (new stock) swaps the reservation instead of stacking it.
+        create or replace function {schema}.inventory_replace_reservation(
+          p_order uuid, p_revision bigint, p_source_key text, p_payload jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if exists (select 1 from {schema}.reservation_requests
+                     where source_key in (p_source_key, p_source_key || ':rel')) then
+            return false;
+          end if;
+          insert into {schema}.reservation_requests (sales_order_id, revision, kind, source_key)
+          values (p_order, p_revision::int, 'release', p_source_key || ':rel');
+          insert into {schema}.reservation_requests (sales_order_id, revision, kind, payload, source_key)
+          values (p_order, p_revision::int, 'reserve', p_payload, p_source_key);
+          return true;
+        end; $$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
@@ -1924,6 +1973,33 @@ actions:
           source_key: ":source_key"
     rate_limit: 120/min
 
+  - id: replace_reservation_v1
+    description: Substitui as reservas ativas de um pedido pela revisão e pela necessidade de material enviadas por Vendas (contrato v1).
+    kind: transaction
+    args:
+      sales_order_id: { type: uuid, required: true, description: Id do pedido de venda. }
+      revision: { type: int, required: true, description: Revisão do pedido. }
+      source_key: { type: text, required: true, max_length: 200, description: Chave idempotente. }
+      payload: { type: json, required: true, description: "Lista JSON de linhas com item_id, qty e sales_order_line_id." }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para processar a requisição de reserva. }
+      - id: replaced
+        sql: "select inventory_replace_reservation(:sales_order_id, :revision, :source_key, :payload::jsonb)"
+        error: { code: DUPLICATE, message: Requisição já processada. }
+    emits:
+      - type: inventory.order_reserved.v1
+        required: [order_id, short]
+        sql: |
+          select r.sales_order_id::text as subject, r.sales_order_id::text as correlation_id,
+                 'reserved:' || r.source_key as dedupe_key,
+                 jsonb_build_object('order_id', r.sales_order_id,
+                   'short', coalesce((r.result->>'short')::numeric, 0)) as data
+          from reservation_requests r
+          where r.source_key = :source_key and r.deleted_at is null
+    rate_limit: 120/min
+
   - id: generate_purchase_drafts
     description: Dispara execução de reposição automática.
     kind: transaction
@@ -2199,6 +2275,22 @@ actions:
       active: { optional: true, description: Ativo. }
     rate_limit: 60/min
 
+  - id: ensure_item_v1
+    description: Garante um item acabado para um produto de Vendas, pelo SKU (contrato v1).
+    kind: transaction
+    args:
+      sku: { type: text, required: true, max_length: 40, description: SKU do produto. }
+      name: { type: text, required: true, max_length: 200, description: Nome do item. }
+      uom: { type: text, optional: true, default: un, max_length: 16, description: Unidade. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para criar o item do produto. }
+      - id: ensured
+        sql: "select inventory_ensure_item(:sku, :name, :uom)"
+        error: { code: ENSURE_FAILED, message: Não foi possível garantir o item do produto. }
+    rate_limit: 120/min
+
   - id: save_supplier
     description: Cria ou atualiza fornecedor.
     kind: merge_data
@@ -2295,6 +2387,41 @@ actions:
         sql: "select lumina_clear_sample()"
         error: { code: CLEAR_FAILED, message: Falha ao limpar dados de exemplo. }
     rate_limit: 5/min
+
+# Sales reports products still without an inventory item; create the missing item and the next sync links it.
+# Sales also reports every recorded delivery; issue the delivered quantity so stock leaves on delivery, not on shipping.
+# Sales asks for reservations on confirmation or on demand; Vendas replaces them, and a cancellation releases them.
+subscribes:
+  - on: sales.product_needs_item.v1
+    action: ensure_item_v1
+    groups: [warehouse]
+    args:
+      sku: "{{data.code}}"
+      name: "{{data.name}}"
+      uom: "{{data.uom}}"
+  - on: sales.reservation_requested.v1
+    action: replace_reservation_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{data.order_id}}"
+      revision: "{{data.revision}}"
+      source_key: "{{data.source_key}}"
+      payload: "{{data.payload}}"
+  - on: sales.order_cancelled.v1
+    action: release_order_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{data.order_id}}"
+      revision: "{{data.revision}}"
+      source_key: "cancel:{{event.id}}"
+  - on: sales.delivery_recorded.v1
+    action: issue_for_delivery_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{data.sales_order_id}}"
+      revision: 0
+      source_key: "{{data.source_key}}"
+      payload: "{{data.payload}}"
 
 exports:
   - name: inventory_health_v1
@@ -2508,7 +2635,17 @@ exports:
     visibility: protected
     share_with: [app:sales]
 
+  - name: ensure_item_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
   - name: release_order_v1
     kind: action
     visibility: protected
     share_with: [app:sales, app:billing]
+
+  - name: replace_reservation_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]

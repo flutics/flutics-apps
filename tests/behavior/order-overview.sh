@@ -71,8 +71,8 @@ wait_paid true
 expect "paid again after a new payment" "$(ov "$O" '.paid')" "true"
 
 # 4. reservation, shipping, delivery
-expect "not reserved yet" "$(ov "$O" '.reserved')" "false"
-act sales set_reservation_result "{\"order_id\":\"$O\",\"reservation_state\":\"full\"}" >/dev/null
+# Confirmation asks Inventory to reserve; the dispatcher applies the result asynchronously.
+for _ in $(seq 40); do [[ $(ov "$O" '.reserved') == "true" ]] && break; sleep 0.5; done
 expect "reserved when fully reserved" "$(ov "$O" '.reserved and .reserved_at != null')" "true"
 act sales mark_shipped_v1 "{\"order_id\":\"$O\"}" >/dev/null
 expect "shipped_at set" "$(ov "$O" '.shipped_at != null')" "true"
@@ -84,6 +84,6 @@ expect "delivery by the shipping contract marks the line delivered" "$(ov "$O" '
 B=$(mk_item OB)
 read O2 L2 < <(new_order OB "$B" 1 3000)
 expect "no item cost: unit cost null" "$(ov "$O2" '.unit_cost_minor')" "null"
-read O3 L3 < <(new_order OC "$A" 1 3000 draft)
+read O3 L3 < <(new_order OC "$(mk_item OC)" 1 3000 draft)
 expect "a draft order is not listed" "$(ov "$O3" '.line_id' | wc -l | tr -d ' ')" "0"
 finish

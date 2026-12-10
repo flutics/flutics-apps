@@ -4,6 +4,7 @@
 # -> work order -> shipment with lines -> payment -> Command Center. Needs all apps published; skips otherwise.
 source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
+fails() { act "$@" >/dev/null 2>&1 && echo accepted || echo rejected; }
 APPS=$("$FLUTICS_CLI" apps list --workspace "$FLUTICS_WORKSPACE" 2>/dev/null)
 for app in inventory sales billing production shipping command-center; do
   grep -qw "$app" <<<"$APPS" || { echo "skip: $app not installed"; exit 0; }
@@ -55,19 +56,27 @@ expect "invoice has one line per order line" "$(qry billing invoice_lines_list "
 expect "installments sum to the total" "$(qry billing installments_list "{\"invoice_id\":\"$INV\"}" | jq -s 'map(.amount_minor|tonumber)|add')" "$TOTAL"
 expect "every installment has a due date" "$(qry billing installments_list "{\"invoice_id\":\"$INV\"}" | jq -s '[.[]|select(.due_date==null)]|length')" "0"
 
-echo "== inventory: reservation for the order lines"
+echo "== sales: confirmation asks Inventory to reserve the order lines"
 L1=$(qry sales order_lines "{\"order_id\":\"$O\"}" | jq -r 'select(.line_no==1)|.id'); L2=$(qry sales order_lines "{\"order_id\":\"$O\"}" | jq -r 'select(.line_no==2)|.id')
 PL=$(qry sales order_availability "{\"order_id\":\"$O\"}" | jq -sc '[.[]|select(.item_id and (.qty_required|tonumber)>0)|{sales_order_line_id:.order_line_id,order_number,item_id,qty:(.qty_required|tonumber)}]')
 expect "availability rows carry the order number" "$(jq -r 'map(.order_number)|unique|join(",")' <<<"$PL")" "$N"
-act inventory release_order_v1 "{\"sales_order_id\":\"$O\",\"revision\":1,\"source_key\":\"rel:$O:1\"}" >/dev/null
-act inventory reserve_for_order_v1 "{\"sales_order_id\":\"$O\",\"revision\":1,\"source_key\":\"res:$O:1\",\"payload\":$PL}" >/dev/null
-expect "resale item is reserved for the order" "$(qry inventory item_reservations "{\"item_id\":\"$RS\"}" | jq -s 'map(.qty|tonumber)|add')" "4"
+active_reserved() { qry inventory item_reservations "{\"item_id\":\"$RS\"}" | jq -s '[.[]|select(.status=="active")]|map(.qty|tonumber)|add // 0'; }
+for _ in $(seq 40); do [[ $(active_reserved) == 4 ]] && break; sleep 0.5; done
+expect "confirmation reserves the resale item for the order" "$(active_reserved)" "4"
 expect "fully reserved line records when it completed" "$(qry sales order_overview "{\"order_id\":\"$O\"}" | jq -r 'select(.line_no==1)|(.reserved|tostring)')" "true"
+# Asking again replaces the reservation of the revision instead of stacking a second one.
+BEFORE=$(qry inventory item_reservations "{\"item_id\":\"$RS\"}" | wc -l)
+act sales reserve_order "{\"order_id\":\"$O\"}" >/dev/null
+for _ in $(seq 40); do AFTER=$(qry inventory item_reservations "{\"item_id\":\"$RS\"}" | wc -l); [[ $AFTER -gt $BEFORE ]] && break; sleep 0.5; done
+expect "the second request replaced the reservation" "$((AFTER > BEFORE))" "1"
+expect "a second reservation request does not duplicate the reservation" "$(active_reserved)" "4"
 
-echo "== production: work order for the made line shows up in both apps"
-act production create_for_line_v1 "{\"title\":\"OP $N\",\"product\":\"Prod feito $T\",\"qty\":3,\"sales_order_ref\":\"$N\",\"sales_order_id\":\"$O\",\"sales_order_line_id\":\"$L2\",\"customer\":\"Cadeia $T\",\"client_ref\":\"$(uuid)\"}" >/dev/null
-expect "work order carries the order ref" "$(qry production work_orders_list | jq -r "select(.sales_order_ref==\"$N\")|.sales_order_line_id")" "$L2"
+echo "== production: work orders requested by Sales for the made line"
+act sales create_work_orders "{\"order_id\":\"$O\"}" >/dev/null
+for _ in $(seq 40); do WO=$(qry production work_orders_list | jq -r "select(.sales_order_ref==\"$N\")|.sales_order_line_id"); [[ -n $WO ]] && break; sleep 0.5; done
+expect "work order carries the order ref" "$WO" "$L2"
 expect "sales sees the work order" "$(qry sales production_work_orders | jq -r "select(.order_number==\"$N\")|.customer")" "Cadeia $T"
+expect "a second work-order request has nothing to create" "$(fails sales create_work_orders "{\"order_id\":\"$O\"}")" "rejected"
 
 echo "== shipping: shipment with a line for the resale item"
 SH=$(uuid)
@@ -76,11 +85,130 @@ SHID=$(qry shipping shipments_list | jq -r "select(.sales_order_ref==\"$N\")|.id
 LINE=$(act shipping save_shipment_line "{\"id\":\"$(uuid)\",\"shipment_id\":\"$SHID\",\"sales_order_line_id\":\"$L1\",\"qty\":4,\"amount_minor\":20000}")
 expect "shipment line links the shipment and the order line" "$(jq -r '.shipment_id+":"+.sales_order_line_id' <<<"$LINE")" "$SHID:$L1"
 
+echo "== shipping -> sales: dispatch and delivery update the order, delivery takes stock"
+# A second shipment for the made line; together the two cover the whole order.
+SHL2=$(uuid)
+act shipping create_shipment "{\"title\":\"Remessa $N B\",\"sales_order_ref\":\"$N\",\"customer\":\"Cadeia $T\",\"client_ref\":\"$SHL2\"}" >/dev/null
+SHB=$(qry shipping shipments_list | jq -r "select(.sales_order_ref==\"$N\" and .title==\"Remessa $N B\")|.id")
+act shipping save_shipment_line "{\"id\":\"$(uuid)\",\"shipment_id\":\"$SHB\",\"sales_order_line_id\":\"$L2\",\"qty\":3}" >/dev/null
+order_status() { qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O\")|.status"; }
+stock_pair() { qry inventory stock_list "{\"q\":\"CH-$T\"}" | jq -r '"\(.on_hand|tonumber|floor)/\(.reserved|tonumber|floor)"'; }
+pair_of() { qry inventory stock_list "{\"q\":\"$1\"}" | jq -r '"\(.on_hand|tonumber|floor)/\(.reserved|tonumber|floor)"'; }
+act shipping dispatch_shipment "{\"id\":\"$SHID\"}" >/dev/null
+for _ in $(seq 20); do [[ $(order_status) == in_fulfillment ]] && break; sleep 1; done
+expect "partial dispatch moves the order to in_fulfillment" "$(order_status)" "in_fulfillment"
+act shipping dispatch_shipment "{\"id\":\"$SHB\"}" >/dev/null
+for _ in $(seq 20); do [[ $(order_status) == shipped ]] && break; sleep 1; done
+expect "dispatch covering every line moves the order to shipped" "$(order_status)" "shipped"
+act shipping move_shipment "{\"id\":\"$SHID\",\"stage\":\"entregue\"}" >/dev/null
+for _ in $(seq 20); do [[ $(qry sales order_lines "{\"order_id\":\"$O\"}" | jq -r 'select(.line_no==1)|.delivered_qty|tonumber|floor') == 4 ]] && break; sleep 1; done
+expect "delivered shipment records the line" "$(qry sales order_lines "{\"order_id\":\"$O\"}" | jq -r 'select(.line_no==1)|.delivered_qty|tonumber|floor')" "4"
+for _ in $(seq 20); do [[ $(stock_pair) == "6/0" ]] && break; sleep 1; done
+expect "delivery issues the reserved stock once" "$(stock_pair)" "6/0"
+expect "delivery consumes the reservation" "$(qry inventory item_reservations "{\"item_id\":\"$RS\"}" | jq -s '[.[]|select(.status=="consumed")]|length')" "1"
+act shipping move_shipment "{\"id\":\"$SHID\",\"stage\":\"entregue\"}" >/dev/null
+sleep 2
+expect "repeating the delivered move does not issue stock again" "$(stock_pair)" "6/0"
+act shipping move_shipment "{\"id\":\"$SHB\",\"stage\":\"entregue\"}" >/dev/null
+for _ in $(seq 20); do [[ $(order_status) == delivered ]] && break; sleep 1; done
+expect "delivering the rest moves the order to delivered" "$(order_status)" "delivered"
+
 echo "== billing -> sales: paying the first installment shows on the order"
 INS=$(qry billing installments_list "{\"invoice_id\":\"$INV\"}" | jq -r 'select(.seq==1)|.id'); AMT=$(qry billing installments_list "{\"invoice_id\":\"$INV\"}" | jq -r 'select(.seq==1)|.amount_minor')
 act billing record_payment "{\"invoice_id\":\"$INV\",\"installment_id\":\"$INS\",\"amount_minor\":$AMT,\"client_ref\":\"$(uuid)\"}" >/dev/null
 for _ in $(seq 20); do [[ $(qry sales order_payment "{\"order_id\":\"$O\"}" | jq -r .paid_minor) == "$AMT" ]] && break; sleep 1; done
 expect "Sales sees the installment as paid" "$(qry sales order_payment "{\"order_id\":\"$O\"}" | jq -r .paid_minor)" "$AMT"
+
+echo "== shipping -> sales: a shipment without lines covers the whole order"
+O2=$(uuid); L21=$(uuid)
+act sales save_order "{\"id\":\"$O2\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L21\",\"order_id\":\"$O2\",\"line_no\":1,\"product_id\":\"$P1\",\"qty\":5,\"unit_price_minor\":5000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O2\"}" >/dev/null
+N2=$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O2\")|.number")
+for _ in $(seq 40); do [[ $(active_reserved) == 5 ]] && break; sleep 0.5; done
+expect "the second order reserves its line" "$(active_reserved)" "5"
+SH2=$(uuid)
+act shipping create_shipment "{\"title\":\"Sem linhas $N2\",\"sales_order_ref\":\"$N2\",\"client_ref\":\"$SH2\"}" >/dev/null
+SH2ID=$(qry shipping shipments_list | jq -r "select(.sales_order_ref==\"$N2\")|.id")
+act shipping dispatch_shipment "{\"id\":\"$SH2ID\"}" >/dev/null
+for _ in $(seq 20); do [[ $(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O2\")|.status") == shipped ]] && break; sleep 1; done
+expect "a shipment without lines covers the whole order" "$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O2\")|.status")" "shipped"
+act shipping move_shipment "{\"id\":\"$SH2ID\",\"stage\":\"entregue\"}" >/dev/null
+for _ in $(seq 20); do [[ $(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O2\")|.status") == delivered ]] && break; sleep 1; done
+expect "delivering it moves the order to delivered" "$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O2\")|.status")" "delivered"
+for _ in $(seq 20); do [[ $(stock_pair) == "1/0" ]] && break; sleep 1; done
+expect "its delivery issues the whole line from stock" "$(stock_pair)" "1/0"
+
+echo "== sales: a manual delivery also issues stock"
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$RS\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
+O3=$(uuid); L31=$(uuid)
+act sales save_order "{\"id\":\"$O3\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L31\",\"order_id\":\"$O3\",\"line_no\":1,\"product_id\":\"$P1\",\"qty\":2,\"unit_price_minor\":5000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O3\"}" >/dev/null
+for _ in $(seq 40); do [[ $(active_reserved) == 2 ]] && break; sleep 0.5; done
+expect "the manual-delivery order reserves its line" "$(active_reserved)" "2"
+act sales record_delivery "{\"order_line_id\":\"$L31\",\"qty\":2,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+for _ in $(seq 20); do [[ $(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O3\")|.status") == delivered ]] && break; sleep 1; done
+expect "manual delivery closes its order" "$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O3\")|.status")" "delivered"
+for _ in $(seq 20); do [[ $(stock_pair) == "9/0" ]] && break; sleep 1; done
+expect "manual delivery issues the reserved stock" "$(stock_pair)" "9/0"
+
+echo "== shipping: tracking delivered writes back and issues stock"
+O4=$(uuid); L41=$(uuid)
+act sales save_order "{\"id\":\"$O4\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L41\",\"order_id\":\"$O4\",\"line_no\":1,\"product_id\":\"$P1\",\"qty\":3,\"unit_price_minor\":5000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O4\"}" >/dev/null
+N4=$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O4\")|.number")
+for _ in $(seq 40); do [[ $(active_reserved) == 3 ]] && break; sleep 0.5; done
+expect "the tracked order reserves its line" "$(active_reserved)" "3"
+CARRIER=$(qry shipping carriers_list | jq -r 'select(.name=="Frota própria")|.id' | head -1)
+SH3=$(uuid)
+act shipping create_shipment "{\"title\":\"Rastreio $N4\",\"sales_order_ref\":\"$N4\",\"carrier_id\":\"$CARRIER\",\"client_ref\":\"$SH3\"}" >/dev/null
+SH3ID=$(qry shipping shipments_list | jq -r "select(.sales_order_ref==\"$N4\")|.id")
+act shipping save_shipment_line "{\"id\":\"$(uuid)\",\"shipment_id\":\"$SH3ID\",\"sales_order_line_id\":\"$L41\",\"qty\":3}" >/dev/null
+act shipping report_tracking_v1 "{\"shipment_id\":\"$SH3ID\",\"source\":\"own_fleet\",\"status\":\"delivered\",\"external_id\":\"trk-$T\",\"occurred_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" >/dev/null
+for _ in $(seq 20); do [[ $(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O4\")|.status") == delivered ]] && break; sleep 1; done
+expect "tracking delivered closes the order" "$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O4\")|.status")" "delivered"
+for _ in $(seq 20); do [[ $(stock_pair) == "6/0" ]] && break; sleep 1; done
+expect "tracking delivered issues the line from stock" "$(stock_pair)" "6/0"
+
+echo "== sales: cancelling an order releases its reservation"
+O5=$(uuid); L51=$(uuid)
+act sales save_order "{\"id\":\"$O5\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L51\",\"order_id\":\"$O5\",\"line_no\":1,\"product_id\":\"$P1\",\"qty\":1,\"unit_price_minor\":5000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O5\"}" >/dev/null
+for _ in $(seq 40); do [[ $(active_reserved) == 1 ]] && break; sleep 0.5; done
+expect "the cancelled order reserved before cancelling" "$(active_reserved)" "1"
+act sales cancel_order "{\"order_id\":\"$O5\"}" >/dev/null
+for _ in $(seq 40); do [[ $(active_reserved) == 0 ]] && break; sleep 0.5; done
+expect "cancelling releases the reservation" "$(active_reserved)" "0"
+
+echo "== sales: a make line with a BOM releases its component reservations when delivered in full"
+CP_SKU="CP-$T"; FG_SKU="FG-$T"
+act inventory save_item "{\"sku\":\"$CP_SKU\",\"name\":\"Componente $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+CP=$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r .id)
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$CP\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
+act inventory save_item "{\"sku\":\"$FG_SKU\",\"name\":\"Acabado $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+FG=$(qry inventory stock_list "{\"q\":\"$FG_SKU\"}" | jq -r .id)
+P6=$(uuid); O6=$(uuid); L61=$(uuid)
+act sales save_product "{\"id\":\"$P6\",\"code\":\"$FG_SKU\",\"name\":\"Produto montado $T\",\"make_policy\":\"make\",\"inventory_item_id\":\"$FG\",\"list_price_minor\":9000}" >/dev/null
+act sales save_bom_line "{\"id\":\"$(uuid)\",\"product_id\":\"$P6\",\"component_item_id\":\"$CP\",\"qty_per\":1,\"uom\":\"un\",\"revision\":1}" >/dev/null
+act sales save_order "{\"id\":\"$O6\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L61\",\"order_id\":\"$O6\",\"line_no\":1,\"product_id\":\"$P6\",\"qty\":4,\"unit_price_minor\":9000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O6\"}" >/dev/null
+cp_reserved() { qry inventory item_reservations "{\"item_id\":\"$CP\"}" | jq -s '[.[]|select(.status=="active")]|map(.qty|tonumber)|add // 0'; }
+for _ in $(seq 40); do [[ $(cp_reserved) == 4 ]] && break; sleep 0.5; done
+expect "the make line reserves its component" "$(cp_reserved)" "4"
+expect "the component stock is reserved" "$(pair_of "$CP_SKU")" "10/4"
+act sales record_delivery "{\"order_line_id\":\"$L61\",\"qty\":2,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+sleep 2
+expect "a partial delivery keeps the component reservations" "$(cp_reserved)" "4"
+expect "a partial delivery keeps the reserved balance" "$(pair_of "$CP_SKU")" "10/4"
+act sales record_delivery "{\"order_line_id\":\"$L61\",\"qty\":2,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+for _ in $(seq 20); do [[ $(cp_reserved) == 0 ]] && break; sleep 1; done
+expect "the full delivery releases the leftover component reservations" "$(cp_reserved)" "0"
+expect "the reserved balance returns to zero" "$(pair_of "$CP_SKU")" "10/0"
+expect "the component on_hand is unchanged" "$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r '.on_hand|tonumber|floor')" "10"
 
 echo "== Command Center sees the order"
 expect "pipeline row for the order" "$(qry command-center order_pipeline | jq -r "select(.number==\"$N\")|.number")" "$N"

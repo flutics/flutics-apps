@@ -1,7 +1,7 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.5.0
+version: 0.5.1
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"

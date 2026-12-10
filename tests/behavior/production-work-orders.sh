@@ -117,7 +117,7 @@ expect "gross profit subtracts labor" "$(jq -r '[.revenue,.cogs,.freight,.taxes,
 expect "overview: produced with date" "$(ov "$O" '[.produced,(.produced_at!=null),.work_order_stage]|join(",")')" "true,true,concluida"
 
 # 9. a cancelled work order frees the line for a new one
-Q=$(new_make_order PG "$FIN" 4 9000); read O2 L2 N2 <<<"$Q"
+Q=$(new_make_order PG "$(mk_item PG finished_good)" 4 9000); read O2 L2 N2 <<<"$Q"
 act production create_for_line_v1 "{\"title\":\"Prod PG $T\",\"qty\":4,\"sales_order_ref\":\"$N2\",\"sales_order_id\":\"$O2\",\"sales_order_line_id\":\"$L2\",\"client_ref\":\"$(uuid)\"}" >/dev/null
 W2=$(qry sales production_work_orders | jq -r "select(.sales_order_line_id==\"$L2\")|.work_order_id")
 act production cancel_work_order "{\"id\":\"$W2\"}" >/dev/null
@@ -130,14 +130,15 @@ expect "a row exists for the order still in production" "$(run query sales metri
 expect "an order still in production adds no labor to the margin" "$(run query sales metrics.query --args "{\"metrics\":[\"labor\"],\"where\":{\"product_code\":\"PG-$T\"},\"time\":{\"from\":\"$MONTH\",\"to\":\"$NEXT\",\"grain\":\"month\"}}" | jq -r '(.rows[0].labor // 0)|tonumber')" "0"
 
 # 10. delivery of a make line issues the finished good the work order produced, never one of its materials
-read O3 L3 N3 < <(new_make_order PH "$FIN" 5 9000)
-act inventory post_movement "{\"kind\":\"assembly_output\",\"item_id\":\"$FIN\",\"to_location_id\":\"$LOC\",\"qty\":5,\"sales_order_line_id\":\"$L3\",\"client_ref\":\"$(uuid)\"}" >/dev/null
-fin_qty() { qry inventory stock_list '{"limit":200}' | jq -r "select(.id==\"$FIN\")|.on_hand"; }
-expect "make line resolves to the produced finished good" "$(qry sales line_finished_item "{\"line_id\":\"$L3\"}" | jq -r .item_id)" "$FIN"
+PHI=$(mk_item PH finished_good)
+read O3 L3 N3 < <(new_make_order PH "$PHI" 5 9000)
+act inventory post_movement "{\"kind\":\"assembly_output\",\"item_id\":\"$PHI\",\"to_location_id\":\"$LOC\",\"qty\":5,\"sales_order_line_id\":\"$L3\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+fin_qty() { qry inventory stock_list '{"limit":200}' | jq -r "select(.id==\"$PHI\")|.on_hand"; }
+expect "make line resolves to the produced finished good" "$(qry sales line_finished_item "{\"line_id\":\"$L3\"}" | jq -r .item_id)" "$PHI"
 BEFORE=$(fin_qty)
 act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$O3\",\"revision\":0,\"source_key\":\"dlv:$L3:$(uuid)\",\"payload\":[{\"sales_order_line_id\":\"$L3\",\"item_id\":\"$(qry sales line_finished_item "{\"line_id\":\"$L3\"}" | jq -r .item_id)\",\"qty\":5}]}" >/dev/null
 expect "delivery lowers the finished good stock" "$(( ${BEFORE%.*} - $(fin_qty | cut -d. -f1) ))" "5"
-read OB LB NB < <(new_make_order PB "$FIN" 2 9000 resell)
+read OB LB NB < <(new_make_order PB "$(mk_item PB finished_good)" 2 9000 resell)
 expect "a line that is not make has no finished item" "$(qry sales line_finished_item "{\"line_id\":\"$LB\"}" | wc -l | tr -d ' ')" "0"
 
 # 11. a board-created work order needs a quantity, and can then be taken to done
@@ -155,7 +156,7 @@ expect "board order completes" "$(qry production work_orders_list '{"limit":500}
 
 # 12. the cost freeze: no hours after completion; intake stores the order and line ids
 expect "hours cannot be logged after the cost is frozen" "$(fails production log_time "{\"work_order_id\":\"$WB\",\"resource_key\":\"cut\",\"hours\":1,\"client_ref\":\"$(uuid)\"}")" "rejected"
-read O4 L4 N4 < <(new_make_order PI "$FIN" 6 9000)
+read O4 L4 N4 < <(new_make_order PI "$(mk_item PI finished_good)" 6 9000)
 IC=$(uuid)
 INTAKE="\"title\":\"Intake $T\",\"qty\":6,\"sales_order_ref\":\"$N4\",\"sales_order_id\":\"$O4\",\"sales_order_line_id\":\"$L4\""
 act production intake_order_v1 "{$INTAKE,\"client_ref\":\"$IC\"}" >/dev/null
@@ -170,7 +171,7 @@ expect "intake without qty is rejected" "$(fails production intake_order_v1 "{\"
 # Needs direct database access to hold the lock key like a transaction in flight would (FLUTICS_PSQL, a psql command); skipped without it.
 # The core gives a waiting action 2s (lock_timeout), so each hold is shorter than that; the wait is seen as an ungranted advisory lock request in the database.
 if [[ -n ${FLUTICS_PSQL:-} ]]; then
-  read O5 L5 N5 < <(new_make_order PJ "$FIN" 2 9000)
+  read O5 L5 N5 < <(new_make_order PJ "$(mk_item PJ finished_good)" 2 9000)
   act production create_for_line_v1 "{\"title\":\"Prod PJ $T\",\"qty\":2,\"sales_order_ref\":\"$N5\",\"sales_order_id\":\"$O5\",\"sales_order_line_id\":\"$L5\",\"client_ref\":\"$(uuid)\"}" >/dev/null
   W5=$(qry sales production_work_orders | jq -r "select(.sales_order_line_id==\"$L5\")|.work_order_id")
   for s in release_work_order start_work_order; do act production $s "{\"id\":\"$W5\"}" >/dev/null; done

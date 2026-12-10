@@ -8,6 +8,7 @@ act sales save_account "{\"id\":\"$A\",\"legal_name\":\"Lembrete SA $T\"}" >/dev
 act sales log_activity "{\"account_id\":\"$A\",\"kind\":\"call\",\"subject\":\"Hoje $T\",\"due_at\":\"$(date -u +%FT%T)Z\"}" >/dev/null
 act sales log_activity "{\"account_id\":\"$A\",\"kind\":\"task\",\"subject\":\"Atrasada $T\",\"due_at\":\"$(date -u -d '-3 days' +%FT%T)Z\"}" >/dev/null
 act sales log_activity "{\"account_id\":\"$A\",\"kind\":\"task\",\"subject\":\"Futura $T\",\"due_at\":\"$(date -u -d '+5 days' +%FT%T)Z\"}" >/dev/null
+act inventory save_item "{\"sku\":\"RM-$T\",\"name\":\"Produto Lembrete $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
 act sales save_product "{\"id\":\"$P\",\"code\":\"RM-$T\",\"name\":\"Produto Lembrete $T\",\"list_price_minor\":10000}" >/dev/null
 act sales save_quote "{\"id\":\"$Q\",\"account_id\":\"$A\"}" >/dev/null
 act sales save_quote_line "{\"id\":\"$(uuid)\",\"quote_id\":\"$Q\",\"line_no\":1,\"product_id\":\"$P\",\"qty\":1}" >/dev/null
