@@ -6,6 +6,9 @@ cd "$ROOT"
 
 # no personal email addresses or old branding in staged files
 FORBIDDEN='Meadow|@gmail\.com|@hotmail\.com|@outlook\.com|@yahoo\.com'
+# old personal identifiers, base64 so this file never contains them
+IDENT_B64='YWxsYW5icnV8YWxsYW5icnxicnVuc3RlaW4='
+FORBIDDEN+="|$(printf %s "$IDENT_B64" | base64 -d)"
 STAGED=()
 if git rev-parse --git-dir >/dev/null 2>&1; then
   mapfile -t STAGED < <(git diff --cached --name-only --diff-filter=ACMR 2>/dev/null || true)
@@ -15,7 +18,7 @@ if ((${#STAGED[@]})); then
   for f in "${STAGED[@]}"; do
     [[ -f "$f" ]] || continue
   case "$f" in scripts/check.sh|.githooks/*) continue ;; esac
-    if grep -qE "$FORBIDDEN" "$f"; then
+    if grep -qiE "$FORBIDDEN" "$f"; then
       echo "check.sh: forbidden term in staged file: $f" >&2
       exit 1
     fi
