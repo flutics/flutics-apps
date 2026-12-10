@@ -29,12 +29,3 @@ export function deriveLineStage(input: LineStageInput): LineStage {
   if (['confirmed', 'in_fulfillment', 'shipped', 'delivered', 'closed'].includes(orderStatus)) return 'pedido';
   return 'rascunho';
 }
-
-/** Inventory processes each source key once, so a retry needs a fresh `attempt`. */
-export function reservationSourceKey(orderId: string, revision: number, attempt?: string): string {
-  return ['res', orderId, revision, attempt].filter((p) => p != null).join(':');
-}
-
-export function releaseSourceKey(orderId: string, revision: number, attempt?: string): string {
-  return ['rel', orderId, revision, attempt].filter((p) => p != null).join(':');
-}

@@ -105,21 +105,8 @@ function WaitingLines({ lines }: { lines: MakeLine[] }) {
   const { busy, run } = useRun();
   const create = (l: MakeLine) =>
     run(
-      () =>
-        action('production.create_for_line_v1', {
-          title: `${l.product_name} · ${l.order_number}`,
-          product: l.product_name,
-          qty: Number(l.qty),
-          due_date: l.promised_date,
-          planned_start: todayIso(),
-          planned_end: l.promised_date,
-          sales_order_ref: l.order_number,
-          sales_order_id: l.order_id,
-          sales_order_line_id: l.line_id,
-          customer: l.customer,
-          client_ref: crypto.randomUUID(), // the unique open order per line guards against a double click
-        }),
-      `Ordem criada para ${l.order_number}`,
+      () => action('create_work_orders', { order_id: l.order_id, line_id: l.line_id }),
+      `Ordem solicitada para ${l.order_number}`,
     );
   return (
     <Panel title={`Linhas aguardando ordem · ${lines.length}`} style={{ marginTop: 16 }} padded={false}>

@@ -6,6 +6,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 T=$(date +%s%N | tail -c 9)
 ACC=$(uuid); PROD=$(uuid); Q=$(uuid)
 act sales save_account "{\"id\":\"$ACC\",\"legal_name\":\"Conta API $T\"}" >/dev/null
+act inventory save_item "{\"sku\":\"API-$T\",\"name\":\"Produto API $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
 act sales save_product "{\"id\":\"$PROD\",\"code\":\"API-$T\",\"name\":\"Produto API $T\",\"list_price_minor\":5000}" >/dev/null
 act sales save_quote "{\"id\":\"$Q\",\"account_id\":\"$ACC\"}" >/dev/null
 act sales save_quote_line "{\"id\":\"$(uuid)\",\"quote_id\":\"$Q\",\"line_no\":1,\"product_id\":\"$PROD\",\"qty\":2,\"unit_price_minor\":5000}" >/dev/null

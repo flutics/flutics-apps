@@ -1,4 +1,4 @@
-import { DatePicker, Form, Input, InputNumber, Select } from 'antd';
+import { DatePicker, Form, Input, InputNumber, Select, Switch } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, navigateApp, query, toast } from '@flutics/sdk';
 import { FormDrawer, MoneyInput, blankToNull, notifyChanged, tabular, useOptions } from '../flutics-ui';
@@ -221,15 +221,20 @@ export function LineForm({
 }
 
 type ProductValues = Record<string, unknown>;
-const PRODUCT_FIELDS = ['code', 'name', 'family', 'finish', 'uom', 'make_policy', 'inventory_item_id', 'list_price_minor', 'lead_time_days', 'status', 'category_id'];
+const PRODUCT_FIELDS = ['code', 'name', 'family', 'finish', 'uom', 'make_policy', 'inventory_item_id', 'stocked', 'list_price_minor', 'lead_time_days', 'status', 'category_id'];
 type StockItem = { id: string; sku: string; name: string; uom: string };
 export const useStockItems = (on: boolean) => useOptions<StockItem>('stock_items', on ? {} : null, (i) => ({ value: i.id, label: `${i.sku} ${i.name}` }));
+const useCatalogItems = (on: boolean, productId?: string) =>
+  useOptions<StockItem>('catalog_items', on ? { product_id: productId } : null, (i) => ({ value: i.id, label: `${i.sku} ${i.name}` }));
 
 export function ProductForm({ open, onClose, record }: { open: boolean; onClose: () => void; record?: ProductValues }) {
-  const items = useStockItems(open);
+  const [form] = Form.useForm<ProductValues>();
+  // Only items not yet priced by another product are offered; the product's own item stays visible while editing.
+  const items = useCatalogItems(open, record?.id as string | undefined);
   const categories = useOptions<{ id: string; name: string }>('categories_list', open ? {} : null, (c) => ({ value: c.id, label: c.name }));
   return (
     <FormDrawer<ProductValues>
+      form={form}
       open={open}
       onClose={onClose}
       recordId={record?.id as string | undefined}
@@ -237,20 +242,32 @@ export function ProductForm({ open, onClose, record }: { open: boolean; onClose:
       submitLabel={record ? 'Salvar alterações' : 'Criar produto'}
       initialValues={
         record
-          ? { ...Object.fromEntries(PRODUCT_FIELDS.map((k) => [k, record[k]])), list_price_minor: Number(record.list_price_minor ?? 0) }
-          : { make_policy: 'make', status: 'active', uom: 'un', lead_time_days: 7, list_price_minor: 0 }
+          ? { ...Object.fromEntries(PRODUCT_FIELDS.map((k) => [k, record[k]])), stocked: Boolean(record.stocked), list_price_minor: Number(record.list_price_minor ?? 0) }
+          : { make_policy: 'make', status: 'active', uom: 'un', lead_time_days: 7, list_price_minor: 0, stocked: false }
       }
       onSubmit={async (v, id) => {
-        await action('save_product', { id, ...blankToNull(v) });
+        const item = items.rows.find((i) => i.id === v.inventory_item_id);
+        await action('save_product', {
+          id,
+          ...blankToNull({
+            ...v,
+            // The Inventory item owns SKU, name and unit; keep a legacy row's own values while it has no item.
+            code: item?.sku ?? v.code ?? record?.code,
+            name: item?.name ?? v.name ?? record?.name,
+            uom: item?.uom ?? v.uom ?? record?.uom,
+          }),
+        });
         done(record ? 'Produto atualizado' : 'Produto criado');
         if (!record) navigateApp(`/produtos/${id}`);
       }}
     >
-      <Form.Item name="code" label="Código" rules={[{ required: true, whitespace: true }]}>
-        <Input maxLength={64} />
-      </Form.Item>
-      <Form.Item name="name" label="Nome" rules={[{ required: true, whitespace: true }]}>
-        <Input maxLength={240} />
+      <Form.Item
+        name="inventory_item_id"
+        label="Item no Estoque"
+        rules={record ? [] : [{ required: true, message: 'Escolha o item do Estoque' }]}
+        extra="O item define o SKU, o nome e a unidade do produto."
+      >
+        <Select allowClear showSearch optionFilterProp="label" loading={items.loading} options={items.options} />
       </Form.Item>
       <Form.Item name="category_id" label="Categoria">
         <Select allowClear showSearch optionFilterProp="label" loading={categories.loading} options={categories.options} />
@@ -264,18 +281,17 @@ export function ProductForm({ open, onClose, record }: { open: boolean; onClose:
       <Form.Item name="list_price_minor" label="Preço de lista">
         <MoneyInput />
       </Form.Item>
-      <Form.Item name="uom" label="Unidade">
-        <Input maxLength={16} />
-      </Form.Item>
       <Form.Item name="make_policy" label="Como é obtido">
         <Select options={options(MAKE_POLICY_LABEL)} />
       </Form.Item>
-      <Form.Item
-        name="inventory_item_id"
-        label="Item no Estoque"
-        extra="Para confirmar pedidos, o produto precisa de um item no Estoque ou de uma lista de materiais."
-      >
-        <Select allowClear showSearch optionFilterProp="label" loading={items.loading} options={items.options} />
+      <Form.Item noStyle shouldUpdate={(a, b) => a.make_policy !== b.make_policy}>
+        {({ getFieldValue }) =>
+          getFieldValue('make_policy') === 'make' ? (
+            <Form.Item name="stocked" label="Entregar do estoque pronto" valuePropName="checked" extra="Ligado: separa o item acabado. Desligado: monta pela lista de materiais.">
+              <Switch />
+            </Form.Item>
+          ) : null
+        }
       </Form.Item>
       <Form.Item name="lead_time_days" label="Prazo de produção">
         <InputNumber min={0} precision={0} addonAfter="dias" style={{ width: '100%' }} />

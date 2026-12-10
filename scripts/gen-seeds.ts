@@ -48,9 +48,9 @@ ${f.contacts.map((c) => { const d = firstDay(c.links[0][0]); return `  ('${f.con
 ${f.contacts.flatMap((c) => c.links.map(([a, r, p]) => `  ('${f.accId(a)}', '${f.contactId(c.n)}', '${r}', ${p})`)).join(',\n')};`);
   o.push(`insert into {schema}.addresses (account_id, kind, line1, city, region, postal_code, country, is_default) values
 ${f.accounts.map((a) => `  ('${f.accId(a.n)}', 'shipping', ${q(a.street)}, ${q(a.city)}, '${a.uf}', ${q(a.cep)}, 'BR', true)`).join(',\n')};`);
-  o.push(`insert into {schema}.products (id, code, name, family, finish, make_policy, list_price_minor, currency, status, bom_revision, inventory_item_id) values
-${f.products.map((p) => `  ('${f.productId(p.n)}', ${q(p.code)}, ${q(p.name)}, ${q(p.family)}, ${q(p.finish)}, '${p.policy}', ${p.price}, 'BRL', 'active', 1, ${p.policy === 'resell' ? `'${f.itemId(f.itemBySku(p.code).n)}'` : 'null'})`).join(',\n')};`);
-  // Make products have no finished-goods link on purpose: the confirm trigger then explodes the BOM into component requirements.
+  o.push(`insert into {schema}.products (id, code, name, family, finish, make_policy, list_price_minor, currency, status, bom_revision, inventory_item_id, stocked) values
+${f.products.map((p) => `  ('${f.productId(p.n)}', ${q(p.code)}, ${q(p.name)}, ${q(p.family)}, ${q(p.finish)}, '${p.policy}', ${p.price}, 'BRL', 'active', 1, '${f.itemId(f.itemBySku(p.code).n)}', false)`).join(',\n')};`);
+  // Every product is priced on top of the Inventory item with the same SKU; make products still explode their BOM.
   o.push(`insert into {schema}.bom_lines (product_id, component_item_id, qty_per, uom, scrap_pct, revision) values
 ${Object.entries(f.bom).flatMap(([code, ls]) => ls.map(([sku, per, scrap]) => `  ('${f.productId(f.product(code).n)}', '${f.itemId(f.itemBySku(sku).n)}', ${per}, '${f.itemBySku(sku).uom}', ${scrap}, 1)`)).join(',\n')};`);
   o.push(seqTo('seq_pv', 10), seqTo('seq_or', 11));

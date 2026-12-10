@@ -26,4 +26,12 @@ export const SUBS: Sub[] = [
   { id: 's2', event: 'sales.order_confirmed.v1', publisher: 'Vendas', consumer: 'Faturamento', action: 'invoice_order_v1', note: 'Cria as parcelas combinadas no pedido.' },
   { id: 's3', event: 'sales.order_gate_changed.v1', publisher: 'Vendas', consumer: 'Produção', action: 'apply_order_gate_v1', note: 'Segura ou libera as ordens do pedido que aguarda pagamento.' },
   { id: 's4', event: 'sales.order_gate_changed.v1', publisher: 'Vendas', consumer: 'Expedição', action: 'apply_order_gate_v1', note: 'Segura ou libera as remessas do pedido que aguarda pagamento.' },
+  { id: 's5', event: 'sales.product_needs_item.v1', publisher: 'Vendas', consumer: 'Estoque', action: 'ensure_item_v1', note: 'Cria o item que falta para um produto do catálogo.' },
+  { id: 's6', event: 'shipping.shipment_dispatched.v1', publisher: 'Expedição', consumer: 'Vendas', action: 'apply_shipment_v1', note: 'Move o pedido para enviado quando o despacho cobre todas as linhas.' },
+  { id: 's7', event: 'shipping.shipment_delivered.v1', publisher: 'Expedição', consumer: 'Vendas', action: 'apply_shipment_v1', note: 'Registra as entregas da remessa no pedido.' },
+  { id: 's8', event: 'sales.delivery_recorded.v1', publisher: 'Vendas', consumer: 'Estoque', action: 'issue_for_delivery_v1', note: 'Baixa o estoque das linhas entregues.' },
+  { id: 's9', event: 'sales.reservation_requested.v1', publisher: 'Vendas', consumer: 'Estoque', action: 'replace_reservation_v1', note: 'Substitui as reservas do pedido pela necessidade atual.' },
+  { id: 's10', event: 'inventory.order_reserved.v1', publisher: 'Estoque', consumer: 'Vendas', action: 'apply_reservation_v1', note: 'Registra no pedido se a reserva ficou completa ou parcial.' },
+  { id: 's11', event: 'sales.order_cancelled.v1', publisher: 'Vendas', consumer: 'Estoque', action: 'release_order_v1', note: 'Libera as reservas do pedido cancelado.' },
+  { id: 's12', event: 'sales.work_order_requested.v1', publisher: 'Vendas', consumer: 'Produção', action: 'create_for_line_v1', note: 'Cria a ordem de produção de cada linha make do pedido.' },
 ];

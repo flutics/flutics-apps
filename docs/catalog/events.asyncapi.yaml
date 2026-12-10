@@ -3,8 +3,8 @@
 asyncapi: 3.1.0
 info:
   title: Flutics business events
-  version: 0.1.0
-  description: Draft. Published by apps through a transactional outbox; delivered at least once, so consumers must be idempotent on the event id.
+  version: 0.2.0
+  description: Published by apps through a transactional outbox (`emits:`); delivered at least once, so consumers must be idempotent on the event id.
 defaultContentType: application/cloudevents+json
 
 channels:
@@ -17,6 +17,21 @@ channels:
   sales.order_gate_changed.v1:
     address: sales.order_gate_changed.v1
     messages: { m: { $ref: '#/components/messages/OrderGateChanged' } }
+  sales.product_needs_item.v1:
+    address: sales.product_needs_item.v1
+    messages: { m: { $ref: '#/components/messages/ProductNeedsItem' } }
+  sales.delivery_recorded.v1:
+    address: sales.delivery_recorded.v1
+    messages: { m: { $ref: '#/components/messages/DeliveryRecorded' } }
+  sales.reservation_requested.v1:
+    address: sales.reservation_requested.v1
+    messages: { m: { $ref: '#/components/messages/ReservationRequested' } }
+  sales.work_order_requested.v1:
+    address: sales.work_order_requested.v1
+    messages: { m: { $ref: '#/components/messages/WorkOrderRequested' } }
+  inventory.order_reserved.v1:
+    address: inventory.order_reserved.v1
+    messages: { m: { $ref: '#/components/messages/OrderReserved' } }
   production.work_order_completed.v1:
     address: production.work_order_completed.v1
     messages: { m: { $ref: '#/components/messages/WorkOrderCompleted' } }
@@ -35,42 +50,50 @@ channels:
 
 # Who publishes and who reacts. `action` is an exported action of the consumer app (protected, share_with the publisher).
 operations:
-  publishOrderConfirmed:   { action: send, channel: { $ref: '#/channels/sales.order_confirmed.v1' }, x-publisher: sales }
-  publishOrderGateChanged: { action: send, channel: { $ref: '#/channels/sales.order_gate_changed.v1' }, x-publisher: sales }
-  publishOrderCancelled:   { action: send, channel: { $ref: '#/channels/sales.order_cancelled.v1' }, x-publisher: sales }
-  publishWorkOrderDone:    { action: send, channel: { $ref: '#/channels/production.work_order_completed.v1' }, x-publisher: production }
-  publishDispatched:       { action: send, channel: { $ref: '#/channels/shipping.shipment_dispatched.v1' }, x-publisher: shipping }
-  publishDelivered:        { action: send, channel: { $ref: '#/channels/shipping.shipment_delivered.v1' }, x-publisher: shipping }
-  publishInvoicePaid:      { action: send, channel: { $ref: '#/channels/billing.invoice_paid.v1' }, x-publisher: billing }
+  publishOrderConfirmed:      { action: send, channel: { $ref: '#/channels/sales.order_confirmed.v1' }, x-publisher: sales }
+  publishOrderCancelled:      { action: send, channel: { $ref: '#/channels/sales.order_cancelled.v1' }, x-publisher: sales }
+  publishOrderGateChanged:    { action: send, channel: { $ref: '#/channels/sales.order_gate_changed.v1' }, x-publisher: sales }
+  publishProductNeedsItem:    { action: send, channel: { $ref: '#/channels/sales.product_needs_item.v1' }, x-publisher: sales }
+  publishDeliveryRecorded:    { action: send, channel: { $ref: '#/channels/sales.delivery_recorded.v1' }, x-publisher: sales }
+  publishReservationRequested:{ action: send, channel: { $ref: '#/channels/sales.reservation_requested.v1' }, x-publisher: sales }
+  publishWorkOrderRequested:  { action: send, channel: { $ref: '#/channels/sales.work_order_requested.v1' }, x-publisher: sales }
+  publishOrderReserved:       { action: send, channel: { $ref: '#/channels/inventory.order_reserved.v1' }, x-publisher: inventory }
+  publishWorkOrderDone:       { action: send, channel: { $ref: '#/channels/production.work_order_completed.v1' }, x-publisher: production }
+  publishDispatched:          { action: send, channel: { $ref: '#/channels/shipping.shipment_dispatched.v1' }, x-publisher: shipping }
+  publishDelivered:           { action: send, channel: { $ref: '#/channels/shipping.shipment_delivered.v1' }, x-publisher: shipping }
+  publishInvoicePaid:         { action: send, channel: { $ref: '#/channels/billing.invoice_paid.v1' }, x-publisher: billing }
   publishOrderPaymentChanged: { action: send, channel: { $ref: '#/channels/billing.order_payment_changed.v1' }, x-publisher: billing }
 
 x-subscriptions:
-  - { on: sales.order_confirmed.v1,            consumer: inventory, action: reserve_for_order_v1,  note: Reserve stock for the lines. }
-  - { on: sales.order_confirmed.v1,            consumer: production, action: intake_order_v1,       note: Create one work order per produced line. }
-  - { on: sales.order_confirmed.v1,            consumer: billing,    action: open_receivable_v1,    note: Open the receivable for the order total. }
-  - { on: sales.order_confirmed.v1,            consumer: billing,    action: invoice_order_v1,      note: Create the order's invoice with the agreed installments (nothing when the order has none). }
+  - { on: sales.order_confirmed.v1,            consumer: billing,    action: invoice_order_v1,       note: Create the order's invoice with the agreed installments (nothing when the order has none). }
   - { on: sales.order_gate_changed.v1,         consumer: production, action: apply_order_gate_v1,   note: Hold or release the planned work orders of an order that waits on payment. }
   - { on: sales.order_gate_changed.v1,         consumer: shipping,   action: apply_order_gate_v1,   note: Hold or release the shipments of an order that waits on payment. }
-  - { on: sales.order_cancelled.v1,            consumer: inventory, action: release_order_v1,      note: Release reservations. }
-  - { on: sales.order_cancelled.v1,            consumer: production, action: cancel_for_order_v1,   note: Cancel open work orders. }
-  - { on: sales.order_cancelled.v1,            consumer: billing,    action: void_receivable_v1,    note: Void the receivable. }
-  - { on: production.work_order_completed.v1,  consumer: shipping,   action: intake_shipment_v1,    note: Create the shipment; the publisher emits only when all lines of the order are done. }
-  - { on: shipping.shipment_dispatched.v1,     consumer: sales,      action: mark_shipped_v1,       note: Move the order to shipped. }
-  - { on: shipping.shipment_delivered.v1,      consumer: sales,      action: mark_delivered_v1,     note: Move the order to delivered. }
-  - { on: shipping.shipment_delivered.v1,      consumer: billing,    action: release_invoice_v1,    note: Mark the receivable released (does not block invoice issuing yet). }
-  - { on: billing.invoice_paid.v1,             consumer: sales,      action: close_order_v1,        note: Close the order. }
-  - { on: billing.order_payment_changed.v1,    consumer: sales,      action: set_order_payment_v1,  note: Store the order's paid total (replaces the previous one). }
-  - { on: sales.order_confirmed.v1,            consumer: command-center, action: record_order_event_v1, note: "Feed the order pipeline. Planned: the action does not exist yet.", status: planned }
+  - { on: sales.product_needs_item.v1,         consumer: inventory,  action: ensure_item_v1,         note: Create the missing Inventory item for a Sales product; the next sync links it. }
+  - { on: sales.reservation_requested.v1,      consumer: inventory,  action: replace_reservation_v1, note: Release the revision's active reservations and reserve the order's current material needs. }
+  - { on: inventory.order_reserved.v1,         consumer: sales,      action: apply_reservation_v1,   note: Record the reservation as full, partial or pending (when the workspace requires a full reservation). }
+  - { on: sales.order_cancelled.v1,            consumer: inventory,  action: release_order_v1,       note: Release the cancelled order's reservations. }
+  - { on: sales.work_order_requested.v1,       consumer: production, action: create_for_line_v1,    note: Create one work order for a produced order line. }
+  - { on: sales.delivery_recorded.v1,          consumer: inventory,  action: issue_for_delivery_v1,  note: Ship the delivered quantity and consume the line's reservations. }
+  - { on: shipping.shipment_dispatched.v1,     consumer: sales,      action: apply_shipment_v1,      note: Move the order to shipped when the dispatch covers every line; otherwise to in_fulfillment. }
+  - { on: shipping.shipment_delivered.v1,      consumer: sales,      action: apply_shipment_v1,      note: Record the shipment's deliveries on the order. }
+  - { on: billing.invoice_paid.v1,             consumer: sales,      action: close_order_v1,         note: Close the order. }
+  - { on: billing.order_payment_changed.v1,    consumer: sales,      action: set_order_payment_v1,   note: Store the order's paid total (replaces the previous one). }
 
 components:
   messages:
     OrderConfirmed:       { name: sales.order_confirmed.v1,           payload: { $ref: '#/components/schemas/OrderRef' } }
+    OrderCancelled:       { name: sales.order_cancelled.v1,           payload: { $ref: '#/components/schemas/OrderCancelledRef' } }
     OrderGateChanged:     { description: After a confirmation, a payment change or a gate override; says whether production and shipping may go ahead., name: sales.order_gate_changed.v1, payload: { $ref: '#/components/schemas/OrderGateRef' } }
-    OrderCancelled:       { name: sales.order_cancelled.v1,           payload: { $ref: '#/components/schemas/OrderRef' } }
+    ProductNeedsItem:     { name: sales.product_needs_item.v1,        payload: { $ref: '#/components/schemas/ProductNeedsItemRef' } }
+    DeliveryRecorded:     { description: One recorded delivery; a line whose delivered quantity now covers the ordered quantity also releases the component reservations still active on it., name: sales.delivery_recorded.v1, payload: { $ref: '#/components/schemas/DeliveryRecordedRef' } }
+    ReservationRequested: { name: sales.reservation_requested.v1,      payload: { $ref: '#/components/schemas/ReservationRequestedRef' } }
+    WorkOrderRequested:   { name: sales.work_order_requested.v1,      payload: { $ref: '#/components/schemas/WorkOrderRequestedRef' } }
+    OrderReserved:        { description: The result of replacing an order's reservation; short is the quantity that could not be reserved., name: inventory.order_reserved.v1, payload: { $ref: '#/components/schemas/OrderReservedRef' } }
     WorkOrderCompleted:   { name: production.work_order_completed.v1, payload: { $ref: '#/components/schemas/WorkOrderRef' } }
     ShipmentDispatched:   { name: shipping.shipment_dispatched.v1,    payload: { $ref: '#/components/schemas/ShipmentRef' } }
     ShipmentDelivered:    { name: shipping.shipment_delivered.v1,     payload: { $ref: '#/components/schemas/ShipmentRef' } }
-    InvoicePaid:          { description: Published only when the order's receivable is fully settled., name: billing.invoice_paid.v1,            payload: { $ref: '#/components/schemas/InvoiceRef' } }    OrderPaymentChanged:  { description: After each payment or reversal on an invoice linked to an order., name: billing.order_payment_changed.v1, payload: { $ref: '#/components/schemas/OrderPaymentRef' } }
+    InvoicePaid:          { description: Published only when the order's receivable is fully settled., name: billing.invoice_paid.v1, payload: { $ref: '#/components/schemas/InvoiceRef' } }
+    OrderPaymentChanged:  { description: After each payment or reversal on an invoice linked to an order., name: billing.order_payment_changed.v1, payload: { $ref: '#/components/schemas/OrderPaymentRef' } }
 
   schemas:
     # Envelope (CloudEvents 1.0 attributes) wrapped around every payload below.
@@ -84,23 +107,8 @@ components:
         type: { type: string, description: Channel name with version. }
         time: { type: string, format: date-time }
         subject: { type: string, description: Entity id the event is about. }
-        correlationid: { type: string, description: Order id; ties the whole order-to-cash chain together. }
+        correlationid: { type: string, description: Order id (the order number for shipping events); ties the whole order-to-cash chain together. }
         data: { type: object }
-    OrderPaymentRef:
-      type: object
-      required: [order_id, paid_minor, payments]
-      properties:
-        order_id: { type: string, format: uuid }
-        paid_minor: { type: integer, description: Total paid for the order, in minor units. }
-        paid_at: { type: [string, 'null'], format: date-time }
-        payments: { type: integer }
-    OrderGateRef:
-      type: object
-      required: [order_number, production, shipping]
-      properties:
-        order_number: { type: string }
-        production: { enum: [open, held] }
-        shipping: { enum: [open, held] }
     OrderRef:
       type: object
       required: [order_id, number, account_id, total_minor, currency]
@@ -110,16 +118,108 @@ components:
         account_id: { type: string, format: uuid }
         total_minor: { type: integer, description: Total in minor units. }
         currency: { type: string }
-        lines: { type: array, items: { type: object, required: [line_id, item_id, qty], properties: { line_id: { type: string }, item_id: { type: string }, qty: { type: number }, produced: { type: boolean } } } }
+    OrderCancelledRef:
+      type: object
+      required: [order_id, revision, number]
+      properties:
+        order_id: { type: string, format: uuid }
+        revision: { type: integer }
+        number: { type: string }
+    OrderGateRef:
+      type: object
+      required: [order_number, production, shipping]
+      properties:
+        order_number: { type: string }
+        production: { enum: [open, held] }
+        shipping: { enum: [open, held] }
+    ProductNeedsItemRef:
+      type: object
+      required: [product_id, code, name]
+      properties:
+        product_id: { type: string, format: uuid }
+        code: { type: string }
+        name: { type: string }
+        uom: { type: string }
+    DeliveryRecordedRef:
+      type: object
+      required: [sales_order_id, source_key, payload]
+      properties:
+        sales_order_id: { type: string, format: uuid }
+        source_key: { type: string }
+        payload:
+          type: array
+          items:
+            type: object
+            required: [sales_order_line_id, item_id, qty, line_done]
+            properties:
+              sales_order_line_id: { type: string, format: uuid }
+              item_id: { type: string, format: uuid }
+              order_number: { type: string }
+              qty: { type: number }
+              line_done: { type: boolean, description: True when this delivery makes the line's delivered quantity cover the ordered quantity; Inventory then releases the line's remaining active reservations. }
+    ReservationRequestedRef:
+      type: object
+      required: [order_id, revision, source_key, payload]
+      properties:
+        order_id: { type: string, format: uuid }
+        revision: { type: integer }
+        source_key: { type: string }
+        payload:
+          type: array
+          items:
+            type: object
+            required: [sales_order_line_id, item_id, qty]
+            properties:
+              sales_order_line_id: { type: string, format: uuid }
+              item_id: { type: string, format: uuid }
+              order_number: { type: string }
+              qty: { type: number }
+    OrderReservedRef:
+      type: object
+      required: [order_id, short]
+      properties:
+        order_id: { type: string, format: uuid }
+        short: { type: number, description: Quantity that could not be reserved. }
+    WorkOrderRequestedRef:
+      type: object
+      required: [order_id, order_number, line_id, title, product, qty]
+      properties:
+        order_id: { type: string, format: uuid }
+        order_number: { type: string }
+        line_id: { type: string, format: uuid }
+        title: { type: string }
+        product: { type: string }
+        qty: { type: integer }
+        due_date: { type: string, format: date }
+        planned_start: { type: string, format: date }
+        customer: { type: string }
     WorkOrderRef:
       type: object
       required: [work_order_id, order_id, line_id]
       properties: { work_order_id: { type: string }, order_id: { type: string, format: uuid }, line_id: { type: string }, qty: { type: number }, all_lines_done: { type: boolean } }
     ShipmentRef:
       type: object
-      required: [shipment_id, order_id]
-      properties: { shipment_id: { type: string }, order_id: { type: string, format: uuid }, carrier: { type: string }, tracking: { type: string } }
+      required: [order_number, shipment_id, state]
+      properties:
+        order_number: { type: string }
+        shipment_id: { type: string, format: uuid }
+        state: { enum: [dispatched, delivered] }
+        lines:
+          type: array
+          items:
+            type: object
+            properties:
+              sales_order_line_id: { type: string, format: uuid }
+              qty: { type: number }
     InvoiceRef:
       type: object
       required: [invoice_id, order_id, paid_minor]
       properties: { invoice_id: { type: string }, order_id: { type: string, format: uuid }, paid_minor: { type: integer } }
+    OrderPaymentRef:
+      type: object
+      required: [order_id, paid_minor, payments]
+      properties:
+        order_id: { type: string, format: uuid }
+        paid_minor: { type: integer, description: Total paid for the order, in minor units. }
+        paid_at: { type: [string, 'null'], format: date-time }
+        payments: { type: integer }

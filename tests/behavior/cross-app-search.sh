@@ -16,14 +16,14 @@ find() { jq -r --arg app "$2" --arg type "$3" --arg id "$4" '[.results[]|select(
 ACC=$(uuid); CON=$(uuid); PRD=$(uuid); QUO=$(uuid); CLI=$(uuid); SUP=$(uuid); SHP_REF=$(uuid)
 act sales save_account "{\"id\":\"$ACC\",\"legal_name\":\"Busca Conta $T\"}" >/dev/null
 act sales save_contact "{\"id\":\"$CON\",\"full_name\":\"Busca Contato $T\"}" >/dev/null
+act inventory save_item "{\"sku\":\"BUSCA-$T\",\"name\":\"Busca Produto $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+ITEM=$(qry inventory stock_list "{\"q\":\"BUSCA-$T\",\"limit\":200}" | jq -r "select(.sku==\"BUSCA-$T\")|.id" | head -1)
 act sales save_product "{\"id\":\"$PRD\",\"code\":\"BUSCA-$T\",\"name\":\"Busca Produto $T\",\"make_policy\":\"resell\",\"list_price_minor\":100}" >/dev/null
 act sales save_quote "{\"id\":\"$QUO\",\"account_id\":\"$ACC\"}" >/dev/null
 QNUM=$(qry sales quotes_list "{\"account_id\":\"$ACC\"}" | jq -r "select(.id==\"$QUO\")|.number")
 [[ -n $QNUM ]] || { echo "FAIL: setup, quote has no number"; exit 1; }
 act billing save_client "{\"id\":\"$CLI\",\"legal_name\":\"Busca Cliente $T\"}" >/dev/null
 act inventory save_supplier "{\"id\":\"$SUP\",\"name\":\"Busca Fornecedor $T\"}" >/dev/null
-act inventory save_item "{\"sku\":\"BUSCA-$T\",\"name\":\"Busca Item $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
-ITEM=$(qry inventory stock_list "{\"q\":\"BUSCA-$T\",\"limit\":200}" | jq -r "select(.sku==\"BUSCA-$T\")|.id" | head -1)
 act production create_work_order "{\"title\":\"Busca OP $T\",\"qty\":1,\"client_ref\":\"$SHP_REF\"}" >/dev/null
 WON=$(qry production work_orders_list "{\"q\":\"Busca OP $T\"}" | jq -r '"\(.id) \(.number)"' | head -1); WO=${WON% *}; WONUM=${WON#* }
 [[ -n $WO && $WONUM != null ]] || { echo "FAIL: setup, work order not created"; exit 1; }
@@ -38,7 +38,7 @@ expect "sales product" "$(one sales "BUSCA-$T" product "$PRD")" "Busca Produto $
 expect "sales quote by number" "$(one sales "$QNUM" quote "$QUO")" "$QNUM"
 expect "billing client" "$(one billing "Busca Cliente $T" client "$CLI")" "Busca Cliente $T"
 expect "inventory supplier" "$(one inventory "Busca Fornecedor $T" supplier "$SUP")" "Busca Fornecedor $T"
-expect "inventory item by sku" "$(one inventory "BUSCA-$T" item "$ITEM")" "Busca Item $T"
+expect "inventory item by sku" "$(one inventory "BUSCA-$T" item "$ITEM")" "Busca Produto $T"
 expect "production work order" "$(one production "Busca OP $T" work_order "$WO")" "$WONUM"
 expect "shipping shipment" "$(one shipping "Busca Remessa $T" shipment "$SHP")" "Busca Remessa $T"
 IN=$(qry inbox search_all '{"q":"a"}') || IN=FAIL

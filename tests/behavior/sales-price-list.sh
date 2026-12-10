@@ -9,6 +9,8 @@ C=$(uuid); L=$(uuid); P1=$(uuid); P2=$(uuid); A1=$(uuid); A2=$(uuid)
 # Categories
 act sales save_category "{\"id\":\"$C\",\"name\":\"Cat $T\"}" >/dev/null
 expect "a category with the same name (any case) is refused" "$(fails sales save_category "{\"id\":\"$(uuid)\",\"name\":\"CAT $T\"}")" "rejected"
+act inventory save_item "{\"sku\":\"PL1-$T\",\"name\":\"Produto A $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+act inventory save_item "{\"sku\":\"PL2-$T\",\"name\":\"Produto B $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
 act sales save_product "{\"id\":\"$P1\",\"code\":\"PL1-$T\",\"name\":\"Produto A $T\",\"list_price_minor\":10000,\"category_id\":\"$C\"}" >/dev/null
 act sales save_product "{\"id\":\"$P2\",\"code\":\"PL2-$T\",\"name\":\"Produto B $T\",\"list_price_minor\":5000}" >/dev/null
 expect "the product list shows its category" "$(qry sales products_list "{\"q\":\"PL1-$T\"}" | jq -r .category_name)" "Cat $T"
