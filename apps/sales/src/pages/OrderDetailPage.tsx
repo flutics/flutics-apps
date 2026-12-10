@@ -3,8 +3,7 @@ import { Alert, Button, Popconfirm, Table, Timeline, Typography, theme } from 'a
 import { CheckOutlined, EditOutlined, RightOutlined } from '@ant-design/icons';
 import { Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange, useRun } from '../flutics-ui';
-import { releaseSourceKey } from '../domain/lineStage';
-import { reserveOrder, shortQtyByLine } from '../domain/reservation';
+import { reserveOrder, shortQtyByLine, waitForReservation } from '../domain/reservation';
 import { LinesTable, type DocLine } from '../components/LinesTable';
 import { OrderPaymentPanel } from '../components/OrderPaymentPanel';
 import { OrderForm } from '../components/orderForms';
@@ -37,7 +36,6 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const currency = String(row.currency ?? 'BRL');
   const status = String(row.status);
   const reservation = String(row.reservation_state);
-  const revision = Number(row.revision || 1);
   const draft = status === 'draft';
   const open = !['delivered', 'closed', 'cancelled'].includes(status);
   const stages = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
@@ -49,20 +47,10 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
     runTask('confirm', async () => {
       await action('confirm_order', { order_id: orderId });
       toast('Pedido confirmado');
-      toast(await reserveOrder(orderId, 1));
+      toast(await waitForReservation(orderId, 'Reserva solicitada'));
     });
-  const reserve = () => runTask('reserve', async () => toast(await reserveOrder(orderId, revision)));
-  const cancel = () =>
-    runTask(
-      'cancel',
-      async () => {
-        if (reservation !== 'none') {
-          await action('inventory.release_order_v1', { sales_order_id: orderId, revision, source_key: releaseSourceKey(orderId, revision, crypto.randomUUID()) });
-        }
-        await action('cancel_order', { order_id: orderId });
-      },
-      'Pedido cancelado',
-    );
+  const reserve = () => runTask('reserve', async () => toast(await reserveOrder(orderId)));
+  const cancel = () => runTask('cancel', async () => action('cancel_order', { order_id: orderId }), 'Pedido cancelado');
 
   return (
     <>

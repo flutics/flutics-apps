@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.4.0
+version: 0.4.1
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -1052,6 +1052,21 @@ subscribes:
     args:
       order_number: "{{data.order_number}}"
       state: "{{data.production}}"
+  - on: sales.work_order_requested.v1
+    action: create_for_line_v1
+    groups: [production]
+    args:
+      title: "{{data.title}}"
+      product: "{{data.product}}"
+      qty: "{{data.qty}}"
+      due_date: "{{data.due_date}}"
+      planned_start: "{{data.planned_start}}"
+      planned_end: "{{data.due_date}}"
+      sales_order_ref: "{{data.order_number}}"
+      sales_order_id: "{{data.order_id}}"
+      sales_order_line_id: "{{data.line_id}}"
+      customer: "{{data.customer}}"
+      client_ref: "{{uuid:event.id}}"
 
 exports:
   - name: apply_order_gate_v1

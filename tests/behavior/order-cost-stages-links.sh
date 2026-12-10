@@ -34,7 +34,7 @@ ostamp() { qry sales order_detail "{\"order_id\":\"$1\"}" | jq -r ".$2 != null";
 
 # 1. cost snapshot at confirm, taken from the item cost; later cost changes leave it alone; backfill fills old rows
 A=$(mk_item CA); set_cost "$A" 1000
-read O1 L1 < <(new_order CA "$A" 2 5000)
+read O1 L1 < <(new_order CA "$A" 10 5000)
 expect "confirm snapshots the item cost on the line" "$(lcost "$O1")" "1000"
 B=$(mk_item CB)
 read O2 L2 < <(new_order CB "$B" 1 3000)
@@ -49,9 +49,12 @@ expect "backfill keeps an existing snapshot" "$(lcost "$O1")" "1000"
 # 2. stage dates are set where each event happens
 expect "confirmed_at set on confirm" "$(ostamp "$O1" confirmed_at)" "true"
 for f in reserved_at shipped_at delivered_at paid_at; do expect "$f empty before its event" "$(ostamp "$O1" $f)" "false"; done
-act sales set_reservation_result "{\"order_id\":\"$O1\",\"reservation_state\":\"partial\"}" >/dev/null
-expect "partial reservation does not set reserved_at" "$(ostamp "$O1" reserved_at)" "false"
-act sales set_reservation_result "{\"order_id\":\"$O1\",\"reservation_state\":\"full\"}" >/dev/null
+# Confirmation asks Inventory to reserve; 8 of 10 units are on hand, so the order stays partially reserved.
+for _ in $(seq 40); do [[ $(qry sales order_detail "{\"order_id\":\"$O1\"}" | jq -r .reservation_state) == "partial" ]] && break; sleep 0.5; done
+expect "a short reservation leaves reserved_at empty" "$(ostamp "$O1" reserved_at)" "false"
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$A\",\"to_location_id\":\"$LOC\",\"qty\":4,\"client_ref\":\"$(uuid)\"}" >/dev/null
+act sales reserve_order "{\"order_id\":\"$O1\"}" >/dev/null
+for _ in $(seq 40); do [[ $(ostamp "$O1" reserved_at) == "true" ]] && break; sleep 0.5; done
 expect "reserved_at set when fully reserved" "$(ostamp "$O1" reserved_at)" "true"
 act sales mark_shipped_v1 "{\"order_id\":\"$O1\"}" >/dev/null
 expect "shipped_at set on ship" "$(ostamp "$O1" shipped_at)" "true"

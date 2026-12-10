@@ -4,7 +4,7 @@ import { Link } from '@flutics/sdk';
 import { useRun } from '../flutics-ui';
 import { reserveOrder } from '../domain/reservation';
 
-type OrderNeedingReservation = { id: string; number: string; account_name: string; revision?: number };
+type OrderNeedingReservation = { id: string; number: string; account_name: string };
 
 export function ReconciliationBanner({ orders }: { orders: OrderNeedingReservation[] }) {
   const { token } = theme.useToken();
@@ -27,7 +27,7 @@ export function ReconciliationBanner({ orders }: { orders: OrderNeedingReservati
                 type="primary"
                 loading={busy === o.id}
                 disabled={!!busy}
-                onClick={() => runTask(o.id, async () => toast(await reserveOrder(o.id, Number(o.revision ?? 1))))}
+                onClick={() => runTask(o.id, async () => toast(await reserveOrder(o.id)))}
               >
                 Reservar agora
               </Button>

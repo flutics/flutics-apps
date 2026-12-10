@@ -71,8 +71,8 @@ wait_paid true
 expect "paid again after a new payment" "$(ov "$O" '.paid')" "true"
 
 # 4. reservation, shipping, delivery
-expect "not reserved yet" "$(ov "$O" '.reserved')" "false"
-act sales set_reservation_result "{\"order_id\":\"$O\",\"reservation_state\":\"full\"}" >/dev/null
+# Confirmation asks Inventory to reserve; the dispatcher applies the result asynchronously.
+for _ in $(seq 40); do [[ $(ov "$O" '.reserved') == "true" ]] && break; sleep 0.5; done
 expect "reserved when fully reserved" "$(ov "$O" '.reserved and .reserved_at != null')" "true"
 act sales mark_shipped_v1 "{\"order_id\":\"$O\"}" >/dev/null
 expect "shipped_at set" "$(ov "$O" '.shipped_at != null')" "true"
