@@ -352,15 +352,15 @@ ${f.workOrders.map((w) => {
   ('Montagem', 'montagem', 'setup', 40, null, 'Setup de gabarito', 4),
   ('Embalagem', 'expedição', 'idle', 90, null, 'Aguardando peças da montagem', 5)
 on conflict (name) where deleted_at is null do nothing;
-insert into {schema}.downtime_events (station_id, cause, started_at, ended_at, note)
-select s.id, v.cause, now() - make_interval(hours => v.h), case when v.mins is null then null else now() - make_interval(hours => v.h) + make_interval(mins => v.mins) end, v.note
+insert into {schema}.downtime_events (client_ref, station_id, cause, started_at, ended_at, note)
+select v.client_ref, s.id, v.cause, now() - make_interval(hours => v.h), case when v.mins is null then null else now() - make_interval(hours => v.h) + make_interval(mins => v.mins) end, v.note
 from (values
-  ('Solda', 'tool_change', 1, null, 'Troca de eletrodo'), ('Corte a laser', 'tool_change', 20, 60, 'Troca de bico de corte'), ('Dobra', 'tool_change', 44, 90, 'Troca de matriz'),
-  ('Montagem', 'material_shortage', 30, 120, 'Falta de parafusos'), ('Embalagem', 'material_shortage', 52, 48, 'Aguardando peças da montagem'),
-  ('Solda', 'corrective_maintenance', 72, 131, 'Reparo da tocha'), ('Banho e pintura', 'setup', 96, 96, 'Troca de cor'), ('Corte a laser', 'quality_adjustment', 120, 54, 'Ajuste de foco')
-) as v(station, cause, h, mins, note)
+  ('seed:downtime-1', 'Solda', 'tool_change', 1, null, 'Troca de eletrodo'), ('seed:downtime-2', 'Corte a laser', 'tool_change', 20, 60, 'Troca de bico de corte'), ('seed:downtime-3', 'Dobra', 'tool_change', 44, 90, 'Troca de matriz'),
+  ('seed:downtime-4', 'Montagem', 'material_shortage', 30, 120, 'Falta de parafusos'), ('seed:downtime-5', 'Embalagem', 'material_shortage', 52, 48, 'Aguardando peças da montagem'),
+  ('seed:downtime-6', 'Solda', 'corrective_maintenance', 72, 131, 'Reparo da tocha'), ('seed:downtime-7', 'Banho e pintura', 'setup', 96, 96, 'Troca de cor'), ('seed:downtime-8', 'Corte a laser', 'quality_adjustment', 120, 54, 'Ajuste de foco')
+) as v(client_ref, station, cause, h, mins, note)
 join {schema}.stations s on s.name = v.station and s.deleted_at is null
-where not exists (select 1 from {schema}.downtime_events d where d.station_id = s.id and d.note = v.note and d.deleted_at is null);`);
+where not exists (select 1 from {schema}.downtime_events d where d.client_ref = v.client_ref and d.deleted_at is null);`);
   o.push(done());
   o.push('return true;');
   return fn('production_seed_demo', o.join('\n'));

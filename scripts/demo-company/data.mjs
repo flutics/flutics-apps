@@ -327,7 +327,7 @@ export const staff = [
   { name: 'Jeferson Rocha', role: 'Montador sênior', dept: 'Produção', status: 'active', hired: -1050, email: 'jeferson.rocha@example.com' },
   { name: 'Aline Barreto', role: 'Montadora', dept: 'Produção', status: 'active', hired: -480, email: 'aline.barreto@example.com' },
   { name: 'Rogério Teles', role: 'Auxiliar de produção', dept: 'Produção', status: 'active', hired: -260, email: 'rogerio.teles@example.com' },
-  { name: 'Patrícia Gomes', role: 'Conferente de expedição', dept: 'Expedição', status: 'active', hired: -710, email: 'patricia.gomes@example.com' },
+  { name: 'Patrícia Gomide', role: 'Conferente de expedição', dept: 'Expedição', status: 'active', hired: -710, email: 'patricia.gomide@example.com' },
   { name: 'Wagner Farias', role: 'Motorista', dept: 'Expedição', status: 'active', hired: -1580, email: 'wagner.farias@example.com' },
   { name: 'Dênis Moura', role: 'Técnico de campo', dept: 'Serviços', status: 'active', hired: -900, email: 'denis.moura@example.com' },
   { name: 'Eduardo Prata', role: 'Técnico de campo', dept: 'Serviços', status: 'active', hired: -540, email: 'eduardo.prata@example.com' },

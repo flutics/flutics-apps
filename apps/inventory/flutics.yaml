@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.4
+version: 0.5.5
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -1125,6 +1125,9 @@ tables:
         v_mat_done numeric(18,4);
         v_take numeric(18,4);
         v_units numeric(18,4);
+        v_mat_per_unit numeric(18,4);
+        v_mat_missing numeric(18,4);
+        v_units_missing numeric(18,4);
         v_processed numeric(18,4);
         begin
         if new.status <> 'done' and new.status is not null then return new; end if;
@@ -1244,18 +1247,19 @@ tables:
         -- each component for the short units, capped by what the line still needs, and never take stock that
         -- another order reserved. Already-assembled units were consumed by their work order, so no double deduction.
         v_processed := v_here;
+        v_units_missing := 0;
         if v_need > 0 then
         v_materials := coalesce(v_line->'materials', '[]'::jsonb);
         if jsonb_typeof(v_materials) = 'array' and jsonb_array_length(v_materials) > 0 then
-        v_processed := v_processed + v_need;
         for v_mat in select * from jsonb_array_elements(v_materials) loop
         v_mat_item := (v_mat->>'item_id')::uuid;
         v_mat_req := (v_mat->>'qty_required')::numeric;
+        v_mat_per_unit := coalesce((v_mat->>'qty_per_unit')::numeric, 0);
         select coalesce(sum(m.qty), 0) into v_mat_done from {schema}.stock_movements m
         where m.sales_order_line_id = v_line_id and m.item_id = v_mat_item
           and m.kind = 'assembly_consume' and m.deleted_at is null;
         v_take := least(
-          {schema}.round_half_even(coalesce((v_mat->>'qty_per_unit')::numeric, 0) * v_need, 4),
+          {schema}.round_half_even(v_mat_per_unit * v_need, 4),
           greatest(0, coalesce(v_mat_req, 0) - v_mat_done));
         if v_take > 0 then
         select coalesce(array_agg(id), '{}') into v_ids from {schema}.reservations
@@ -1282,11 +1286,17 @@ tables:
         update {schema}.stock_balances b set reserved = coalesce((select sum(r.qty) from {schema}.reservations r
           where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active'), 0)
         where b.item_id = v_mat_item and b.lot_key = '';
+        -- Only whole units covered by every component count as issued; short material stays retryable.
+        if v_mat_per_unit > 0 and v_units > 0 then
+        v_mat_missing := ceil(v_units / v_mat_per_unit);
+        v_units_missing := greatest(v_units_missing, v_mat_missing);
+        end if;
         end if;
         end loop;
+        v_processed := v_processed + greatest(0, v_need - least(v_need, v_units_missing));
         end if;
         end if;
-        -- Only units that left stock count as issued: shipped stock and materials consumed for short units.
+        -- Only units that left stock count as issued: shipped stock and fully covered materials.
         if v_processed > 0 then
         insert into {schema}.line_progress (sales_order_line_id, issued_qty) values (v_line_id, v_issued + v_processed)
         on conflict (sales_order_line_id) where deleted_at is null do update

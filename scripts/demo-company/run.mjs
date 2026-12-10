@@ -13,12 +13,26 @@ function flag(name) {
 }
 const workspace = flag('--workspace') || process.env.FLUTICS_WORKSPACE;
 const clearSample = argv.includes('--clear-sample');
+const stopAfter = Number(flag('--stop-after') ?? 0);
 if (!workspace) {
-  console.error('uso: node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample]');
+  console.error('uso: node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample] [--stop-after N]');
   process.exit(2);
 }
 
 const cli = new Cli(workspace);
+if (stopAfter > 0) {
+  // Test hook: stop after N successful actions so the next run has to resume a half-built company.
+  let done = 0;
+  const action = cli.action.bind(cli);
+  cli.action = async (...args) => {
+    const row = await action(...args);
+    if (++done >= stopAfter) {
+      console.error(`[demo] parada de teste depois de ${done} ações`);
+      process.exit(75);
+    }
+    return row;
+  };
+}
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 const day = (n) => dayOffset(today, n);
 const num = (v) => Number(v ?? 0);
@@ -397,7 +411,8 @@ for (const m of d.matters) {
 const mattersAfter = await all('legal', 'matters_list', {});
 const obligationRows = await all('legal', 'obligations_due', { until: day(400) });
 const obligationTitle = new Set(obligationRows.map((r) => r.title));
-const contractIdByTitle = new Map(contractRows.map((r) => [r.title, r.id]));
+// Re-read after create_contract: the ids are server-generated and the obligations need them.
+const contractIdByTitle = new Map((await all('legal', 'contracts_list', { limit: 500 })).map((r) => [r.title, r.id]));
 for (const o of d.obligations) {
   if (obligationTitle.has(o.title)) continue;
   const contract = o.contract ? d.contracts.find((c) => c.key === o.contract) : null;
@@ -626,10 +641,12 @@ for (const o of d.orders) {
       if (wo.stage === 'planejada') { await cli.action('production', 'release_work_order', { id: wo.id }); wo.stage = 'separacao'; }
       if (wo.stage === 'separacao') { await cli.action('production', 'start_work_order', { id: wo.id }); wo.stage = 'producao'; }
       const bom = (lineSku && d.boms[lineSku]) || [];
-      for (const [component, qtyPer] of bom) {
+      for (const [component, qtyPer, scrap] of bom) {
+        // The same scrap allowance Sales reserved in order_line_requirements, so no component reservation is left behind.
         await cli.action('inventory', 'post_movement', {
           kind: 'assembly_consume', item_id: itemId(component), from_location_id: loc('factory'),
-          qty: Math.round(lineQty * qtyPer * 10000) / 10000, sales_order_line_id: makeLine.id,
+          qty: Math.round(lineQty * qtyPer * (1 + (scrap ?? 0) / 100) * 10000) / 10000,
+          sales_order_line_id: makeLine.id,
           client_ref: id(`consume:${o.n}:${makeLine.line_no}:${component}`),
         }, { idem: true });
       }
@@ -784,7 +801,8 @@ async function receiveDraft(name, fraction) {
   const draft = draftFor(name);
   if (!draft) return;
   const current = drafts.find((x) => x.id === draft.id);
-  if (!current || !['approved', 'sent'].includes(current.status)) return;
+  // A resumed run may find a draft half received; the absolute target below finishes it without over-receiving.
+  if (!current || !['approved', 'sent', 'partially_received'].includes(current.status)) return;
   const lines = await draftLines(current);
   for (const l of lines) {
     // Absolute target, so a resumed run never receives the rest of a half-received line.
