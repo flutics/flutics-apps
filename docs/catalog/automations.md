@@ -43,14 +43,14 @@ flowchart LR
 | `inventory.order_reserved.v1` | Inventory | Sales `apply_reservation_v1` | Sets the order to full, partial or pending (when a full reservation is required). |
 | `sales.order_cancelled.v1` | Sales | Inventory `release_order_v1` | Releases the cancelled order's reservations. |
 | `sales.work_order_requested.v1` | Sales | Production `create_for_line_v1` | Creates one work order per produced line. |
-| `sales.delivery_recorded.v1` | Sales | Inventory `issue_for_delivery_v1` | Ships the delivered quantity and consumes the line's reservations. |
+| `sales.delivery_recorded.v1` | Sales | Inventory `issue_for_delivery_v1` | Ships the delivered quantity and consumes the line's reservations; a line delivered in full releases the component reservations still active on it. |
 | `shipping.shipment_dispatched.v1` | Shipping | Sales `apply_shipment_v1` | Moves the order to in_fulfillment or shipped, following what the dispatch covers. |
 | `shipping.shipment_delivered.v1` | Shipping | Sales `apply_shipment_v1` | Records the shipment's deliveries; the order follows to delivered. |
 | `billing.order_payment_changed.v1` | Billing | Sales `set_order_payment_v1` | Stores the order's paid total. |
 | `sales.product_needs_item.v1` | Sales | Inventory `ensure_item_v1` | Creates the Inventory item for a product that has none. |
 | `sales.order_gate_changed.v1` | Sales | Production, Shipping `apply_order_gate_v1` | Holds or releases the order's production and shipments. |
 
-Events are at least once per correlation id (the order id), so a retry never moves a reservation or a shipment twice in the other direction.
+Events are at least once per correlation id (the order id; the two shipping events use the order number), so a retry never moves a reservation or a shipment twice in the other direction.
 
 ## Map
 

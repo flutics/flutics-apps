@@ -929,6 +929,10 @@ tables:
                 raise exception 'Item do Estoque não encontrado.';
               end if;
             else
+              if tg_op = 'INSERT' and exists (select 1 from {schema}.products p
+                   where p.deleted_at is null and p.code = v_sku and p.id is distinct from new.id) then
+                raise exception 'Este item do Estoque já está vinculado a outro produto.';
+              end if;
               if not exists (select 1 from {schema}.products p where p.deleted_at is null and p.id is distinct from new.id and p.code = v_sku) then
                 new.code := v_sku;
               end if;
@@ -3653,7 +3657,8 @@ actions:
                    'source_key', 'dlv:' || d.order_line_id::text || ':' || d.id::text,
                    'payload', jsonb_build_array(jsonb_build_object(
                      'sales_order_line_id', d.order_line_id, 'item_id', p.inventory_item_id,
-                     'order_number', o.number, 'qty', d.qty))) as data
+                     'order_number', o.number, 'qty', d.qty,
+                     'line_done', coalesce(l.delivered_qty, 0) >= l.qty))) as data
           from deliveries d
           join sales_order_lines l on l.id = d.order_line_id
           join sales_orders o on o.id = l.order_id
@@ -3694,7 +3699,8 @@ actions:
                    'source_key', 'dlv:' || d.order_line_id::text || ':' || d.id::text,
                    'payload', jsonb_build_array(jsonb_build_object(
                      'sales_order_line_id', d.order_line_id, 'item_id', p.inventory_item_id,
-                     'order_number', o.number, 'qty', d.qty))) as data
+                     'order_number', o.number, 'qty', d.qty,
+                     'line_done', coalesce(l.delivered_qty, 0) >= l.qty))) as data
           from deliveries d
           join sales_order_lines l on l.id = d.order_line_id
           join sales_orders o on o.id = l.order_id
@@ -3895,10 +3901,10 @@ actions:
         required: [product_id]
         sql: |
           select p.id::text as subject, p.id::text as correlation_id,
-                 'product-needs-item:' || p.id::text as dedupe_key,
+                 'product-needs-item:' || p.id::text || ':' || replace(gen_random_uuid()::text, '-', '') as dedupe_key,
                  jsonb_build_object('product_id', p.id, 'code', p.code, 'name', p.name, 'uom', p.uom) as data
           from products p
-          where p.deleted_at is null and p.inventory_item_id is null
+          where p.deleted_at is null and p.inventory_item_id is null and length(p.code) <= 40
           order by p.id
           limit 100
     rate_limit: 30/min
@@ -4163,6 +4169,9 @@ actions:
       order_id: { type: uuid, required: true, description: Id do pedido. }
       short: { type: number, required: true, description: "Quantidade total que faltou, em unidades dos itens." }
     assertions:
+      - id: allowed
+        sql: "select has_group('sales') or has_group('sales-manager')"
+        error: { code: FORBIDDEN, message: Sem permissão para registrar a reserva do pedido. }
       - id: applied
         sql: "select sales_apply_reservation(:order_id, :short)"
         error: { code: RESERVATION_NOT_APPLIED, message: Não foi possível registrar a reserva do pedido. }
@@ -4189,7 +4198,8 @@ actions:
                    'source_key', 'dlv:' || d.order_line_id::text || ':' || d.id::text,
                    'payload', jsonb_build_array(jsonb_build_object(
                      'sales_order_line_id', d.order_line_id, 'item_id', p.inventory_item_id,
-                     'order_number', o.number, 'qty', d.qty))) as data
+                     'order_number', o.number, 'qty', d.qty,
+                     'line_done', coalesce(l.delivered_qty, 0) >= l.qty))) as data
           from deliveries d
           join sales_order_lines l on l.id = d.order_line_id
           join sales_orders o on o.id = l.order_id
