@@ -1,0 +1,68 @@
+# Helioforma demo company
+
+Builds a fictional Brazilian maker of artificial tanning equipment (cabines horizontais,
+verticais e unidades faciais) with about six months of history, only through app actions.
+
+```
+node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample]
+node scripts/demo-company/check.mjs --workspace <slug>
+node scripts/demo-company/counts.mjs --workspace <slug>
+```
+
+The driver uses `FLUTICS_CLI` (default `flutics`), the existing CLI session and
+`FLUTICS_TOKEN`. If the short-lived password session expires and `FLUTICS_URL`,
+`FLUTICS_EMAIL` and `FLUTICS_PASSWORD_FILE` are set, it logs in again with the password on
+stdin and retries. Never put credentials in this folder.
+
+## What it creates
+
+- 2 warehouses and 41 SKUs: 8 make-to-order machines with BOMs, 22 components/packaging,
+  and 11 resale or service items.
+- 8 suppliers with supplier items, prices, lead times and preferred suppliers; purchase
+  drafts in draft/approved/partially received/received/cancelled states.
+- 30 companies and 60 contacts, leads, activities (done, due and overdue), opportunities at
+  every pipeline stage (won and lost with a reason) and quotes in draft/sent/accepted/
+  declined/expired states.
+- 6 campaigns with one channel-metric row per day for 180 days.
+- 35 orders covering draft, cancelled, confirmed, in fulfillment, shipped, delivered and
+  closed; equipment sales with down payments/installments, payment gates, recurring lamp
+  and parts reorders, work orders, shipments, invoices and supplier bills.
+- 15 staff, time off, candidates, legal contracts with obligations and two matters.
+- Every Command Center area (`area_health`) has active, overdue and due-soon items, and
+  `order_pipeline` has orders at every stage.
+
+## Idempotency
+
+Creates use a UUID derived from a stable key (`id` or `client_ref`), never from a date.
+Actions without an id are looked up by their natural key (SKU, e-mail, title, document,
+person + kind) before writing. Transitions read the current state first. A rerun on the
+same day, after a crash midway or on a later day adds no duplicate rows. Daily metrics are
+keyed by calendar day and channel, so a later day only appends the new day.
+
+## `--clear-sample`
+
+Calls the built-in sample clear action of all eight apps: shipping, production, sales,
+inventory, billing, marketing, legal and people. Each clear removes only its fixture rows
+(fixture ids / fixture client refs); rows people or this demo created are left alone. It
+also sets `demo_mode=false` so the apps do not reseed. Without the flag the script deletes
+nothing.
+
+The clear actions live in the apps and require `ops-admin`. Sales/inventory/billing use their
+existing `clear_sample_data` / `clear_sample`; the other five gained `clear_sample_data`.
+
+## Required groups
+
+Run as a member of `ops-admin` plus the functional groups because some actions declare a
+narrower `require`. On a fresh local server the `DEMO=1` mode of `scripts/fresh-install.sh`
+seeds every group referenced by the manifests (`ops-admin`, `sales`, `sales-manager`,
+`finance`, `purchasing`, `purchasing-lead`, `warehouse`, `production`, `shipping`,
+`marketing`, `legal`, `people` and the read-only groups).
+
+## Known limit: timestamps
+
+App actions cannot set `created_at`, and backdating is not a feature of the apps. The
+six-month story lives in business dates: order promised dates, invoice due dates and paid
+dates, delivery dates (`mark_line_delivered_v1`), contract/obligation due dates, campaign
+and work-order due dates and purchase forecasts. Some header timestamps are stamped when
+the action runs (invoice `issued_at`, shipment `delivered_at`), so a few operational
+timestamps look like today even when the business date is months old.

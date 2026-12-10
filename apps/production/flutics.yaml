@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.4.1
+version: 0.4.2
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -126,6 +126,23 @@ tables:
           if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.production_seed_demo();
         end; $auto$;
+      - |
+        create or replace function {schema}.production_clear_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        declare v_ids uuid[] := array['6d4f0000-0000-4000-8000-000000000001','6d4f0000-0000-4000-8000-000000000002','6d4f0000-0000-4000-8000-000000000003','6d4f0000-0000-4000-8000-000000000004','6d4f0000-0000-4000-8000-000000000005','6d4f0000-0000-4000-8000-000000000006','6d4f0000-0000-4000-8000-000000000007','6d4f0000-0000-4000-8000-000000000008','6d4f0000-0000-4000-8000-000000000009','6d4f0000-0000-4000-8000-000000000010','6d4f0000-0000-4000-8000-000000000011','6d4f0000-0000-4000-8000-000000000012','6d4f0000-0000-4000-8000-000000000013','6d4f0000-0000-4000-8000-000000000014']::uuid[];
+        begin
+          -- Fixture rows only: demo work orders, their time/events, and the demo downtime notes.
+          -- Stations and resources stay: real work orders point at them.
+          delete from {schema}.work_order_time where deleted_at is null and work_order_id = any(v_ids);
+          delete from {schema}.work_orders_events where deleted_at is null and work_order_id = any(v_ids);
+          delete from {schema}.work_orders where deleted_at is null and id = any(v_ids);
+          delete from {schema}.downtime_events d where d.deleted_at is null
+            and d.note in ('Troca de eletrodo','Troca de bico de corte','Troca de matriz','Falta de parafusos','Aguardando peças da montagem','Reparo da tocha','Troca de cor','Ajuste de foco')
+            and d.created_at <= coalesce((select max(w.created_at) from {schema}.work_orders w where w.client_ref = any(v_ids) and w.deleted_at is null), 'epoch');
+          insert into {schema}.settings (singleton, demo_mode) values ('main', false)
+          on conflict (singleton) where deleted_at is null do update set demo_mode = false;
+          return true;
+        end; $clear$;
     rls:
       select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
       insert: "has_group('ops-admin')"
@@ -767,6 +784,17 @@ actions:
       - id: seed_ok
         sql: "select production_seed_demo()"
         error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
+
+  - id: clear_sample_data
+    description: Remove os dados de demonstração criados pelo seed, sem tocar no que as pessoas criaram.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    assertions:
+      - id: clear_ok
+        sql: "select production_clear_sample()"
+        error: { code: CLEAR_FAILED, message: Falha ao limpar dados de demonstração. }
     rate_limit: 5/min
 
   - id: save_layout

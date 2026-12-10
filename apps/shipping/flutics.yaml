@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.3.1
+version: 0.3.2
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -144,6 +144,21 @@ tables:
           if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.shipping_seed_demo();
         end; $auto$;
+      - |
+        create or replace function {schema}.shipping_clear_sample() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
+        declare v_ids uuid[] := array['7e4a0000-0000-4000-8000-000000000001','7e4a0000-0000-4000-8000-000000000002','7e4a0000-0000-4000-8000-000000000003','7e4a0000-0000-4000-8000-000000000004','7e4a0000-0000-4000-8000-000000000005','7e4a0000-0000-4000-8000-000000000006']::uuid[];
+        begin
+          -- Fixture rows only: demo shipments and their lines, events and tracking.
+          -- Carriers and stages stay: real shipments point at them.
+          delete from {schema}.tracking_events where deleted_at is null and shipment_id = any(v_ids);
+          delete from {schema}.shipment_lines where deleted_at is null and shipment_id = any(v_ids);
+          delete from {schema}.shipments_events where deleted_at is null and shipment_id = any(v_ids);
+          delete from {schema}.shipments where deleted_at is null and id = any(v_ids);
+          insert into {schema}.settings (singleton, demo_mode) values ('main', false)
+          on conflict (singleton) where deleted_at is null do update set demo_mode = false;
+          return true;
+        end; $clear$;
     rls:
       select: "has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
       insert: "has_group('ops-admin')"
@@ -616,6 +631,17 @@ actions:
       - id: seed_ok
         sql: "select shipping_seed_demo()"
         error: { code: SEED_FAILED, message: Falha ao carregar dados de demonstração. }
+    rate_limit: 5/min
+
+  - id: clear_sample_data
+    description: Remove os dados de demonstração criados pelo seed, sem tocar no que as pessoas criaram.
+    kind: transaction
+    require: ops-admin
+    args: {}
+    assertions:
+      - id: clear_ok
+        sql: "select shipping_clear_sample()"
+        error: { code: CLEAR_FAILED, message: Falha ao limpar dados de demonstração. }
     rate_limit: 5/min
 
   - id: save_layout

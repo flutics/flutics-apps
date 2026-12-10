@@ -1,0 +1,820 @@
+#!/usr/bin/env node
+// Builds the Helioforma demo company through app actions only. Safe to run again:
+// every create uses a stable id/client_ref or a natural-key lookup, and every
+// transition checks the current state first.
+import { Cli, uid, mapPool, dayOffset, sleep } from './lib.mjs';
+import * as d from './data.mjs';
+
+const argv = process.argv.slice(2);
+function flag(name) {
+  const i = argv.indexOf(name);
+  if (i < 0) return undefined;
+  return argv[i + 1];
+}
+const workspace = flag('--workspace') || process.env.FLUTICS_WORKSPACE;
+const clearSample = argv.includes('--clear-sample');
+if (!workspace) {
+  console.error('uso: node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample]');
+  process.exit(2);
+}
+
+const cli = new Cli(workspace);
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const day = (n) => dayOffset(today, n);
+const num = (v) => Number(v ?? 0);
+const id = (key) => uid(`helioforma:${key}`);
+const log = (msg) => console.log(`[demo] ${msg}`);
+
+async function waitFor(label, fn, ok, timeoutMs = 45000) {
+  const start = Date.now();
+  let last;
+  while (Date.now() - start < timeoutMs) {
+    last = await fn();
+    if (ok(last)) return last;
+    await sleep(700);
+  }
+  throw new Error(`Tempo esgotado esperando ${label} (último estado: ${JSON.stringify(last)})`);
+}
+
+async function all(app, qid, args = {}) {
+  return cli.query(app, qid, args);
+}
+
+function byKey(rows, fn) {
+  const m = new Map();
+  for (const r of rows) m.set(fn(r), r);
+  return m;
+}
+const skuByName = new Map(d.items.map((it) => [it.name, it.sku]));
+
+// ---------------------------------------------------------------- clear sample
+if (clearSample) {
+  const apps = [
+    ['shipping', 'clear_sample_data'],
+    ['production', 'clear_sample_data'],
+    ['sales', 'clear_sample_data'],
+    ['inventory', 'clear_sample_data'],
+    ['billing', 'clear_sample'],
+    ['marketing', 'clear_sample_data'],
+    ['legal', 'clear_sample_data'],
+    ['people', 'clear_sample_data'],
+  ];
+  for (const [app, action] of apps) {
+    log(`limpando dados de exemplo de ${app}`);
+    await cli.action(app, action, {});
+  }
+}
+
+// ---------------------------------------------------------------- company settings
+log('configurando a empresa');
+await cli.action('billing', 'save_settings', {
+  singleton: 'main', legal_name: d.company.legalName, trade_name: d.company.tradeName,
+  country: 'BR', currency: 'BRL', locale: 'pt-BR', timezone: 'America/Sao_Paulo', tax_id_label: 'CNPJ',
+});
+await cli.action('sales', 'save_settings', {
+  currency: 'BRL', locale: 'pt-BR', timezone: 'America/Sao_Paulo', quote_validity_days: 15, require_full_reservation: false,
+});
+await cli.action('inventory', 'save_settings', {
+  currency: 'BRL', locale: 'pt-BR', auto_draft_on_alert: true,
+});
+
+// ---------------------------------------------------------------- warehouses
+log('locais de estoque');
+let locations = byKey(await all('inventory', 'locations_list'), (r) => r.code);
+for (const l of d.locations) {
+  if (locations.has(l.code)) continue;
+  await cli.action('inventory', 'save_location', { code: l.code, name: l.name, kind: l.kind, reservable: l.reservable, sort: l.sort });
+}
+locations = byKey(await all('inventory', 'locations_list'), (r) => r.code);
+const loc = (key) => locations.get(d.locations.find((l) => l.key === key).code)?.id;
+
+// ---------------------------------------------------------------- suppliers
+log('fornecedores');
+const supplierRows = await all('inventory', 'suppliers_list');
+const supplierIds = new Set(supplierRows.map((r) => r.id));
+const supplierId = (key) => id(`supplier:${key}`);
+for (const s of d.suppliers) {
+  if (supplierIds.has(supplierId(s.key))) continue;
+  await cli.action('inventory', 'save_supplier', {
+    id: id(`supplier:${s.key}`), name: s.name, trade_name: s.trade, category: s.category,
+    city: s.city, email: s.email, status: 'active',
+  });
+}
+
+// ---------------------------------------------------------------- items
+log('itens de estoque (SKUs)');
+let stockRows = await cli.queryAll('inventory', 'stock_list', {});
+let stockBySku = byKey(stockRows, (r) => r.sku);
+for (const it of d.items) {
+  if (stockBySku.has(it.sku)) continue;
+  await cli.action('inventory', 'save_item', {
+    sku: it.sku, name: it.name, kind: it.kind, uom: it.uom, category: it.category,
+    min_qty: it.min, reorder_qty: it.reorder,
+  });
+}
+stockRows = await cli.queryAll('inventory', 'stock_list', {});
+stockBySku = byKey(stockRows, (r) => r.sku);
+const itemId = (sku) => stockBySku.get(sku)?.id;
+
+// supplier items, prices, lead times and the preferred supplier of each mapped item
+log('itens de fornecedor, preços e prazos');
+const supplierItemRows = new Map();
+for (const s of d.suppliers) supplierItemRows.set(s.key, await all('inventory', 'supplier_items_list', { supplier_id: supplierId(s.key) }));
+for (const s of d.suppliers) {
+  const mine = d.items.filter((it) => it.supplier === s.key);
+  const rows = supplierItemRows.get(s.key);
+  for (const it of mine) {
+    const known = rows.find((r) => r.item_id === itemId(it.sku));
+    if (known?.preferred) continue;
+    await cli.action('inventory', 'save_supplier_item', {
+      supplier_id: supplierId(s.key), item_id: itemId(it.sku), supplier_sku: `${s.trade.slice(0, 3).toUpperCase()}-${it.sku}`,
+      price_minor: it.cost, moq: it.uom === 'kg' ? 100 : 10, pack_qty: it.uom === 'kg' ? 100 : 5,
+      lead_time_days: s.lead, preferred: true,
+    });
+  }
+}
+// Re-read after the upserts so the first run also links the preferred supplier.
+for (const s of d.suppliers) supplierItemRows.set(s.key, await all('inventory', 'supplier_items_list', { supplier_id: supplierId(s.key) }));
+for (const s of d.suppliers) {
+  const rows = supplierItemRows.get(s.key) ?? [];
+  for (const it of d.items.filter((x) => x.supplier === s.key)) {
+    const row = rows.find((r) => r.item_id === itemId(it.sku));
+    if (row) await cli.action('inventory', 'set_preferred_supplier', { item_id: itemId(it.sku), supplier_item_id: row.id });
+  }
+}
+for (const s of d.suppliers) {
+  await cli.action('inventory', 'save_supplier_contact', {
+    id: id(`supplier-contact:${s.key}`), supplier_id: supplierId(s.key), full_name: s.contact[0],
+    email: s.contact[1], receives_drafts: true,
+  });
+}
+
+// opening balances (client_ref makes a second run a harmless duplicate)
+log('saldos iniciais de estoque');
+for (const it of d.items.filter((x) => x.stock > 0)) {
+  const row = stockBySku.get(it.sku);
+  if (!row) throw new Error(`item não encontrado depois de criar: ${it.sku}`);
+  if (num(row.on_hand) > 0) continue;
+  await cli.action('inventory', 'post_movement', {
+    kind: 'receipt', item_id: row.id, to_location_id: loc(it.loc), qty: it.stock,
+    unit_cost_minor: it.cost, reason: 'Saldo inicial de implantação', client_ref: id(`receipt:${it.sku}`),
+  }, { idem: true });
+}
+stockRows = await cli.queryAll('inventory', 'stock_list', {});
+stockBySku = byKey(stockRows, (r) => r.sku);
+
+// ---------------------------------------------------------------- catalog and BOM
+log('catálogo comercial e listas de materiais');
+const familyOf = (it) => it.category;
+const productRows = await all('sales', 'products_list', { limit: 200 });
+const productIds = new Set(productRows.map((r) => r.id));
+for (const it of d.items) {
+  if (productIds.has(id(`product:${it.sku}`))) continue;
+  await cli.action('sales', 'save_product', {
+    id: id(`product:${it.sku}`), code: it.sku, name: it.name, family: familyOf(it),
+    make_policy: it.policy, inventory_item_id: itemId(it.sku), stocked: it.policy !== 'make',
+    uom: it.uom, list_price_minor: it.price, lead_time_days: it.policy === 'make' ? 45 : 10,
+    bom_revision: 1, status: 'active',
+  });
+}
+for (const [machine, lines] of Object.entries(d.boms)) {
+  const existingBom = await all('sales', 'product_bom_list', { product_id: id(`product:${machine}`) });
+  const known = new Set(existingBom.map((b) => b.component_item_id));
+  for (const [component, qtyPer, scrap] of lines) {
+    if (known.has(itemId(component))) continue;
+    await cli.action('sales', 'save_bom_line', {
+      id: id(`bom:${machine}:${component}`), product_id: id(`product:${machine}`),
+      component_item_id: itemId(component), qty_per: qtyPer, uom: d.itemBySku[component].uom,
+      scrap_pct: scrap, revision: 1,
+    });
+  }
+}
+
+log('listas de preços');
+for (const pl of d.priceLists) {
+  await cli.action('sales', 'save_price_list', { id: id(`pricelist:${pl.key}`), name: pl.name, status: pl.status });
+  const skus = pl.key === 'revenda'
+    ? [...Object.keys(d.boms), ...d.items.filter((i) => i.policy === 'resell').map((i) => i.sku)]
+    : Object.keys(d.boms);
+  const existingPrices = await all('sales', 'price_list_items', { price_list_id: id(`pricelist:${pl.key}`) });
+  const priced = new Set(existingPrices.map((r) => r.product_id));
+  for (const sku of skus) {
+    const item = d.itemBySku[sku];
+    if (priced.has(id(`product:${sku}`))) continue;
+    await cli.action('sales', 'save_price_list_item', {
+      id: id(`pricelist-item:${pl.key}:${sku}`), price_list_id: id(`pricelist:${pl.key}`),
+      product_id: id(`product:${sku}`),
+      unit_price_minor: Math.round(item.price * (10000 - pl.discountBp) / 10000),
+    });
+  }
+}
+
+log('condições de pagamento');
+const termIds = new Set((await all('sales', 'payment_terms_list')).map((r) => r.id));
+for (const t of d.paymentTerms) {
+  if (termIds.has(id(`term:${t.key}`))) continue;
+  await cli.action('sales', 'save_payment_term', {
+    id: id(`term:${t.key}`), name: t.name, installments: t.installments,
+  });
+}
+
+// ---------------------------------------------------------------- accounts, contacts, addresses
+log('empresas e contatos');
+const accountIds = new Set((await all('sales', 'accounts_list', { limit: 200 })).map((r) => r.id));
+for (const a of d.accounts) {
+  if (accountIds.has(id(`account:${a.key}`))) continue;
+  const n = d.accounts.indexOf(a) + 1;
+  const cnpj = `${String(10 + n).padStart(2, '0')}.${String(345 + n).padStart(3, '0')}.678/0001-${String(10 + n).padStart(2, '0')}`;
+  const pl = d.priceLists.find((p) => p.key === a.priceList);
+  await cli.action('sales', 'save_account', {
+    id: id(`account:${a.key}`), kind: 'company', legal_name: a.legal, trade_name: a.trade,
+    tax_id_type: 'cnpj', tax_id: cnpj, segment: a.segment, status: a.status,
+    payment_terms: d.paymentTerms.find((t) => t.key === a.terms)?.name, payment_term_id: id(`term:${a.terms}`),
+    price_list_id: id(`pricelist:${pl.key}`),
+  });
+}
+const contactIds = new Set((await all('sales', 'contacts_list', { limit: 200 })).map((r) => r.id));
+const linkIds = new Set((await all('sales', 'account_contacts')).map((r) => r.id));
+for (const c of d.contacts) {
+  if (!contactIds.has(id(`contact:${c.key}`))) {
+    await cli.action('sales', 'save_contact', {
+    id: id(`contact:${c.key}`), full_name: c.fullName, email: c.email, phone: c.phone,
+      job_title: c.jobTitle, instagram_handle: c.instagram || undefined, whatsapp: c.phone,
+    });
+  }
+  if (!linkIds.has(id(`link:${c.key}`))) {
+    await cli.action('sales', 'link_contact', {
+      id: id(`link:${c.key}`), account_id: id(`account:${c.account}`), contact_id: id(`contact:${c.key}`),
+      role: c.role, is_primary: c.primary,
+    }, { idem: true });
+  }
+}
+for (const a of d.accounts) {
+  await cli.action('sales', 'save_address', {
+    id: id(`address:${a.key}`), account_id: id(`account:${a.key}`), kind: 'shipping',
+    line1: a.street, city: a.city, region: a.uf, postal_code: a.cep, country: 'BR', is_default: true,
+  });
+}
+
+// Billing mirrors every sales account as a client.
+log('clientes de faturamento');
+const billingClients = new Set((await all('billing', 'clients_list')).map((r) => r.sales_account_id));
+for (const a of d.accounts) {
+  if (billingClients.has(id(`account:${a.key}`))) continue;
+  await cli.action('billing', 'import_client_from_sales', { sales_account_id: id(`account:${a.key}`) }, { idem: true });
+}
+
+// ---------------------------------------------------------------- CRM
+log('leads');
+const existingLeads = byKey(await all('sales', 'leads_list', { limit: 500 }), (r) => r.company);
+for (const l of d.leads) {
+  await cli.action('sales', 'save_lead', {
+    id: id(`lead:${l.key}`), company: l.company, contact_name: l.contact, contact_role: l.role,
+    email: l.email, phone: l.phone, source: l.source, interest: l.interest,
+    est_value_minor: l.value, score: l.score, next_step: l.next,
+  }, { idem: true });
+  const current = existingLeads.get(l.company);
+  if ((current?.status ?? 'new') !== l.status) {
+    await cli.action('sales', 'set_lead_status', { id: id(`lead:${l.key}`), status: l.status, next_step: l.next });
+  }
+}
+
+log('oportunidades');
+for (const o of d.opportunities) {
+  await cli.action('sales', 'save_opportunity', {
+    id: id(`opp:${o.key}`), title: o.title, account_id: id(`account:${o.account}`),
+    contact_id: id(`contact:${o.account}-0`), stage: o.stage === 'lost' ? 'lead' : o.stage,
+    value_minor: o.value, expected_close: day(o.close), probability: o.probability, source: o.source,
+  });
+  if (o.stage === 'lost') {
+    await cli.action('sales', 'move_opportunity', { id: id(`opp:${o.key}`), stage: 'lost', lost_reason: o.lost });
+  }
+}
+
+log('orçamentos');
+const existingQuotes = byKey(await all('sales', 'quotes_list', { limit: 200 }), (r) => r.id);
+for (const q of d.quotes) {
+  const quoteId = id(`quote:${q.key}`);
+  const exists = existingQuotes.has(quoteId);
+  if (!exists) {
+    await cli.action('sales', 'save_quote', {
+      id: quoteId, account_id: id(`account:${q.account}`), contact_id: id(`contact:${q.account}-0`),
+      opportunity_id: q.opportunity ? id(`opp:${q.opportunity}`) : undefined,
+      valid_until: day(q.validDays), currency: 'BRL', notes: q.notes, client_ref: id(`quote-ref:${q.key}`),
+    });
+    let lineNo = 1;
+    for (const [sku, qty, disc] of q.lines) {
+      await cli.action('sales', 'save_quote_line', {
+        id: id(`quote-line:${q.key}:${lineNo}`), quote_id: quoteId, line_no: lineNo,
+        product_id: id(`product:${sku}`), qty, unit_price_minor: d.itemBySku[sku].price,
+        discount_bp: disc, uom: d.itemBySku[sku].uom,
+      });
+      lineNo++;
+    }
+  }
+  const current = exists ? existingQuotes.get(quoteId) : (await all('sales', 'quote_detail', { quote_id: quoteId }))[0];
+  const status = current?.status;
+  if (exists && status === 'draft') {
+    const have = new Set((await all('sales', 'quote_lines_list', { quote_id: quoteId })).map((l) => l.line_no));
+    for (let i = 0; i < q.lines.length; i++) {
+      if (have.has(i + 1)) continue;
+      const [sku, qty, disc] = q.lines[i];
+      await cli.action('sales', 'save_quote_line', {
+        id: id(`quote-line:${q.key}:${i + 1}`), quote_id: quoteId, line_no: i + 1,
+        product_id: id(`product:${sku}`), qty, unit_price_minor: d.itemBySku[sku].price,
+        discount_bp: disc, uom: d.itemBySku[sku].uom,
+      });
+    }
+  }
+  if (q.status === 'sent' && status === 'draft') {
+    await cli.action('sales', 'send_quote', { quote_id: quoteId, valid_until: day(q.validDays) });
+  }
+  if (q.status === 'accepted') {
+    if (status === 'draft') await cli.action('sales', 'send_quote', { quote_id: quoteId });
+    if ((await all('sales', 'quote_detail', { quote_id: quoteId }))[0]?.status === 'sent') {
+      await cli.action('sales', 'accept_quote', { quote_id: quoteId, client_ref: id(`quote-order:${q.key}`) });
+    }
+  }
+  if (q.status === 'declined') {
+    const nowStatus = (await all('sales', 'quote_detail', { quote_id: quoteId }))[0]?.status;
+    if (nowStatus === 'draft') await cli.action('sales', 'send_quote', { quote_id: quoteId });
+    if (nowStatus === 'draft' || nowStatus === 'sent') await cli.action('sales', 'decline_quote', { quote_id: quoteId });
+  }
+}
+
+// ---------------------------------------------------------------- campaigns and daily metrics
+log('campanhas e métricas de canal');
+let campaignRows = await all('marketing', 'campaigns_list', { limit: 500 });
+let campaignByTitle = byKey(campaignRows, (r) => r.title);
+for (const c of d.campaigns) {
+  if (!campaignByTitle.has(c.title)) {
+    await cli.action('marketing', 'create_campaign', {
+      title: c.title, stage: c.stage, due_date: day(c.due), amount_minor: c.amount,
+      flag: c.amount >= 3000000 ? 'high' : 'normal', channel: c.channel,
+      start_date: day(c.start), end_date: day(c.end), client_ref: id(`campaign:${c.key}`),
+    }, { idem: true });
+  }
+}
+campaignRows = await all('marketing', 'campaigns_list', { limit: 500 });
+campaignByTitle = byKey(campaignRows, (r) => r.title);
+const campaignId = (key) => campaignByTitle.get(d.campaigns.find((c) => c.key === key)?.title)?.id;
+const metrics = await all('marketing', 'channel_metrics_list', { from: day(-179), to: day(0), limit: 4000 });
+const seenMetric = new Set(metrics.map((m) => `${m.day}|${m.channel}`));
+const missing = d.channelDays(today).filter((m) => !seenMetric.has(`${day(m.day)}|${m.channel}`));
+if (missing.length) {
+  log(`gravando ${missing.length} dias de métricas de canal`);
+  await mapPool(missing, async (m) => {
+    await cli.action('marketing', 'record_channel_metrics', {
+      day: day(m.day), channel: m.channel, campaign_id: campaignId(m.campaign),
+      spend_minor: m.spend_minor, impressions: m.impressions, clicks: m.clicks, leads: m.leads, orders: m.orders,
+    });
+  }, 4);
+}
+
+// ---------------------------------------------------------------- legal
+log('contratos, processos e obrigações');
+const contractRows = await all('legal', 'contracts_list', { limit: 500 });
+const contractTitle = new Set(contractRows.map((r) => r.title));
+for (const c of d.contracts) {
+  if (contractTitle.has(c.title)) continue;
+  await cli.action('legal', 'create_contract', {
+    title: c.title, stage: c.stage, due_date: day(c.due), amount_minor: c.amount,
+    counterparty: c.counterparty, kind: c.kind, start_date: c.start == null ? undefined : day(c.start),
+    end_date: c.end == null ? undefined : day(c.end), auto_renew: c.renew, notice_days: c.notice,
+    risk: c.risk, client_ref: id(`contract:${c.key}`),
+  }, { idem: true });
+}
+const matterRows = await all('legal', 'matters_list', {});
+const matterNumber = new Set(matterRows.map((r) => r.number));
+for (const m of d.matters) {
+  if (matterNumber.has(m.number)) continue;
+  await cli.action('legal', 'create_matter', {
+    title: m.title, number: m.number, court: m.court, status: m.status,
+    next_hearing: m.hearing == null ? undefined : day(m.hearing), exposure_minor: m.exposure,
+  });
+}
+const mattersAfter = await all('legal', 'matters_list', {});
+const obligationRows = await all('legal', 'obligations_due', { until: day(400) });
+const obligationTitle = new Set(obligationRows.map((r) => r.title));
+const contractIdByTitle = new Map(contractRows.map((r) => [r.title, r.id]));
+for (const o of d.obligations) {
+  if (obligationTitle.has(o.title)) continue;
+  const contract = o.contract ? d.contracts.find((c) => c.key === o.contract) : null;
+  await cli.action('legal', 'add_obligation', {
+    title: o.title, due_date: day(o.due),
+    contract_id: contract ? contractIdByTitle.get(contract.title) : undefined,
+    matter_id: o.matter ? mattersAfter.find((r) => r.number === o.matter)?.id : undefined,
+  });
+}
+
+// ---------------------------------------------------------------- people
+log('equipe, férias e candidatos');
+const peopleRows = await all('people', 'people_list', { limit: 500 });
+const peopleByName = byKey(peopleRows, (r) => r.full_name);
+for (const p of d.staff) {
+  if (peopleByName.has(p.name)) continue;
+  await cli.action('people', 'create_person', {
+    full_name: p.name, role: p.role, department: p.dept, status: p.status,
+    hired_on: day(p.hired), email: p.email,
+  });
+}
+const peopleAfter = byKey(await all('people', 'people_list', { limit: 500 }), (r) => r.full_name);
+const timeOffRows = await all('people', 'time_off_list', {});
+for (const t of d.timeOff) {
+  const person = peopleAfter.get(t.person);
+  if (!person) continue;
+  let exists = timeOffRows.find((r) => r.person_id === person.id && r.kind === t.kind);
+  if (!exists) {
+    await cli.action('people', 'request_time_off', {
+      person_id: person.id, kind: t.kind, start_date: day(t.start), end_date: day(t.end),
+    });
+    const rows = await all('people', 'time_off_list', {});
+    exists = rows.find((r) => r.person_id === person.id && r.kind === t.kind);
+  }
+  if (exists && t.status !== 'requested' && exists.status === 'requested') {
+    await cli.action('people', 'decide_time_off', { id: exists.id, status: t.status });
+  }
+}
+const candidateRows = await all('people', 'candidates_list', { limit: 500 });
+const candidateByTitle = new Set(candidateRows.map((r) => r.title));
+for (const c of d.candidates) {
+  const cid = id(`candidate:${c.key}`);
+  if (candidateByTitle.has(`${c.name} · ${c.job}`)) continue;
+  await cli.action('people', 'create_candidate', {
+    title: `${c.name} · ${c.job}`, subtitle: `Fonte: ${c.sourceLabel}`, stage: c.stage,
+    due_date: day(c.due), amount_minor: c.salary * 100, flag: c.flag,
+    tags: [c.sourceLabel], job_title: c.job, source: c.source, client_ref: cid,
+  }, { idem: true });
+}
+
+// ---------------------------------------------------------------- production stations
+log('estações de produção');
+const stations = await all('production', 'stations_status');
+const stationByName = byKey(stations, (r) => r.name);
+const stationDefs = [
+  ['Corte de perfis', 'corte', 60, 0], ['Montagem elétrica', 'montagem', 45, 1],
+  ['Montagem estrutural', 'montagem', 40, 2], ['Acabamento e fibra', 'acabamento', 30, 3],
+  ['Inspeção final', 'qualidade', 25, 4], ['Embalagem', 'expedição', 50, 5],
+];
+for (const [name, kind, cap, pos] of stationDefs) {
+  if (stationByName.has(name)) continue;
+  await cli.action('production', 'save_station', {
+    id: id(`station:${name}`), name, kind, capacity_per_hour: cap, position: pos, active: true,
+  });
+}
+const stationRows = await all('production', 'stations_status');
+const way = stationRows.find((s) => s.name === 'Montagem estrutural');
+const insp = stationRows.find((s) => s.name === 'Inspeção final');
+
+// ---------------------------------------------------------------- orders
+log('pedidos de venda');
+const orderNumberById = new Map();
+const orderIdByN = new Map();
+const orderLinesByN = new Map();
+for (const o of d.orders) {
+  const oid = id(`order:${o.n}`);
+  orderIdByN.set(o.n, oid);
+  const detail = (await all('sales', 'order_detail', { order_id: oid }))[0];
+  if (!detail) {
+    await cli.action('sales', 'save_order', {
+      id: oid, account_id: id(`account:${o.account}`), promised_date: day(o.promised),
+      payment_term_id: id(`term:${o.term}`), notes: o.note,
+      ship_to: {
+        line1: d.accounts.find((a) => a.key === o.account)?.street,
+        city: d.accounts.find((a) => a.key === o.account)?.city,
+        region: d.accounts.find((a) => a.key === o.account)?.uf,
+        postal_code: d.accounts.find((a) => a.key === o.account)?.cep,
+      },
+      client_ref: id(`order-ref:${o.n}`),
+    });
+  }
+  const lines = await all('sales', 'order_lines', { order_id: oid });
+  const lineNos = new Set(lines.map((l) => l.line_no));
+  for (let i = 0; i < o.lines.length; i++) {
+    if (lineNos.has(i + 1)) continue;
+    const [sku, qty, disc] = o.lines[i];
+    const it = d.itemBySku[sku];
+    await cli.action('sales', 'save_order_line', {
+      id: id(`order-line:${o.n}:${i + 1}`), order_id: oid, line_no: i + 1,
+      product_id: id(`product:${sku}`), description: it.name, qty, uom: it.uom,
+      unit_price_minor: it.price, discount_bp: disc, promised_date: day(o.promised),
+    });
+  }
+  const fresh = (await all('sales', 'order_detail', { order_id: oid }))[0];
+  orderNumberById.set(o.n, fresh.number);
+  orderLinesByN.set(o.n, await all('sales', 'order_lines', { order_id: oid }));
+}
+
+// confirm / cancel
+log('confirmando pedidos');
+for (const o of d.orders) {
+  const oid = orderIdByN.get(o.n);
+  let detail = (await all('sales', 'order_detail', { order_id: oid }))[0];
+  if (!detail) throw new Error(`pedido ${o.n} não encontrado`);
+  if (o.status === 'cancelled') {
+    if (detail.status === 'draft') await cli.action('sales', 'cancel_order', { order_id: oid });
+    continue;
+  }
+  if (o.status === 'draft') continue;
+  if (detail.status === 'draft') {
+    await cli.action('sales', 'confirm_order', { order_id: oid });
+    detail = (await all('sales', 'order_detail', { order_id: oid }))[0];
+  }
+}
+
+// release gates
+log('portões de pagamento');
+for (const o of d.orders.filter((x) => x.gate)) {
+  const oid = orderIdByN.get(o.n);
+  const detail = (await all('sales', 'order_detail', { order_id: oid }))[0];
+  const wantProd = o.gate.production;
+  const wantShip = o.gate.shipping;
+  if (detail.production_gate !== wantProd || detail.shipping_gate !== wantShip || detail.production_gate_pct) {
+    await cli.action('sales', 'set_order_gate', {
+      order_id: oid, production_gate: wantProd, shipping_gate: wantShip,
+      production_gate_pct: wantProd === 'percent' ? 50 : 0,
+    });
+  }
+}
+
+// payments (before production, so a released gate lets the work order start)
+log('parcelas recebidas');
+await sleep(1500);
+for (const o of d.orders.filter((x) => x.pay !== 'none')) {
+  const number = orderNumberById.get(o.n);
+  const invoices = await all('billing', 'invoices_list', { q: number, limit: 200 });
+  const inv = invoices.find((i) => i.sales_order_id === orderIdByN.get(o.n));
+  if (!inv) {
+    await waitFor(`fatura do pedido ${number}`, async () => (await all('billing', 'invoices_list', { q: number, limit: 200 })).find((i) => i.sales_order_id === orderIdByN.get(o.n)), Boolean);
+  }
+  const invoice = (await all('billing', 'invoices_list', { q: number, limit: 200 })).find((i) => i.sales_order_id === orderIdByN.get(o.n));
+  const installments = await all('billing', 'installments_list', { invoice_id: invoice.id });
+  const count = o.pay === 'first' ? 1 : o.pay === 'all' ? installments.length : 2;
+  for (const ins of installments.slice(0, count)) {
+    if (ins.status === 'paid') continue;
+    const paidOn = ins.due_date < today ? dayOffset(ins.due_date, -1) : today;
+    await cli.action('billing', 'record_payment', {
+      invoice_id: invoice.id, installment_id: ins.id, amount_minor: num(ins.amount_minor),
+      method: ['pix', 'transfer', 'boleto'][(o.n + ins.seq) % 3], paid_at: paidOn,
+      client_ref: id(`payment:${o.n}:${ins.seq}`),
+    }, { idem: true });
+  }
+}
+await sleep(2000);
+
+// work orders requested by Sales
+log('ordens de produção');
+let workOrders = await cli.queryAll('production', 'work_orders_list', {});
+for (const o of d.orders.filter((x) => !['draft', 'cancelled'].includes(x.status))) {
+  const oid = orderIdByN.get(o.n);
+  const number = orderNumberById.get(o.n);
+  const makeLines = (orderLinesByN.get(o.n) ?? []).filter((l) => d.itemBySku[Object.keys(d.itemBySku).find((sku) => d.itemBySku[sku].name === l.description)]?.policy === 'make');
+  const missing = makeLines.some((l) => !workOrders.some((w) => w.sales_order_ref === number && w.sales_order_line_id === l.id));
+  if (!missing) continue;
+  try {
+    await cli.action('sales', 'create_work_orders', { order_id: oid }, { idem: true });
+  } catch (e) {
+    if (!/nada a criar|nothing|sem linhas|NO_LINES|não há/i.test(String(e.message))) throw e;
+  }
+}
+workOrders = await cli.queryAll('production', 'work_orders_list', {});
+const woFor = (number) => workOrders.filter((w) => w.sales_order_ref === number);
+
+// work order progression
+log('apontamentos e conclusão de ordens');
+for (const o of d.orders) {
+  if (['draft', 'cancelled'].includes(o.status)) continue;
+  const number = orderNumberById.get(o.n);
+  const target = o.prod ?? 'none';
+  if (target === 'none' && !['shipped', 'delivered', 'closed'].includes(o.status)) continue;
+  const expectedDone = ['shipped', 'delivered', 'closed'].includes(o.status) || target === 'done';
+  if (!orderNumberById.has(o.n)) continue;
+  const lines = orderLinesByN.get(o.n) ?? [];
+  for (const wo of woFor(number)) {
+    const makeLine = lines.find((l) => l.id === wo.sales_order_line_id);
+    if (!makeLine) continue;
+    const lineQty = num(makeLine.qty);
+    const lineSku = skuByName.get(makeLine.description);
+    const product = lineSku ? d.itemBySku[lineSku] : null;
+    if (expectedDone) {
+      if (wo.stage === 'concluida') continue;
+      if (wo.stage === 'planejada') { await cli.action('production', 'release_work_order', { id: wo.id }); wo.stage = 'separacao'; }
+      if (wo.stage === 'separacao') { await cli.action('production', 'start_work_order', { id: wo.id }); wo.stage = 'producao'; }
+      const bom = (lineSku && d.boms[lineSku]) || [];
+      for (const [component, qtyPer] of bom) {
+        await cli.action('inventory', 'post_movement', {
+          kind: 'assembly_consume', item_id: itemId(component), from_location_id: loc('factory'),
+          qty: Math.round(lineQty * qtyPer * 10000) / 10000, sales_order_line_id: makeLine.id,
+          client_ref: id(`consume:${o.n}:${makeLine.line_no}:${component}`),
+        }, { idem: true });
+      }
+      if (product) {
+        await cli.action('inventory', 'post_movement', {
+          kind: 'assembly_output', item_id: itemId(product.sku), to_location_id: loc('factory'),
+          qty: lineQty, sales_order_line_id: makeLine.id,
+          client_ref: id(`output:${o.n}:${makeLine.line_no}`),
+        }, { idem: true });
+      }
+      await cli.action('production', 'report_output', { id: wo.id, produced_qty: lineQty, scrap_qty: 0, progress: 100 });
+      await cli.action('production', 'log_time', {
+        work_order_id: wo.id, resource_key: 'assembly', hours: 4 + (o.n % 4),
+        work_date: day(Math.min(o.promised, -1)), client_ref: id(`time:${o.n}:${wo.id}:1`),
+      }, { idem: true });
+      await cli.action('production', 'log_time', {
+        work_order_id: wo.id, resource_key: 'qc', hours: 1,
+        work_date: day(Math.min(o.promised + 1, -1)), client_ref: id(`time:${o.n}:${wo.id}:2`),
+      }, { idem: true });
+      if (wo.stage === 'producao') await cli.action('production', 'send_to_qc', { id: wo.id });
+      const cost = (await all('production', 'work_order_cost', { work_order_id: wo.id }))[0];
+      if (cost && cost.stage !== 'concluida') {
+        await cli.action('production', 'complete_work_order', { id: wo.id, materials_cost_minor: num(cost.materials_minor) });
+      }
+    } else if (target === 'started') {
+      if (wo.stage === 'producao' && num(wo.produced_qty) > 0) continue;
+      if (wo.stage === 'planejada') { await cli.action('production', 'release_work_order', { id: wo.id }); wo.stage = 'separacao'; }
+      if (wo.stage === 'separacao') { await cli.action('production', 'start_work_order', { id: wo.id }); wo.stage = 'producao'; }
+      if (num(wo.produced_qty) === 0) {
+        await cli.action('production', 'report_output', { id: wo.id, produced_qty: Math.max(1, Math.floor(lineQty / 2)), scrap_qty: 1, progress: 50 });
+      }
+      await cli.action('production', 'log_time', {
+        work_order_id: wo.id, resource_key: 'assembly', hours: 3,
+        work_date: day(Math.min(o.promised - 1, -1)), client_ref: id(`time:${o.n}:${wo.id}:1`),
+      }, { idem: true });
+    } else if (target === 'released') {
+      if (wo.stage === 'planejada') await cli.action('production', 'release_work_order', { id: wo.id });
+    }
+  }
+}
+if (way) await cli.action('production', 'set_station_status', { id: way.id, status: 'running', status_note: 'Montagem das cabines do lote de agosto' });
+if (insp) await cli.action('production', 'set_station_status', { id: insp.id, status: 'setup', status_note: 'Preparando bancada de teste elétrico' });
+
+// shipments
+log('remessas');
+const carriers = await all('shipping', 'carriers_list');
+const shipmentByRef = new Map((await cli.queryAll('shipping', 'shipments_list', {})).map((s) => [s.sales_order_ref, s]));
+const carrierFor = (n) => {
+  const own = carriers.find((c) => c.mode === 'own_fleet');
+  const road = carriers.find((c) => c.mode === 'road');
+  const parcel = carriers.find((c) => c.mode === 'parcel');
+  if (n % 3 === 0) return own;
+  if (n % 3 === 1) return road;
+  return parcel;
+};
+for (const o of d.orders.filter((x) => x.ship && x.ship !== 'none')) {
+  const number = orderNumberById.get(o.n);
+  const oid = orderIdByN.get(o.n);
+  let shipment = shipmentByRef.get(number);
+  const account = d.accounts.find((a) => a.key === o.account);
+  const lines = orderLinesByN.get(o.n) ?? [];
+  const shipLine = o.shipLine ? lines.find((l) => l.description === d.itemBySku[o.shipLine].name) : null;
+  if (!shipment) {
+    await cli.action('shipping', 'create_shipment', {
+      title: `${number} · ${account.trade}`, subtitle: o.note, stage: o.ship === 'prep' ? 'coleta' : 'separar',
+      due_date: day(o.shipDue ?? o.promised), sales_order_ref: number, customer: account.trade,
+      amount_minor: lines.reduce((sum, l) => sum + num(l.line_total_minor), 0),
+      carrier_id: carrierFor(o.n)?.id, dock: `Doca ${1 + (o.n % 3)}`,
+      weight_g: o.lines.reduce((sum, [sku, qty]) => sum + (d.boms[sku] ? 180000 : 4000) * qty, 0),
+      volumes: o.lines.reduce((sum, [, qty]) => sum + qty, 0), destination_city: account.city,
+      destination_uf: account.uf, client_ref: id(`shipment:${o.n}`),
+    }, { idem: true });
+    shipment = (await cli.queryAll('shipping', 'shipments_list', {})).find((s) => s.sales_order_ref === number);
+    if (shipment) shipmentByRef.set(number, shipment);
+  }
+  if (!shipment) throw new Error(`remessa do pedido ${number} não encontrada`);
+  const toShip = o.ship === 'partial' ? [shipLine].filter(Boolean) : lines;
+  for (const l of toShip) {
+    if (!l) continue;
+    const [sku] = o.lines.find(([s]) => d.itemBySku[s].name === l.description) ?? [];
+    await cli.action('shipping', 'save_shipment_line', {
+      id: id(`ship-line:${o.n}:${l.line_no}`), shipment_id: shipment.id, sales_order_line_id: l.id,
+      qty: num(l.qty), weight_g: (d.boms[sku] ? 180000 : 4000) * num(l.qty), amount_minor: num(l.line_total_minor),
+    }, { idem: true });
+  }
+  if (o.ship === 'prep') continue;
+  if (!shipment.shipped_at && o.ship !== 'prep') {
+    await cli.action('shipping', 'dispatch_shipment', {
+      id: shipment.id, tracking_code: `HF${String(o.n).padStart(4, '0')}${String(9000 + o.n)}`,
+    });
+    await sleep(600);
+  }
+  if (o.deliverPartial) {
+    const fresh = (await cli.queryAll('shipping', 'shipments_list', {})).find((s) => s.sales_order_ref === number);
+    if (fresh && fresh.stage !== 'entregue') await cli.action('shipping', 'move_shipment', { id: fresh.id, stage: 'entregue' });
+    continue;
+  }
+  if (['delivered', 'closed'].includes(o.status) && o.ship === 'delivered') {
+    for (const l of lines) {
+      const delivered = num(l.delivered_qty);
+      if (delivered >= num(l.qty)) continue;
+      const deliveredOn = day(Math.max(o.promised, -179));
+      await cli.action('sales', 'mark_line_delivered_v1', {
+        order_line_id: l.id, qty: num(l.qty) - delivered, delivered_on: deliveredOn,
+        source_key: `demo-dlv-${o.n}-${l.id}`, received_by: `${account.trade} · recebimento`,
+      }, { idem: true });
+    }
+    await waitFor(`entrega do pedido ${number}`, async () => (await all('sales', 'order_detail', { order_id: oid }))[0]?.status, (s) => s === 'delivered' || s === 'closed');
+    const sh = shipmentByRef.get(number) ?? (await cli.queryAll('shipping', 'shipments_list', {})).find((s) => s.sales_order_ref === number);
+    if (sh && sh.stage !== 'entregue') await cli.action('shipping', 'move_shipment', { id: sh.id, stage: 'entregue' });
+  }
+}
+await sleep(2000);
+
+// close delivered orders that are fully paid
+log('encerrando pedidos pagos');
+for (const o of d.orders.filter((x) => x.status === 'closed')) {
+  const oid = orderIdByN.get(o.n);
+  const detail = (await all('sales', 'order_detail', { order_id: oid }))[0];
+  if (detail?.status === 'delivered') await cli.action('sales', 'close_order_v1', { order_id: oid });
+}
+
+// ---------------------------------------------------------------- purchasing drafts
+log('minutas de compra');
+await cli.action('inventory', 'generate_purchase_drafts', {
+  scope: 'low_stock', client_ref: id('run:low-stock'),
+}, { idem: true });
+let drafts = await all('inventory', 'drafts_list', { status: 'all' });
+const draftBySupplier = byKey(drafts, (r) => r.supplier);
+async function draftLines(draft) {
+  return all('inventory', 'draft_lines', { draft_id: draft.id });
+}
+async function approveDraft(name, expectedOn) {
+  const draft = draftBySupplier.get(name);
+  if (!draft || draft.status === 'cancelled' || draft.status === 'received') return;
+  if (draft.status === 'draft') {
+    await cli.action('inventory', 'approve_purchase_draft', { draft_id: draft.id });
+    draft.status = 'approved';
+  }
+  if (draft.expected_on !== expectedOn) {
+    await cli.action('inventory', 'set_purchase_expected_on', { draft_id: draft.id, expected_on: expectedOn });
+    draft.expected_on = expectedOn;
+  }
+}
+async function receiveDraft(name, fraction) {
+  const draft = draftBySupplier.get(name);
+  if (!draft) return;
+  const current = (await all('inventory', 'drafts_list', { status: 'all' })).find((x) => x.id === draft.id);
+  if (!current || !['approved', 'sent'].includes(current.status)) return;
+  const lines = await draftLines(current);
+  for (const l of lines) {
+    const remaining = num(l.qty) - num(l.received_qty);
+    if (remaining <= 0) continue;
+    const qty = fraction >= 1 ? remaining : Math.max(1, Math.floor(remaining * fraction));
+    await cli.action('inventory', 'receive_draft_line', {
+      line_id: l.id, item_id: l.item_id, qty, location_id: loc('factory'),
+    }, { idem: true });
+  }
+}
+await approveDraft('Luvent Lâmpadas Especiais Ltda', day(-6));
+await approveDraft('Reativa Balastros Industriais Ltda', day(2));
+await approveDraft('Composul Compósitos Ltda', day(10));
+await approveDraft('Circuito Componentes Ltda', day(5));
+await receiveDraft('Composul Compósitos Ltda', 0.5);
+await receiveDraft('Circuito Componentes Ltda', 1);
+{
+  const caixa = draftBySupplier.get('Embala Sul Embalagens Ltda');
+  if (caixa?.status === 'draft') await cli.action('inventory', 'cancel_purchase_draft', { draft_id: caixa.id });
+}
+
+// ---------------------------------------------------------------- supplier bills
+log('contas a pagar');
+await cli.action('billing', 'set_bill_approval_threshold', { amount_minor: 500000 });
+const bills = await all('billing', 'bills_list', { limit: 1000 });
+const billById = byKey(bills, (r) => r.id);
+for (const b of d.bills) {
+  const current = billById.get(id(`bill:${b.key}`));
+  if (!current) {
+    await cli.action('billing', 'save_bill', {
+      id: id(`bill:${b.key}`), supplier: b.supplier, document: b.document, category: b.category,
+      due_date: day(b.due), amount_minor: b.amount, issued_on: day(b.issued), notes: `Conta demo ${b.document}`,
+    });
+  }
+  let row = (await all('billing', 'bills_list', { limit: 1000 })).find((r) => r.supplier === b.supplier && r.document === b.document);
+  if (!row) continue;
+  if ((b.pay || b.approval === 'approve') && row.status === 'open' && row.approval === 'pending') {
+    await cli.action('billing', 'approve_bill', { id: row.id });
+    row = (await all('billing', 'bills_list', { limit: 1000 })).find((r) => r.id === row.id);
+  }
+  if (b.pay && row.status === 'open') {
+    await cli.action('billing', 'pay_bill', { id: row.id, paid_on: day(b.paid) });
+  }
+}
+
+// ---------------------------------------------------------------- commercial activities
+log('atividades comerciais');
+let activityRows = await all('sales', 'activities_list');
+for (const a of d.activities) {
+  let created = activityRows.find((r) => r.subject === a.subject);
+  if (!created) {
+    await cli.action('sales', 'log_activity', {
+      account_id: id(`account:${a.account}`), contact_id: id(`contact:${a.account}-${a.contact}`),
+      kind: a.kind, subject: a.subject, notes: a.notes, due_at: `${day(a.due)}T12:00:00Z`,
+    });
+    activityRows = await all('sales', 'activities_list');
+    created = activityRows.find((r) => r.subject === a.subject);
+  }
+  if (a.done != null && created && !created.done_at) {
+    await cli.action('sales', 'set_activity_done', { id: created.id, done_at: `${day(a.done)}T15:00:00Z` });
+  }
+}
+
+log('pronto');
