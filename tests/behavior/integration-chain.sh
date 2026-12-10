@@ -210,6 +210,27 @@ expect "the full delivery releases the leftover component reservations" "$(cp_re
 expect "the reserved balance returns to zero" "$(pair_of "$CP_SKU")" "6/0"
 expect "the component on_hand drops by every delivered unit" "$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r '.on_hand|tonumber|floor')" "6"
 
+if [[ -n ${FLUTICS_PSQL:-} ]]; then
+  echo "== sales: a short component leaves the uncovered units unissued"
+  SC_SKU="SC-$T"; SFG_SKU="SFG-$T"
+  act inventory save_item "{\"sku\":\"$SC_SKU\",\"name\":\"Componente curto $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+  SC=$(qry inventory stock_list "{\"q\":\"$SC_SKU\"}" | jq -r .id)
+  act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$SC\",\"to_location_id\":\"$LOC\",\"qty\":1,\"client_ref\":\"$(uuid)\"}" >/dev/null
+  act inventory save_item "{\"sku\":\"$SFG_SKU\",\"name\":\"Acabado curto $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+  SFG=$(qry inventory stock_list "{\"q\":\"$SFG_SKU\"}" | jq -r .id)
+  SP=$(uuid); SO=$(uuid); SL=$(uuid)
+  act sales save_product "{\"id\":\"$SP\",\"code\":\"$SFG_SKU\",\"name\":\"Produto curto $T\",\"make_policy\":\"make\",\"inventory_item_id\":\"$SFG\",\"list_price_minor\":9000}" >/dev/null
+  act sales save_bom_line "{\"id\":\"$(uuid)\",\"product_id\":\"$SP\",\"component_item_id\":\"$SC\",\"qty_per\":1,\"uom\":\"un\",\"revision\":1}" >/dev/null
+  act sales save_order "{\"id\":\"$SO\",\"account_id\":\"$AC\"}" >/dev/null
+  act sales save_order_line "{\"id\":\"$SL\",\"order_id\":\"$SO\",\"line_no\":1,\"product_id\":\"$SP\",\"qty\":3,\"unit_price_minor\":9000}" >/dev/null
+  act sales confirm_order "{\"order_id\":\"$SO\"}" >/dev/null
+  act sales record_delivery "{\"order_line_id\":\"$SL\",\"qty\":3,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+  for _ in $(seq 20); do [[ $(pair_of "$SC_SKU") == "0/0" ]] && break; sleep 1; done
+  INV_SCHEMA=$($FLUTICS_PSQL -Atc "select schema_name from flutics.apps where slug='inventory'")
+  expect "the short component is exhausted" "$(pair_of "$SC_SKU")" "0/0"
+  expect "only the material-covered unit counts as issued" "$($FLUTICS_PSQL -Atc "select coalesce(issued_qty, 0)::int from $INV_SCHEMA.line_progress where sales_order_line_id = '$SL'")" "1"
+fi
+
 echo "== sales: an assembled-then-delivered line does not consume its materials twice"
 ACP_SKU="ACP-$T"; AFG_SKU="AFG-$T"
 act inventory save_item "{\"sku\":\"$ACP_SKU\",\"name\":\"Componente montado $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null

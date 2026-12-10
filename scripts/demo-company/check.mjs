@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Reads the demo company through flutics queries and checks the story is coherent:
 // counts, links between apps, invoice arithmetic and every Command Center KPI.
-// Exits non-zero on the first failed section (all failures are printed).
-import { Cli } from './lib.mjs';
+// Checks only the demo's own rows, so it stays valid in a workspace with other data.
+// Exits non-zero when any check fails (all failures are printed).
+import { Cli, uid } from './lib.mjs';
+import * as d from './data.mjs';
 
 const argv = process.argv.slice(2);
 const wi = argv.indexOf('--workspace');
@@ -20,10 +22,23 @@ function ok(label, cond, detail = '') {
 }
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 
-const [items, accounts, contacts, products, orders, quotes, opps, activities, drafts, bills, campaigns, contracts, people, candidates] = await Promise.all([
+const demoAccountIds = new Set(d.accounts.map((a) => uid(`helioforma:account:${a.key}`)));
+const demoProductIds = new Set(d.items.map((i) => uid(`helioforma:product:${i.sku}`)));
+const demoSkus = new Set(d.items.map((i) => i.sku));
+const demoSupplierNames = new Set(d.suppliers.map((s) => s.name));
+const demoBillDocs = new Set(d.bills.map((b) => b.document));
+const demoCampaignTitles = new Set(d.campaigns.map((c) => c.title));
+const demoContractTitles = new Set(d.contracts.map((c) => c.title));
+const demoMatterNumbers = new Set(d.matters.map((m) => m.number));
+const demoPeople = new Set(d.staff.map((p) => p.name));
+const demoCandidateTitles = new Set(d.candidates.map((c) => `${c.name} · ${c.job}`));
+const demoObligationTitles = new Set(d.obligations.map((o) => o.title));
+
+const [allItems, allAccounts, allContacts, links, allProducts, allOrders, allQuotes, allOpps, allActivities, allDrafts, allBills, allCampaigns, allContracts, allPeople, allCandidates, allMatters] = await Promise.all([
   cli.queryAll('inventory', 'stock_list', {}),
   cli.query('sales', 'accounts_list', { limit: 200 }),
   cli.query('sales', 'contacts_list', { limit: 200 }),
+  cli.query('sales', 'account_contacts', {}),
   cli.query('sales', 'products_list', { limit: 200 }),
   cli.queryAll('sales', 'orders_list', {}),
   cli.query('sales', 'quotes_list', { limit: 200 }),
@@ -35,10 +50,29 @@ const [items, accounts, contacts, products, orders, quotes, opps, activities, dr
   cli.query('legal', 'contracts_list', { limit: 500 }),
   cli.query('people', 'people_list', { limit: 500 }),
   cli.query('people', 'candidates_list', { limit: 500 }),
+  cli.query('legal', 'matters_list', {}),
 ]);
-const workOrders = await cli.queryAll('production', 'work_orders_list', {});
-const shipments = await cli.queryAll('shipping', 'shipments_list', {});
-const invoices = await cli.queryAll('billing', 'invoices_list', {});
+const demoContactIds = new Set(links.filter((l) => demoAccountIds.has(l.account_id)).map((l) => l.contact_id));
+const items = allItems.filter((i) => demoSkus.has(i.sku));
+const accounts = allAccounts.filter((a) => demoAccountIds.has(a.id));
+const contacts = allContacts.filter((c) => demoContactIds.has(c.id));
+const products = allProducts.filter((p) => demoProductIds.has(p.id));
+const orders = allOrders.filter((o) => demoAccountIds.has(o.account_id));
+const quotes = allQuotes.filter((q) => demoAccountIds.has(q.account_id));
+const opps = allOpps.filter((o) => demoAccountIds.has(o.account_id));
+const activities = allActivities.filter((a) => demoAccountIds.has(a.account_id));
+const drafts = allDrafts.filter((dr) => demoSupplierNames.has(dr.supplier));
+const bills = allBills.filter((b) => demoBillDocs.has(b.document));
+const campaigns = allCampaigns.filter((c) => demoCampaignTitles.has(c.title));
+const contracts = allContracts.filter((c) => demoContractTitles.has(c.title));
+const matters = allMatters.filter((m) => demoMatterNumbers.has(m.number));
+const people = allPeople.filter((p) => demoPeople.has(p.full_name));
+const candidates = allCandidates.filter((c) => demoCandidateTitles.has(c.title));
+const orderById = new Map(orders.map((o) => [o.id, o]));
+const orderNumbers = new Set(orders.map((o) => o.number));
+const workOrders = (await cli.queryAll('production', 'work_orders_list', {})).filter((w) => orderNumbers.has(w.sales_order_ref));
+const shipments = (await cli.queryAll('shipping', 'shipments_list', {})).filter((s) => orderNumbers.has(s.sales_order_ref));
+const invoices = (await cli.queryAll('billing', 'invoices_list', {})).filter((i) => orderById.has(i.sales_order_id));
 
 // ------------------------------------------------------------------ totals
 ok('catálogo com pelo menos 40 SKUs', items.length >= 40, `${items.length}`);
@@ -53,7 +87,8 @@ ok('6 campanhas', campaigns.length >= 6, `${campaigns.length}`);
 ok('pelo menos 10 contratos', contracts.length >= 10, `${contracts.length}`);
 ok('15 pessoas na equipe', people.length >= 15, `${people.length}`);
 ok('candidatos cadastrados', candidates.length >= 3, `${candidates.length}`);
-ok('pelo menos 8 fornecedores', (await cli.query('inventory', 'suppliers_list')).length >= 8);
+const suppliers = (await cli.query('inventory', 'suppliers_list')).filter((s) => demoSupplierNames.has(s.name));
+ok('pelo menos 8 fornecedores', suppliers.length >= 8, `${suppliers.length}`);
 
 const statuses = new Set(orders.map((o) => o.status));
 for (const s of ['draft', 'cancelled', 'confirmed', 'in_fulfillment', 'shipped', 'delivered', 'closed']) {
@@ -61,14 +96,11 @@ for (const s of ['draft', 'cancelled', 'confirmed', 'in_fulfillment', 'shipped',
 }
 
 // ------------------------------------------------------------------ links
-const accountIds = new Set(accounts.map((a) => a.id));
-const contactIds = new Set(contacts.map((c) => c.id));
+const allAccountIds = new Set(allAccounts.map((a) => a.id));
 const productById = new Map(products.map((p) => [p.id, p]));
 const itemById = new Map(items.map((i) => [i.id, i]));
-const orderById = new Map(orders.map((o) => [o.id, o]));
-const orderNumbers = new Set(orders.map((o) => o.number));
 
-ok('todo pedido aponta para uma empresa existente', orders.every((o) => accountIds.has(o.account_id)));
+ok('todo pedido aponta para uma empresa existente', allOrders.every((o) => allAccountIds.has(o.account_id)));
 let badProductLink = 0;
 let badBom = 0;
 for (const p of products) {
@@ -199,6 +231,19 @@ ok('remessa em separação/coleta', shipStages.has('separar') || shipStages.has(
 ok('remessa em trânsito', shipStages.has('transito'));
 ok('remessa entregue', shipStages.has('entregue'));
 
+const obligations = (await cli.query('legal', 'obligations_due', { until: addDays(today, 400) }))
+  .filter((o) => demoObligationTitles.has(o.title));
+const contractIdByTitle = new Map(contracts.map((c) => [c.title, c.id]));
+const matterIdByNumber = new Map(matters.map((m) => [m.number, m.id]));
+const badContractObligation = d.obligations.filter((o) => o.contract).filter((o) => {
+  const contract = d.contracts.find((c) => c.key === o.contract);
+  return obligations.find((r) => r.title === o.title)?.contract_id !== contractIdByTitle.get(contract.title);
+});
+const badMatterObligation = d.obligations.filter((o) => o.matter).filter((o) =>
+  obligations.find((r) => r.title === o.title)?.matter_id !== matterIdByNumber.get(o.matter));
+ok('toda obrigação de contrato está ligada ao contrato', badContractObligation.length === 0, `${badContractObligation.length} sem vínculo`);
+ok('toda obrigação de processo está ligada ao processo', badMatterObligation.length === 0, `${badMatterObligation.length} sem vínculo`);
+
 // ------------------------------------------------------------------ Command Center
 const health = await cli.query('command-center', 'area_health');
 const areas = ['marketing', 'sales', 'billing', 'purchasing', 'inventory', 'production', 'shipping', 'hr', 'legal'];
@@ -208,7 +253,7 @@ for (const area of areas) {
   ok(`${area}: item atrasado`, row?.visible === true && n(row?.overdue) > 0, JSON.stringify(row));
   ok(`${area}: item a vencer`, row?.visible === true && n(row?.due_soon) > 0, JSON.stringify(row));
 }
-const pipeline = await cli.queryAll('command-center', 'order_pipeline', {});
+const pipeline = (await cli.queryAll('command-center', 'order_pipeline', {})).filter((r) => orderNumbers.has(r.number));
 const pipelineStage = (r) => {
   if (r.status === 'closed') return 'closed';
   if (r.status === 'delivered') return 'billing';

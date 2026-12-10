@@ -104,22 +104,28 @@ if [ "${BEHAVIOR:-0}" = 1 ]; then
   echo "fresh-install: behavior tests ok"
 fi
 
-# DEMO=1 builds the Helioforma company, runs it twice with --clear-sample and proves the second run
-# creates no rows, then checks every link and Command Center KPI.
+# DEMO=1 builds the Helioforma company, proves an interrupted run resumes, and proves a clean
+# rerun with --clear-sample creates no rows, then checks every link and Command Center KPI.
 if [ "${DEMO:-0}" = 1 ]; then
   seed_groups
-  echo "== demo company (first run)"
-  node "$ROOT/scripts/demo-company/run.mjs" --workspace "$WS" --clear-sample
+  echo "== demo company (interrupted run)"
+  set +e
+  node "$ROOT/scripts/demo-company/run.mjs" --workspace "$WS" --clear-sample --stop-after 600
+  interrupted=$?
+  set -e
+  [ "$interrupted" = 75 ] || { echo "fresh-install: demo did not stop after 600 actions (exit $interrupted)" >&2; exit 1; }
+  echo "== demo company (resume)"
+  node "$ROOT/scripts/demo-company/run.mjs" --workspace "$WS"
   BEFORE=$(node "$ROOT/scripts/demo-company/counts.mjs" --workspace "$WS")
-  echo "== demo company (second run)"
+  echo "== demo company (clean rerun)"
   node "$ROOT/scripts/demo-company/run.mjs" --workspace "$WS" --clear-sample
   AFTER=$(node "$ROOT/scripts/demo-company/counts.mjs" --workspace "$WS")
   if [ "$BEFORE" != "$AFTER" ]; then
-    echo "fresh-install: second demo run changed row counts" >&2
+    echo "fresh-install: clean rerun changed row counts" >&2
     diff <(jq -S . <<<"$BEFORE") <(jq -S . <<<"$AFTER") >&2 || true
     exit 1
   fi
-  echo "fresh-install: second demo run created nothing (counts: $AFTER)"
+  echo "fresh-install: clean rerun created nothing (counts: $AFTER)"
   node "$ROOT/scripts/demo-company/check.mjs" --workspace "$WS"
   echo "fresh-install: demo company ok"
 fi

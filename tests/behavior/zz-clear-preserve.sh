@@ -31,4 +31,13 @@ expect "the person's invoice exists" "$([[ -n $INV ]] && echo yes || echo no)" "
 act billing clear_sample '{}' >/dev/null
 expect "the person's invoice survived the clear" "$(qry billing invoices_list "{\"client_id\":\"$CLI\",\"limit\":200}" | jq -r .id | head -1)" "$INV"
 expect "the fixture invoice was removed" "$(qry billing invoices_list '{"limit":200}' | jq -r 'select((.number // "")|endswith("-0001"))|.number' | head -1)" ""
+
+if [[ -n ${FLUTICS_PSQL:-} ]]; then
+  echo "== production clear removes the fixture work orders' projections and downtime"
+  PROD_SCHEMA=$($FLUTICS_PSQL -Atc "select schema_name from flutics.apps where slug='production'")
+  act production clear_sample_data '{}' >/dev/null
+  expect "no work-order status row is left without its work order" "$($FLUTICS_PSQL -Atc "select count(*) from $PROD_SCHEMA.work_order_status s left join $PROD_SCHEMA.work_orders w on w.id = s.work_order_id and w.deleted_at is null where s.deleted_at is null and w.id is null")" "0"
+  expect "the fixture downtime notes are gone" "$($FLUTICS_PSQL -Atc "select count(*) from $PROD_SCHEMA.downtime_events where deleted_at is null and note in ('Troca de eletrodo','Troca de bico de corte','Troca de matriz','Falta de parafusos','Aguardando peças da montagem','Reparo da tocha','Troca de cor','Ajuste de foco')")" "0"
+fi
+
 finish

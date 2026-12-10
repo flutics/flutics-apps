@@ -6,10 +6,13 @@ Builds a fictional Brazilian maker of artificial tanning equipment (cabines hori
 verticais e unidades faciais) with about six months of history, only through app actions.
 
 ```
-node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample]
+node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample] [--stop-after N]
 node scripts/demo-company/check.mjs --workspace <slug>
 node scripts/demo-company/counts.mjs --workspace <slug>
 ```
+
+`--stop-after N` is a test hook: it exits after N successful actions (code 75) so the next run
+has to resume a half-built company.
 
 The driver uses `FLUTICS_CLI` (default `flutics`), the existing CLI session and
 `FLUTICS_TOKEN`. If the short-lived password session expires and `FLUTICS_URL`,
@@ -18,8 +21,8 @@ stdin and retries. Never put credentials in this folder.
 
 ## What it creates
 
-- 2 warehouses and 41 SKUs: 8 make-to-order machines with BOMs, 22 components/packaging,
-  and 11 resale or service items.
+- 2 warehouses, a WIP area and 41 SKUs: 8 make-to-order machines with BOMs, 23 components
+  or packaging items, and 10 resale or service items.
 - 8 suppliers with supplier items, prices, lead times and preferred suppliers; purchase
   drafts in draft/approved/partially received/received/cancelled states.
 - 30 companies and 60 contacts, 8 leads and 72 activities (commercial follow-ups plus
