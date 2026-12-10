@@ -83,11 +83,11 @@ if [[ -n ${FLUTICS_PSQL:-} ]]; then
   expect "the created item carries the product name" "$(qry inventory stock_list "{\"q\":\"$LEG2_SKU\"}" | jq -r .name)" "Produto sem item $T"
 
   # 7. A product that stays unlinked (two items match its SKU only in case) is asked for again on the next sync;
-  #    a code longer than the Inventory SKU limit is never sent.
+  #    a 50-character code within the Inventory SKU limit is asked for and then linked.
   AMB=$(uuid); AMB_CODE="Amb-$T"
   act inventory save_item "{\"sku\":\"AMB-$T\",\"name\":\"Item Ambíguo 1 $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
   act inventory save_item "{\"sku\":\"amb-$T\",\"name\":\"Item Ambíguo 2 $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
-  LONG=$(uuid); LONG_CODE="LONGCODE-$T-XXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+  LONG=$(uuid); LONG_CODE="LONG-$T$(printf 'X%.0s' $(seq $((50 - 5 - ${#T}))))"
   $FLUTICS_PSQL -qc "insert into $SCHEMA.products (id, code, name, make_policy, list_price_minor, status, bom_revision) values
     ('$AMB', '$AMB_CODE', 'Produto ambíguo $T', 'make', 100, 'active', 1),
     ('$LONG', '$LONG_CODE', 'Produto com código longo $T', 'make', 100, 'active', 1)" >/dev/null
@@ -97,7 +97,15 @@ if [[ -n ${FLUTICS_PSQL:-} ]]; then
   act sales sync_catalog '{}' >/dev/null
   E2=$(evcount "$AMB")
   expect "a still unlinked product is asked for again on the next sync" "$([[ ${E2:-0} -gt ${E1:-0} ]] && echo yes || echo no)" "yes"
-  expect "a code longer than the item SKU limit is not sent" "$(evcount "$LONG")" "0"
+  expect "the long test code is 50 characters" "${#LONG_CODE}" "50"
+  expect "a 50-character code is sent to Inventory" "$([[ $(evcount "$LONG") -gt 0 ]] && echo yes || echo no)" "yes"
+  for _ in $(seq 40); do
+    act sales sync_catalog '{}' >/dev/null
+    LONG_ITEM=$(pfield "$LONG" '.inventory_item_id')
+    [[ -n $LONG_ITEM && $LONG_ITEM != null ]] && break
+    sleep 0.5
+  done
+  expect "a 50-character product code links to its created item" "$(pfield "$LONG" '.inventory_item_id')" "$(qry inventory stock_list "{\"q\":\"$LONG_CODE\"}" | jq -r .id)"
 
   # 8. Another live product already owns the item's SKU as its code: same clear message, not a raw unique violation.
   DUP_SKU="DUPLIC-$T"
@@ -126,7 +134,7 @@ if [[ -n ${FLUTICS_PSQL:-} ]]; then
   expect "a user with no groups cannot ensure an item" "$(ngact inventory ensure_item_v1 "{\"sku\":\"NG-$T\",\"name\":\"Sem grupo\"}")" "refused"
   expect "a user with no groups cannot apply a reservation result" "$(ngact sales apply_reservation_v1 "{\"order_id\":\"$(uuid)\",\"short\":0}")" "refused"
   unset FLUTICS_CONFIG_DIR
-  expect "the refused ensure did not create the item" "$(qry inventory stock_list "{\"q\":\"NG-$T\"}" | wc -l | tr -d ' ')" "0"
+  expect "the refused ensure did not create the item" "$(qry inventory stock_list "{\"q\":\"NG-$T\"}" | jq -r "select(.sku==\"NG-$T\")|.sku" | wc -l | tr -d ' ')" "0"
 else
   echo "skip: the no-group check needs FLUTICS_PSQL"
 fi

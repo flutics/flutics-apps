@@ -183,7 +183,7 @@ act sales cancel_order "{\"order_id\":\"$O5\"}" >/dev/null
 for _ in $(seq 40); do [[ $(active_reserved) == 0 ]] && break; sleep 0.5; done
 expect "cancelling releases the reservation" "$(active_reserved)" "0"
 
-echo "== sales: a make line with a BOM releases its component reservations when delivered in full"
+echo "== sales: a make line with a BOM consumes the materials of the units delivered"
 CP_SKU="CP-$T"; FG_SKU="FG-$T"
 act inventory save_item "{\"sku\":\"$CP_SKU\",\"name\":\"Componente $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
 CP=$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r .id)
@@ -201,14 +201,71 @@ for _ in $(seq 40); do [[ $(cp_reserved) == 4 ]] && break; sleep 0.5; done
 expect "the make line reserves its component" "$(cp_reserved)" "4"
 expect "the component stock is reserved" "$(pair_of "$CP_SKU")" "10/4"
 act sales record_delivery "{\"order_line_id\":\"$L61\",\"qty\":2,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
-sleep 2
-expect "a partial delivery keeps the component reservations" "$(cp_reserved)" "4"
-expect "a partial delivery keeps the reserved balance" "$(pair_of "$CP_SKU")" "10/4"
+for _ in $(seq 20); do [[ $(pair_of "$CP_SKU") == "8/2" ]] && break; sleep 1; done
+expect "a partial delivery reserves only the materials still to leave" "$(cp_reserved)" "2"
+expect "a partial delivery consumes the materials of the shipped units" "$(pair_of "$CP_SKU")" "8/2"
 act sales record_delivery "{\"order_line_id\":\"$L61\",\"qty\":2,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
 for _ in $(seq 20); do [[ $(cp_reserved) == 0 ]] && break; sleep 1; done
 expect "the full delivery releases the leftover component reservations" "$(cp_reserved)" "0"
-expect "the reserved balance returns to zero" "$(pair_of "$CP_SKU")" "10/0"
-expect "the component on_hand is unchanged" "$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r '.on_hand|tonumber|floor')" "10"
+expect "the reserved balance returns to zero" "$(pair_of "$CP_SKU")" "6/0"
+expect "the component on_hand drops by every delivered unit" "$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r '.on_hand|tonumber|floor')" "6"
+
+echo "== sales: an assembled-then-delivered line does not consume its materials twice"
+ACP_SKU="ACP-$T"; AFG_SKU="AFG-$T"
+act inventory save_item "{\"sku\":\"$ACP_SKU\",\"name\":\"Componente montado $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+ACP=$(qry inventory stock_list "{\"q\":\"$ACP_SKU\"}" | jq -r .id)
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$ACP\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
+act inventory save_item "{\"sku\":\"$AFG_SKU\",\"name\":\"Acabado montado $T\",\"kind\":\"finished_good\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+AFG=$(qry inventory stock_list "{\"q\":\"$AFG_SKU\"}" | jq -r .id)
+AP=$(uuid); AO=$(uuid); AL=$(uuid)
+act sales save_product "{\"id\":\"$AP\",\"code\":\"$AFG_SKU\",\"name\":\"Produto montado $T\",\"make_policy\":\"make\",\"inventory_item_id\":\"$AFG\",\"list_price_minor\":9000}" >/dev/null
+act sales save_bom_line "{\"id\":\"$(uuid)\",\"product_id\":\"$AP\",\"component_item_id\":\"$ACP\",\"qty_per\":1,\"uom\":\"un\",\"revision\":1}" >/dev/null
+act sales save_order "{\"id\":\"$AO\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$AL\",\"order_id\":\"$AO\",\"line_no\":1,\"product_id\":\"$AP\",\"qty\":2,\"unit_price_minor\":9000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$AO\"}" >/dev/null
+for _ in $(seq 40); do [[ $(pair_of "$ACP_SKU") == "10/2" ]] && break; sleep 0.5; done
+act inventory post_movement "{\"kind\":\"assembly_consume\",\"item_id\":\"$ACP\",\"from_location_id\":\"$LOC\",\"qty\":2,\"sales_order_line_id\":\"$AL\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+act inventory post_movement "{\"kind\":\"assembly_output\",\"item_id\":\"$AFG\",\"to_location_id\":\"$LOC\",\"qty\":2,\"sales_order_line_id\":\"$AL\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+expect "assembly already consumed the components" "$(pair_of "$ACP_SKU")" "8/0"
+act sales record_delivery "{\"order_line_id\":\"$AL\",\"qty\":2,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+for _ in $(seq 20); do [[ $(qry inventory stock_list "{\"q\":\"$AFG_SKU\"}" | jq -r '.on_hand|tonumber|floor') == 0 ]] && break; sleep 1; done
+expect "the delivery ships the assembled finished good" "$(qry inventory stock_list "{\"q\":\"$AFG_SKU\"}" | jq -r '"\(.on_hand|tonumber|floor)/\(.reserved|tonumber|floor)"')" "0/0"
+expect "the delivery does not deduct the components again" "$(pair_of "$ACP_SKU")" "8/0"
+
+echo "== sales: the delivery event and a manual issue do not issue the same units twice"
+reserved_of() { qry inventory item_reservations "{\"item_id\":\"$1\"}" | jq -s '[.[]|select(.status=="active")]|map(.qty|tonumber)|add // 0'; }
+D1_SKU="D1-$T"
+act inventory save_item "{\"sku\":\"$D1_SKU\",\"name\":\"Item evento $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+D1=$(qry inventory stock_list "{\"q\":\"$D1_SKU\"}" | jq -r .id)
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$D1\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
+D1P=$(uuid); D1O=$(uuid); D1L=$(uuid)
+act sales save_product "{\"id\":\"$D1P\",\"code\":\"$D1_SKU\",\"name\":\"Produto evento $T\",\"make_policy\":\"resell\",\"inventory_item_id\":\"$D1\",\"list_price_minor\":5000}" >/dev/null
+act sales save_order "{\"id\":\"$D1O\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$D1L\",\"order_id\":\"$D1O\",\"line_no\":1,\"product_id\":\"$D1P\",\"qty\":3,\"unit_price_minor\":5000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$D1O\"}" >/dev/null
+for _ in $(seq 40); do [[ $(reserved_of "$D1") == 3 ]] && break; sleep 0.5; done
+act sales record_delivery "{\"order_line_id\":\"$D1L\",\"qty\":3,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+for _ in $(seq 20); do [[ $(pair_of "$D1_SKU") == "7/0" ]] && break; sleep 1; done
+act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$D1O\",\"revision\":0,\"source_key\":\"stale-dlv-$T\",\"payload\":[{\"sales_order_line_id\":\"$D1L\",\"item_id\":\"$D1\",\"qty\":3}]}" >/dev/null
+sleep 2
+expect "a stale manual issue after the event leaves stock alone" "$(pair_of "$D1_SKU")" "7/0"
+
+echo "== sales: a manual issue before the delivery event issues only once"
+D2_SKU="D2-$T"
+act inventory save_item "{\"sku\":\"$D2_SKU\",\"name\":\"Item manual $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+D2=$(qry inventory stock_list "{\"q\":\"$D2_SKU\"}" | jq -r .id)
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$D2\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
+D2P=$(uuid); D2O=$(uuid); D2L=$(uuid)
+act sales save_product "{\"id\":\"$D2P\",\"code\":\"$D2_SKU\",\"name\":\"Produto manual $T\",\"make_policy\":\"resell\",\"inventory_item_id\":\"$D2\",\"list_price_minor\":5000}" >/dev/null
+act sales save_order "{\"id\":\"$D2O\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$D2L\",\"order_id\":\"$D2O\",\"line_no\":1,\"product_id\":\"$D2P\",\"qty\":2,\"unit_price_minor\":5000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$D2O\"}" >/dev/null
+for _ in $(seq 40); do [[ $(reserved_of "$D2") == 2 ]] && break; sleep 0.5; done
+act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$D2O\",\"revision\":0,\"source_key\":\"early-dlv-$T\",\"payload\":[{\"sales_order_line_id\":\"$D2L\",\"item_id\":\"$D2\",\"qty\":2}]}" >/dev/null
+expect "the manual issue takes the stock once" "$(pair_of "$D2_SKU")" "8/0"
+act sales record_delivery "{\"order_line_id\":\"$D2L\",\"qty\":2,\"delivered_on\":\"$(date +%F)\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+for _ in $(seq 20); do [[ $(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$D2O\")|.status") == delivered ]] && break; sleep 1; done
+expect "the delivery event does not issue the same units again" "$(pair_of "$D2_SKU")" "8/0"
 
 echo "== Command Center sees the order"
 expect "pipeline row for the order" "$(qry command-center order_pipeline | jq -r "select(.number==\"$N\")|.number")" "$N"

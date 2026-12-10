@@ -26,6 +26,24 @@ expect "stock not changed by the rejected repeat" "$(stock)" "6/0"
 act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$SO\",\"revision\":0,\"source_key\":\"bt-dlv3-$T\",\"payload\":[{\"sales_order_line_id\":\"$(uuid)\",\"item_id\":\"$ITEM\",\"qty\":100}]}" >/dev/null
 expect "delivery above stock issues only what exists" "$(stock)" "0/0"
 
+echo "== D1 a delivery never issues more units than Sales reported delivered"
+SKU4="BT4-$T"
+act inventory save_item "{\"sku\":\"$SKU4\",\"name\":\"Teste4 $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
+ITEM4=$(qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$SKU4\")|.id" | head -1)
+stock4() { qry inventory stock_list '{"limit":200}' | jq -r "select(.sku==\"$SKU4\")|\"\(.on_hand)/\(.reserved)\""; }
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$ITEM4\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
+SO4=$(uuid); L4=$(uuid)
+act inventory reserve_for_order_v1 "{\"sales_order_id\":\"$SO4\",\"revision\":1,\"source_key\":\"bt-r4-$T\",\"payload\":[{\"sales_order_line_id\":\"$L4\",\"item_id\":\"$ITEM4\",\"qty\":5}]}" >/dev/null
+# Sales reported 3 delivered: a request for 5 issues only 3.
+act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$SO4\",\"revision\":0,\"source_key\":\"bt-d4a-$T\",\"payload\":[{\"sales_order_line_id\":\"$L4\",\"item_id\":\"$ITEM4\",\"qty\":5,\"delivered_total\":3}]}" >/dev/null
+expect "the issue stops at the delivered total" "$(stock4)" "7/2"
+# A second request with another source_key for the same delivered total changes nothing.
+act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$SO4\",\"revision\":0,\"source_key\":\"bt-d4b-$T\",\"payload\":[{\"sales_order_line_id\":\"$L4\",\"item_id\":\"$ITEM4\",\"qty\":5,\"delivered_total\":3}]}" >/dev/null
+expect "the same delivered total is not issued twice" "$(stock4)" "7/2"
+# Sales now reports all 5 delivered: only the 2 remaining units leave.
+act inventory issue_for_delivery_v1 "{\"sales_order_id\":\"$SO4\",\"revision\":0,\"source_key\":\"bt-d4c-$T\",\"payload\":[{\"sales_order_line_id\":\"$L4\",\"item_id\":\"$ITEM4\",\"qty\":5,\"delivered_total\":5}]}" >/dev/null
+expect "the raised delivered total issues just the remaining units" "$(stock4)" "5/0"
+
 echo "== D1 delivering a line must not release another order's reservation"
 SKU3="BT3-$T"
 act inventory save_item "{\"sku\":\"$SKU3\",\"name\":\"Teste3 $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0,\"reorder_qty\":0}" >/dev/null
