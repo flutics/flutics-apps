@@ -16,9 +16,6 @@ imports:
   - inventory.line_progress_v1
   - inventory.stock_movements_v1
   - inventory.stock_movements_v2
-  - inventory.reserve_for_order_v1
-  - inventory.release_order_v1
-  - inventory.issue_for_delivery_v1
   - shipping.shipment_line_freight_v1
   - shipping.shipment_lines_v1
   - marketing.channel_spend_v1
@@ -33,7 +30,6 @@ imports:
   - production.cancel_work_order
   - production.log_time
   - production.report_output
-  - production.create_for_line_v1
 
 sequences:
   - name: or
@@ -1252,6 +1248,60 @@ tables:
         create trigger trg_order_number before insert on {schema}.sales_orders for each row execute function {schema}.trg_order_number();
         drop trigger if exists trg_default_payment_term on {schema}.sales_orders;
         create trigger trg_default_payment_term before insert on {schema}.sales_orders for each row execute function {schema}.trg_default_payment_term();
+      - |
+        -- Data for sales.reservation_requested.v1: the order's material needs, reduced by what was already
+        -- delivered (proportionally, so a partially delivered line reserves only its remaining units).
+        create or replace function {schema}.sales_reservation_event(p_order uuid) returns jsonb
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_order record; v_attempt text := replace(gen_random_uuid()::text, '-', ''); v_payload jsonb;
+        begin
+          select id, number, revision into v_order from {schema}.sales_orders where id = p_order and deleted_at is null;
+          if v_order.id is null then return null; end if;
+          select coalesce(jsonb_agg(jsonb_build_object(
+                   'sales_order_line_id', q.order_line_id,
+                   'item_id', q.item_id,
+                   'qty', q.qty,
+                   'order_number', v_order.number) order by q.ord, q.item_id), '[]'::jsonb)
+            into v_payload
+          from (
+            select r.id as ord, r.order_line_id, r.item_id,
+                   {schema}.round_half_even(r.qty_required * greatest(l.qty - coalesce(l.delivered_qty, 0), 0) / nullif(l.qty, 0), 4) as qty
+            from {schema}.order_line_requirements r
+            join {schema}.sales_order_lines l on l.id = r.order_line_id
+            where r.order_id = p_order and r.deleted_at is null
+              and l.deleted_at is null and not coalesce(l.cancelled, false)
+          ) q
+          where q.qty > 0;
+          return jsonb_build_object(
+            'order_id', v_order.id,
+            'revision', v_order.revision,
+            'source_key', 'res:' || v_order.id::text || ':' || v_order.revision::text || ':' || v_attempt,
+            'payload', v_payload);
+        end; $$;
+      - |
+        -- Sales side of inventory.order_reserved.v1: full when nothing is short; otherwise partial, or pending
+        -- when the workspace requires a full reservation. Unknown or closed orders are a no-op.
+        create or replace function {schema}.sales_apply_reservation(p_order uuid, p_short numeric) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_state text; v_status text; v_req boolean; v_new text;
+        begin
+          select reservation_state, status into v_state, v_status from {schema}.sales_orders
+          where id = p_order and deleted_at is null for update;
+          if v_status is null or v_status not in ('confirmed', 'in_fulfillment') then return true; end if;
+          if coalesce(p_short, 0) > 0 then
+            select coalesce(require_full_reservation, false) into v_req from {schema}.settings
+            where singleton = 'main' and deleted_at is null;
+            v_new := case when coalesce(v_req, false) then 'pending' else 'partial' end;
+          else
+            v_new := 'full';
+          end if;
+          if v_new is distinct from v_state then
+            update {schema}.sales_orders set reservation_state = v_new where id = p_order;
+            insert into {schema}.order_events (order_id, kind, data)
+            values (p_order, 'reservation_result', jsonb_build_object('reservation_state', v_new, 'short', p_short));
+          end if;
+          return true;
+        end; $$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -2427,14 +2477,16 @@ queries:
     rate_limit: 120/min
 
   - id: order_availability
-    description: Necessidade de materiais por pedido com saldo e reservas do estoque.
+    description: Necessidade de materiais por pedido com saldo e reservas do estoque; o que já foi entregue não conta como falta.
     sql: |
       select r.order_line_id, o.number as order_number, r.item_id, i.sku, i.name as item_name, r.qty_required, r.uom,
              coalesce(s.available, 0) as available,
              coalesce(res.reserved, 0) as reserved,
-             greatest(r.qty_required - coalesce(res.reserved, 0), 0) as short_qty
+             greatest(round_half_even(r.qty_required * greatest(l.qty - coalesce(l.delivered_qty, 0), 0) / nullif(l.qty, 0), 4)
+                      - coalesce(res.reserved, 0), 0) as short_qty
       from order_line_requirements r
       join sales_orders o on o.id = r.order_id and o.id = :order_id
+      join sales_order_lines l on l.id = r.order_line_id and l.deleted_at is null
       left join items_v1 i on i.id = r.item_id
       left join (select item_id, sum(available) as available from stock_v1 group by item_id) s on s.item_id = r.item_id
       left join (select sales_order_line_id, item_id, sum(qty) as reserved from reservations_v1 where status = 'active' group by sales_order_line_id, item_id) res
@@ -3424,7 +3476,89 @@ actions:
         sql: |
           select o.id::text as subject, o.id::text as correlation_id, sales_gate_event(o.id) as data
           from sales_orders o where o.id = :order_id
+      - type: sales.reservation_requested.v1
+        required: [order_id, revision]
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id,
+                 d.data->>'source_key' as dedupe_key, d.data
+          from sales_orders o
+          cross join lateral (select sales_reservation_event(o.id) as data) d
+          where o.id = :order_id and d.data is not null
     rate_limit: 30/min
+
+  - id: reserve_order
+    description: Pede ao Estoque que substitua as reservas do pedido pela revisão atual; o resultado volta como evento.
+    kind: transaction
+    require: sales
+    agent: true
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    assertions:
+      - id: open
+        sql: "select status in ('confirmed', 'in_fulfillment') from sales_orders where id = :order_id and deleted_at is null for update"
+        error: { code: ORDER_NOT_OPEN, message: Só pedidos confirmados podem reservar estoque. }
+    mutations:
+      - kind: update
+        table: sales_orders
+        where: "id = :order_id"
+        set:
+          reservation_state: pending
+      - kind: insert
+        table: order_events
+        args:
+          order_id: ":order_id"
+          kind: reservation_requested
+    emits:
+      - type: sales.reservation_requested.v1
+        required: [order_id, revision]
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id,
+                 d.data->>'source_key' as dedupe_key, d.data
+          from sales_orders o
+          cross join lateral (select sales_reservation_event(o.id) as data) d
+          where o.id = :order_id and d.data is not null
+    rate_limit: 60/min
+
+  - id: create_work_orders
+    description: Pede uma ordem de produção para cada linha make do pedido confirmado que ainda não tem ordem aberta. Falha quando não há nada a criar.
+    kind: transaction
+    require: sales
+    agent: true
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+      line_id: { type: text, optional: true, default: "", max_length: 36, description: Restringe a uma linha do pedido (vazio = todas). }
+    assertions:
+      - id: has_lines
+        sql: |
+          select exists (
+            select 1 from sales_order_lines l
+            join sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status in ('confirmed','in_fulfillment')
+            join products p on p.id = l.product_id and p.make_policy = 'make'
+            where l.order_id = :order_id and l.deleted_at is null and l.cancelled is not true
+              and (:line_id = '' or l.id::text = :line_id)
+              and not exists (select 1 from work_order_progress_v2 w where w.sales_order_line_id = l.id)
+          )
+        error: { code: NOTHING_TO_CREATE, message: Não há linhas de produção para criar. }
+    emits:
+      - type: sales.work_order_requested.v1
+        required: [order_id, line_id]
+        sql: |
+          select l.id::text as subject, o.id::text as correlation_id,
+                 'work-order:' || l.id::text || ':' || o.revision::text || ':' || replace(gen_random_uuid()::text, '-', '') as dedupe_key,
+                 jsonb_build_object(
+                   'order_id', o.id, 'order_number', o.number, 'line_id', l.id,
+                   'title', p.name || ' · ' || o.number, 'product', p.name, 'qty', round(l.qty)::int,
+                   'due_date', coalesce(l.promised_date, o.promised_date, current_date),
+                   'planned_start', current_date,
+                   'customer', coalesce(a.trade_name, a.legal_name)) as data
+          from sales_order_lines l
+          join sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status in ('confirmed','in_fulfillment')
+          join products p on p.id = l.product_id and p.make_policy = 'make'
+          join accounts a on a.id = o.account_id
+          where l.order_id = :order_id and l.deleted_at is null and l.cancelled is not true
+            and (:line_id = '' or l.id::text = :line_id)
+            and not exists (select 1 from work_order_progress_v2 w where w.sales_order_line_id = l.id)
+    rate_limit: 60/min
 
   - id: set_order_gate
     description: Define, para um pedido, quando a produção e a expedição podem começar em relação ao pagamento. Valores vazios voltam à regra do workspace.
@@ -3487,28 +3621,15 @@ actions:
         args:
           order_id: ":order_id"
           kind: cancelled
+    emits:
+      - type: sales.order_cancelled.v1
+        required: [order_id, revision]
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id,
+                 'cancelled:' || o.id::text as dedupe_key,
+                 jsonb_build_object('order_id', o.id, 'revision', o.revision, 'number', o.number) as data
+          from sales_orders o where o.id = :order_id and o.status = 'cancelled'
     rate_limit: 30/min
-
-  - id: set_reservation_result
-    description: Registra resultado de reserva após chamar inventory.reserve_for_order_v1.
-    kind: transaction
-    require: sales
-    args:
-      order_id: { type: uuid, required: true, description: Id do pedido. }
-      reservation_state: { type: enum, ref: sales_orders.reservation_state, required: true, description: Novo estado de reserva. }
-      note: { type: text, optional: true, max_length: 400, description: Observação opcional. }
-    mutations:
-      - kind: update
-        table: sales_orders
-        where: "id = :order_id"
-        set:
-          reservation_state: ":reservation_state"
-      - kind: insert
-        table: order_events
-        args:
-          order_id: ":order_id"
-          kind: reservation_result
-    rate_limit: 120/min
 
   - id: record_delivery
     description: Registra entrega parcial ou total de linha de pedido.
@@ -4035,6 +4156,18 @@ actions:
           kind: delivered
     rate_limit: 120/min
 
+  - id: apply_reservation_v1
+    description: Registra no pedido o resultado da reserva pedida ao Estoque (contrato v1). Repetir não muda nada; pedido desconhecido ou fora de confirmed/in_fulfillment é ignorado.
+    kind: transaction
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+      short: { type: number, required: true, description: "Quantidade total que faltou, em unidades dos itens." }
+    assertions:
+      - id: applied
+        sql: "select sales_apply_reservation(:order_id, :short)"
+        error: { code: RESERVATION_NOT_APPLIED, message: Não foi possível registrar a reserva do pedido. }
+    rate_limit: 240/min
+
   - id: apply_shipment_v1
     description: Aplica o despacho ou a entrega de uma remessa ao pedido (contrato v1). Repetir não muda nada; pedido rascunho, cancelado, encerrado ou desconhecido é ignorado.
     kind: transaction
@@ -4404,6 +4537,12 @@ subscribes:
       paid_minor: "{{data.paid_minor}}"
       paid_at: "{{data.paid_at}}"
       payments: "{{data.payments}}"
+  - on: inventory.order_reserved.v1
+    action: apply_reservation_v1
+    groups: [sales]
+    args:
+      order_id: "{{data.order_id}}"
+      short: "{{data.short}}"
   - on: shipping.shipment_dispatched.v1
     action: apply_shipment_v1
     groups: [sales, shipping]
@@ -4743,6 +4882,11 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:shipping]
+
+  - name: apply_reservation_v1
+    kind: action
+    visibility: protected
+    share_with: [app:inventory]
 
   - name: close_order_v1
     kind: action

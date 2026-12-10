@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fxExponent } from '../src/utils/formatMoney';
 import { bomQtyRequired, lineTotalMinor, roundHalfEven } from '../src/domain/bom';
 import { shortQtyByLine } from '../src/domain/reservation';
-import { deriveLineStage, reservationSourceKey } from '../src/domain/lineStage';
+import { deriveLineStage } from '../src/domain/lineStage';
 
 describe('fxExponent / round_half_even', () => {
   it('matches currency exponents', () => {
@@ -60,14 +60,6 @@ describe('line stage machine', () => {
         reservedCompleteAt: '2026-11-18',
       }),
     ).toBe('pecas_reservadas');
-  });
-});
-
-describe('reservation source_key', () => {
-  it('is idempotent per order revision', () => {
-    expect(reservationSourceKey('9b0c2f2b-1111-2222-3333-444455556666', 2)).toBe(
-      'res:9b0c2f2b-1111-2222-3333-444455556666:2',
-    );
   });
 });
 import { inActivityTab, isOverdue } from '../src/domain/activities';

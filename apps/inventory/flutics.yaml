@@ -1205,6 +1205,23 @@ tables:
         $$;
         drop trigger if exists trg_trg_reservation_request on {schema}.reservation_requests;
         create trigger trg_trg_reservation_request after insert on {schema}.reservation_requests for each row execute function {schema}.trg_reservation_request();
+      - |
+        -- Replaces the order's active reservations of one revision: a release row and a reserve row in one
+        -- transaction, so a repeat request (new stock) swaps the reservation instead of stacking it.
+        create or replace function {schema}.inventory_replace_reservation(
+          p_order uuid, p_revision bigint, p_source_key text, p_payload jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if exists (select 1 from {schema}.reservation_requests
+                     where source_key in (p_source_key, p_source_key || ':rel')) then
+            return false;
+          end if;
+          insert into {schema}.reservation_requests (sales_order_id, revision, kind, source_key)
+          values (p_order, p_revision::int, 'release', p_source_key || ':rel');
+          insert into {schema}.reservation_requests (sales_order_id, revision, kind, payload, source_key)
+          values (p_order, p_revision::int, 'reserve', p_payload, p_source_key);
+          return true;
+        end; $$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
@@ -1937,6 +1954,30 @@ actions:
           source_key: ":source_key"
     rate_limit: 120/min
 
+  - id: replace_reservation_v1
+    description: Substitui as reservas ativas de um pedido pela revisão e pela necessidade de material enviadas por Vendas (contrato v1).
+    kind: transaction
+    args:
+      sales_order_id: { type: uuid, required: true, description: Id do pedido de venda. }
+      revision: { type: int, required: true, description: Revisão do pedido. }
+      source_key: { type: text, required: true, max_length: 200, description: Chave idempotente. }
+      payload: { type: json, required: true, description: "Lista JSON de linhas com item_id, qty e sales_order_line_id." }
+    assertions:
+      - id: replaced
+        sql: "select inventory_replace_reservation(:sales_order_id, :revision, :source_key, :payload::jsonb)"
+        error: { code: DUPLICATE, message: Requisição já processada. }
+    emits:
+      - type: inventory.order_reserved.v1
+        required: [order_id, short]
+        sql: |
+          select r.sales_order_id::text as subject, r.sales_order_id::text as correlation_id,
+                 'reserved:' || r.source_key as dedupe_key,
+                 jsonb_build_object('order_id', r.sales_order_id,
+                   'short', coalesce((r.result->>'short')::numeric, 0)) as data
+          from reservation_requests r
+          where r.source_key = :source_key and r.deleted_at is null
+    rate_limit: 120/min
+
   - id: generate_purchase_drafts
     description: Dispara execução de reposição automática.
     kind: transaction
@@ -2324,6 +2365,7 @@ actions:
 
 # Sales reports products still without an inventory item; create the missing item and the next sync links it.
 # Sales also reports every recorded delivery; issue the delivered quantity so stock leaves on delivery, not on shipping.
+# Sales asks for reservations on confirmation or on demand; Vendas replaces them, and a cancellation releases them.
 subscribes:
   - on: sales.product_needs_item.v1
     action: ensure_item_v1
@@ -2332,6 +2374,21 @@ subscribes:
       sku: "{{data.code}}"
       name: "{{data.name}}"
       uom: "{{data.uom}}"
+  - on: sales.reservation_requested.v1
+    action: replace_reservation_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{data.order_id}}"
+      revision: "{{data.revision}}"
+      source_key: "{{data.source_key}}"
+      payload: "{{data.payload}}"
+  - on: sales.order_cancelled.v1
+    action: release_order_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{data.order_id}}"
+      revision: "{{data.revision}}"
+      source_key: "cancel:{{event.id}}"
   - on: sales.delivery_recorded.v1
     action: issue_for_delivery_v1
     groups: [warehouse]
@@ -2562,3 +2619,8 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:sales, app:billing]
+
+  - name: replace_reservation_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
