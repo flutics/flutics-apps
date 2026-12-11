@@ -239,6 +239,9 @@ begin
   delete from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null);
   delete from {schema}.items where sku in (${skus}) and deleted_at is null;
   delete from {schema}.suppliers where name in (${f.suppliers.map((s) => q(s.name)).join(',')}) and deleted_at is null;
+  -- Balances left behind by items that are gone or archived (old seed versions hard-deleted some items).
+  delete from {schema}.stock_balances b where b.deleted_at is null
+    and not exists (select 1 from {schema}.items i where i.id = b.item_id and i.deleted_at is null);
   insert into {schema}.settings (singleton, demo_mode) values ('main', false)
   on conflict (singleton) where deleted_at is null do update set demo_mode = false;
   return true;
