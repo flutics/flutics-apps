@@ -47,8 +47,10 @@ export function DunningPage() {
   if (fallback) return fallback;
 
   const totals = groups.map((g) => ({ ...g, total: g.items.reduce((sum, item) => sum + Number(item.amount_minor || 0), 0) }));
-  const grandTotal = totals.reduce((sum, g) => sum + g.total, 0);
-  const currency = company?.currency ?? 'BRL';
+  const byCurrency = totals.reduce<Record<string, number>>((acc, g) => {
+    acc[g.currency] = (acc[g.currency] ?? 0) + g.total;
+    return acc;
+  }, {});
 
   return (
     <>
@@ -57,7 +59,7 @@ export function DunningPage() {
         items={[
           { label: 'Clientes em atraso', value: String(totals.length) },
           { label: 'Parcelas vencidas', value: String(overdue.rows.length) },
-          { label: 'Total vencido', value: formatMinor(grandTotal, currency) },
+          ...Object.entries(byCurrency).map(([currency, total]) => ({ label: `Total vencido (${currency})`, value: formatMinor(total, currency) })),
         ]}
       />
       <div style={{ display: 'grid', gap: 16, marginTop: 16 }}>

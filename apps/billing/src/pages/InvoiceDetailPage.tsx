@@ -89,7 +89,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
     pix_copy_paste: inv.pix_copy_paste,
   };
   const generatedPix =
-    open && brazil && company.pix_key && balance > 0
+    open && brazil && inv.currency === 'BRL' && company.pix_key && balance > 0
       ? buildPixPayload({ key: company.pix_key, merchantName: company.trade_name || company.legal_name, merchantCity: company.city, amountMinor: balance })
       : null;
   const pixCode = generatedPix ?? (open && brazil ? inv.pix_copy_paste : null);
@@ -115,8 +115,8 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             <Button icon={<PrinterOutlined />} onClick={() => saveInvoiceHtml(company, doc)}>
               Baixar fatura
             </Button>
-            {docInstallments.length > 0 && (
-              <Button icon={<PrinterOutlined />} onClick={() => saveCarneHtml(company, doc, carneRows.length ? carneRows : docInstallments)}>
+            {carneRows.length > 0 && (
+              <Button icon={<PrinterOutlined />} onClick={() => saveCarneHtml(company, doc, carneRows)}>
                 Carnê
               </Button>
             )}
@@ -212,11 +212,12 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
                 width: 96,
                 render: (_, r) => {
                   const row = docInstallments.find((i) => i.seq === r.seq && i.due_date === r.due_date);
-                  return row ? (
+                  if (!row || (row.status !== 'open' && row.status !== 'overdue')) return null;
+                  return (
                     <Button size="small" icon={<PrinterOutlined />} onClick={() => saveInstallmentHtml(company, doc, row)}>
                       Parcela
                     </Button>
-                  ) : null;
+                  );
                 },
               },
             ]}

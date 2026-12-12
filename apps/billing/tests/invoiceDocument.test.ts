@@ -82,4 +82,10 @@ describe('carnê document', () => {
     const html = buildCarneHtml(company, invoice, [{ ...invoice.installments[0], amount_minor: 60000, open_minor: 15000, status: 'open' }]);
     expect(html).toContain('5406150.00');
   });
+
+  it('prints nothing due and no Pix on a settled installment', () => {
+    const html = buildCarneHtml(company, invoice, [{ ...invoice.installments[0], open_minor: 0, status: 'paid' }]);
+    expect(html).toContain('0,00');
+    expect(html).not.toContain('br.gov.bcb.pix');
+  });
 });

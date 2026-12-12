@@ -1486,13 +1486,14 @@ actions:
     rate_limit: 120/min
 
   - id: set_invoice_payment_details
-    description: Registra à mão a linha digitável do boleto (e o código de barras) de uma fatura; vazio mantém o valor atual.
+    description: Registra à mão a linha digitável do boleto (e o código de barras) de uma fatura; um campo omitido mantém o valor atual.
     kind: transaction
     require: finance
+    agent: { enabled: true, confirm: true }
     args:
       invoice_id: { type: uuid, required: true }
-      boleto_linha_digitavel: { type: text, optional: true, max_length: 120, description: "Vazio mantém a linha atual." }
-      boleto_barcode: { type: text, optional: true, max_length: 120, description: "Vazio mantém o código atual." }
+      boleto_linha_digitavel: { type: text, optional: true, max_length: 120, description: "Omitido mantém a linha atual; vazio apaga." }
+      boleto_barcode: { type: text, optional: true, max_length: 120, description: "Omitido mantém o código atual; vazio apaga." }
     assertions:
       - id: updated
         sql: "select exists (select 1 from invoices where id = :invoice_id and deleted_at is null for update)"
@@ -1526,6 +1527,7 @@ actions:
     description: Envia por e-mail um lembrete de parcelas vencidas ao cliente (um clique na tela de cobrança).
     kind: transaction
     require: finance
+    agent: { enabled: true, confirm: true }
     args:
       client_id: { type: uuid, required: true }
       client_name: { type: text, optional: true, default: "", max_length: 240 }

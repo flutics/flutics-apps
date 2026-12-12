@@ -141,9 +141,8 @@ export function buildCarneHtml(company: DocCompany, inv: InvoiceDoc, installment
   const total = inv.installments.length || count;
   const slips = installments
     .map((inst, idx) => {
-      const amount = inst.open_minor && inst.open_minor > 0 ? inst.open_minor : inst.amount_minor;
-      const due = inst.open_minor && inst.open_minor > 0 ? inst.open_minor : 0;
-      const pixCode = due > 0 ? (pixFor(company, inv, due) ?? inv.pix_copy_paste ?? null) : null;
+      const amount = inst.open_minor ?? inst.amount_minor;
+      const pixCode = amount > 0 ? (pixFor(company, inv, amount) ?? inv.pix_copy_paste ?? null) : null;
       return `<section class="slip">
 <div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">Carnê</div><div class="number">Parcela ${esc(inst.seq)}/${esc(total)}</div><div class="muted">Fatura ${esc(inv.number)}</div></div></div>
 <div class="meta"><div class="block"><div class="muted">Cliente</div><strong>${esc(inv.client_name)}</strong>${inv.client_tax_id ? `<div>${esc(inv.client_tax_id)}</div>` : ''}</div><div class="block"><div class="muted">Vencimento</div><div class="amount">${money(amount, inv.currency)}</div><div>${date(inst.due_date)}</div></div></div>
@@ -158,9 +157,9 @@ ${boletoBlock(inv)}
 
 const safeName = (text: string) => text.replace(/[^\w.-]/g, '-');
 
-async function save(html: string, filename: string, message: string) {
+async function save(build: () => string, filename: string, message: string) {
   try {
-    await files.save(html, { filename, contentType: 'text/html' });
+    await files.save(build(), { filename, contentType: 'text/html' });
     toast(message);
   } catch {
     toast('Não foi possível gerar o documento', 'error');
@@ -168,16 +167,16 @@ async function save(html: string, filename: string, message: string) {
 }
 
 export function saveInvoiceHtml(company: DocCompany, inv: InvoiceDoc) {
-  return save(buildInvoiceHtml(company, inv), `fatura-${safeName(inv.number)}.html`, 'Fatura salva. Abra o arquivo e imprima ou salve como PDF.');
+  return save(() => buildInvoiceHtml(company, inv), `fatura-${safeName(inv.number)}.html`, 'Fatura salva. Abra o arquivo e imprima ou salve como PDF.');
 }
 
 export function saveCarneHtml(company: DocCompany, inv: InvoiceDoc, installments: DocInstallment[]) {
-  return save(buildCarneHtml(company, inv, installments), `carne-${safeName(inv.number)}.html`, 'Carnê salvo. Abra o arquivo e imprima ou salve como PDF.');
+  return save(() => buildCarneHtml(company, inv, installments), `carne-${safeName(inv.number)}.html`, 'Carnê salvo. Abra o arquivo e imprima ou salve como PDF.');
 }
 
 export function saveInstallmentHtml(company: DocCompany, inv: InvoiceDoc, installment: DocInstallment) {
   return save(
-    buildCarneHtml(company, inv, [installment]),
+    () => buildCarneHtml(company, inv, [installment]),
     `fatura-${safeName(inv.number)}-parcela-${safeName(String(installment.seq))}.html`,
     'Parcela salva. Abra o arquivo e imprima ou salve como PDF.',
   );
