@@ -50,5 +50,5 @@ psql "$FLUTICS_TEST_PG_URL" -v ON_ERROR_STOP=1 -Atqc "SELECT version();"
 	export FLUTICS_TEST_PG_URL
 	export FLUTICS_TEST_PG_APP_URL
 	# Core test-db.sh reads GOTESTFLAGS; run only the smoke test, not the whole core suite.
-	PKGS=./internal/core GOTESTFLAGS="-run ^TestPublishFluticsAppsInboxSchema\$" sh scripts/test-db.sh
+	PKGS=./internal/core GOTESTFLAGS="-run ^(TestPublishFluticsAppsInboxSchema|TestInboxMetaBroker)$" sh scripts/test-db.sh
 )

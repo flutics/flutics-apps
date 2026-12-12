@@ -45,6 +45,7 @@ declare module '@flutics/sdk' {
   export function shellHref(appPath?: string, search?: string): string;
   export function recordHref(app: string, type: string, id: string | number): Promise<string>;
   export function openRecord(app: string, type: string, id: string | number): Promise<void>;
+  export function sendMetaMessage(accountId: string | number, recipientId: string | number, text: string): Promise<{ message_id: string }>;
   export function Link(props: {
     to?: string;
     search?: string;

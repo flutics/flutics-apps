@@ -33,6 +33,9 @@ export type InboxConversationRow = {
   participant_id: string;
   participant_name: string;
   participant_handle: string | null;
+  /** Broker ids for sending a DM; only conversation_detail returns them. */
+  channel_external_account_id?: string | null;
+  participant_external_id?: string | null;
   kind: 'dm' | 'comment_thread';
   status: 'open' | 'pending' | 'snoozed' | 'closed';
   assignee?: string | null;
@@ -72,6 +75,8 @@ export type InboxMessageRow = {
   /** Joined display: user name, or the participant for inbound. */
   author_name: string | null;
   delivery_status: 'received' | 'draft' | 'queued' | 'sent' | 'failed';
+  /** Broker error when delivery_status is failed. */
+  delivery_error?: string | null;
   drafted_by_agent: boolean;
   approved_by: string | null;
 };

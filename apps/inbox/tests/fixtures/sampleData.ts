@@ -94,4 +94,11 @@ const settings: InboxSettingsRow[] = [
   { first_response_sla_min: 120, warning_at_pct: 75, business_hours: 'Seg a sex, 8h às 18h', notify_group: 'atendimento', auto_assign: 'round_robin' },
 ];
 
-export const SAMPLE = { channels, participants, conversations, messages, canned_replies, settings };
+// conversation_detail returns the broker ids the composer needs to send a DM.
+const withBrokerIds = conversations.map((c) => ({
+  ...c,
+  channel_external_account_id: channels.find((ch) => ch.id === c.channel_id)?.external_account_id ?? null,
+  participant_external_id: participants.find((p) => p.id === c.participant_id)?.external_id ?? null,
+}));
+
+export const SAMPLE = { channels, participants, conversations: withBrokerIds, messages, canned_replies, settings };
