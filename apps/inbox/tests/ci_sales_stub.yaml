@@ -56,6 +56,16 @@ exports:
     sql: select id, legal_name, trade_name from accounts where deleted_at is null
     columns: { id: uuid, legal_name: text, trade_name: text }
 
+  - name: contact_merges_v1
+    visibility: protected
+    sql: select null::uuid as id, null::uuid as merged_into where false
+    columns: { id: uuid, merged_into: uuid }
+
+  - name: account_merges_v1
+    visibility: protected
+    sql: select null::uuid as id, null::uuid as merged_into where false
+    columns: { id: uuid, merged_into: uuid }
+
   - name: create_contact_v1
     kind: action
     visibility: protected
