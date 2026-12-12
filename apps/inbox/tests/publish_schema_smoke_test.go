@@ -55,7 +55,24 @@ func TestPublishFluticsAppsInboxSchema(t *testing.T) {
 
 func TestInboxMetaBroker(t *testing.T) {
 	f, app := publishInbox(t)
-	schema := manifest.QuoteIdent(appSchema(t, f, app))
+	schemaName := appSchema(t, f, app)
+	schema := manifest.QuoteIdent(schemaName)
+	// Publishing the same version again must not leave both the old and the new
+	// inbox_meta_store overloads behind (their defaulted argument would be ambiguous).
+	inboxYAML, err := os.ReadFile(os.Getenv("FLUTICS_APPS_INBOX_MANIFEST"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.publish(t, f.wsA, f.owner, string(inboxYAML)); err != nil {
+		t.Fatal("republish inbox:", err)
+	}
+	var storeOverloads int
+	must(t, f.s.DB.QueryRow(ctx, `select count(*) from pg_proc
+		where pronamespace = (select oid from pg_namespace where nspname = $1)
+		and proname = 'inbox_meta_store' and pronargs = 7`, schemaName).Scan(&storeOverloads))
+	if storeOverloads != 1 {
+		t.Fatalf("inbox_meta_store 7-argument overloads = %d, want 1", storeOverloads)
+	}
 	channelID := "00000000-0000-4000-8000-0000000000c1"
 	if _, err := f.s.DB.Exec(ctx, fmt.Sprintf(
 		`insert into %s.channels (id, kind, name, external_account_id, secret_name, status)

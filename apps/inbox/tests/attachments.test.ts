@@ -5,7 +5,7 @@ import { MessageAttachments } from '../src/components/MessageAttachments';
 import { attachmentLabel, safeAttachmentUrl } from '../src/utils/attachments';
 
 describe('attachment rendering', () => {
-  it('renders an inline image and a file link, but never an unsafe URL', () => {
+  it('renders image and file links, but never an unsafe URL or an external image', () => {
     const html = renderToStaticMarkup(
       createElement(MessageAttachments, {
         items: [
@@ -15,8 +15,10 @@ describe('attachment rendering', () => {
         ],
       }),
     );
-    expect(html).toContain('<img');
-    expect(html).toContain('src="https://scontent.example/ig/foto.jpg"');
+    // The content iframe CSP only allows same-origin images, so an <img> would break.
+    expect(html).not.toContain('<img');
+    expect(html).toContain('href="https://scontent.example/ig/foto.jpg"');
+    expect(html).toContain('Imagem');
     expect(html).toContain('href="https://example.com/ficha.pdf"');
     expect(html).toContain('ruim.pdf');
     expect(html).not.toContain('javascript:');

@@ -12,8 +12,9 @@ and the Inbox broker path was verified on core main with mocked broker deliverie
 **Pilot-ready: yes** for Sales + Billing + Inventory + Production + Command Center, after the
 two cancellation fixes in this change. **Inbox is sellable for Instagram DMs in a controlled
 pilot** once the control-plane Meta broker has a connected account and the workspace channel
-matches it; it is not self-serve. Inbound image/file attachments now reach the thread.
-Nothing was published live and no real Meta traffic was tested. **Suite-ready for every paying
+matches it; it is not self-serve. Inbound image/file attachments now reach the thread as links
+(the content CSP does not allow inline external images). Nothing was published live and no
+real Meta traffic was tested. **Suite-ready for every paying
 SMB: no** — Inbox still lacks the connect/disconnect UI and outbound attachments (the broker
 connect hook and media send are missing), plus WhatsApp templates and comment replies, and
 Billing still has no tax invoice (NF-e) or bank reconciliation. Those are product/knowledge
@@ -29,7 +30,7 @@ line by hand and lists overdue installments for dunning.
 | Billing | 0.6.1 | Ready for internal invoices | Cancellation did not cancel the invoice; fixed here (open invoice + installments are voided, a paid one is flagged for a credit note). | NF-e/tax fields and cancellation event, and bank reconciliation. Printable invoice/carnê, Pix BR Code (from the company key) and an overdue-dunning screen are in this change; the boleto line is typed by hand, with no bank integration. |
 | Inventory | 0.5.5 | Ready | None found. | Barcode/QR scanning, purchase order print/email to the supplier, stock valuation report, lot expiry/shelf-life. |
 | Production | 0.4.3 | Ready | Cancelled orders left open work orders (fixed here). | Routings/planned capacity (only logged hours), automatic receipt of finished goods, scrap/rework/by-products, shop calendar and shifts. |
-| Inbox | 0.8.1 | Ready for Instagram DMs with inbound attachments via the broker (not live-tested) | None found in the app path. Needs core main after #159 and a connected Meta account; the user needs `apps:execute`. | Connect/disconnect UI inside Inbox (core has no broker connect/list/disconnect route or SDK call), outbound attachments (broker sends text only), live Meta verification, WhatsApp templates, comment replies, and WhatsApp/Facebook broker support. Notifications outside the app. |
+| Inbox | 0.8.1 | Ready for Instagram DMs with inbound attachment links via the broker (not live-tested) | None found in the app path. Needs core main after #159 and a connected Meta account; the user needs `apps:execute`. | Connect/disconnect UI inside Inbox (core has no broker connect/list/disconnect route or SDK call), outbound attachments (broker sends text only), live Meta verification, WhatsApp templates, comment replies, and WhatsApp/Facebook broker support. Notifications outside the app. |
 | Command Center | 0.5.1 | Ready | None found. | Alert delivery (email/WhatsApp); event delivery/retry counters in the UI (core 1.9.1 exposes them over HTTP, but no query/action feeds the Command Center); custom board layouts. |
 
 Supporting apps in the same install (outside the requested suite, verified at install and by UI
@@ -53,9 +54,10 @@ usable for records; Marketing 0.2.1 has no ad-platform OAuth, so spend and leads
   duplicate message ids store one row), checks routing by `channels.external_account_id`, keeps
   an out-of-order older event from moving the reply window backwards, and covers the 1000-byte
   limit plus `queued → sent/failed`, unanswered-on-failure, no downgrade from sent, comment
-  drafts, and retrying a failed reply. It also posts an image-only event and checks the stored
-  `messages.attachments` (HTTP(S) only) and the "Anexo" queue preview; the Inbox unit tests
-  cover the attachment URL guard and labels used by the thread renderer.
+  drafts, and retrying a failed reply. It republishes 0.8.1 and asserts one 7-argument
+  `inbox_meta_store`, posts an image-only event and checks the stored `messages.attachments`
+  (HTTP(S) only) and the "Anexo" queue preview; the Inbox unit tests cover the attachment link
+  renderer (no external `<img>`), the URL guard and labels.
 - `scripts/check.sh` clean (typecheck, vendored UI sync, staged-file scan).
 - Real-shell UI smoke on the local cell: 50 desktop routes across the six suite apps plus the
   detail pages, and 9 mobile routes; no page errors, no HTTP 5xx, no horizontal overflow.

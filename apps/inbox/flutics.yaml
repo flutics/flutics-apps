@@ -244,7 +244,7 @@ tables:
               for v_item in select value from jsonb_array_elements(coalesce(v_change->'value'->'messages', '[]'::jsonb)) loop
                 v_sender := v_item->>'from';
                 v_mid := v_item->>'id';
-                v_body := coalesce(v_item->'text'->>'body', '');
+                v_body := coalesce(nullif(v_item->'text'->>'body', ''), v_item->(v_item->>'type')->>'caption', '');
                 select c->'profile'->>'name' into v_name
                 from jsonb_array_elements(coalesce(v_change->'value'->'contacts', '[]'::jsonb)) c
                 where c->>'wa_id' = v_sender limit 1;
