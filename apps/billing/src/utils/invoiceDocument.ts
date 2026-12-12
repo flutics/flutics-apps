@@ -138,13 +138,14 @@ ${inv.notes ? `<div class="notes">${esc(inv.notes)}</div>` : ''}
 /** Carnê: one printable slip per installment, each with its own amount and Pix code. */
 export function buildCarneHtml(company: DocCompany, inv: InvoiceDoc, installments: DocInstallment[]): string {
   const count = installments.length;
+  const total = inv.installments.length || count;
   const slips = installments
     .map((inst, idx) => {
       const amount = inst.open_minor && inst.open_minor > 0 ? inst.open_minor : inst.amount_minor;
       const due = inst.open_minor && inst.open_minor > 0 ? inst.open_minor : 0;
       const pixCode = due > 0 ? (pixFor(company, inv, due) ?? inv.pix_copy_paste ?? null) : null;
       return `<section class="slip">
-<div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">Carnê</div><div class="number">Parcela ${esc(inst.seq)}/${esc(count)}</div><div class="muted">Fatura ${esc(inv.number)}</div></div></div>
+<div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">Carnê</div><div class="number">Parcela ${esc(inst.seq)}/${esc(total)}</div><div class="muted">Fatura ${esc(inv.number)}</div></div></div>
 <div class="meta"><div class="block"><div class="muted">Cliente</div><strong>${esc(inv.client_name)}</strong>${inv.client_tax_id ? `<div>${esc(inv.client_tax_id)}</div>` : ''}</div><div class="block"><div class="muted">Vencimento</div><div class="amount">${money(amount, inv.currency)}</div><div>${date(inst.due_date)}</div></div></div>
 ${pixBlock(pixCode, `Pix copia e cola — parcela ${inst.seq}`)}
 ${boletoBlock(inv)}

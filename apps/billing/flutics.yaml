@@ -1509,10 +1509,11 @@ actions:
   - id: mark_overdue
     description: Marca como vencidas as parcelas em aberto com vencimento no passado (agenda diária).
     kind: transaction
+    require: finance
     assertions:
-      - id: allowed
-        sql: "select has_group('finance') or has_group('ops-admin')"
-        error: { code: FORBIDDEN, message: Sem permissão para atualizar parcelas. }
+      - id: ready
+        sql: "select true"
+        error: { code: OVERDUE_FAILED, message: Não foi possível marcar as parcelas vencidas. }
     mutations:
       - kind: update
         table: installments
