@@ -1,13 +1,27 @@
 import { useRef, useState } from 'react';
 import { Button, Dropdown, Input, Segmented, theme } from 'antd';
 import { SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { action } from '@flutics/sdk';
 import { useRun } from '../flutics-ui';
 import type { InboxCannedReplyRow } from '../flutics-ui';
+import { sendReply } from '../utils/send';
 
 /** Reply to the customer or leave an internal note. The text survives a failed send. */
-export function Composer({ conversationId, canReply, quick }: { conversationId: string; canReply: boolean; quick: InboxCannedReplyRow[] }) {
+export function Composer({
+  conversationId,
+  accountId,
+  recipientId,
+  canReply,
+  quick,
+}: {
+  conversationId: string;
+  accountId?: string | null;
+  recipientId?: string | null;
+  canReply: boolean;
+  quick: InboxCannedReplyRow[];
+}) {
   const { token } = theme.useToken();
-  const { run, busy } = useRun();
+  const { runTask, busy } = useRun();
   const [mode, setMode] = useState<'reply' | 'note'>('reply');
   const [text, setText] = useState('');
   // Same reference until the message goes through, so a retry cannot post twice.
@@ -16,8 +30,16 @@ export function Composer({ conversationId, canReply, quick }: { conversationId: 
   const body = text.trim();
 
   const send = async () => {
-    if (!body || busy) return;
-    const ok = await run(note ? 'add_internal_note' : 'send_reply', { conversation_id: conversationId, body, client_ref: ref.current }, note ? 'Nota salva' : 'Resposta na fila de envio');
+    if (!body || busy || (!note && (!accountId || !recipientId))) return;
+    const clientRef = ref.current;
+    const ok = await runTask(
+      note ? 'add_internal_note' : 'send_reply',
+      () =>
+        note
+          ? action('add_internal_note', { conversation_id: conversationId, body, client_ref: clientRef })
+          : sendReply({ conversationId, accountId: accountId!, recipientId: recipientId!, body, clientRef }),
+      note ? 'Nota salva' : 'Resposta enviada',
+    );
     if (ok) {
       setText('');
       ref.current = crypto.randomUUID();
@@ -36,7 +58,6 @@ export function Composer({ conversationId, canReply, quick }: { conversationId: 
             { value: 'note', label: 'Nota interna' },
           ]}
         />
-        {!note && <span style={{ fontSize: 12, color: token.colorTextTertiary }}>O envio à Meta ainda não está ligado: a resposta fica na fila.</span>}
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
         <Dropdown
@@ -67,7 +88,7 @@ export function Composer({ conversationId, canReply, quick }: { conversationId: 
           aria-label={note ? 'Nota interna' : 'Resposta'}
           style={note ? { background: `${token.colorWarning}12` } : undefined}
         />
-        <Button type="primary" icon={<SendOutlined />} aria-label={note ? 'Salvar nota' : 'Enviar'} disabled={!body} loading={busy === 'send_reply' || busy === 'add_internal_note'} onClick={send} />
+        <Button type="primary" icon={<SendOutlined />} aria-label={note ? 'Salvar nota' : 'Enviar'} disabled={!body || (!note && (!accountId || !recipientId))} loading={busy === 'send_reply' || busy === 'add_internal_note'} onClick={send} />
       </div>
     </div>
   );

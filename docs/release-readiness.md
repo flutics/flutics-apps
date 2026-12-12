@@ -2,17 +2,22 @@
 
 Audit date: 2026-12-12. Target: sell the CRM/ERP suite (Sales, Billing, Inventory,
 Production, Inbox, Command Center) to small businesses running Flutics core **v1.9.1**.
-No live cell was touched; everything below ran on a local cell built from tag `v1.9.1`
-(commit `d9728ae`) with a throwaway Postgres 16.
+Inbox additionally needs core **main after #159** (`8f94505`), which adds the Meta
+broker event/send routes; tag `v1.9.1` predates it. No live cell was touched; the suite
+ran on a local cell built from tag `v1.9.1` (commit `d9728ae`) with a throwaway Postgres 16,
+and the Inbox broker path was verified on core main with mocked broker deliveries.
 
 ## Verdict
 
 **Pilot-ready: yes** for Sales + Billing + Inventory + Production + Command Center, after the
-two cancellation fixes in this change. **Suite-ready for every paying SMB: no** — Inbox cannot
-send or receive real messages, and Billing still has no tax invoice (NF-e) or bank
-reconciliation. Those are product/knowledge gaps, not regressions. Billing now prints an
-invoice and a carnê, generates a Pix BR Code from the company key, records the boleto line by
-hand and lists overdue installments for dunning.
+two cancellation fixes in this change. **Inbox is sellable for Instagram DMs in a controlled
+pilot** once the control-plane Meta broker has a connected account and the workspace channel
+matches it; it is not self-serve. Nothing was published live and no real Meta traffic was
+tested. **Suite-ready for every paying SMB: no** — Inbox still lacks the connect/disconnect
+UI, attachments, WhatsApp templates and comment replies, and Billing still has no tax invoice
+(NF-e) or bank reconciliation. Those are product/knowledge gaps, not regressions. Billing now
+prints an invoice and a carnê, generates a Pix BR Code from the company key, records the boleto
+line by hand and lists overdue installments for dunning.
 
 ## App status
 
@@ -22,7 +27,7 @@ hand and lists overdue installments for dunning.
 | Billing | 0.6.1 | Ready for internal invoices | Cancellation did not cancel the invoice; fixed here (open invoice + installments are voided, a paid one is flagged for a credit note). | NF-e/tax fields and cancellation event, and bank reconciliation. Printable invoice/carnê, Pix BR Code (from the company key) and an overdue-dunning screen are in this change; the boleto line is typed by hand, with no bank integration. |
 | Inventory | 0.5.5 | Ready | None found. | Barcode/QR scanning, purchase order print/email to the supplier, stock valuation report, lot expiry/shelf-life. |
 | Production | 0.4.3 | Ready | Cancelled orders left open work orders (fixed here). | Routings/planned capacity (only logged hours), automatic receipt of finished goods, scrap/rework/by-products, shop calendar and shifts. |
-| Inbox | 0.7.0 | **Not ready** | Outbound replies are only queued (no Meta Graph call) and inbound arrives only through the `meta_webhook_intake` SQL stub. | Real Instagram/Facebook/WhatsApp send and receive, attachments, WhatsApp templates, notifications outside the app. Sell it only as a conversation log, or leave it out of the offer. |
+| Inbox | 0.8.0 | Ready for Instagram DMs via the broker (not live-tested) | None found in the app path. Needs core main after #159 and a connected Meta account; the user needs `apps:execute`. | Connect/disconnect UI inside Inbox, live Meta verification, attachments, WhatsApp templates, comment replies, and WhatsApp/Facebook broker support. Notifications outside the app. |
 | Command Center | 0.5.1 | Ready | None found. | Alert delivery (email/WhatsApp); event delivery/retry counters in the UI (core 1.9.1 exposes them over HTTP, but no query/action feeds the Command Center); custom board layouts. |
 
 Supporting apps in the same install (outside the requested suite, verified at install and by UI
@@ -39,17 +44,21 @@ usable for records; Marketing 0.2.1 has no ad-platform OAuth, so spend and leads
 - `DEMO=1` pass: interrupted run stops after 600 actions, resume completes, a clean rerun with
   `--clear-sample` creates no rows, and `scripts/demo-company/check.mjs` validates links,
   invoice arithmetic and every Command Center KPI (`check: ok`).
-- `npm run typecheck` clean. Root `vitest` 100/100. App tests: Sales 36, Billing 13, Inbox 4,
+- `npm run typecheck` clean. Root `vitest` 100/100. App tests: Sales 36, Billing 13, Inbox 7,
   Command Center 33, Roadmap 5 — all pass.
+- Inbox broker path on core main `8f94505`: the schema smoke test publishes the real manifest
+  with a Sales stub, calls the `meta_event` hook as the mocked core hook identity (retries and
+  duplicate message ids store one row), checks routing by `channels.external_account_id`, and
+  covers outbound `queued → sent/failed` plus retrying a failed reply.
 - `scripts/check.sh` clean (typecheck, vendored UI sync, staged-file scan).
 - Real-shell UI smoke on the local cell: 50 desktop routes across the six suite apps plus the
   detail pages, and 9 mobile routes; no page errors, no HTTP 5xx, no horizontal overflow.
   One benign Chromium `Permissions-Policy` console warning on Inventory's Movimentar page.
-- Manifests validate with the v1.9.1 CLI.
+- Manifests validate with the core main CLI.
 
-Not verified: the live cell (intentionally not published), real Meta/WhatsApp traffic, email
-delivery, and the Playwright screenshot suites beyond a partial Sales run (they use mocked SDK
-data and are not a release gate).
+Not verified: the live cell (intentionally not published), real Meta traffic and a real broker
+connection, email delivery, and the Playwright screenshot suites beyond a partial Sales run and
+the 88 Inbox states (they use mocked SDK data and are not a release gate).
 
 ## Blocking bugs fixed in this change
 
@@ -76,7 +85,10 @@ paid and partially delivered).
 ## Go/no-go
 
 - **Go (controlled pilot):** Sales, Billing, Inventory, Production, Command Center on core 1.9.1,
-  billed as an internal CRM/ERP with manual invoicing and manual WhatsApp.
-- **No-go (self-serve sale of the full suite):** ship Inbox only after Meta send/receive is
-  real; keep tax invoices (NF-e), automatic boleto issuance and bank reconciliation out of the
-  first offer. Pix is a static BR Code (no gateway), so reconcile payments by hand.
+  billed as an internal CRM/ERP with manual invoicing. Inbox on core main after #159 for
+  Instagram DMs only, after the operator connects the Meta account and runs one live send/receive
+  check; keep WhatsApp/Facebook and comment replies out of the offer.
+- **No-go (self-serve sale of the full suite):** ship Inbox self-serve only after the
+  connect/disconnect UI, live Meta review and attachments; keep tax invoices (NF-e), automatic
+  boleto issuance and bank reconciliation out of the first offer. Pix is a static BR Code (no
+  gateway), so reconcile payments by hand.

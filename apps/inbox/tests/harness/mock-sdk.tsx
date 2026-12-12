@@ -91,6 +91,9 @@ export function Link({ to = '/', children, style, className, onClick }: { to?: s
 
 export const getShellOrigin = () => '';
 export const shellHref = (path = '/') => `#${path}`;
+export async function sendMetaMessage(_accountId: string | number, _recipientId: string | number, _text: string) {
+  return { message_id: 'mock-meta-message' };
+}
 export async function query<T = unknown>(_id: string, _args?: Record<string, unknown>) {
   return { columns: [], rows: [] as T[], row_count: 0, ms: 1 };
 }

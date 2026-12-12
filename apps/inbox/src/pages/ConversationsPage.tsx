@@ -3,10 +3,11 @@ import { Button, Drawer, Dropdown, Form, Input, Select, Skeleton, Tag, theme } f
 import { CheckOutlined, ClockCircleOutlined, CommentOutlined, IdcardOutlined, MessageOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons';
 import { action, navigateApp, useQuery, useUser } from '@flutics/sdk';
 import type { InboxCannedReplyRow, InboxConversationRow, InboxMessageRow } from '../flutics-ui';
-import { Avatar, EmptyState, ErrorState, FormDrawer, PageHeader, Panel, Pill, notifyChanged, useBreakpoint, useOptions, useRefetchOnChange, useRun } from '../flutics-ui';
+import { Avatar, EmptyState, ErrorState, FormDrawer, PageHeader, Panel, Pill, useBreakpoint, useOptions, useRefetchOnChange, useRun } from '../flutics-ui';
 import { Composer } from '../components/Composer';
 import { ContactDetails } from '../components/ContactDetails';
 import { ChannelIcon } from '../components/ChannelIcon';
+import { sendDraft } from '../utils/send';
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from '../utils/labels';
 import { clockTime, relTime, replyWindow, slaBadge } from '../utils/time';
 
@@ -138,10 +139,18 @@ function Queue({ selectedId }: { selectedId?: string }) {
   );
 }
 
-function Bubble({ m }: { m: InboxMessageRow }) {
+function Bubble({ m, accountId, recipientId }: { m: InboxMessageRow; accountId?: string | null; recipientId?: string | null }) {
   const { token } = theme.useToken();
   const [editing, setEditing] = useState(false);
-  const { run, busy } = useRun();
+  const { runTask, busy } = useRun();
+  const draftRef = useRef(crypto.randomUUID());
+  const canSend = !!accountId && !!recipientId;
+  const approve = (body: string) =>
+    runTask(
+      'approve_draft',
+      () => (canSend ? sendDraft({ messageId: m.id, accountId: accountId!, recipientId: recipientId!, body, clientRef: draftRef.current }) : action('approve_draft', { message_id: m.id, body, client_ref: draftRef.current })),
+      canSend ? 'Resposta enviada' : 'Resposta na fila de envio',
+    );
   const meta = { fontSize: 11.5, color: token.colorTextTertiary, marginTop: 4 };
   if (m.direction === 'note') {
     return (
@@ -178,7 +187,12 @@ function Bubble({ m }: { m: InboxMessageRow }) {
         <div style={{ ...meta, textAlign: out ? 'right' : 'left' }}>
           {clockTime(m.sent_at)}
           {out && !draft && m.author_name ? ` · ${m.author_name}` : ''}
-          {m.delivery_status === 'failed' && <span style={{ color: token.colorError }}> · falhou</span>}
+          {m.delivery_status === 'failed' && (
+            <span style={{ color: token.colorError }} title={m.delivery_error ?? undefined}>
+              {' '}
+              · falhou{m.delivery_error ? `: ${m.delivery_error}` : ''}
+            </span>
+          )}
           {m.delivery_status === 'queued' && <span> · na fila de envio</span>}
         </div>
         {draft && (
@@ -186,7 +200,7 @@ function Bubble({ m }: { m: InboxMessageRow }) {
             <Button size="small" onClick={() => setEditing(true)} disabled={!!busy}>
               Editar
             </Button>
-            <Button size="small" type="primary" loading={busy === 'approve_draft'} onClick={() => run('approve_draft', { message_id: m.id, body: m.body }, 'Resposta na fila de envio')}>
+            <Button size="small" type="primary" loading={busy === 'approve_draft'} onClick={() => void approve(m.body)}>
               Aprovar e enviar
             </Button>
           </div>
@@ -198,10 +212,7 @@ function Bubble({ m }: { m: InboxMessageRow }) {
             submitLabel="Aprovar e enviar"
             initialValues={{ body: m.body }}
             onClose={() => setEditing(false)}
-            onSubmit={async ({ body }) => {
-              await action('approve_draft', { message_id: m.id, body: body.trim() });
-              notifyChanged();
-            }}
+            onSubmit={({ body }) => approve(body.trim())}
           >
             <Form.Item name="body" label="Resposta" rules={[{ required: true, whitespace: true, message: 'Escreva a resposta' }]}>
               <Input.TextArea autoSize={{ minRows: 5, maxRows: 14 }} maxLength={8000} />
@@ -283,7 +294,7 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
 
   const sla = activeSla(c);
   const win = replyWindow(c);
-  const canReply = !win || win.open;
+  const canReply = c.kind === 'dm' && (!win || win.open) && !!c.channel_external_account_id && !!c.participant_external_id;
   const quick = replies.rows.filter((r) => r.active && r.channel_kinds.includes(c.channel_kind));
 
   return (
@@ -331,7 +342,7 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
         ) : messages.loading && !messages.rows.length ? (
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : messages.rows.length ? (
-          messages.rows.map((m) => <Bubble key={m.id} m={m} />)
+          messages.rows.map((m) => <Bubble key={m.id} m={m} accountId={c.channel_external_account_id} recipientId={c.participant_external_id} />)
         ) : (
           <EmptyState title="Nenhuma mensagem ainda" description="O histórico da conversa e as notas internas aparecem aqui." />
         )}
@@ -346,7 +357,7 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
           ...(mobile ? { position: 'sticky' as const, bottom: 'calc(58px + env(safe-area-inset-bottom))' } : null),
         }}
       >
-        <Composer key={id} conversationId={id} canReply={canReply} quick={quick} />
+        <Composer key={id} conversationId={id} accountId={c.channel_external_account_id} recipientId={c.participant_external_id} canReply={canReply} quick={quick} />
       </div>
     </Panel>
   );

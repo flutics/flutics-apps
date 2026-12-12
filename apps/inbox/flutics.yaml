@@ -1,13 +1,24 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.7.0
+version: 0.8.0
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
 toolchain: "2026.10"
 owners: [group:sales-manager, group:ops-admin]
 agent: all
+permissions: [integrations:send]
+
+# Broker events are already verified; the secret only satisfies the hook contract.
+secrets:
+  - name: meta_broker
+    optional: true
+    description: Eventos Meta do broker; o segredo é exigido pelo contrato de hook.
+
+integrations:
+  - provider: meta
+    action: meta_event
 
 tables:
   settings:
@@ -27,17 +38,24 @@ tables:
     hooks:
       - |
         insert into {schema}.settings (singleton) values ('main') on conflict do nothing;
-        create or replace function {schema}.inbox_approve_draft(p_message_id uuid, p_body text) returns boolean
+        drop function if exists {schema}.inbox_approve_draft(uuid, text);
+        create or replace function {schema}.inbox_approve_draft(p_message_id uuid, p_body text, p_client_ref uuid) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
         declare m record;
         begin
-          select msg.id, msg.conversation_id, c.kind, c.reply_window_ends_at into m
+          select msg.id, msg.conversation_id, msg.client_ref, c.kind, c.reply_window_ends_at into m
           from {schema}.messages msg join {schema}.conversations c on c.id = msg.conversation_id and c.deleted_at is null
-          where msg.id = p_message_id and msg.deleted_at is null and msg.delivery_status = 'draft' for update of msg;
+          where msg.id = p_message_id and msg.deleted_at is null and msg.delivery_status in ('draft', 'failed') for update of msg;
           if not found then raise exception 'Rascunho não encontrado ou já aprovado.'; end if;
           if m.kind = 'dm' and m.reply_window_ends_at < now() then raise exception 'A janela de 24 h está encerrada.'; end if;
-          update {schema}.messages set body = p_body, delivery_status = 'queued', sent_at = now(),
-            approved_by = flutics_rt.current_user_id(), author = flutics_rt.current_user_id()
+          if p_client_ref is null or (m.client_ref is not null and m.client_ref <> p_client_ref) then
+            raise exception 'Referência de envio inválida.';
+          end if;
+          if exists (select 1 from {schema}.messages where client_ref = p_client_ref and id <> p_message_id and deleted_at is null) then
+            raise exception 'Referência de envio já usada.';
+          end if;
+          update {schema}.messages set body = p_body, delivery_status = 'queued', sent_at = now(), client_ref = p_client_ref,
+            delivery_error = null, approved_by = flutics_rt.current_user_id(), author = flutics_rt.current_user_id()
           where id = p_message_id;
           update {schema}.conversations set preview = left(p_body, 500), last_outbound_at = now(), first_unanswered_at = null, updated_at = now()
           where id = m.conversation_id;
@@ -117,6 +135,100 @@ tables:
           return true;
         end;
         $fn$;
+        create or replace function {schema}.inbox_meta_store(p_channel_id uuid, p_sender text, p_name text, p_mid text, p_body text, p_at timestamptz) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
+        declare
+          v_part uuid;
+          v_conv uuid;
+          v_msg uuid;
+          v_name text := coalesce(nullif(btrim(p_name), ''), p_sender);
+        begin
+          if p_sender is null or p_mid is null then return false; end if;
+          p_body := coalesce(p_body, '');
+          p_at := coalesce(p_at, now());
+          select id into v_part from {schema}.participants where channel_id = p_channel_id and external_id = p_sender and deleted_at is null;
+          if v_part is null then
+            insert into {schema}.participants (channel_id, external_id, display_name, source_key)
+            values (p_channel_id, p_sender, v_name, 'participant:' || p_channel_id::text || ':' || p_sender)
+            on conflict (channel_id, external_id) where deleted_at is null do nothing
+            returning id into v_part;
+            if v_part is null then
+              select id into v_part from {schema}.participants where channel_id = p_channel_id and external_id = p_sender and deleted_at is null;
+            end if;
+          end if;
+          if v_part is null then return false; end if;
+          select id into v_conv from {schema}.conversations where participant_id = v_part and kind = 'dm' and deleted_at is null order by id limit 1;
+          if v_conv is null then
+            insert into {schema}.conversations (channel_id, participant_id, kind, status, preview, source_key, last_inbound_at, first_unanswered_at)
+            values (p_channel_id, v_part, 'dm', 'open', left(p_body, 500), 'dm:' || v_part::text, p_at, p_at)
+            on conflict (source_key) where source_key is not null and deleted_at is null do nothing
+            returning id into v_conv;
+            if v_conv is null then
+              select id into v_conv from {schema}.conversations where source_key = 'dm:' || v_part::text and deleted_at is null;
+            end if;
+          end if;
+          if v_conv is null then return false; end if;
+          insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, delivery_status)
+          values (v_conv, 'inbound', 'meta:' || p_mid, left(p_body, 8000), p_at, 'received')
+          on conflict (source_key) where source_key is not null and deleted_at is null do nothing
+          returning id into v_msg;
+          if v_msg is null then return true; end if;
+          update {schema}.conversations set preview = left(p_body, 500), last_inbound_at = p_at,
+            first_unanswered_at = coalesce(first_unanswered_at, p_at),
+            status = case when status = 'closed' then 'open' else status end, updated_at = now()
+          where id = v_conv;
+          return true;
+        end;
+        $fn$;
+        create or replace function {schema}.inbox_meta_event(p_account_id text, p_event jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
+        declare
+          v_ch uuid;
+          v_item jsonb;
+          v_change jsonb;
+          v_sender text;
+          v_mid text;
+          v_body text;
+          v_name text;
+          v_ts numeric;
+          v_at timestamptz;
+        begin
+          select id into v_ch from {schema}.channels
+          where external_account_id = p_account_id and deleted_at is null order by id limit 1;
+          -- An account this workspace has not added yet is acknowledged, not retried forever.
+          if v_ch is null or p_event is null then return true; end if;
+
+          for v_item in select value from jsonb_array_elements(coalesce(p_event->'messaging', '[]'::jsonb)) loop
+            -- Echoes are our own outbound messages; they are already recorded by the UI.
+            if coalesce((v_item->'message'->>'is_echo')::boolean, false) then continue; end if;
+            v_sender := v_item->'sender'->>'id';
+            v_mid := coalesce(v_item->'message'->>'mid', v_item->'message'->>'id');
+            v_body := coalesce(v_item->'message'->>'text', '');
+            v_ts := coalesce(nullif(v_item->>'timestamp', '')::numeric, 0);
+            v_at := case when v_ts > 0 then to_timestamp(case when v_ts > 100000000000 then v_ts / 1000 else v_ts end) else now() end;
+            perform {schema}.inbox_meta_store(v_ch, v_sender, null, v_mid, v_body, v_at);
+          end loop;
+
+          for v_change in select value from jsonb_array_elements(coalesce(p_event->'changes', '[]'::jsonb)) loop
+            if v_change->>'field' = 'messages' then
+              for v_item in select value from jsonb_array_elements(coalesce(v_change->'value'->'messages', '[]'::jsonb)) loop
+                v_sender := v_item->>'from';
+                v_mid := v_item->>'id';
+                v_body := coalesce(v_item->'text'->>'body', '');
+                select c->'profile'->>'name' into v_name
+                from jsonb_array_elements(coalesce(v_change->'value'->'contacts', '[]'::jsonb)) c
+                where c->>'wa_id' = v_sender limit 1;
+                v_ts := coalesce(nullif(v_item->>'timestamp', '')::numeric, 0);
+                v_at := case when v_ts > 0 then to_timestamp(case when v_ts > 100000000000 then v_ts / 1000 else v_ts end) else now() end;
+                perform {schema}.inbox_meta_store(v_ch, v_sender, v_name, v_mid, v_body, v_at);
+              end loop;
+            end if;
+          end loop;
+
+          update {schema}.channels set last_event_at = now(), status = 'active', updated_at = now() where id = v_ch and deleted_at is null;
+          return true;
+        end;
+        $fn$;
         create or replace function {schema}.inbox_send_reply(p_conversation_id uuid, p_body text, p_client_ref uuid) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
         declare sk text := 'out:' || p_client_ref::text;
@@ -125,13 +237,19 @@ tables:
             return false;
           end if;
           if exists (select 1 from {schema}.messages where client_ref = p_client_ref and deleted_at is null) then
-            return false;
+            -- Retrying a failed send reuses the same message instead of duplicating it.
+            update {schema}.messages set body = p_body, delivery_status = 'queued', delivery_error = null, sent_at = now()
+            where client_ref = p_client_ref and conversation_id = p_conversation_id and direction = 'outbound' and delivery_status = 'failed' and deleted_at is null;
+            if not found then
+              return false;
+            end if;
+          else
+            if not exists (select 1 from {schema}.conversations where id = p_conversation_id and deleted_at is null) then
+              return false;
+            end if;
+            insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, author, delivery_status, client_ref)
+            values (p_conversation_id, 'outbound', sk, p_body, now(), flutics_rt.current_user_id(), 'queued', p_client_ref);
           end if;
-          if not exists (select 1 from {schema}.conversations where id = p_conversation_id and deleted_at is null) then
-            return false;
-          end if;
-          insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, author, delivery_status, client_ref)
-          values (p_conversation_id, 'outbound', sk, p_body, now(), flutics_rt.current_user_id(), 'queued', p_client_ref);
           update {schema}.conversations set preview = left(p_body, 500), last_outbound_at = now(), first_unanswered_at = null,
             updated_at = now()
           where id = p_conversation_id and deleted_at is null;
@@ -353,6 +471,7 @@ tables:
       sent_at: { type: timestamp, required: true }
       author: { type: user }
       delivery_status: { type: enum, values: [received, draft, queued, sent, failed], default: received }
+      delivery_error: { type: text, max_length: 500 }
       drafted_by_agent: { type: boolean, default: false }
       approved_by: { type: user }
       client_ref: { type: uuid }
@@ -490,6 +609,7 @@ queries:
     sql: |
       select c.id, c.channel_id, ch.kind as channel_kind, c.participant_id,
              p.display_name as participant_name, p.handle as participant_handle,
+             ch.external_account_id as channel_external_account_id, p.external_id as participant_external_id,
              c.kind, c.status, c.assignee, u.name as assignee_name, c.priority,
              c.last_inbound_at, c.last_outbound_at, c.first_unanswered_at,
              c.sla_due_at, case
@@ -594,7 +714,7 @@ queries:
              coalesce(m.attachments::jsonb, '[]'::jsonb)::json as attachments,
              m.sent_at, m.author,
              case when m.direction = 'inbound' then p.display_name else u.name end as author_name,
-             m.delivery_status, m.drafted_by_agent, m.approved_by
+             m.delivery_status, m.delivery_error, m.drafted_by_agent, m.approved_by
       from messages m
       join conversations c on c.id = m.conversation_id and c.deleted_at is null
       join participants p on p.id = c.participant_id and p.deleted_at is null
@@ -700,7 +820,7 @@ actions:
     rate_limit: 30/min
 
   - id: send_reply
-    description: Enfileira resposta de saída (sem chamada Graph).
+    description: Enfileira uma resposta; o app a envia pelo broker Meta e registra o resultado.
     kind: transaction
     require: sales
     args:
@@ -715,12 +835,34 @@ actions:
         sql: "select exists (select 1 from conversations where id = :conversation_id and (kind <> 'dm' or reply_window_ends_at is null or reply_window_ends_at > now()))"
         error: { code: WINDOW_CLOSED, message: A janela de 24 h está encerrada. }
       - id: fresh
-        sql: "select not exists (select 1 from messages where client_ref = :client_ref and deleted_at is null)"
+        sql: "select not exists (select 1 from messages where client_ref = :client_ref and deleted_at is null and delivery_status <> 'failed')"
         error: { code: DUPLICATE, message: Resposta já enviada para client_ref. }
       - id: ok
         sql: "select inbox_send_reply(:conversation_id, :body, :client_ref)"
         error: { code: FAILED, message: Não foi possível enfileirar a resposta. }
     mutations: []
+    rate_limit: 120/min
+
+
+  - id: mark_reply_status
+    description: Registra o resultado do envio da resposta pelo broker Meta.
+    kind: transaction
+    require: sales
+    args:
+      client_ref: { type: uuid, required: true, description: Referência da resposta. }
+      status: { type: enum, values: [sent, failed], required: true, description: Resultado do envio. }
+      error: { type: text, optional: true, max_length: 500, description: Erro devolvido pelo envio. }
+    assertions:
+      - id: reply
+        sql: "select exists (select 1 from messages where client_ref = :client_ref and direction = 'outbound' and delivery_status in ('queued', 'failed') and deleted_at is null)"
+        error: { code: NOT_FOUND, message: Resposta não encontrada para client_ref. }
+    mutations:
+      - kind: update
+        table: messages
+        where: "client_ref = :client_ref and direction = 'outbound' and deleted_at is null"
+        set:
+          delivery_status: ":status"
+          delivery_error: ":error"
     rate_limit: 120/min
 
 
@@ -802,15 +944,16 @@ actions:
     rate_limit: 30/min
 
   - id: approve_draft
-    description: Aprova (e ajusta) um rascunho do agente e coloca na fila de envio.
+    description: Aprova (e ajusta) um rascunho do agente, envia pelo broker Meta e registra o resultado.
     kind: transaction
     require: sales
     args:
       message_id: { type: uuid, required: true, description: Rascunho. }
       body: { type: text, required: true, max_length: 8000, description: Texto final. }
+      client_ref: { type: uuid, required: true, description: Idempotência do envio. }
     assertions:
       - id: ok
-        sql: "select inbox_approve_draft(:message_id, :body)"
+        sql: "select inbox_approve_draft(:message_id, :body, :client_ref)"
         error: { code: FAILED, message: Não foi possível aprovar o rascunho. }
     mutations: []
     rate_limit: 120/min
@@ -911,6 +1054,21 @@ actions:
         set:
           sales_opportunity_id: ":sales_opportunity_id"
     rate_limit: 60/min
+
+  - id: meta_event
+    description: Recebe um evento Meta verificado do broker e grava as mensagens no canal correspondente.
+    kind: transaction
+    hook: { secret: meta_broker }
+    args:
+      account_id: { type: text, required: true, max_length: 128, description: Conta Meta (channels.external_account_id). }
+      delivery_id: { type: text, required: true, max_length: 200, description: Id de entrega do broker. }
+      event: { type: json, required: true, description: "Uma entrada Meta, como recebida." }
+    assertions:
+      - id: stored
+        sql: "select inbox_meta_event(:account_id, :event::jsonb)"
+        error: { code: EVENT_FAILED, message: Evento Meta não pôde ser gravado. }
+    mutations: []
+    rate_limit: 600/min
 
   - id: meta_webhook_intake
     description: Persiste eventos Meta (stub; no-op sem configuração).
