@@ -42,6 +42,8 @@ flowchart LR
 | `sales.reservation_requested.v1` | Sales | Inventory `replace_reservation_v1` | Replaces the order's reservations for the revision with its current material needs. |
 | `inventory.order_reserved.v1` | Inventory | Sales `apply_reservation_v1` | Sets the order to full, partial or pending (when a full reservation is required). |
 | `sales.order_cancelled.v1` | Sales | Inventory `release_order_v1` | Releases the cancelled order's reservations. |
+| `sales.order_cancelled.v1` | Sales | Production `cancel_for_order_v1` | Cancels the cancelled order's open work orders. |
+| `sales.order_cancelled.v1` | Sales | Billing `cancel_for_order_v1` | Voids the cancelled order's open invoices and installments; a paid invoice is flagged for a credit note. |
 | `sales.work_order_requested.v1` | Sales | Production `create_for_line_v1` | Creates one work order per produced line. |
 | `sales.delivery_recorded.v1` | Sales | Inventory `issue_for_delivery_v1` | Ships the delivered quantity and consumes the line's reservations; a line delivered in full releases the component reservations still active on it. |
 | `shipping.shipment_dispatched.v1` | Shipping | Sales `apply_shipment_v1` | Moves the order to in_fulfillment or shipped, following what the dispatch covers. |

@@ -260,6 +260,45 @@ tables:
           return true;
         end;
         $void$;
+        create or replace function {schema}.billing_cancel_for_order(p_order_id uuid) returns boolean
+        language plpgsql as $cancel$
+        declare v_inv record; v_delivered boolean; v_paid bigint; v_note text;
+        begin
+          update {schema}.receivables set status = 'void'
+            where sales_order_id = p_order_id and status <> 'void' and deleted_at is null;
+          -- Shipped goods still belong on an invoice; only a cancellation with nothing delivered
+          -- may void it. A partially paid invoice keeps its paid history but stops collecting the
+          -- cancelled remainder; finance sees the flag and adjusts by refund or credit note.
+          select exists (
+            select 1 from order_lines_v2 l
+            where l.order_id = p_order_id and coalesce(l.delivered_qty, 0) > 0
+          ) into v_delivered;
+          for v_inv in select id from {schema}.invoices
+            where sales_order_id = p_order_id and deleted_at is null and status <> 'void'
+            for update
+          loop
+            v_paid := {schema}.billing_net_paid(v_inv.id);
+            if v_paid = 0 and not v_delivered then
+              perform {schema}.billing_void_invoice(v_inv.id);
+            else
+              if not v_delivered then
+                update {schema}.installments set status = 'void'
+                  where invoice_id = v_inv.id and deleted_at is null and status not in ('void', 'paid');
+              end if;
+              v_note := case when v_delivered
+                then 'Pedido cancelado com entrega parcial — ajuste a fatura (nota de crédito) antes de cobrar.'
+                else 'Pedido cancelado — estorne os pagamentos ou ajuste a nota de crédito.' end;
+              update {schema}.invoices
+                 set notes = case when coalesce(notes, '') like '%Pedido cancelado%' then notes
+                                  else left(concat_ws(E'\n', nullif(notes, ''), v_note), 4000) end
+               where id = v_inv.id;
+            end if;
+          end loop;
+          update {schema}.invoices set order_cancelled_at = coalesce(order_cancelled_at, now())
+            where sales_order_id = p_order_id and deleted_at is null;
+          return true;
+        end;
+        $cancel$;
         create or replace function {schema}.billing_record_payment(
           p_invoice_id uuid, p_installment_id uuid, p_amount_minor bigint, p_method text, p_paid_at timestamptz, p_client_ref uuid,
           p_pix_e2e text default null, p_boleto_nosso_numero text default null
@@ -647,6 +686,7 @@ tables:
       due_at: { type: date }
       paid_at: { type: timestamp }
       voided_at: { type: timestamp }
+      order_cancelled_at: { type: timestamp }
       client_ref: { type: uuid }
       notes: { type: text, max_length: 4000 }
       pix_copy_paste: { type: text, max_length: 512 }
@@ -1037,6 +1077,7 @@ queries:
     description: Lista de faturas com filtros.
     sql: |
       select i.id, i.number, i.status, i.currency, i.total_minor, i.issued_at, i.paid_at, i.sales_order_id, i.sales_order_number,
+             i.order_cancelled_at,
              c.id as client_id, coalesce(c.trade_name, c.legal_name) as client_name,
              -- Past-due installments not yet covered by payments and credit notes (they cover the oldest installment first).
              case when i.status in ('issued', 'partial') then greatest(0,
@@ -1535,6 +1576,21 @@ actions:
           status: void
     rate_limit: 120/min
 
+  - id: cancel_for_order_v1
+    description: Cancela o pedido no faturamento (contrato v1). Anula as faturas em aberto e as parcelas do pedido; uma fatura já paga fica marcada para finance estornar ou emitir nota de crédito. Repetir não tem efeito adicional.
+    kind: transaction
+    args:
+      sales_order_id: { type: uuid, required: true, description: Id do pedido de venda. }
+      order_number: { type: text, optional: true, default: "", max_length: 32, description: Número do pedido (só informativo). }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para cancelar o faturamento do pedido. }
+      - id: applied
+        sql: "select billing_cancel_for_order(:sales_order_id) is not null"
+        error: { code: CANCEL_FAILED, message: Não foi possível cancelar o faturamento do pedido. }
+    rate_limit: 120/min
+
   - id: save_bill
     description: Lança uma conta a pagar ou edita uma ainda em aberto.
     kind: transaction
@@ -1671,6 +1727,12 @@ subscribes:
     groups: [finance]
     args:
       order_id: "{{data.order_id}}"
+  - on: sales.order_cancelled.v1
+    action: cancel_for_order_v1
+    groups: [finance]
+    args:
+      sales_order_id: "{{data.order_id}}"
+      order_number: "{{data.number}}"
 
 exports:
   - name: billing_health_v1
@@ -1728,6 +1790,11 @@ exports:
       billing_status: text
 
   - name: invoice_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:sales]
+
+  - name: cancel_for_order_v1
     kind: action
     visibility: protected
     share_with: [app:sales]
