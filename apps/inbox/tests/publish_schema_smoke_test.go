@@ -114,6 +114,42 @@ func TestInboxMetaBroker(t *testing.T) {
 		t.Fatalf("conversation routed to %s, want %s", channel, channelID)
 	}
 
+	// An image-only message keeps its attachments and gets a usable queue preview. Unsafe
+	// or URL-less attachments are dropped before they reach the renderer.
+	attachmentMID := mid + ".att"
+	attachmentEvent := map[string]any{
+		"id": "17841400000000001",
+		"messaging": []any{map[string]any{
+			"sender":    map[string]any{"id": "17841455500000001"},
+			"recipient": map[string]any{"id": "17841400000000001"},
+			"timestamp": time.Now().Add(time.Minute).UnixMilli(),
+			"message": map[string]any{"mid": attachmentMID, "attachments": []any{
+				map[string]any{"type": "image", "payload": map[string]any{"url": "https://scontent.example/ig/foto.jpg"}},
+				map[string]any{"type": "file", "payload": map[string]any{"url": "javascript:alert(1)", "name": "ruim.pdf"}},
+				map[string]any{"type": "file", "payload": map[string]any{"url": "https://example.com/ficha.pdf", "name": "Ficha.pdf"}},
+			}},
+		}},
+	}
+	if _, err := f.s.RunAction(ctx, app, "meta_event", map[string]any{
+		"account_id": "17841400000000001", "delivery_id": "delivery-attachment", "event": attachmentEvent,
+	}, HookIdentity(), nil); err != nil {
+		t.Fatal("attachment meta_event:", err)
+	}
+	var stored bool
+	must(t, f.s.DB.QueryRow(ctx, fmt.Sprintf(`select attachments = $2::jsonb from %s.messages where source_key = $1`, schema),
+		"meta:"+attachmentMID,
+		`[{"kind":"image","url":"https://scontent.example/ig/foto.jpg","name":null},{"kind":"file","url":"https://example.com/ficha.pdf","name":"Ficha.pdf"}]`,
+	).Scan(&stored))
+	if !stored {
+		t.Fatal("inbound attachments were not normalized")
+	}
+	var preview string
+	must(t, f.s.DB.QueryRow(ctx, fmt.Sprintf(`select c.preview from %s.conversations c
+		join %s.participants p on p.id = c.participant_id where p.external_id = $1`, schema, schema), "17841455500000001").Scan(&preview))
+	if preview != "Anexo" {
+		t.Fatalf("media-only preview %q, want Anexo", preview)
+	}
+
 	var convID string
 	must(t, f.s.DB.QueryRow(ctx, fmt.Sprintf(`select c.id::text from %s.conversations c
 		join %s.participants p on p.id = c.participant_id where p.external_id = $1`, schema, schema), "17841455500000001").Scan(&convID))

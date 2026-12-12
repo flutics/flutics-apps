@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.8.0
+version: 0.8.1
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -136,17 +136,42 @@ tables:
           return true;
         end;
         $fn$;
-        create or replace function {schema}.inbox_meta_store(p_channel_id uuid, p_sender text, p_name text, p_mid text, p_body text, p_at timestamptz) returns boolean
+        create or replace function {schema}.inbox_meta_attachments(p_raw jsonb) returns jsonb
+        language sql immutable as $att$
+          -- Keep only URL-bearing attachments: the app can render or link those. Meta media ids
+          -- without a URL (WhatsApp documents) would be dead links, so they are not stored.
+          select coalesce(jsonb_agg(jsonb_build_object(
+              'kind', coalesce(nullif(a->>'type', ''), nullif(a->>'kind', ''), 'file'),
+              'url', u.url,
+              'name', left(nullif(coalesce(a->'payload'->>'name', a->>'name', a->'payload'->>'title'), ''), 200)
+            ) order by t.ord), '[]'::jsonb)
+          from (
+            select a, ord from jsonb_array_elements(case when jsonb_typeof(p_raw) = 'array' then p_raw else '[]'::jsonb end) with ordinality as x(a, ord)
+            limit 20
+          ) t
+          cross join lateral (
+            select coalesce(a->'payload'->>'url', a->'payload'->>'href', a->'payload'->>'link', a->>'url', a->>'src', a->>'link') as url
+          ) u
+          where coalesce(u.url, '') ~ '^https?://' and length(u.url) <= 2048
+        $att$;
+        -- The old six-argument signature would be ambiguous with the defaulted seventh argument.
+        drop function if exists {schema}.inbox_meta_store(uuid, text, text, text, text, timestamptz);
+        create or replace function {schema}.inbox_meta_store(p_channel_id uuid, p_sender text, p_name text, p_mid text, p_body text, p_at timestamptz, p_attachments jsonb default '[]'::jsonb) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
         declare
           v_part uuid;
           v_conv uuid;
           v_msg uuid;
           v_name text := coalesce(nullif(btrim(p_name), ''), p_sender);
+          v_att jsonb;
+          v_preview text;
         begin
           if p_sender is null or p_mid is null then return false; end if;
           p_body := coalesce(p_body, '');
           p_at := coalesce(p_at, now());
+          v_att := {schema}.inbox_meta_attachments(p_attachments);
+          v_preview := left(p_body, 500);
+          if v_preview = '' and jsonb_array_length(v_att) > 0 then v_preview := 'Anexo'; end if;
           select id into v_part from {schema}.participants where channel_id = p_channel_id and external_id = p_sender and deleted_at is null;
           if v_part is null then
             insert into {schema}.participants (channel_id, external_id, display_name, source_key)
@@ -161,7 +186,7 @@ tables:
           select id into v_conv from {schema}.conversations where participant_id = v_part and kind = 'dm' and deleted_at is null order by id limit 1;
           if v_conv is null then
             insert into {schema}.conversations (channel_id, participant_id, kind, status, preview, source_key, last_inbound_at, first_unanswered_at)
-            values (p_channel_id, v_part, 'dm', 'open', left(p_body, 500), 'dm:' || v_part::text, p_at, p_at)
+            values (p_channel_id, v_part, 'dm', 'open', v_preview, 'dm:' || v_part::text, p_at, p_at)
             on conflict (source_key) where source_key is not null and deleted_at is null do nothing
             returning id into v_conv;
             if v_conv is null then
@@ -169,13 +194,13 @@ tables:
             end if;
           end if;
           if v_conv is null then return false; end if;
-          insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, delivery_status)
-          values (v_conv, 'inbound', 'meta:' || p_mid, left(p_body, 8000), p_at, 'received')
+          insert into {schema}.messages (conversation_id, direction, source_key, body, attachments, sent_at, delivery_status)
+          values (v_conv, 'inbound', 'meta:' || p_mid, left(p_body, 8000), v_att, p_at, 'received')
           on conflict (source_key) where source_key is not null and deleted_at is null do nothing
           returning id into v_msg;
           if v_msg is null then return true; end if;
           update {schema}.conversations set
-            preview = case when last_inbound_at is null or p_at >= last_inbound_at then left(p_body, 500) else preview end,
+            preview = case when last_inbound_at is null or p_at >= last_inbound_at then v_preview else preview end,
             last_inbound_at = greatest(coalesce(last_inbound_at, p_at), p_at),
             first_unanswered_at = case when last_outbound_at is not null and last_outbound_at >= p_at then first_unanswered_at
               else coalesce(first_unanswered_at, p_at) end,
@@ -211,7 +236,7 @@ tables:
             v_body := coalesce(v_item->'message'->>'text', '');
             v_ts := coalesce(nullif(v_item->>'timestamp', '')::numeric, 0);
             v_at := case when v_ts > 0 then to_timestamp(case when v_ts > 100000000000 then v_ts / 1000 else v_ts end) else now() end;
-            perform {schema}.inbox_meta_store(v_ch, v_sender, null, v_mid, v_body, v_at);
+            perform {schema}.inbox_meta_store(v_ch, v_sender, null, v_mid, v_body, v_at, v_item->'message'->'attachments');
           end loop;
 
           for v_change in select value from jsonb_array_elements(coalesce(p_event->'changes', '[]'::jsonb)) loop
@@ -225,7 +250,10 @@ tables:
                 where c->>'wa_id' = v_sender limit 1;
                 v_ts := coalesce(nullif(v_item->>'timestamp', '')::numeric, 0);
                 v_at := case when v_ts > 0 then to_timestamp(case when v_ts > 100000000000 then v_ts / 1000 else v_ts end) else now() end;
-                perform {schema}.inbox_meta_store(v_ch, v_sender, v_name, v_mid, v_body, v_at);
+                perform {schema}.inbox_meta_store(v_ch, v_sender, v_name, v_mid, v_body, v_at,
+                  case when v_item->>'type' in ('image', 'video', 'audio', 'document', 'sticker')
+                    then jsonb_build_array(jsonb_build_object('type', v_item->>'type', 'payload', coalesce(v_item->(v_item->>'type'), '{}'::jsonb)))
+                    else '[]'::jsonb end);
               end loop;
             end if;
           end loop;
