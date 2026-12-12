@@ -41,7 +41,8 @@ export type PixInput = {
  */
 export function buildPixPayload({ key, merchantName, merchantCity, amountMinor, txid }: PixInput): string | null {
   const pixKey = String(key ?? '').trim();
-  if (!pixKey) return null;
+  // EMV lengths are bytes in two digits; Pix keys are ASCII and at most 77 bytes.
+  if (!pixKey || pixKey.length > 77 || /[^\x20-\x7E]/.test(pixKey)) return null;
   const name = (ASCII(merchantName) || 'RECEBEDOR').slice(0, 25).trim();
   const city = (ASCII(merchantCity) || 'BRASIL').slice(0, 15).trim();
   const cleanTxid = (txid ?? '***').replace(/[^A-Za-z0-9]/g, '').slice(0, 25) || '***';

@@ -38,4 +38,9 @@ describe('buildPixPayload', () => {
   it('omits the amount when none is given', () => {
     expect(buildPixPayload({ key: 'abc' })).not.toContain('5405');
   });
+
+  it('refuses a key that cannot fit an EMV field', () => {
+    expect(buildPixPayload({ key: 'x'.repeat(78) })).toBeNull();
+    expect(buildPixPayload({ key: 'chave-com-acento-ção' })).toBeNull();
+  });
 });
