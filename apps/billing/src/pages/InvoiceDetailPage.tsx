@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Alert, Button, Popconfirm, Table, Typography } from 'antd';
-import { DollarOutlined } from '@ant-design/icons';
-import { Link, navigateApp, useQuery } from '@flutics/sdk';
-import { openApp, openRecordTab, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
+import { DollarOutlined, PrinterOutlined } from '@ant-design/icons';
+import { Link, action, navigateApp, useQuery } from '@flutics/sdk';
+import { InlineField, notifyChanged, openApp, openRecordTab, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
 import { PaymentForm } from '../components/forms';
 import { InstallmentStatusChip, InvoiceStatusChip } from '../components/InvoiceStatusChip';
 import { PaymentsTable, type PayRow } from '../components/PaymentsTable';
 import { EmptyState, Field, PageHeader, Panel, StatGrid, tabular } from '../components/ui';
 import { formatMinor } from '../utils/formatMoney';
 import { formatDatePt } from '../utils/labels';
+import { buildPixPayload } from '../utils/pix';
+import { saveCarneHtml, saveInstallmentHtml, saveInvoiceHtml, type DocCompany, type DocInstallment, type DocLine, type InvoiceDoc } from '../utils/invoiceDocument';
 
 type Inv = {
   id: string;
@@ -20,21 +22,31 @@ type Inv = {
   client_id: string;
   client_name: string;
   client_country: string;
+  tax_id: string | null;
+  tax_id_type: string | null;
   sales_order_id: string | null;
   sales_order_number: string | null;
   order_cancelled_at: string | null;
   pix_copy_paste: string | null;
   boleto_linha_digitavel: string | null;
+  subtotal_minor: number | null;
+  tax_minor: number | null;
+  discount_minor: number | null;
+  notes: string | null;
+  client_email: string | null;
+  client_phone: string | null;
 };
 type Line = { id: string; line_no: number; product_code: string | null; description: string | null; qty: number; unit_price_minor: number; line_total_minor: number; sales_order_line_id: string | null; sales_order_id: string | null };
-type Inst = { id: string; seq: number; due_date: string; amount_minor: number; status: string };
+type Inst = { id: string; seq: number; due_date: string; amount_minor: number; open_minor: number; status: string };
+type Company = DocCompany & { currency: string; locale: string };
 
 export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const detail = useQuery<Inv>('invoice_detail', { invoice_id: invoiceId });
   const lines = useQuery<Line>('invoice_lines_list', { invoice_id: invoiceId });
   const installments = useQuery<Inst>('installments_list', { invoice_id: invoiceId });
   const payments = useQuery<PayRow>('payments_list', { invoice_id: invoiceId, limit: 200 });
-  useRefetchOnChange(detail, lines, installments, payments);
+  const settings = useQuery<Company>('get_settings');
+  useRefetchOnChange(detail, lines, installments, payments, settings);
   const [paying, setPaying] = useState(false);
   const { run, busy } = useRun();
   const inv = detail.rows[0];
@@ -45,14 +57,47 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
 
   const paid = payments.rows.reduce((s, p) => s + Number(p.amount_minor), 0);
   const anyOpenInstallment = installments.rows.some((i) => i.status === 'open' || i.status === 'overdue');
-  const balance = inv.order_cancelled_at && !anyOpenInstallment ? 0 : Math.max(0, Number(inv.total_minor) - paid);
+  const openFromInstallments = installments.rows.reduce((s, i) => s + (i.status === 'void' ? 0 : Number(i.open_minor ?? 0)), 0);
+  // open_minor already nets payments and credit notes; fall back to the total when the query is missing.
+  const balance = inv.status === 'void' || (inv.order_cancelled_at && !anyOpenInstallment) ? 0 : installments.rows.length ? openFromInstallments : Math.max(0, Number(inv.total_minor) - paid);
   const open = ['issued', 'partial'].includes(inv.status) && anyOpenInstallment;
-  const next = installments.rows.find((i) => i.status === 'open');
-  // What is still missing to close the oldest open installment.
-  const coveredBefore = installments.rows.filter((i) => i.status === 'paid').reduce((s, i) => s + Number(i.amount_minor), 0);
-  const suggested = next ? Math.min(balance, Number(next.amount_minor) - Math.max(0, paid - coveredBefore)) : balance;
+  const next = installments.rows.find((i) => i.status === 'open' || i.status === 'overdue');
+  const suggested = next ? Math.min(balance, Number(next.open_minor ?? next.amount_minor)) : balance;
   const brazil = (inv.client_country ?? 'BR') === 'BR';
   const money = (v: number) => formatMinor(v, inv.currency);
+  const company: Company = settings.rows[0] ?? { currency: inv.currency, locale: 'pt-BR' };
+  const docInstallments: DocInstallment[] = installments.rows.map((i) => ({ seq: i.seq, due_date: i.due_date, amount_minor: i.amount_minor, open_minor: i.open_minor, status: i.status }));
+  const docLines: DocLine[] = lines.rows.map((l) => ({ ...l }));
+  const doc: InvoiceDoc = {
+    number: inv.number,
+    currency: inv.currency,
+    issued_at: inv.issued_at,
+    subtotal_minor: inv.subtotal_minor,
+    tax_minor: inv.tax_minor,
+    discount_minor: inv.discount_minor,
+    total_minor: inv.total_minor,
+    balance_minor: inv.status === 'void' ? 0 : balance,
+    notes: inv.notes,
+    client_name: inv.client_name,
+    client_tax_id: inv.tax_id,
+    client_tax_id_type: inv.tax_id_type,
+    client_email: inv.client_email,
+    client_phone: inv.client_phone,
+    lines: docLines,
+    installments: docInstallments,
+    boleto_linha_digitavel: inv.boleto_linha_digitavel,
+    pix_copy_paste: inv.pix_copy_paste,
+  };
+  const generatedPix =
+    open && brazil && inv.currency === 'BRL' && company.pix_key && balance > 0
+      ? buildPixPayload({ key: company.pix_key, merchantName: company.trade_name || company.legal_name, merchantCity: company.city, amountMinor: balance })
+      : null;
+  const pixCode = generatedPix ?? (open && brazil ? inv.pix_copy_paste : null);
+  const carneRows = docInstallments.filter((i) => i.status === 'open' || i.status === 'overdue');
+  const saveBoleto = async (value: string | null) => {
+    await action('set_invoice_payment_details', { invoice_id: inv.id, boleto_linha_digitavel: value ?? '' });
+    notifyChanged();
+  };
 
   return (
     <>
@@ -66,9 +111,18 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           </span>
         }
         extra={
-          inv.status !== 'void' && (
-            <>
-              <Popconfirm
+          <>
+            <Button icon={<PrinterOutlined />} onClick={() => saveInvoiceHtml(company, doc)}>
+              Baixar fatura
+            </Button>
+            {carneRows.length > 0 && (
+              <Button icon={<PrinterOutlined />} onClick={() => saveCarneHtml(company, doc, carneRows)}>
+                Carnê
+              </Button>
+            )}
+            {inv.status !== 'void' && (
+              <>
+                <Popconfirm
                 title="Anular esta fatura?"
                 description={
                   inv.order_cancelled_at
@@ -91,8 +145,9 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
                   Registrar pagamento
                 </Button>
               )}
-            </>
-          )
+              </>
+            )}
+          </>
         }
       />
       {inv.order_cancelled_at && inv.status !== 'void' && (
@@ -121,20 +176,23 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
               </Field>
             )}
           </StatGrid>
-          {open && brazil && inv.pix_copy_paste && (
-            <Field label="Pix copia e cola">
+          {open && brazil && pixCode && (
+            <Field label={generatedPix ? 'Pix copia e cola (chave da empresa)' : 'Pix copia e cola'}>
               <Typography.Text copyable code style={{ fontSize: 12, wordBreak: 'break-all' }}>
-                {inv.pix_copy_paste}
+                {pixCode}
               </Typography.Text>
             </Field>
           )}
-          {open && brazil && inv.boleto_linha_digitavel && (
-            <Field label="Linha digitável do boleto">
-              <Typography.Text copyable style={{ fontSize: 12 }}>
-                {inv.boleto_linha_digitavel}
-              </Typography.Text>
-            </Field>
-          )}
+          <Field label="Linha digitável do boleto">
+            <InlineField
+              kind="text"
+              label="Linha digitável do boleto"
+              maxLength={120}
+              value={inv.boleto_linha_digitavel}
+              onSave={saveBoleto}
+              placeholder="Cole a linha digitável do boleto"
+            />
+          </Field>
         </Panel>
         <Panel title="Parcelas" padded={false} style={{ overflow: 'hidden' }}>
           <Table<Inst>
@@ -148,6 +206,20 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
               { title: 'Vencimento', dataIndex: 'due_date', render: (d: string) => formatDatePt(d) },
               { title: 'Status', dataIndex: 'status', render: (s: string, r) => <InstallmentStatusChip status={s} dueDate={r.due_date} /> },
               { title: 'Valor', dataIndex: 'amount_minor', align: 'right', render: (v: number) => <span style={tabular}>{money(v)}</span> },
+              {
+                title: 'Carnê',
+                key: 'print',
+                width: 96,
+                render: (_, r) => {
+                  const row = docInstallments.find((i) => i.seq === r.seq && i.due_date === r.due_date);
+                  if (!row || (row.status !== 'open' && row.status !== 'overdue')) return null;
+                  return (
+                    <Button size="small" icon={<PrinterOutlined />} onClick={() => saveInstallmentHtml(company, doc, row)}>
+                      Parcela
+                    </Button>
+                  );
+                },
+              },
             ]}
           />
         </Panel>

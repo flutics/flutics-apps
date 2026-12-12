@@ -41,8 +41,16 @@ tables:
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
       country: { type: text, default: BR, max_length: 2 }
       tax_id_label: { type: text, default: CNPJ, max_length: 32 }
+      tax_id: { type: text, max_length: 32 }
       legal_name: { type: text, max_length: 240 }
       trade_name: { type: text, max_length: 240 }
+      address_line: { type: text, max_length: 240 }
+      city: { type: text, max_length: 80 }
+      state: { type: text, max_length: 40 }
+      zip: { type: text, max_length: 16 }
+      phone: { type: text, max_length: 40 }
+      email: { type: text, max_length: 320 }
+      pix_key: { type: text, max_length: 140 }
       demo_mode: { type: boolean, default: true }
       seed_version: { type: int, default: 0 }
       bill_approval_threshold_minor: { type: bigint, default: 0, min: 0 }
@@ -918,7 +926,8 @@ queries:
   - id: get_settings
     description: Configuração da empresa emissora (singleton).
     sql: |
-      select singleton, currency, locale, timezone, country, tax_id_label, legal_name, trade_name, bill_approval_threshold_minor
+      select singleton, currency, locale, timezone, country, tax_id_label, tax_id, legal_name, trade_name,
+             address_line, city, state, zip, phone, email, pix_key, bill_approval_threshold_minor
       from settings where singleton = 'main' and deleted_at is null
       order by singleton
     args: {}
@@ -1104,7 +1113,8 @@ queries:
   - id: invoice_detail
     description: Cabeçalho da fatura.
     sql: |
-      select i.*, coalesce(c.trade_name, c.legal_name) as client_name, c.tax_id, c.tax_id_type, c.country as client_country
+      select i.*, coalesce(c.trade_name, c.legal_name) as client_name, c.tax_id, c.tax_id_type, c.country as client_country,
+             c.email as client_email, c.phone as client_phone
       from invoices i
       join clients c on c.id = i.client_id and c.deleted_at is null
       where i.id = :invoice_id and i.deleted_at is null
@@ -1128,14 +1138,48 @@ queries:
     rate_limit: 120/min
 
   - id: installments_list
-    description: Parcelas de uma fatura.
+    description: Parcelas de uma fatura, com o saldo ainda aberto de cada uma (pagamentos e créditos abatem da mais antiga).
     sql: |
-      select id, invoice_id, seq, due_date, amount_minor, status, paid_at
-      from installments
-      where invoice_id = :invoice_id and deleted_at is null
-      order by seq, id
+      with base as (
+        select * from installments where invoice_id = :invoice_id and deleted_at is null
+      ), owed as (
+        select inst.id, least(inst.amount_minor, greatest(0,
+                 sum(inst.amount_minor) over (partition by inst.invoice_id order by inst.seq, inst.id)
+                 - billing_net_paid(inst.invoice_id)
+               ))::bigint as open_minor
+        from base inst
+        where inst.status <> 'void'
+      )
+      select b.id, b.invoice_id, b.seq, b.due_date, b.amount_minor, coalesce(o.open_minor, 0)::bigint as open_minor, b.status, b.paid_at
+      from base b left join owed o on o.id = b.id
+      order by b.seq, b.id
     args:
       invoice_id: { type: uuid, required: true }
+    rate_limit: 120/min
+
+  - id: dunning_overdue
+    description: Parcelas vencidas ainda em aberto, com o contato do cliente, para a cobrança.
+    sql: |
+      with owed as (
+        select inst.*, least(inst.amount_minor, greatest(0,
+                 sum(inst.amount_minor) over (partition by inst.invoice_id order by inst.seq, inst.id)
+                 - billing_net_paid(inst.invoice_id)
+               ))::bigint as open_minor
+        from installments inst
+        where inst.deleted_at is null and inst.status <> 'void'
+      )
+      select c.id as client_id, coalesce(c.trade_name, c.legal_name) as client_name, c.email, c.phone,
+             i.id as invoice_id, i.number as invoice_number, inst.id as installment_id, inst.seq,
+             inst.due_date, inst.open_minor as amount_minor, i.currency,
+             greatest(0, current_date - inst.due_date) as days_past
+      from owed inst
+      join invoices i on i.id = inst.invoice_id and i.deleted_at is null
+      join clients c on c.id = i.client_id and c.deleted_at is null
+      where inst.open_minor > 0 and i.status in ('issued', 'partial') and inst.due_date < current_date
+      order by client_name, inst.due_date, i.number, inst.seq
+      limit coalesce(:limit, 500)
+    args:
+      limit: { type: int, optional: true, default: 500, min: 1, max: 1000 }
     rate_limit: 120/min
 
   - id: payments_list
@@ -1324,8 +1368,16 @@ actions:
       timezone: { optional: true }
       country: { optional: true }
       tax_id_label: { optional: true }
+      tax_id: { optional: true }
       legal_name: { optional: true }
       trade_name: { optional: true }
+      address_line: { optional: true }
+      city: { optional: true }
+      state: { optional: true }
+      zip: { optional: true }
+      phone: { optional: true }
+      email: { optional: true }
+      pix_key: { optional: true }
     rate_limit: 30/min
 
   - id: save_client
@@ -1432,6 +1484,77 @@ actions:
           issued_at: ":issued_at"
           paid_at: ":paid_at"
     rate_limit: 120/min
+
+  - id: set_invoice_payment_details
+    description: Registra à mão a linha digitável do boleto (e o código de barras) de uma fatura; um campo omitido mantém o valor atual.
+    kind: transaction
+    require: finance
+    agent: { enabled: true, confirm: true }
+    args:
+      invoice_id: { type: uuid, required: true }
+      boleto_linha_digitavel: { type: text, optional: true, max_length: 120, description: "Omitido mantém a linha atual; vazio apaga." }
+      boleto_barcode: { type: text, optional: true, max_length: 120, description: "Omitido mantém o código atual; vazio apaga." }
+    assertions:
+      - id: updated
+        sql: "select exists (select 1 from invoices where id = :invoice_id and deleted_at is null for update)"
+        error: { code: INVOICE_NOT_FOUND, message: Fatura não encontrada. }
+    mutations:
+      - kind: update
+        table: invoices
+        where: "id = :invoice_id and deleted_at is null"
+        set:
+          boleto_linha_digitavel: ":boleto_linha_digitavel"
+          boleto_barcode: ":boleto_barcode"
+    rate_limit: 60/min
+
+  - id: mark_overdue
+    description: Marca como vencidas as parcelas em aberto com vencimento no passado (agenda diária).
+    kind: transaction
+    require: finance
+    assertions:
+      - id: ready
+        sql: "select true"
+        error: { code: OVERDUE_FAILED, message: Não foi possível marcar as parcelas vencidas. }
+    mutations:
+      - kind: update
+        table: installments
+        where: "status = 'open' and deleted_at is null and due_date < (now() at time zone 'America/Sao_Paulo')::date"
+        set:
+          status: overdue
+    rate_limit: 60/min
+
+  - id: send_dunning_email
+    description: Envia por e-mail um lembrete de parcelas vencidas ao cliente (um clique na tela de cobrança).
+    kind: transaction
+    require: finance
+    agent: { enabled: true, confirm: true }
+    args:
+      client_id: { type: uuid, required: true }
+      client_name: { type: text, optional: true, default: "", max_length: 240 }
+      total: { type: text, optional: true, default: "", max_length: 32 }
+      count: { type: int, optional: true, default: 0, min: 0 }
+    assertions:
+      - id: has_email
+        sql: "select exists (select 1 from clients where id = :client_id and deleted_at is null and coalesce(btrim(email), '') <> '')"
+        error: { code: NO_EMAIL, message: Cliente sem e-mail cadastrado. }
+      - id: has_overdue
+        sql: |
+          select exists (
+            select 1 from installments t join invoices i on i.id = t.invoice_id
+            where i.client_id = :client_id and i.deleted_at is null and i.status in ('issued', 'partial')
+              and t.deleted_at is null and t.status in ('open', 'overdue') and t.due_date < current_date
+          )
+        error: { code: NOTHING_OVERDUE, message: Cliente sem parcelas vencidas. }
+    after_commit:
+      - email:
+          to_query: client_detail
+          subject: "Parcelas em atraso — {{args.count}} parcela(s)"
+          text: |
+            Olá, {{args.client_name}}.
+
+            Identificamos {{args.count}} parcela(s) em atraso, totalizando {{args.total}}.
+            Se o pagamento já foi feito, desconsidere este aviso. Qualquer dúvida, responda este e-mail.
+    rate_limit: 30/min
 
   - id: record_payment
     description: Registra pagamento (idempotente via client_ref).
@@ -1813,3 +1936,6 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:sales]
+
+schedules:
+  - { name: billing_overdue, cron: "15 6 * * *", action: mark_overdue, groups: [finance] }
