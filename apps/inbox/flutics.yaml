@@ -48,7 +48,9 @@ tables:
           where msg.id = p_message_id and msg.deleted_at is null and msg.delivery_status in ('draft', 'failed') for update of msg;
           if not found then raise exception 'Rascunho não encontrado ou já aprovado.'; end if;
           if m.kind = 'dm' and m.reply_window_ends_at < now() then raise exception 'A janela de 24 h está encerrada.'; end if;
-          if p_client_ref is null or (m.client_ref is not null and m.client_ref <> p_client_ref) then
+          if p_client_ref is null or p_client_ref = '00000000-0000-0000-0000-000000000000'::uuid then
+            p_client_ref := coalesce(m.client_ref, gen_random_uuid());
+          elsif m.client_ref is not null and m.client_ref <> p_client_ref then
             raise exception 'Referência de envio inválida.';
           end if;
           if exists (select 1 from {schema}.messages where client_ref = p_client_ref and id <> p_message_id and deleted_at is null) then
@@ -950,7 +952,7 @@ actions:
     args:
       message_id: { type: uuid, required: true, description: Rascunho. }
       body: { type: text, required: true, max_length: 8000, description: Texto final. }
-      client_ref: { type: uuid, required: true, description: Idempotência do envio. }
+      client_ref: { type: uuid, default: "00000000-0000-0000-0000-000000000000", description: Idempotência do envio; o valor vazio/omitido gera uma referência. }
     assertions:
       - id: ok
         sql: "select inbox_approve_draft(:message_id, :body, :client_ref)"

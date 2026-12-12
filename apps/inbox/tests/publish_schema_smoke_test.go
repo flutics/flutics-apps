@@ -147,6 +147,19 @@ func TestInboxMetaBroker(t *testing.T) {
 		t.Fatalf("retry status %q error %q, want queued and no error", status, errText)
 	}
 
+	// Older callers approved a draft without a client_ref; the action still queues it.
+	var draftID string
+	must(t, f.s.DB.QueryRow(ctx, fmt.Sprintf(`insert into %s.messages (conversation_id, direction, source_key, body, sent_at, delivery_status)
+		values ($1, 'outbound', 'draft:1', 'Rascunho', now(), 'draft') returning id::text`, schema), convID).Scan(&draftID))
+	if _, err := f.s.RunAction(ctx, app, "approve_draft", map[string]any{"message_id": draftID, "body": "Rascunho aprovado"}, who, nil); err != nil {
+		t.Fatalf("approve_draft without client_ref: %v", err)
+	}
+	var generated string
+	must(t, f.s.DB.QueryRow(ctx, fmt.Sprintf(`select client_ref::text from %s.messages where id = $1`, schema), draftID).Scan(&generated))
+	if generated == "" {
+		t.Fatal("approve_draft did not generate a client_ref")
+	}
+
 	if _, err := f.s.RunAction(ctx, app, "meta_event", map[string]any{
 		"account_id": "999", "delivery_id": "delivery-3", "event": event,
 	}, HookIdentity(), nil); err != nil {
