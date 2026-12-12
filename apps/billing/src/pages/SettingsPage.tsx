@@ -10,8 +10,16 @@ type SettingsRow = {
   timezone: string;
   country: string;
   tax_id_label: string;
+  tax_id: string | null;
   legal_name: string | null;
   trade_name: string | null;
+  address_line: string | null;
+  city: string | null;
+  state: string | null;
+  zip: string | null;
+  phone: string | null;
+  email: string | null;
+  pix_key: string | null;
 };
 
 export function SettingsPage() {
@@ -42,7 +50,10 @@ export function SettingsPage() {
           <Input />
         </Form.Item>
         <Form.Item name="tax_id_label" label="Rótulo do documento">
-          <Input />
+          <Input placeholder="CNPJ" />
+        </Form.Item>
+        <Form.Item name="tax_id" label="Documento da empresa">
+          <Input maxLength={32} placeholder="00.000.000/0001-00" />
         </Form.Item>
         <Form.Item name="country" label="País">
           <Select
@@ -61,6 +72,29 @@ export function SettingsPage() {
         </Form.Item>
         <Form.Item name="timezone" label="Fuso horário">
           <Input />
+        </Form.Item>
+        <Form.Item name="address_line" label="Endereço">
+          <Input maxLength={240} />
+        </Form.Item>
+        <Space.Compact block>
+          <Form.Item name="city" label="Cidade" style={{ flex: 1 }}>
+            <Input maxLength={80} placeholder="Usada no BR Code do Pix" />
+          </Form.Item>
+          <Form.Item name="state" label="UF" style={{ width: 110 }}>
+            <Input maxLength={40} />
+          </Form.Item>
+          <Form.Item name="zip" label="CEP" style={{ width: 130 }}>
+            <Input maxLength={16} />
+          </Form.Item>
+        </Space.Compact>
+        <Form.Item name="phone" label="Telefone">
+          <Input maxLength={40} inputMode="tel" />
+        </Form.Item>
+        <Form.Item name="email" label="E-mail" rules={[{ type: 'email' }]}>
+          <Input maxLength={320} inputMode="email" />
+        </Form.Item>
+        <Form.Item name="pix_key" label="Chave Pix" extra="CPF/CNPJ, e-mail, telefone ou chave aleatória. Gera o copia e cola das faturas e do carnê.">
+          <Input maxLength={140} placeholder="financeiro@empresa.com.br" />
         </Form.Item>
         <Space>
           <Button type="primary" htmlType="submit" loading={busy === 'save_settings'}>

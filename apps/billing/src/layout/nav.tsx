@@ -7,6 +7,7 @@ import {
   FileDoneOutlined,
   DollarOutlined,
   ImportOutlined,
+  NotificationOutlined,
   SettingOutlined,
   TeamOutlined,
   UnorderedListOutlined,
@@ -23,6 +24,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
         items: [
           { key: '/', label: 'Recebíveis', icon: <DollarOutlined /> },
           { key: '/faturas', label: 'Faturas', icon: <UnorderedListOutlined /> },
+          { key: '/cobranca', label: 'Cobrança', icon: <NotificationOutlined /> },
           { key: '/clientes', label: 'Clientes', icon: <TeamOutlined /> },
           { key: '/pagar', label: 'Contas a pagar', icon: <SolutionOutlined /> },
           { key: '/aprovacoes', label: 'Aprovações', icon: <AuditOutlined /> },

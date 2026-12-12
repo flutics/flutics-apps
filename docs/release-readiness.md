@@ -9,16 +9,17 @@ No live cell was touched; everything below ran on a local cell built from tag `v
 
 **Pilot-ready: yes** for Sales + Billing + Inventory + Production + Command Center, after the
 two cancellation fixes in this change. **Suite-ready for every paying SMB: no** — Inbox cannot
-send or receive real messages, and Billing has no invoice document (print/PDF or tax invoice).
-Those two are product/knowledge gaps, not regressions, and neither can be closed inside this
-repository alone.
+send or receive real messages, and Billing still has no tax invoice (NF-e) or bank
+reconciliation. Those are product/knowledge gaps, not regressions. Billing now prints an
+invoice and a carnê, generates a Pix BR Code from the company key, records the boleto line by
+hand and lists overdue installments for dunning.
 
 ## App status
 
 | App | Version | Status | Blocking bugs | Missing basics a paying SMB expects |
 | --- | --- | --- | --- | --- |
 | Sales (CRM) | 0.8.2 | Ready | None found. Cancelled orders now fan out to Production and Billing (fixed here); before, they kept work orders and open invoices alive. | Printable/emailed order confirmation (quotes print, orders do not); screen to revise a confirmed order (only quotes revise); attachments on accounts/quotes/orders. |
-| Billing | 0.6.1 | Ready for internal invoices | Cancellation did not cancel the invoice; fixed here (open invoice + installments are voided, a paid one is flagged for a credit note). | Printable/PDF invoice, NF-e/tax fields and cancellation event, real Pix/boleto generation (the seeded strings are demo only), email/dunning and bank reconciliation. |
+| Billing | 0.6.1 | Ready for internal invoices | Cancellation did not cancel the invoice; fixed here (open invoice + installments are voided, a paid one is flagged for a credit note). | NF-e/tax fields and cancellation event, and bank reconciliation. Printable invoice/carnê, Pix BR Code (from the company key) and an overdue-dunning screen are in this change; the boleto line is typed by hand, with no bank integration. |
 | Inventory | 0.5.5 | Ready | None found. | Barcode/QR scanning, purchase order print/email to the supplier, stock valuation report, lot expiry/shelf-life. |
 | Production | 0.4.3 | Ready | Cancelled orders left open work orders (fixed here). | Routings/planned capacity (only logged hours), automatic receipt of finished goods, scrap/rework/by-products, shop calendar and shifts. |
 | Inbox | 0.7.0 | **Not ready** | Outbound replies are only queued (no Meta Graph call) and inbound arrives only through the `meta_webhook_intake` SQL stub. | Real Instagram/Facebook/WhatsApp send and receive, attachments, WhatsApp templates, notifications outside the app. Sell it only as a conversation log, or leave it out of the offer. |
@@ -77,5 +78,5 @@ paid and partially delivered).
 - **Go (controlled pilot):** Sales, Billing, Inventory, Production, Command Center on core 1.9.1,
   billed as an internal CRM/ERP with manual invoicing and manual WhatsApp.
 - **No-go (self-serve sale of the full suite):** ship Inbox only after Meta send/receive is
-  real; add a printable invoice before promising "billing"; keep tax invoices (NF-e), Pix/boleto
-  generation and email sending out of the first offer.
+  real; keep tax invoices (NF-e), automatic boleto issuance and bank reconciliation out of the
+  first offer. Pix is a static BR Code (no gateway), so reconcile payments by hand.

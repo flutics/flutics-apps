@@ -1,6 +1,7 @@
 import { AppShell } from './layout/AppShell';
 import { useAppRoute } from '@flutics/sdk';
 import { ReceivablesPage } from './pages/ReceivablesPage';
+import { DunningPage } from './pages/DunningPage';
 import { InvoicesPage } from './pages/InvoicesPage';
 import { InvoiceDetailPage } from './pages/InvoiceDetailPage';
 import { ClientsPage } from './pages/ClientsPage';
@@ -38,6 +39,7 @@ function Router() {
 
   if (p === '/faturas' || p.startsWith('/faturas/')) return <InvoicesPage />;
   if (p === '/clientes' || p.startsWith('/clientes/')) return <ClientsPage />;
+  if (p === '/cobranca') return <DunningPage />;
   if (p === '/pagar') return <PayablesPage />;
   if (p === '/aprovacoes') return <ApprovalsPage />;
   if (p === '/caixa') return <CashFlowPage />;
