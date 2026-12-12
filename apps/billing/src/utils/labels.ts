@@ -52,3 +52,7 @@ export const AGING_LABELS: Record<string, string> = {
   '61_90': '61–90 dias',
   '90_plus': '90+ dias',
 };
+export function formatDateTimeShort(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }).format(new Date(iso));
+}

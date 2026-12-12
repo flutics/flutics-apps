@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.6.1
+version: 0.7.0
 description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
 category: Finance
 color: "#1d4ed8"
@@ -729,6 +729,22 @@ tables:
       update: "has_group('finance') or has_group('ops-admin')"
       delete: "has_group('finance')"
 
+  invoice_emails:
+    columns:
+      invoice_id: { type: ref, table: invoices, on_delete: cascade, required: true }
+      to_email: { type: text, required: true, max_length: 320 }
+      # queued = accepted by the platform mail queue; core shows the SMTP result (sent or failed) only to workspace admins, not to apps.
+      status: { type: enum, values: [queued, failed], required: true }
+      detail: { type: text, max_length: 400 }
+      at: { type: timestamp, default: $now }
+      by: { type: user, default: $user_id }
+    indexes: [[invoice_id, at]]
+    rls:
+      select: "has_group('finance') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('finance') or has_group('ops-admin')"
+      update: "false"
+      delete: "false"
+
   installments:
     columns:
       invoice_id: { type: ref, table: invoices, on_delete: cascade, required: true }
@@ -1119,6 +1135,40 @@ queries:
       join clients c on c.id = i.client_id and c.deleted_at is null
       where i.id = :invoice_id and i.deleted_at is null
       order by i.number, i.id
+    args:
+      invoice_id: { type: uuid, required: true }
+    rate_limit: 120/min
+
+  - id: invoice_document
+    description: Dados do PDF da fatura (cabeçalho repetido em cada linha); o documento `invoice` do Flutics lê esta consulta.
+    sql: |
+      -- shortcut: valores com 2 casas decimais; moedas sem centavos (JPY) saem x100. Trocar por fx_exponent se vier fatura nelas.
+      select i.number, to_char(i.issued_at, 'DD/MM/YYYY') as issued, coalesce(c.trade_name, c.legal_name) as client_name,
+             coalesce(c.tax_id, '') as tax_id,
+             i.currency || ' ' || to_char(i.total_minor / 100.0, 'FM999999990.00') as total,
+             coalesce(i.notes, '') as notes,
+             coalesce(i.boleto_linha_digitavel, '') as boleto,
+             l.line_no::text as line_no, coalesce(nullif(l.description, ''), l.product_code, '') as item,
+             to_char(l.qty, 'FM999999990.####') || ' ' || l.uom as qty,
+             to_char(l.unit_price_minor / 100.0, 'FM999999990.00') as unit_price,
+             to_char(l.line_total_minor / 100.0, 'FM999999990.00') as line_total
+      from invoices i
+      join clients c on c.id = i.client_id and c.deleted_at is null
+      left join invoice_lines l on l.invoice_id = i.id and l.deleted_at is null
+      where i.id = :id and i.deleted_at is null
+      order by l.line_no, l.id
+    args:
+      id: { type: uuid, required: true }
+    rate_limit: 60/min
+
+  - id: invoice_emails_list
+    description: E-mails da fatura enviados ao cliente, com resultado e data.
+    sql: |
+      select e.id, e.to_email, e.status, e.detail, e.at, u.name as by_name
+      from invoice_emails e
+      left join flutics_users u on u.id = e.by
+      where e.invoice_id = :invoice_id and e.deleted_at is null
+      order by e.at desc, e.id
     args:
       invoice_id: { type: uuid, required: true }
     rate_limit: 120/min
@@ -1554,6 +1604,68 @@ actions:
 
             Identificamos {{args.count}} parcela(s) em atraso, totalizando {{args.total}}.
             Se o pagamento já foi feito, desconsidere este aviso. Qualquer dúvida, responda este e-mail.
+    rate_limit: 30/min
+
+  - id: email_invoice
+    description: Envia o resumo da fatura ao e-mail do cliente e registra o envio.
+    kind: transaction
+    require: finance
+    agent: { enabled: false }
+    args:
+      invoice_id: { type: uuid, required: true }
+      to_email: { type: text, required: true, max_length: 320, description: Destinatário; deve ser o e-mail do cliente da fatura. }
+      number: { type: text, required: true, max_length: 32, description: Número do documento para o assunto. }
+      summary: { type: text, required: true, max_length: 4000, description: Resumo em texto dos itens e do total para o corpo do e-mail. }
+    assertions:
+      - id: recipient
+        sql: |
+          select exists (
+            select 1 from invoices i join clients c on c.id = i.client_id and c.deleted_at is null
+            where i.id = :invoice_id and i.deleted_at is null and i.status <> 'draft'
+              and lower(btrim(c.email)) = lower(btrim(:to_email))
+          )
+        error: { code: BAD_RECIPIENT, message: Fatura em rascunho ou destinatário diferente do e-mail do cliente. }
+    mutations:
+      - kind: insert
+        table: invoice_emails
+        args:
+          invoice_id: ":invoice_id"
+          to_email: ":to_email"
+          status: queued
+    # core cannot attach files from a transaction action (file args are rejected), so the body carries the summary.
+    after_commit:
+      - email:
+          to: ["{{args.to_email}}"]
+          subject: "Fatura {{args.number}}"
+          text: |
+            Olá,
+
+            {{args.summary}}
+
+            Qualquer dúvida, responda este e-mail.
+    rate_limit: 30/min
+
+  - id: log_invoice_email_failure
+    description: Registra que o envio da fatura por e-mail falhou.
+    kind: transaction
+    require: finance
+    agent: { enabled: false }
+    args:
+      invoice_id: { type: uuid, required: true }
+      to_email: { type: text, required: true, max_length: 320 }
+      detail: { type: text, optional: true, default: "", max_length: 400, description: Motivo da falha. }
+    assertions:
+      - id: invoice_exists
+        sql: "select exists (select 1 from invoices where id = :invoice_id and deleted_at is null)"
+        error: { code: NOT_FOUND, message: Fatura não encontrada. }
+    mutations:
+      - kind: insert
+        table: invoice_emails
+        args:
+          invoice_id: ":invoice_id"
+          to_email: ":to_email"
+          status: failed
+          detail: ":detail"
     rate_limit: 30/min
 
   - id: record_payment

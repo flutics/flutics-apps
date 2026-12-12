@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Alert, Button, Popconfirm, Table, Typography } from 'antd';
-import { DollarOutlined, PrinterOutlined } from '@ant-design/icons';
-import { Link, action, navigateApp, useQuery } from '@flutics/sdk';
+import { DollarOutlined, MailOutlined, PrinterOutlined } from '@ant-design/icons';
+import { DownloadPdf, Link, action, navigateApp, useQuery } from '@flutics/sdk';
 import { InlineField, notifyChanged, openApp, openRecordTab, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
+import { EmailLog, type EmailRow } from '../components/EmailLog';
 import { PaymentForm } from '../components/forms';
 import { InstallmentStatusChip, InvoiceStatusChip } from '../components/InvoiceStatusChip';
 import { PaymentsTable, type PayRow } from '../components/PaymentsTable';
 import { EmptyState, Field, PageHeader, Panel, StatGrid, tabular } from '../components/ui';
 import { formatMinor } from '../utils/formatMoney';
+import { invoiceEmailSummary } from '../utils/invoiceEmail';
 import { formatDatePt } from '../utils/labels';
 import { buildPixPayload } from '../utils/pix';
 import { saveCarneHtml, saveInstallmentHtml, saveInvoiceHtml, type DocCompany, type DocInstallment, type DocLine, type InvoiceDoc } from '../utils/invoiceDocument';
@@ -46,9 +48,10 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const installments = useQuery<Inst>('installments_list', { invoice_id: invoiceId });
   const payments = useQuery<PayRow>('payments_list', { invoice_id: invoiceId, limit: 200 });
   const settings = useQuery<Company>('get_settings');
-  useRefetchOnChange(detail, lines, installments, payments, settings);
+  const emails = useQuery<EmailRow>('invoice_emails_list', { invoice_id: invoiceId });
+  useRefetchOnChange(detail, lines, installments, payments, settings, emails);
   const [paying, setPaying] = useState(false);
-  const { run, busy } = useRun();
+  const { run, runTask, busy } = useRun();
   const inv = detail.rows[0];
 
   const fallback = queryFallback(detail, 'Fatura');
@@ -94,6 +97,22 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
       : null;
   const pixCode = generatedPix ?? (open && brazil ? inv.pix_copy_paste : null);
   const carneRows = docInstallments.filter((i) => i.status === 'open' || i.status === 'overdue');
+  const to = inv.client_email?.trim() || null;
+  const sendEmail = () =>
+    runTask(
+      'email',
+      async () => {
+        try {
+          const summary = invoiceEmailSummary({ number: inv.number, client_name: inv.client_name, currency: inv.currency, total_minor: Number(inv.total_minor), balance_minor: Number(doc.balance_minor ?? 0) }, lines.rows);
+          await action('email_invoice', { invoice_id: inv.id, to_email: to, number: inv.number, summary });
+        } catch (err) {
+          // The failed call rolled back, so record the failure with a second call.
+          await action('log_invoice_email_failure', { invoice_id: inv.id, to_email: to, detail: (err instanceof Error ? err.message : String(err)).slice(0, 400) }).catch(() => undefined);
+          throw err;
+        }
+      },
+      'E-mail na fila de envio',
+    );
   const saveBoleto = async (value: string | null) => {
     await action('set_invoice_payment_details', { invoice_id: inv.id, boleto_linha_digitavel: value ?? '' });
     notifyChanged();
@@ -115,6 +134,12 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             <Button icon={<PrinterOutlined />} onClick={() => saveInvoiceHtml(company, doc)}>
               Baixar fatura
             </Button>
+            {inv.status !== 'draft' && <DownloadPdf document="invoice" record={inv.id}>Baixar PDF</DownloadPdf>}
+            {inv.status !== 'draft' && (
+              <Button icon={<MailOutlined />} loading={busy === 'email'} disabled={!!busy || !to} title={to ? `Enviar para ${to}` : 'O cliente não tem e-mail cadastrado'} onClick={sendEmail}>
+                Enviar por e-mail
+              </Button>
+            )}
             {carneRows.length > 0 && (
               <Button icon={<PrinterOutlined />} onClick={() => saveCarneHtml(company, doc, carneRows)}>
                 Carnê
@@ -194,6 +219,11 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             />
           </Field>
         </Panel>
+        {emails.rows.length > 0 && (
+          <Panel title="E-mails ao cliente" padded={false} style={{ overflow: 'hidden' }}>
+            <EmailLog rows={emails.rows} />
+          </Panel>
+        )}
         <Panel title="Parcelas" padded={false} style={{ overflow: 'hidden' }}>
           <Table<Inst>
             rowKey="id"

@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.8.2
+version: 0.9.0
 description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
 category: Sales
 color: "#2563eb"
@@ -1573,6 +1573,22 @@ tables:
       update: "false"
       delete: "false"
 
+  order_emails:
+    columns:
+      order_id: { type: ref, table: sales_orders, on_delete: cascade, required: true }
+      to_email: { type: text, required: true, max_length: 320 }
+      # queued = accepted by the platform mail queue; core shows the SMTP result (sent or failed) only to workspace admins, not to apps.
+      status: { type: enum, values: [queued, failed], required: true }
+      detail: { type: text, max_length: 400 }
+      at: { type: timestamp, default: $now }
+      by: { type: user, default: $user_id }
+    indexes: [[order_id, at]]
+    rls:
+      select: "has_group('sales') or has_group('sales-manager') or has_group('viewer')"
+      insert: "has_group('sales') or has_group('sales-manager')"
+      update: "false"
+      delete: "false"
+
   deliveries:
     columns:
       order_line_id: { type: ref, table: sales_order_lines, on_delete: cascade, required: true }
@@ -2485,6 +2501,57 @@ queries:
       order_id: { type: uuid, required: true, description: Id do pedido. }
     rate_limit: 120/min
 
+  - id: order_document
+    description: Dados do PDF do pedido (cabeçalho repetido em cada linha); o documento `order` do Flutics lê esta consulta.
+    sql: |
+      -- shortcut: valores com 2 casas decimais; moedas sem centavos (JPY) saem x100. Trocar por fx_exponent se vier pedido nelas.
+      select o.number, to_char(o.promised_date, 'DD/MM/YYYY') as promised,
+             coalesce(a.trade_name, a.legal_name) as customer, coalesce(a.tax_id, '') as tax_id,
+             o.currency || ' ' || to_char(o.total_minor / 100.0, 'FM999999990.00') as total,
+             coalesce(o.notes, '') as notes,
+             l.line_no::text as line_no, coalesce(nullif(l.description, ''), p.name, '') as item,
+             to_char(l.qty, 'FM999999990.####') || ' ' || l.uom as qty,
+             to_char(l.unit_price_minor / 100.0, 'FM999999990.00') as unit_price,
+             to_char(l.line_total_minor / 100.0, 'FM999999990.00') as line_total
+      from sales_orders o
+      join accounts a on a.id = o.account_id
+      left join sales_order_lines l on l.order_id = o.id and l.deleted_at is null and not l.cancelled
+      left join products p on p.id = l.product_id
+      where o.id = :id and o.deleted_at is null
+      order by l.line_no, l.id
+    args:
+      id: { type: uuid, required: true, description: Id do pedido. }
+    rate_limit: 60/min
+
+  - id: order_email_to
+    description: Destinatário do e-mail do pedido, o contato do orçamento de origem ou, sem ele, um contato da empresa com e-mail.
+    sql: |
+      select c.email, c.full_name
+      from sales_orders o
+      left join quotes q on q.id = o.quote_id
+      join lateral (
+        select c.* from contacts c
+        where c.deleted_at is null and coalesce(btrim(c.email), '') <> ''
+          and (c.id = q.contact_id or c.id in (select ac.contact_id from account_contacts ac where ac.account_id = o.account_id and ac.deleted_at is null))
+        order by (c.id = q.contact_id) desc nulls last, c.created_at, c.id limit 1
+      ) c on true
+      where o.id = :order_id and o.deleted_at is null
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    rate_limit: 120/min
+
+  - id: order_emails_list
+    description: E-mails do pedido enviados ao cliente, com resultado e data.
+    sql: |
+      select e.id, e.to_email, e.status, e.detail, e.at, u.name as by_name
+      from order_emails e
+      left join flutics_users u on u.id = e.by
+      where e.order_id = :order_id and e.deleted_at is null
+      order by e.at desc, e.id
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    rate_limit: 120/min
+
   - id: order_events_list
     description: Eventos append-only de auditoria de um pedido.
     sql: |
@@ -3379,6 +3446,70 @@ actions:
       discount_bp: { optional: true, description: Desconto em pontos base. }
       tax_minor: { optional: true, description: Imposto da linha. }
     rate_limit: 120/min
+
+  - id: email_order
+    description: Envia o resumo do pedido ao cliente por e-mail e registra o envio.
+    kind: transaction
+    require: sales
+    agent: { enabled: false }
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+      to_email: { type: text, required: true, max_length: 320, description: Destinatário; deve ser o contato do pedido. }
+      number: { type: text, required: true, max_length: 32, description: Número do documento para o assunto. }
+      summary: { type: text, required: true, max_length: 4000, description: Resumo em texto dos itens e do total para o corpo do e-mail. }
+    assertions:
+      - id: recipient
+        sql: |
+          select exists (
+            select 1 from sales_orders o
+            left join quotes q on q.id = o.quote_id
+            join contacts c on c.deleted_at is null and lower(btrim(c.email)) = lower(btrim(:to_email))
+              and (c.id = q.contact_id or c.id in (select ac.contact_id from account_contacts ac where ac.account_id = o.account_id and ac.deleted_at is null))
+            where o.id = :order_id and o.deleted_at is null and o.status <> 'draft'
+          )
+        error: { code: BAD_RECIPIENT, message: Pedido não confirmado ou destinatário não é contato do pedido. }
+    mutations:
+      - kind: insert
+        table: order_emails
+        args:
+          order_id: ":order_id"
+          to_email: ":to_email"
+          status: queued
+    # core cannot attach files from a transaction action (file args are rejected), so the body carries the summary.
+    after_commit:
+      - email:
+          to: ["{{args.to_email}}"]
+          subject: "Pedido de venda {{args.number}}"
+          text: |
+            Olá,
+
+            {{args.summary}}
+
+            Qualquer dúvida, responda este e-mail.
+    rate_limit: 30/min
+
+  - id: log_order_email_failure
+    description: Registra que o envio do pedido por e-mail falhou.
+    kind: transaction
+    require: sales
+    agent: { enabled: false }
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+      to_email: { type: text, required: true, max_length: 320, description: Destinatário. }
+      detail: { type: text, optional: true, default: "", max_length: 400, description: Motivo da falha. }
+    assertions:
+      - id: order_exists
+        sql: "select exists (select 1 from sales_orders where id = :order_id and deleted_at is null)"
+        error: { code: NOT_FOUND, message: Pedido não encontrado. }
+    mutations:
+      - kind: insert
+        table: order_emails
+        args:
+          order_id: ":order_id"
+          to_email: ":to_email"
+          status: failed
+          detail: ":detail"
+    rate_limit: 30/min
 
   - id: send_quote
     description: Marca orçamento como enviado e define validade.

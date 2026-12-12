@@ -1,0 +1,10 @@
+<h1>Fatura {{number}}</h1>
+<p>Cliente: <b>{{client_name}}</b> {{tax_id}}</p>
+<p>Emitida em {{issued}}</p>
+<table>
+<tr><th>#</th><th>Item</th><th align="right">Qtd.</th><th align="right">Unitário</th><th align="right">Total</th></tr>
+<tr data-each><td>{{line_no}}</td><td>{{item}}</td><td align="right">{{qty}}</td><td align="right">{{unit_price}}</td><td align="right">{{line_total}}</td></tr>
+</table>
+<p align="right"><b>Total {{total}}</b></p>
+<p>Boleto: {{boleto}}</p>
+<p>{{notes}}</p>
