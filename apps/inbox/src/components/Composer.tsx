@@ -24,14 +24,16 @@ export function Composer({
   const { runTask, busy } = useRun();
   const [mode, setMode] = useState<'reply' | 'note'>('reply');
   const [text, setText] = useState('');
-  // Same reference until the message goes through, so a retry cannot post twice.
-  const ref = useRef(crypto.randomUUID());
+  // One reference per mode: a failed reply must not block saving an internal note.
+  const refs = useRef({ reply: crypto.randomUUID(), note: crypto.randomUUID() });
   const note = mode === 'note' || !canReply;
   const body = text.trim();
+  const tooLong = !note && new TextEncoder().encode(body).length > 1000;
 
   const send = async () => {
-    if (!body || busy || (!note && (!accountId || !recipientId))) return;
-    const clientRef = ref.current;
+    if (!body || busy || tooLong || (!note && (!accountId || !recipientId))) return;
+    const key = note ? 'note' : 'reply';
+    const clientRef = refs.current[key];
     const ok = await runTask(
       note ? 'add_internal_note' : 'send_reply',
       () =>
@@ -42,7 +44,7 @@ export function Composer({
     );
     if (ok) {
       setText('');
-      ref.current = crypto.randomUUID();
+      refs.current[key] = crypto.randomUUID();
     }
   };
 
@@ -58,6 +60,7 @@ export function Composer({
             { value: 'note', label: 'Nota interna' },
           ]}
         />
+        {tooLong && <span style={{ fontSize: 12, color: token.colorError }}>A Meta aceita até 1000 bytes.</span>}
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
         <Dropdown
@@ -88,7 +91,7 @@ export function Composer({
           aria-label={note ? 'Nota interna' : 'Resposta'}
           style={note ? { background: `${token.colorWarning}12` } : undefined}
         />
-        <Button type="primary" icon={<SendOutlined />} aria-label={note ? 'Salvar nota' : 'Enviar'} disabled={!body || (!note && (!accountId || !recipientId))} loading={busy === 'send_reply' || busy === 'add_internal_note'} onClick={send} />
+        <Button type="primary" icon={<SendOutlined />} aria-label={note ? 'Salvar nota' : 'Enviar'} disabled={!body || tooLong || (!note && (!accountId || !recipientId))} loading={busy === 'send_reply' || busy === 'add_internal_note'} onClick={send} />
       </div>
     </div>
   );

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Drawer, Dropdown, Form, Input, Select, Skeleton, Tag, theme } from 'antd';
 import { CheckOutlined, ClockCircleOutlined, CommentOutlined, IdcardOutlined, MessageOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons';
-import { action, navigateApp, useQuery, useUser } from '@flutics/sdk';
+import { navigateApp, useQuery, useUser } from '@flutics/sdk';
 import type { InboxCannedReplyRow, InboxConversationRow, InboxMessageRow } from '../flutics-ui';
 import { Avatar, EmptyState, ErrorState, FormDrawer, PageHeader, Panel, Pill, useBreakpoint, useOptions, useRefetchOnChange, useRun } from '../flutics-ui';
 import { Composer } from '../components/Composer';
 import { ContactDetails } from '../components/ContactDetails';
 import { ChannelIcon } from '../components/ChannelIcon';
-import { sendDraft } from '../utils/send';
+import { sendDraft, sendReply } from '../utils/send';
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from '../utils/labels';
 import { clockTime, relTime, replyWindow, slaBadge } from '../utils/time';
 
@@ -139,17 +139,18 @@ function Queue({ selectedId }: { selectedId?: string }) {
   );
 }
 
-function Bubble({ m, accountId, recipientId }: { m: InboxMessageRow; accountId?: string | null; recipientId?: string | null }) {
+function Bubble({ m, accountId, recipientId, canSend }: { m: InboxMessageRow; accountId?: string | null; recipientId?: string | null; canSend: boolean }) {
   const { token } = theme.useToken();
   const [editing, setEditing] = useState(false);
   const { runTask, busy } = useRun();
   const draftRef = useRef(crypto.randomUUID());
-  const canSend = !!accountId && !!recipientId;
   const approve = (body: string) =>
+    runTask('approve_draft', () => sendDraft({ messageId: m.id, accountId: accountId!, recipientId: recipientId!, body, clientRef: draftRef.current }), 'Resposta enviada');
+  const resend = () =>
     runTask(
-      'approve_draft',
-      () => (canSend ? sendDraft({ messageId: m.id, accountId: accountId!, recipientId: recipientId!, body, clientRef: draftRef.current }) : action('approve_draft', { message_id: m.id, body, client_ref: draftRef.current })),
-      canSend ? 'Resposta enviada' : 'Resposta na fila de envio',
+      `resend_${m.id}`,
+      () => sendReply({ conversationId: m.conversation_id, accountId: accountId!, recipientId: recipientId!, body: m.body, clientRef: m.client_ref! }),
+      'Resposta enviada',
     );
   const meta = { fontSize: 11.5, color: token.colorTextTertiary, marginTop: 4 };
   if (m.direction === 'note') {
@@ -195,7 +196,14 @@ function Bubble({ m, accountId, recipientId }: { m: InboxMessageRow; accountId?:
           )}
           {m.delivery_status === 'queued' && <span> · na fila de envio</span>}
         </div>
-        {draft && (
+        {out && m.delivery_status === 'failed' && canSend && m.client_ref && (
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+            <Button size="small" loading={busy === `resend_${m.id}`} onClick={() => void resend()}>
+              Reenviar
+            </Button>
+          </div>
+        )}
+        {draft && canSend && (
           <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end', marginTop: 6 }}>
             <Button size="small" onClick={() => setEditing(true)} disabled={!!busy}>
               Editar
@@ -205,7 +213,7 @@ function Bubble({ m, accountId, recipientId }: { m: InboxMessageRow; accountId?:
             </Button>
           </div>
         )}
-        {draft && (
+        {draft && canSend && (
           <FormDrawer<{ body: string }>
             open={editing}
             title="Editar rascunho"
@@ -342,7 +350,7 @@ function Thread({ id, mobile, onContact }: { id: string; mobile: boolean; onCont
         ) : messages.loading && !messages.rows.length ? (
           <Skeleton active paragraph={{ rows: 6 }} />
         ) : messages.rows.length ? (
-          messages.rows.map((m) => <Bubble key={m.id} m={m} accountId={c.channel_external_account_id} recipientId={c.participant_external_id} />)
+          messages.rows.map((m) => <Bubble key={m.id} m={m} accountId={c.channel_external_account_id} recipientId={c.participant_external_id} canSend={canReply} />)
         ) : (
           <EmptyState title="Nenhuma mensagem ainda" description="O histórico da conversa e as notas internas aparecem aqui." />
         )}

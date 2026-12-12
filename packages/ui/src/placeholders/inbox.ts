@@ -77,6 +77,8 @@ export type InboxMessageRow = {
   delivery_status: 'received' | 'draft' | 'queued' | 'sent' | 'failed';
   /** Broker error when delivery_status is failed. */
   delivery_error?: string | null;
+  /** Idempotency reference for a failed outbound retry. */
+  client_ref?: string | null;
   drafted_by_agent: boolean;
   approved_by: string | null;
 };

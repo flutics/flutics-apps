@@ -44,12 +44,14 @@ usable for records; Marketing 0.2.1 has no ad-platform OAuth, so spend and leads
 - `DEMO=1` pass: interrupted run stops after 600 actions, resume completes, a clean rerun with
   `--clear-sample` creates no rows, and `scripts/demo-company/check.mjs` validates links,
   invoice arithmetic and every Command Center KPI (`check: ok`).
-- `npm run typecheck` clean. Root `vitest` 100/100. App tests: Sales 36, Billing 13, Inbox 7,
+- `npm run typecheck` clean. Root `vitest` 100/100. App tests: Sales 36, Billing 13, Inbox 8,
   Command Center 33, Roadmap 5 — all pass.
 - Inbox broker path on core main `8f94505`: the schema smoke test publishes the real manifest
   with a Sales stub, calls the `meta_event` hook as the mocked core hook identity (retries and
-  duplicate message ids store one row), checks routing by `channels.external_account_id`, and
-  covers outbound `queued → sent/failed` plus retrying a failed reply.
+  duplicate message ids store one row), checks routing by `channels.external_account_id`, keeps
+  an out-of-order older event from moving the reply window backwards, and covers the 1000-byte
+  limit plus `queued → sent/failed`, unanswered-on-failure, no downgrade from sent, comment
+  drafts, and retrying a failed reply.
 - `scripts/check.sh` clean (typecheck, vendored UI sync, staged-file scan).
 - Real-shell UI smoke on the local cell: 50 desktop routes across the six suite apps plus the
   detail pages, and 9 mobile routes; no page errors, no HTTP 5xx, no horizontal overflow.

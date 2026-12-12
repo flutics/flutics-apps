@@ -40,4 +40,14 @@ describe('outbound delivery', () => {
     expect(calls).toEqual(['approve_draft', 'meta', 'mark_reply_status']);
     expect(action).toHaveBeenLastCalledWith('mark_reply_status', { client_ref: stub.clientRef, status: 'sent' });
   });
+
+  it('does not fail a sent message when only the status write is lost', async () => {
+    vi.mocked(action).mockImplementation(async (id?: string) => {
+      calls.push(id ?? '');
+      if (id === 'mark_reply_status') throw new Error('offline');
+      return { columns: [], rows: [], row_count: 0, ms: 0 };
+    });
+    await expect(sendReply(stub)).resolves.toBeUndefined();
+    expect(calls).toEqual(['send_reply', 'meta', 'mark_reply_status', 'mark_reply_status']);
+  });
 });

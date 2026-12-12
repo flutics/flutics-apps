@@ -12,15 +12,29 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 
 type Delivery = Pick<Outbound, 'accountId' | 'recipientId' | 'body' | 'clientRef'>;
 
+async function record(clientRef: string, status: 'sent' | 'failed', error?: string) {
+  const args = error === undefined ? { client_ref: clientRef, status } : { client_ref: clientRef, status, error };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      await action('mark_reply_status', args);
+      return true;
+    } catch {
+      // The message is already queued; retry the local status write before giving up.
+    }
+  }
+  return false;
+}
+
 // The message is queued first so a broker failure stays visible and can be retried.
 async function deliver({ accountId, recipientId, body, clientRef }: Delivery) {
   try {
     await sendMetaMessage(accountId, recipientId, body);
   } catch (error) {
-    await action('mark_reply_status', { client_ref: clientRef, status: 'failed', error: errorText(error) }).catch(() => undefined);
+    await record(clientRef, 'failed', errorText(error));
     throw error;
   }
-  await action('mark_reply_status', { client_ref: clientRef, status: 'sent' });
+  // The broker already accepted it: do not report a failure and resend if only this write fails.
+  await record(clientRef, 'sent');
 }
 
 export async function sendReply(reply: Outbound) {

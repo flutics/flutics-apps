@@ -47,7 +47,8 @@ tables:
           from {schema}.messages msg join {schema}.conversations c on c.id = msg.conversation_id and c.deleted_at is null
           where msg.id = p_message_id and msg.deleted_at is null and msg.delivery_status in ('draft', 'failed') for update of msg;
           if not found then raise exception 'Rascunho não encontrado ou já aprovado.'; end if;
-          if m.kind = 'dm' and m.reply_window_ends_at < now() then raise exception 'A janela de 24 h está encerrada.'; end if;
+          if m.kind <> 'dm' then raise exception 'Rascunho de comentário não pode ser enviado como mensagem.'; end if;
+          if m.reply_window_ends_at < now() then raise exception 'A janela de 24 h está encerrada.'; end if;
           if p_client_ref is null or p_client_ref = '00000000-0000-0000-0000-000000000000'::uuid then
             p_client_ref := coalesce(m.client_ref, gen_random_uuid());
           elsif m.client_ref is not null and m.client_ref <> p_client_ref then
@@ -59,8 +60,6 @@ tables:
           update {schema}.messages set body = p_body, delivery_status = 'queued', sent_at = now(), client_ref = p_client_ref,
             delivery_error = null, approved_by = flutics_rt.current_user_id(), author = flutics_rt.current_user_id()
           where id = p_message_id;
-          update {schema}.conversations set preview = left(p_body, 500), last_outbound_at = now(), first_unanswered_at = null, updated_at = now()
-          where id = m.conversation_id;
           return true;
         end;
         $fn$;
@@ -175,9 +174,13 @@ tables:
           on conflict (source_key) where source_key is not null and deleted_at is null do nothing
           returning id into v_msg;
           if v_msg is null then return true; end if;
-          update {schema}.conversations set preview = left(p_body, 500), last_inbound_at = p_at,
-            first_unanswered_at = coalesce(first_unanswered_at, p_at),
-            status = case when status = 'closed' then 'open' else status end, updated_at = now()
+          update {schema}.conversations set
+            preview = case when last_inbound_at is null or p_at >= last_inbound_at then left(p_body, 500) else preview end,
+            last_inbound_at = greatest(coalesce(last_inbound_at, p_at), p_at),
+            first_unanswered_at = case when last_outbound_at is not null and last_outbound_at >= p_at then first_unanswered_at
+              else coalesce(first_unanswered_at, p_at) end,
+            status = case when status = 'closed' and (last_inbound_at is null or p_at >= last_inbound_at) then 'open' else status end,
+            updated_at = now()
           where id = v_conv;
           return true;
         end;
@@ -252,10 +255,26 @@ tables:
             insert into {schema}.messages (conversation_id, direction, source_key, body, sent_at, author, delivery_status, client_ref)
             values (p_conversation_id, 'outbound', sk, p_body, now(), flutics_rt.current_user_id(), 'queued', p_client_ref);
           end if;
-          update {schema}.conversations set preview = left(p_body, 500), last_outbound_at = now(), first_unanswered_at = null,
-            updated_at = now()
-          where id = p_conversation_id and deleted_at is null;
-          if not found then
+          return true;
+        end;
+        $fn$;
+        create or replace function {schema}.inbox_mark_reply(p_client_ref uuid, p_status text, p_error text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
+        declare m record;
+        begin
+          select id, conversation_id, body, delivery_status into m from {schema}.messages
+          where client_ref = p_client_ref and direction = 'outbound' and deleted_at is null for update;
+          if not found then return false; end if;
+          -- A stale tab must not turn a delivered message back into a failure.
+          if m.delivery_status = 'sent' then return true; end if;
+          if p_status = 'sent' then
+            update {schema}.messages set delivery_status = 'sent', delivery_error = null where id = m.id;
+            update {schema}.conversations set preview = left(m.body, 500), last_outbound_at = now(), first_unanswered_at = null,
+              updated_at = now()
+            where id = m.conversation_id and deleted_at is null;
+          elsif p_status = 'failed' then
+            update {schema}.messages set delivery_status = 'failed', delivery_error = left(p_error, 500) where id = m.id;
+          else
             return false;
           end if;
           return true;
@@ -716,7 +735,7 @@ queries:
              coalesce(m.attachments::jsonb, '[]'::jsonb)::json as attachments,
              m.sent_at, m.author,
              case when m.direction = 'inbound' then p.display_name else u.name end as author_name,
-             m.delivery_status, m.delivery_error, m.drafted_by_agent, m.approved_by
+             m.delivery_status, m.delivery_error, m.drafted_by_agent, m.approved_by, m.client_ref
       from messages m
       join conversations c on c.id = m.conversation_id and c.deleted_at is null
       join participants p on p.id = c.participant_id and p.deleted_at is null
@@ -824,6 +843,7 @@ actions:
   - id: send_reply
     description: Enfileira uma resposta; o app a envia pelo broker Meta e registra o resultado.
     kind: transaction
+    agent: false
     require: sales
     args:
       conversation_id: { type: uuid, required: true, description: Conversa. }
@@ -834,8 +854,11 @@ actions:
         sql: "select exists (select 1 from conversations where id = :conversation_id and deleted_at is null)"
         error: { code: NOT_FOUND, message: Conversa não encontrada. }
       - id: window
-        sql: "select exists (select 1 from conversations where id = :conversation_id and (kind <> 'dm' or reply_window_ends_at is null or reply_window_ends_at > now()))"
-        error: { code: WINDOW_CLOSED, message: A janela de 24 h está encerrada. }
+        sql: "select exists (select 1 from conversations where id = :conversation_id and kind = 'dm' and (reply_window_ends_at is null or reply_window_ends_at > now()))"
+        error: { code: WINDOW_CLOSED, message: A janela de 24 h está encerrada ou a conversa não é uma DM. }
+      - id: length
+        sql: "select octet_length(:body) <= 1000"
+        error: { code: TOO_LONG, message: A mensagem passa de 1000 bytes aceitos pela Meta. }
       - id: fresh
         sql: "select not exists (select 1 from messages where client_ref = :client_ref and deleted_at is null and delivery_status <> 'failed')"
         error: { code: DUPLICATE, message: Resposta já enviada para client_ref. }
@@ -849,22 +872,17 @@ actions:
   - id: mark_reply_status
     description: Registra o resultado do envio da resposta pelo broker Meta.
     kind: transaction
+    agent: false
     require: sales
     args:
       client_ref: { type: uuid, required: true, description: Referência da resposta. }
       status: { type: enum, values: [sent, failed], required: true, description: Resultado do envio. }
-      error: { type: text, optional: true, max_length: 500, description: Erro devolvido pelo envio. }
+      error: { type: text, default: "", max_length: 500, description: Erro devolvido pelo envio. }
     assertions:
       - id: reply
-        sql: "select exists (select 1 from messages where client_ref = :client_ref and direction = 'outbound' and delivery_status in ('queued', 'failed') and deleted_at is null)"
+        sql: "select inbox_mark_reply(:client_ref, :status, :error)"
         error: { code: NOT_FOUND, message: Resposta não encontrada para client_ref. }
-    mutations:
-      - kind: update
-        table: messages
-        where: "client_ref = :client_ref and direction = 'outbound' and deleted_at is null"
-        set:
-          delivery_status: ":status"
-          delivery_error: ":error"
+    mutations: []
     rate_limit: 120/min
 
 
@@ -948,12 +966,16 @@ actions:
   - id: approve_draft
     description: Aprova (e ajusta) um rascunho do agente, envia pelo broker Meta e registra o resultado.
     kind: transaction
+    agent: false
     require: sales
     args:
       message_id: { type: uuid, required: true, description: Rascunho. }
       body: { type: text, required: true, max_length: 8000, description: Texto final. }
       client_ref: { type: uuid, default: "00000000-0000-0000-0000-000000000000", description: Idempotência do envio; o valor vazio/omitido gera uma referência. }
     assertions:
+      - id: length
+        sql: "select octet_length(:body) <= 1000"
+        error: { code: TOO_LONG, message: A mensagem passa de 1000 bytes aceitos pela Meta. }
       - id: ok
         sql: "select inbox_approve_draft(:message_id, :body, :client_ref)"
         error: { code: FAILED, message: Não foi possível aprovar o rascunho. }
