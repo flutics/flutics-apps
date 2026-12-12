@@ -1117,6 +1117,11 @@ subscribes:
     args:
       order_number: "{{data.order_number}}"
       state: "{{data.production}}"
+  - on: sales.order_cancelled.v1
+    action: cancel_for_order_v1
+    groups: [production]
+    args:
+      order_number: "{{data.number}}"
   - on: sales.work_order_requested.v1
     action: create_for_line_v1
     groups: [production]

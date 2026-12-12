@@ -72,6 +72,8 @@ x-subscriptions:
   - { on: sales.reservation_requested.v1,      consumer: inventory,  action: replace_reservation_v1, note: Release the revision's active reservations and reserve the order's current material needs. }
   - { on: inventory.order_reserved.v1,         consumer: sales,      action: apply_reservation_v1,   note: Record the reservation as full, partial or pending (when the workspace requires a full reservation). }
   - { on: sales.order_cancelled.v1,            consumer: inventory,  action: release_order_v1,       note: Release the cancelled order's reservations. }
+  - { on: sales.order_cancelled.v1,            consumer: production, action: cancel_for_order_v1,    note: Cancel the cancelled order's open work orders. }
+  - { on: sales.order_cancelled.v1,            consumer: billing,    action: cancel_for_order_v1,    note: Void the cancelled order's open invoices; a paid one is flagged for a credit note. }
   - { on: sales.work_order_requested.v1,       consumer: production, action: create_for_line_v1,    note: Create one work order for a produced order line. }
   - { on: sales.delivery_recorded.v1,          consumer: inventory,  action: issue_for_delivery_v1,  note: Ship the delivered quantity and consume the line's reservations. }
   - { on: shipping.shipment_dispatched.v1,     consumer: sales,      action: apply_shipment_v1,      note: Move the order to shipped when the dispatch covers every line; otherwise to in_fulfillment. }

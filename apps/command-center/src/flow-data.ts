@@ -34,4 +34,6 @@ export const SUBS: Sub[] = [
   { id: 's10', event: 'inventory.order_reserved.v1', publisher: 'Estoque', consumer: 'Vendas', action: 'apply_reservation_v1', note: 'Registra no pedido se a reserva ficou completa ou parcial.' },
   { id: 's11', event: 'sales.order_cancelled.v1', publisher: 'Vendas', consumer: 'Estoque', action: 'release_order_v1', note: 'Libera as reservas do pedido cancelado.' },
   { id: 's12', event: 'sales.work_order_requested.v1', publisher: 'Vendas', consumer: 'Produção', action: 'create_for_line_v1', note: 'Cria a ordem de produção de cada linha make do pedido.' },
+  { id: 's13', event: 'sales.order_cancelled.v1', publisher: 'Vendas', consumer: 'Produção', action: 'cancel_for_order_v1', note: 'Cancela as ordens de produção abertas do pedido cancelado.' },
+  { id: 's14', event: 'sales.order_cancelled.v1', publisher: 'Vendas', consumer: 'Faturamento', action: 'cancel_for_order_v1', note: 'Anula faturas em aberto do pedido cancelado; a paga fica marcada para nota de crédito.' },
 ];

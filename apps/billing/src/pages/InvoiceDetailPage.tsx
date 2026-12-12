@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Button, Popconfirm, Table, Typography } from 'antd';
+import { Alert, Button, Popconfirm, Table, Typography } from 'antd';
 import { DollarOutlined } from '@ant-design/icons';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
 import { openApp, openRecordTab, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
@@ -22,6 +22,7 @@ type Inv = {
   client_country: string;
   sales_order_id: string | null;
   sales_order_number: string | null;
+  order_cancelled_at: string | null;
   pix_copy_paste: string | null;
   boleto_linha_digitavel: string | null;
 };
@@ -43,8 +44,9 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   if (!inv) return <EmptyState title="Fatura não encontrada" description="Ela pode ter sido removida." action={{ label: 'Ver faturas', onClick: () => navigateApp('/faturas') }} />;
 
   const paid = payments.rows.reduce((s, p) => s + Number(p.amount_minor), 0);
-  const balance = Math.max(0, Number(inv.total_minor) - paid);
-  const open = ['issued', 'partial'].includes(inv.status);
+  const anyOpenInstallment = installments.rows.some((i) => i.status === 'open' || i.status === 'overdue');
+  const balance = inv.order_cancelled_at && !anyOpenInstallment ? 0 : Math.max(0, Number(inv.total_minor) - paid);
+  const open = ['issued', 'partial'].includes(inv.status) && anyOpenInstallment;
   const next = installments.rows.find((i) => i.status === 'open');
   // What is still missing to close the oldest open installment.
   const coveredBefore = installments.rows.filter((i) => i.status === 'paid').reduce((s, i) => s + Number(i.amount_minor), 0);
@@ -68,10 +70,16 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             <>
               <Popconfirm
                 title="Anular esta fatura?"
-                description={paid > 0 ? 'Estorne os pagamentos antes de anular.' : 'As quantidades voltam a ficar disponíveis no pedido.'}
+                description={
+                  inv.order_cancelled_at
+                    ? 'O pedido foi cancelado e esta fatura ainda tem valores ou entrega. Ajuste por nota de crédito em vez de anular.'
+                    : paid > 0
+                      ? 'Estorne os pagamentos antes de anular.'
+                      : 'As quantidades voltam a ficar disponíveis no pedido.'
+                }
                 okText="Anular fatura"
                 cancelText="Voltar"
-                okButtonProps={{ danger: true, disabled: paid > 0 }}
+                okButtonProps={{ danger: true, disabled: paid > 0 || !!inv.order_cancelled_at }}
                 onConfirm={() => run('void_invoice', { invoice_id: inv.id }, 'Fatura anulada')}
               >
                 <Button danger loading={busy === 'void_invoice'}>
@@ -87,6 +95,19 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           )
         }
       />
+      {inv.order_cancelled_at && inv.status !== 'void' && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="Pedido cancelado"
+          description={
+            anyOpenInstallment
+              ? 'O pedido foi cancelado e ainda há valores em aberto. Ajuste a fatura pela entrega parcial antes de cobrar.'
+              : 'Esta fatura tem pagamentos e por isso não foi anulada. Estorne os pagamentos ou ajuste a nota de crédito.'
+          }
+        />
+      )}
       <div style={{ display: 'grid', gap: 16 }}>
         <Panel>
           <StatGrid min={150}>
