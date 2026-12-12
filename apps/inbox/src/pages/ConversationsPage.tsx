@@ -7,6 +7,7 @@ import { Avatar, EmptyState, ErrorState, FormDrawer, PageHeader, Panel, Pill, us
 import { Composer } from '../components/Composer';
 import { ContactDetails } from '../components/ContactDetails';
 import { ChannelIcon } from '../components/ChannelIcon';
+import { MessageAttachments } from '../components/MessageAttachments';
 import { sendDraft, sendReply } from '../utils/send';
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from '../utils/labels';
 import { clockTime, relTime, replyWindow, slaBadge } from '../utils/time';
@@ -184,6 +185,7 @@ function Bubble({ m, accountId, recipientId, canSend }: { m: InboxMessageRow; ac
             </div>
           )}
           {m.body}
+          <MessageAttachments items={m.attachments ?? []} />
         </div>
         <div style={{ ...meta, textAlign: out ? 'right' : 'left' }}>
           {clockTime(m.sent_at)}
