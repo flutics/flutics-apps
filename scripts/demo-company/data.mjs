@@ -546,12 +546,13 @@ const recurring = [
 const monthWeights = [1.25, 1.0, 0.85, 0.75, 0.7, 0.7, 0.8, 0.95, 1.1, 1.3, 1.5, 1.45]; // same seasonality as demand
 const recurringBills = [];
 for (let back = 7; back >= 0; back--) {
-  const ref = new Date(); ref.setUTCDate(1); ref.setUTCMonth(ref.getUTCMonth() - back);
+  const sp = new Date(Date.now() - 3 * 3600e3); // São Paulo date, like the rest of the seed
+  const ref = new Date(sp); ref.setUTCDate(1); ref.setUTCMonth(ref.getUTCMonth() - back);
   const y = ref.getUTCFullYear(); const mo = ref.getUTCMonth();
   for (const r of recurring) {
     const vary = ['mat', 'mat2', 'mkt', 'frete', 'simples'].includes(r.k);
     const due = new Date(Date.UTC(y, mo, r.dueDay));
-    const todayMs = Date.now();
+    const todayMs = Date.UTC(sp.getUTCFullYear(), sp.getUTCMonth(), sp.getUTCDate());
     const dueOff = Math.round((due.getTime() - todayMs) / 86400000);
     recurringBills.push({
       key: `rec-${r.k}-${y}-${mo + 1}`, supplier: r.supplier, document: `${r.doc} ${String(mo + 1).padStart(2, '0')}/${y}`, category: r.cat,

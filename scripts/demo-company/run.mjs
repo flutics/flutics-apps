@@ -1105,8 +1105,13 @@ log('Inbox: canal e conversas');
     const messages = await all('inbox', 'messages_list', { conversation_id: conv.id });
     if (t.reply && !messages.some((m) => m.direction === 'outbound')) {
       const ref = id(`inbox:reply:${t.key}`);
-      await cli.action('inbox', 'send_reply', { conversation_id: conv.id, body: t.reply, client_ref: ref });
-      await cli.action('inbox', 'mark_reply_status', { client_ref: ref, status: 'sent' });
+      try {
+        await cli.action('inbox', 'send_reply', { conversation_id: conv.id, body: t.reply, client_ref: ref });
+        await cli.action('inbox', 'mark_reply_status', { client_ref: ref, status: 'sent' });
+      } catch (e) {
+        // A run resumed more than a day later finds the 24 h reply window closed; the thread stays unanswered.
+        if (!/WINDOW_CLOSED/.test(String(e.message))) throw e;
+      }
     }
     if (t.note && !messages.some((m) => m.direction === 'note')) {
       await cli.action('inbox', 'add_internal_note', { conversation_id: conv.id, body: t.note, client_ref: id(`inbox:note:${t.key}`) });

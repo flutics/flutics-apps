@@ -35,7 +35,7 @@ stdin and retries. Never put credentials in this folder.
   summer, trough in autumn): draft, cancelled, confirmed, in fulfillment, shipped, delivered and
   closed; down payments/installments, payment gates, recurring lamp and parts reorders, work
   orders, shipments, invoices with Pix and boleto payments, a few overdue and partly paid.
-- 75 supplier bills: seven months of rent, energy, payroll, media, freight, materials and taxes,
+- 84 supplier bills: eight months of rent, energy, payroll, media, freight, materials and taxes,
   so the Resultado screen shows revenue and expenses for each of its six months.
 - 6 campaigns with one metric row per channel per day for 365 days, seasonal; campaign spend
   and leads are the sum of those rows.
@@ -82,3 +82,5 @@ contract/obligation due dates, campaign and work-order due dates and purchase fo
 The actions accept these dates (`confirm_order.confirmed_at`, `dispatch_shipment.shipped_at`,
 `mark_line_delivered_v1.delivered_on`, `set_invoice_dates`, `start_work_order.started_on`,
 `complete_work_order.completed_on`), so the demo timeline is historical and monotonic.
+
+Note: the Inbox step turns the unsigned Meta intake on for the demo channel and off again, and saves Inbox settings with an empty app secret and verify token. Do not run it on a workspace that has a real Meta webhook configured.
