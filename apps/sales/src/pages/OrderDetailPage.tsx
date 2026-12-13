@@ -41,6 +41,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const status = String(row.status);
   const reservation = String(row.reservation_state);
   const draft = status === 'draft';
+  const canSend = !draft && status !== 'cancelled';
   const open = !['delivered', 'closed', 'cancelled'].includes(status);
   const stages = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
   const short = availability.rows.some((r) => Number(r.short_qty) > 0);
@@ -86,8 +87,8 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         }
         extra={
           <>
-            {!draft && <DownloadPdf document="order" record={orderId}>Baixar PDF</DownloadPdf>}
-            {!draft && (
+            {canSend && <DownloadPdf document="order" record={orderId}>Baixar PDF</DownloadPdf>}
+            {canSend && (
               <Button icon={<MailOutlined />} loading={busy === 'email'} disabled={!!busy || !to} title={to ? `Enviar para ${to}` : 'Nenhum contato com e-mail neste pedido'} onClick={sendEmail}>
                 Enviar por e-mail
               </Button>

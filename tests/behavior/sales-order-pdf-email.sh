@@ -42,4 +42,5 @@ expect "still one log row" "$(qry sales order_emails_list "{\"order_id\":\"$ORD\
 echo "== a failed attempt is recorded with its reason"
 act sales log_order_email_failure "{\"order_id\":\"$ORD\",\"to_email\":\"$TO\",\"detail\":\"sem servidor de e-mail\"}" >/dev/null
 expect "newest row is the failure" "$(qry sales order_emails_list "{\"order_id\":\"$ORD\"}" | jq -r '"\(.status)/\(.detail)"' | head -1)" "failed/sem servidor de e-mail"
+if act sales log_order_email_failure "{\"order_id\":\"$ORD\",\"to_email\":\"estranho$T@example.test\",\"detail\":\"x\"}" >/dev/null 2>&1; then expect "forged failure refused" "accepted" "refused"; else expect "forged failure refused" "refused" "refused"; fi
 finish

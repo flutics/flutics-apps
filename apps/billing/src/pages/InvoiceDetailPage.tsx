@@ -67,6 +67,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const next = installments.rows.find((i) => i.status === 'open' || i.status === 'overdue');
   const suggested = next ? Math.min(balance, Number(next.open_minor ?? next.amount_minor)) : balance;
   const brazil = (inv.client_country ?? 'BR') === 'BR';
+  const canSend = inv.status !== 'draft' && inv.status !== 'void';
   const money = (v: number) => formatMinor(v, inv.currency);
   const company: Company = settings.rows[0] ?? { currency: inv.currency, locale: 'pt-BR' };
   const docInstallments: DocInstallment[] = installments.rows.map((i) => ({ seq: i.seq, due_date: i.due_date, amount_minor: i.amount_minor, open_minor: i.open_minor, status: i.status }));
@@ -134,8 +135,8 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             <Button icon={<PrinterOutlined />} onClick={() => saveInvoiceHtml(company, doc)}>
               Baixar fatura
             </Button>
-            {inv.status !== 'draft' && <DownloadPdf document="invoice" record={inv.id}>Baixar PDF</DownloadPdf>}
-            {inv.status !== 'draft' && (
+            {canSend && <DownloadPdf document="invoice" record={inv.id}>Baixar PDF</DownloadPdf>}
+            {canSend && (
               <Button icon={<MailOutlined />} loading={busy === 'email'} disabled={!!busy || !to} title={to ? `Enviar para ${to}` : 'O cliente não tem e-mail cadastrado'} onClick={sendEmail}>
                 Enviar por e-mail
               </Button>

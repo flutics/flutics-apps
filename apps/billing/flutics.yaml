@@ -1621,10 +1621,10 @@ actions:
         sql: |
           select exists (
             select 1 from invoices i join clients c on c.id = i.client_id and c.deleted_at is null
-            where i.id = :invoice_id and i.deleted_at is null and i.status <> 'draft'
+            where i.id = :invoice_id and i.deleted_at is null and i.status not in ('draft', 'void')
               and lower(btrim(c.email)) = lower(btrim(:to_email))
           )
-        error: { code: BAD_RECIPIENT, message: Fatura em rascunho ou destinatário diferente do e-mail do cliente. }
+        error: { code: BAD_RECIPIENT, message: Fatura em rascunho ou anulada ou destinatário diferente do e-mail do cliente. }
     mutations:
       - kind: insert
         table: invoice_emails
@@ -1656,8 +1656,12 @@ actions:
       detail: { type: text, optional: true, default: "", max_length: 400, description: Motivo da falha. }
     assertions:
       - id: invoice_exists
-        sql: "select exists (select 1 from invoices where id = :invoice_id and deleted_at is null)"
-        error: { code: NOT_FOUND, message: Fatura não encontrada. }
+        sql: |
+          select exists (
+            select 1 from invoices i join clients c on c.id = i.client_id and c.deleted_at is null
+            where i.id = :invoice_id and i.deleted_at is null and lower(btrim(c.email)) = lower(btrim(:to_email))
+          )
+        error: { code: BAD_RECIPIENT, message: Destinatário diferente do e-mail do cliente. }
     mutations:
       - kind: insert
         table: invoice_emails

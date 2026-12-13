@@ -28,4 +28,5 @@ expect "still one log row" "$(qry billing invoice_emails_list "{\"invoice_id\":\
 echo "== a failed attempt is recorded with its reason"
 act billing log_invoice_email_failure "{\"invoice_id\":\"$INV\",\"to_email\":\"$TO\",\"detail\":\"sem servidor de e-mail\"}" >/dev/null
 expect "newest row is the failure" "$(qry billing invoice_emails_list "{\"invoice_id\":\"$INV\"}" | jq -r '"\(.status)/\(.detail)"' | head -1)" "failed/sem servidor de e-mail"
+if act billing log_invoice_email_failure "{\"invoice_id\":\"$INV\",\"to_email\":\"estranho$T@example.test\",\"detail\":\"x\"}" >/dev/null 2>&1; then expect "forged failure refused" "accepted" "refused"; else expect "forged failure refused" "refused" "refused"; fi
 finish

@@ -16,7 +16,7 @@ export function EmailLog({ rows }: { rows: EmailRow[] }) {
       columns={[
         { title: 'Quando', dataIndex: 'at', render: (v) => <span style={tabular}>{formatDateTimeShort(v)}</span> },
         { title: 'Para', dataIndex: 'to_email' },
-        { title: 'Situação', dataIndex: 'status', render: (v: string, r) => (v === 'failed' ? <Pill tone="danger">Falhou{r.detail ? `: ${r.detail}` : ''}</Pill> : <Pill tone="success">Na fila de envio</Pill>) },
+        { title: 'Situação', dataIndex: 'status', render: (v: string, r) => (v === 'failed' ? <span title={r.detail ?? undefined}><Pill tone="danger">Falhou{r.detail ? `: ${r.detail.slice(0, 60)}` : ''}</Pill></span> : <Pill tone="success">Na fila de envio</Pill>) },
         { title: 'Por', dataIndex: 'by_name' },
       ]}
     />

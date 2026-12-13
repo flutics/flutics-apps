@@ -3465,9 +3465,9 @@ actions:
             left join quotes q on q.id = o.quote_id
             join contacts c on c.deleted_at is null and lower(btrim(c.email)) = lower(btrim(:to_email))
               and (c.id = q.contact_id or c.id in (select ac.contact_id from account_contacts ac where ac.account_id = o.account_id and ac.deleted_at is null))
-            where o.id = :order_id and o.deleted_at is null and o.status <> 'draft'
+            where o.id = :order_id and o.deleted_at is null and o.status not in ('draft', 'cancelled')
           )
-        error: { code: BAD_RECIPIENT, message: Pedido não confirmado ou destinatário não é contato do pedido. }
+        error: { code: BAD_RECIPIENT, message: Pedido em rascunho ou cancelado ou destinatário que não é contato do pedido. }
     mutations:
       - kind: insert
         table: order_emails
@@ -3499,8 +3499,15 @@ actions:
       detail: { type: text, optional: true, default: "", max_length: 400, description: Motivo da falha. }
     assertions:
       - id: order_exists
-        sql: "select exists (select 1 from sales_orders where id = :order_id and deleted_at is null)"
-        error: { code: NOT_FOUND, message: Pedido não encontrado. }
+        sql: |
+          select exists (
+            select 1 from sales_orders o
+            left join quotes q on q.id = o.quote_id
+            join contacts c on c.deleted_at is null and lower(btrim(c.email)) = lower(btrim(:to_email))
+              and (c.id = q.contact_id or c.id in (select ac.contact_id from account_contacts ac where ac.account_id = o.account_id and ac.deleted_at is null))
+            where o.id = :order_id and o.deleted_at is null
+          )
+        error: { code: BAD_RECIPIENT, message: Destinatário não é contato do pedido. }
     mutations:
       - kind: insert
         table: order_emails
