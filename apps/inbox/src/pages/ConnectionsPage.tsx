@@ -32,9 +32,11 @@ export function ConnectionsPage() {
   useEffect(reload, []);
   // The user approves at Meta in another tab; list again when they come back.
   useEffect(() => {
-    window.addEventListener('focus', reload);
-    return () => window.removeEventListener('focus', reload);
-  }, [reload]);
+    // Not during a connect or disconnect: a stale list could undo its channel update.
+    const onFocus = () => !busy && reload();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, [reload, busy]);
 
   const fallback = queryFallback(channels, 'Conexões');
   if (fallback) return fallback;
@@ -42,7 +44,7 @@ export function ConnectionsPage() {
 
   const statusOf = (id: string) => channels.rows.find((c) => c.kind === 'instagram' && c.external_account_id === id)?.status;
   const rows: Row[] = (loaded?.connections ?? []).map((c) => ({ ...c, id: c.account_id }));
-  const admin = loaded?.admin ?? true;
+  const admin = loaded?.admin ?? false;
 
   return (
     <>
@@ -73,6 +75,15 @@ export function ConnectionsPage() {
           style={{ marginBottom: 16 }}
           message="Só administradores da organização gerenciam conexões"
           description="Peça a um administrador para conectar ou desconectar contas do Instagram. As conversas já conectadas continuam funcionando."
+        />
+      )}
+      {!!loaded?.unsynced && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 16 }}
+          message="As mensagens desta conta ainda não chegam à caixa de entrada"
+          description="Não foi possível criar o canal da conta. Peça a alguém do grupo sales-manager para abrir esta tela, ou cadastre o canal em Canais."
         />
       )}
       {blocked && (

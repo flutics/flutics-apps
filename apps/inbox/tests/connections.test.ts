@@ -15,18 +15,27 @@ describe('loading connections', () => {
   it('binds every connected account to a channel', async () => {
     vi.mocked(listMetaConnections).mockResolvedValue({ connections: [{ account_id: '17841400000000001', name: '@loja' }] });
     const r = await loadConnections();
-    expect(r).toEqual({ admin: true, connections: [{ account_id: '17841400000000001', name: '@loja' }] });
+    expect(r).toEqual({ admin: true, unsynced: 0, connections: [{ account_id: '17841400000000001', name: '@loja' }] });
     expect(action).toHaveBeenCalledWith('sync_meta_channel', { account_id: '17841400000000001', name: '@loja', connected: true });
   });
 
   it('shows an empty list without touching channels', async () => {
-    expect(await loadConnections()).toEqual({ admin: true, connections: [] });
+    expect(await loadConnections()).toEqual({ admin: true, connections: [], unsynced: 0 });
     expect(action).not.toHaveBeenCalled();
+  });
+
+  it('still lists accounts when the channel write is refused', async () => {
+    vi.mocked(listMetaConnections).mockResolvedValue({ connections: [{ account_id: '1', name: 'a' }, { account_id: '2', name: 'b' }] });
+    vi.mocked(action).mockRejectedValueOnce(new FluticsError('missing required group sales-manager', 403));
+    const r = await loadConnections();
+    expect(r.connections).toHaveLength(2);
+    expect(r.unsynced).toBe(1);
+    expect(action).toHaveBeenCalledTimes(2);
   });
 
   it('reports a non-admin instead of failing', async () => {
     vi.mocked(listMetaConnections).mockRejectedValue(new FluticsError('only an organization administrator can manage Meta connections', 403));
-    expect(await loadConnections()).toEqual({ admin: false, connections: [] });
+    expect(await loadConnections()).toEqual({ admin: false, connections: [], unsynced: 0 });
     expect(action).not.toHaveBeenCalled();
   });
 
@@ -40,9 +49,11 @@ describe('loading connections', () => {
 
 describe('connect', () => {
   it('opens the broker link in a new tab', async () => {
-    const open = vi.fn(() => ({}));
+    const tab = { opener: 'shell' as unknown };
+    const open = vi.fn(() => tab);
     expect(await startConnect(open)).toEqual({ url: 'https://broker.example/connect/abc', opened: true });
-    expect(open).toHaveBeenCalledWith('https://broker.example/connect/abc', '_blank', 'noopener');
+    expect(open).toHaveBeenCalledWith('https://broker.example/connect/abc', '_blank');
+    expect(tab.opener).toBeNull();
   });
 
   it('returns the link when the browser blocks the tab', async () => {
