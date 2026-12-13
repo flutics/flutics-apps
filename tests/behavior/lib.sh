@@ -29,3 +29,19 @@ ensure_email_from() {
   fi
   rm -f "$jar"
 }
+# Core PDF documents and the e-mail outbox need a browser session (cookie + CSRF), not the CLI token.
+# web_login <jar>: logs in, stores the cookie in <jar> and prints the CSRF token.
+web_login() { jq -n --arg e "$FLUTICS_EMAIL" --rawfile p "$FLUTICS_PASSWORD_FILE" '{email:$e,password:($p|rtrimstr("\n"))}' | curl -sf -c "$1" -H 'Content-Type: application/json' -d @- "$FLUTICS_URL/api/v1/auth/login" | jq -r .csrf_token; }
+# render_pdf <app> <document> <record id>: renders the declared document as the signed-in user and prints its first bytes.
+render_pdf() {
+  local jar csrf url; jar=$(mktemp); csrf=$(web_login "$jar")
+  url=$(curl -sf -b "$jar" -X POST -H "X-CSRF-Token: $csrf" -H 'Content-Type: application/json' -d "{\"args\":{\"id\":\"$3\"}}" "$FLUTICS_URL/api/v1/w/$FLUTICS_WORKSPACE/apps/$1/documents/$2/render" | jq -r .url)
+  [[ -n $url && $url != null ]] && curl -sf -b "$jar" "$url" | head -c 8
+  rm -f "$jar"
+}
+# outbox_subject <recipient>: subject of the newest e-mail queued for that address.
+outbox_subject() {
+  local jar; jar=$(mktemp); web_login "$jar" >/dev/null
+  curl -sf -b "$jar" "$FLUTICS_URL/api/v1/workspaces/$FLUTICS_WORKSPACE/email/outbox?limit=200" | jq -r --arg to "$1" '[.items[]|select(.to_addrs|index($to))][0].subject // empty'
+  rm -f "$jar"
+}

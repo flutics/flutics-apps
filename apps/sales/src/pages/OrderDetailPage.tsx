@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Popconfirm, Table, Timeline, Typography, theme } from 'antd';
-import { CheckOutlined, EditOutlined, RightOutlined } from '@ant-design/icons';
-import { Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
+import { CheckOutlined, EditOutlined, MailOutlined, RightOutlined } from '@ant-design/icons';
+import { DownloadPdf, Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange, useRun } from '../flutics-ui';
 import { reserveOrder, shortQtyByLine, waitForReservation } from '../domain/reservation';
 import { LinesTable, type DocLine } from '../components/LinesTable';
@@ -9,8 +9,10 @@ import { OrderPaymentPanel } from '../components/OrderPaymentPanel';
 import { OrderForm } from '../components/orderForms';
 import { ReservationChip } from '../components/ReservationChip';
 import { StageChip } from '../components/StageChip';
+import { EmailLog, type EmailRow } from '../components/EmailLog';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback, tabular } from '../components/ui';
 import { formatMinor } from '../utils/formatMoney';
+import { orderEmailSummary } from '../utils/orderEmail';
 import { EVENT_LABEL, ORDER_STATUS_LABEL, ORDER_STATUS_TONE, formatDatePt, formatDateTimeShort, formatQty } from '../utils/labels';
 
 type OrderLine = DocLine & { delivered_qty: number };
@@ -24,7 +26,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const events = useQuery<EventRow>('order_events_list', { order_id: orderId });
   const availability = useQuery<AvailRow>('order_availability', { order_id: orderId });
   const lineStatus = useQuery<{ line_id: string; stage: string }>('line_status', { order_id: orderId });
-  useRefetchOnChange(header, lines, events, availability, lineStatus);
+  const recipient = useQuery<{ email: string; full_name: string }>('order_email_to', { order_id: orderId });
+  const emails = useQuery<EmailRow>('order_emails_list', { order_id: orderId });
+  useRefetchOnChange(header, lines, events, availability, lineStatus, recipient, emails);
   const [editing, setEditing] = useState(false);
   const { runTask, busy } = useRun();
   const row = header.rows[0];
@@ -37,6 +41,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const status = String(row.status);
   const reservation = String(row.reservation_state);
   const draft = status === 'draft';
+  const canSend = !draft && status !== 'cancelled';
   const open = !['delivered', 'closed', 'cancelled'].includes(status);
   const stages = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
   const short = availability.rows.some((r) => Number(r.short_qty) > 0);
@@ -50,6 +55,22 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       toast(await waitForReservation(orderId, 'Reserva solicitada'));
     });
   const reserve = () => runTask('reserve', async () => toast(await reserveOrder(orderId)));
+  const to = recipient.rows[0]?.email;
+  const sendEmail = () =>
+    runTask(
+      'email',
+      async () => {
+        try {
+          const summary = orderEmailSummary({ number: String(row.number), customer: String(row.trade_name ?? row.account_name), currency, total_minor: Number(row.total_minor) }, lines.rows);
+          await action('email_order', { order_id: orderId, to_email: to, number: String(row.number), summary });
+        } catch (err) {
+          // The failed call rolled back, so record the failure with a second call.
+          await action('log_order_email_failure', { order_id: orderId, to_email: to, detail: (err instanceof Error ? err.message : String(err)).slice(0, 400) }).catch(() => undefined);
+          throw err;
+        }
+      },
+      'E-mail na fila de envio',
+    );
   const cancel = () => runTask('cancel', async () => action('cancel_order', { order_id: orderId }), 'Pedido cancelado');
 
   return (
@@ -66,6 +87,12 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         }
         extra={
           <>
+            {canSend && <DownloadPdf document="order" record={orderId}>Baixar PDF</DownloadPdf>}
+            {canSend && (
+              <Button icon={<MailOutlined />} loading={busy === 'email'} disabled={!!busy || !to} title={to ? `Enviar para ${to}` : 'Nenhum contato com e-mail neste pedido'} onClick={sendEmail}>
+                Enviar por e-mail
+              </Button>
+            )}
             {draft && (
               <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>
                 Editar
@@ -156,6 +183,12 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                 { title: 'Falta', dataIndex: 'short_qty', align: 'right', render: (v) => <span style={{ ...tabular, color: Number(v) > 0 ? token.colorError : undefined }}>{formatQty(Number(v))}</span> },
               ]}
             />
+          </Panel>
+        )}
+
+        {emails.rows.length > 0 && (
+          <Panel title="E-mails ao cliente" padded={false} style={{ overflow: 'hidden' }}>
+            <EmailLog rows={emails.rows} />
           </Panel>
         )}
 

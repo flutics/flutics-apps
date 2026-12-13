@@ -64,6 +64,8 @@ declare module '@flutics/sdk' {
     save(data: FilePayload, options: FileOptions): Promise<void>;
     open(data: FilePayload, options: FileOptions): Promise<void>;
   };
+  /** Renders a document declared for the app (core PDF documents) and saves it; `record` is passed to its query as `id`. */
+  export function DownloadPdf(props: { document: string; record?: string; args?: Record<string, unknown>; children?: React.ReactNode } & Record<string, unknown>): JSX.Element;
   export function saveFile(data: FilePayload, options: FileOptions): Promise<void>;
   export function openFile(data: FilePayload, options: FileOptions): Promise<void>;
 }
