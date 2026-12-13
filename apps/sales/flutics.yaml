@@ -2,7 +2,7 @@ manifest: 1
 name: Vendas
 slug: sales
 version: 0.9.0
-description: CRM de vendas, orçamentos e pedidos para operações comerciais Lumina Bronze.
+description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
 toolchain: "2026.10"

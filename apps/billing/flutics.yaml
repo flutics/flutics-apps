@@ -2,7 +2,7 @@ manifest: 1
 name: Faturamento
 slug: billing
 version: 0.7.0
-description: Faturas, parcelas e recebíveis para a Lumina Bronze Iluminação.
+description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
 toolchain: "2026.10"
