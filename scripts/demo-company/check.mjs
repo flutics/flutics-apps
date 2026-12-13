@@ -328,6 +328,114 @@ const badMatterObligation = d.obligations.filter((o) => o.matter).filter((o) =>
 ok('toda obrigação de contrato está ligada ao contrato', badContractObligation.length === 0, `${badContractObligation.length} sem vínculo`);
 ok('toda obrigação de processo está ligada ao processo', badMatterObligation.length === 0, `${badMatterObligation.length} sem vínculo`);
 
+// ------------------------------------------------------------------ twelve months, margins, drift, leftovers
+const monthOf = (v) => (v ? String(v).slice(0, 7) : null);
+const detailById = new Map();
+for (const o of orders) detailById.set(o.id, (await cli.query('sales', 'order_detail', { order_id: o.id }))[0] ?? o);
+const live = orders.filter((o) => !['draft', 'cancelled'].includes(o.status));
+ok('pelo menos 70 pedidos', orders.length >= 70, `${orders.length}`);
+const confirmMonths = new Set(live.map((o) => monthOf(detailById.get(o.id).confirmed_at)));
+const confirmDays = new Set(live.map((o) => String(detailById.get(o.id).confirmed_at).slice(0, 10)));
+ok('histórico de 12 meses: confirmações em pelo menos 12 meses', confirmMonths.size >= 12, `${confirmMonths.size} meses`);
+ok('confirmações espalhadas em pelo menos 40 dias diferentes', confirmDays.size >= 40, `${confirmDays.size} dias`);
+const quoted = live.filter((o) => o.quote_id);
+let noQuoteDate = 0;
+for (const o of quoted) { const q = (await cli.query('sales', 'quote_detail', { quote_id: o.quote_id }))[0]; if (!q?.quote_date) noQuoteDate++; }
+ok('todo orçamento aceito tem data', noQuoteDate === 0, `${noQuoteDate}`);
+const issuedMonths = new Set(invoices.filter((i) => i.status !== 'void').map((i) => monthOf(i.issued_at)));
+ok('faturas emitidas em pelo menos 12 meses', issuedMonths.size >= 12, `${issuedMonths.size} meses`);
+const perMonth = {};
+for (const i of invoices) perMonth[monthOf(i.issued_at)] = (perMonth[monthOf(i.issued_at)] ?? 0) + n(i.total_minor);
+const monthTotals = Object.values(perMonth);
+ok('sazonalidade: o melhor mês fatura pelo menos 1,5x o pior', Math.max(...monthTotals) >= 1.5 * Math.min(...monthTotals), JSON.stringify(perMonth));
+
+// Margins from the cost snapshot on each order line (25–45% overall, none absurd).
+let revenue = 0;
+let cost = 0;
+const badMargin = [];
+for (const o of live) {
+  let r = 0;
+  let c = 0;
+  for (const l of linesByOrder.get(o.id)) { if (l.cancelled) continue; r += n(l.line_total_minor); c += n(l.unit_cost_minor) * n(l.qty); }
+  revenue += r; cost += c;
+  const m = r ? 1 - c / r : 0;
+  if (m < 0.25 || m > 0.5) badMargin.push(`${o.number} ${(m * 100).toFixed(0)}%`);
+}
+const overall = 1 - cost / revenue;
+ok('margem bruta geral entre 25% e 45%', overall >= 0.25 && overall <= 0.45, `${(overall * 100).toFixed(1)}%`);
+ok('margem de cada pedido entre 25% e 50%', badMargin.length === 0, badMargin.slice(0, 5).join(', '));
+ok('ordens concluídas com custo total e unitário', workOrders.filter((w) => w.stage === 'concluida').every((w) => n(w.cost_total_minor) > 0 && n(w.unit_cost_minor) > 0), '');
+
+// Date order and status drift.
+const drift = [];
+const shipOf = (o) => shipments.filter((s) => s.sales_order_ref === o.number);
+for (const o of live) {
+  const det = detailById.get(o.id);
+  if (det.promised_date && det.confirmed_at && dateOf(det.promised_date) < dateOf(det.confirmed_at)) drift.push(`${o.number} prometido antes da confirmação`);
+  for (const w of workOrders.filter((x) => x.sales_order_ref === o.number)) {
+    if (w.actual_end && w.due_date && dateOf(w.due_date) < dateOf(w.actual_end)) drift.push(`${w.number} prazo antes da conclusão`);
+  }
+  for (const s of shipOf(o)) {
+    if (s.stage === 'entregue' && !s.delivered_at) drift.push(`${o.number} remessa entregue sem data`);
+    if (['delivered', 'closed'].includes(o.status) && s.stage !== 'entregue') drift.push(`${o.number} ${o.status} com remessa em ${s.stage}`);
+    if (o.status === 'in_fulfillment' && s.stage === 'entregue') drift.push(`${o.number} em atendimento com remessa entregue`);
+  }
+  if (o.status === 'closed' && !det.paid_at) drift.push(`${o.number} encerrado sem data de pagamento`);
+  for (const inv of invoices.filter((i) => i.sales_order_id === o.id)) {
+    if (inv.status === 'paid' && !det.paid_at && o.status !== 'in_fulfillment') drift.push(`${inv.number} paga mas pedido ${o.status} sem paid_at`);
+    for (const p of await cli.query('billing', 'payments_list', { invoice_id: inv.id })) {
+      if (inv.issued_at && dateOf(p.paid_at) < dateOf(inv.issued_at)) drift.push(`${inv.number} pagamento antes da emissão`);
+    }
+  }
+}
+ok('sem prometido<confirmado, prazo<conclusão, pagamento<emissão, remessa entregue sem data nem divergência de status', drift.length === 0, drift.slice(0, 5).join('; '));
+
+// Receivables: overdue, partial, Pix and boleto payments, Resultado.
+ok('faturas vencidas (pelo menos 4)', invoices.filter((i) => n(i.overdue_minor) > 0).length >= 4, `${invoices.filter((i) => n(i.overdue_minor) > 0).length}`);
+ok('faturas parcialmente pagas (pelo menos 3)', invoices.filter((i) => i.status === 'partial').length >= 3, `${invoices.filter((i) => i.status === 'partial').length}`);
+const allPayments = await cli.query('billing', 'payments_list', { limit: 200 });
+ok('pagamentos por Pix e boleto', allPayments.some((p) => p.method === 'pix') && allPayments.some((p) => p.method === 'boleto'));
+const result = await cli.query('billing', 'income_statement', {});
+ok('Resultado: seis meses com receita e despesa', result.length === 6 && result.every((r) => n(r.revenue_accrual) > 0 && n(r.expense_accrual) > 0), JSON.stringify(result.map((r) => [r.month, r.revenue_accrual, r.expense_accrual])));
+const totalRev = result.reduce((t, r) => t + n(r.revenue_accrual), 0);
+const totalExp = result.reduce((t, r) => t + n(r.expense_accrual), 0);
+ok('Resultado: lucro positivo e abaixo de 35% da receita', totalRev > totalExp && (totalRev - totalExp) / totalRev < 0.35, `receita ${totalRev} despesa ${totalExp}`);
+// bills_list shows open bills plus those paid in the last 90 days, so the list covers about 4 months.
+ok('contas a pagar: pelo menos 40, em 4 meses', bills.length >= 40 && new Set(bills.map((b) => monthOf(b.due))).size >= 4, `${bills.length}`);
+
+// CRM.
+ok('pipeline aberto com pelo menos 8 oportunidades', opps.filter((o) => ['lead', 'qualified', 'proposal', 'negotiation'].includes(o.stage)).length >= 8);
+const lost = opps.filter((o) => o.stage === 'lost');
+ok('pelo menos 5 negócios perdidos, todos com motivo', lost.length >= 5 && lost.every((o) => o.lost_reason), `${lost.length}`);
+
+// Marketing: a year of daily rows, seasonal, campaigns carry spend and leads.
+const mdays = await cli.query('marketing', 'channel_metrics_list', { from: addDays(today, -400), to: today, limit: 5000 });
+const mMonth = {};
+for (const m of mdays) mMonth[monthOf(m.day)] = (mMonth[monthOf(m.day)] ?? 0) + n(m.spend_minor);
+const spends = Object.values(mMonth);
+ok('métricas de canal em pelo menos 12 meses', spends.length >= 12, `${spends.length}`);
+ok('investimento sazonal (pico ≥ 1,5x o vale)', Math.max(...spends) >= 1.5 * Math.min(...spends), JSON.stringify(mMonth));
+ok('campanhas no ar com investimento e leads', campaigns.filter((c) => c.stage === 'no_ar').every((c) => n(c.spent_minor) > 0 && n(c.leads) > 0));
+
+// Inbox: threads exist, mixed states, and no leftover sample conversation.
+const conversations = [...await cli.query('inbox', 'conversations_queue', {}), ...await cli.query('inbox', 'conversations_queue', { closed: true })];
+const handles = new Set(d.inboxThreads.map((t) => t.handle));
+ok('Inbox: pelo menos 12 conversas da demo', conversations.filter((c) => handles.has(c.participant_name)).length >= 12, `${conversations.length}`);
+ok('Inbox: nenhuma conversa de exemplo', conversations.every((c) => handles.has(c.participant_name)), conversations.filter((c) => !handles.has(c.participant_name)).map((c) => c.participant_name).join(', '));
+ok('Inbox: conversas respondidas, SLA estourado, encerradas e ligadas a Vendas',
+  conversations.some((c) => c.last_outbound_at) && conversations.some((c) => c.sla_state === 'breached') && conversations.some((c) => c.status === 'closed') && conversations.filter((c) => c.sales_account_id).length >= 8);
+
+// No leftover sample rows from the lighting fixtures.
+const demoClientNames = new Set(d.accounts.flatMap((a) => [a.legal, a.trade]));
+const strayShipments = allShipments.filter((s) => !orderNumbers.has(s.sales_order_ref));
+ok('nenhuma remessa de exemplo', strayShipments.length === 0, strayShipments.slice(0, 3).map((s) => s.customer).join(', '));
+const strayInvoices = allInvoices.filter((i) => !demoClientNames.has(i.client_name));
+ok('nenhuma fatura de exemplo', strayInvoices.length === 0, strayInvoices.slice(0, 3).map((i) => `${i.number} ${i.client_name}`).join(', '));
+ok('nenhum pedido, orçamento ou oportunidade de exemplo', allOrders.length === orders.length && allQuotes.length === quotes.length && allOpps.length === opps.length, `${allOrders.length}/${orders.length}`);
+const strayWork = (await cli.queryAll('production', 'work_orders_list', {})).filter((w) => !orderNumbers.has(w.sales_order_ref));
+ok('nenhuma ordem de produção de exemplo', strayWork.length === 0, `${strayWork.length}`);
+ok('nenhuma campanha, contrato ou pessoa de exemplo', allCampaigns.length === campaigns.length && allContracts.length === contracts.length && allPeople.length === people.length);
+
 // ------------------------------------------------------------------ Command Center
 const health = await cli.query('command-center', 'area_health');
 const areas = ['marketing', 'sales', 'billing', 'purchasing', 'inventory', 'production', 'shipping', 'hr', 'legal'];
@@ -337,6 +445,10 @@ for (const area of areas) {
   ok(`${area}: item atrasado`, row?.visible === true && n(row?.overdue) > 0, JSON.stringify(row));
   ok(`${area}: item a vencer`, row?.visible === true && n(row?.due_soon) > 0, JSON.stringify(row));
 }
+// Not every area may read critical: the health limits are tuned so only the real problem areas flag.
+const centralRules = (await cli.query('command-center', 'rules')).filter((r) => r.scope === 'central');
+const criticalAreas = health.filter((h) => { const r = centralRules.find((x) => x.subsystem === h.slug); return n(h.overdue) >= n(r?.crit ?? 1); });
+ok('Command Center: no máximo 3 áreas críticas', criticalAreas.length <= 3, criticalAreas.map((h) => h.slug).join(', '));
 const pipeline = (await cli.queryAll('command-center', 'order_pipeline', {})).filter((r) => orderNumbers.has(r.number));
 const pipelineStage = (r) => {
   if (r.status === 'closed') return 'closed';
