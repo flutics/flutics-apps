@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ApiOutlined, MessageOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { ApiOutlined, LinkOutlined, MessageOutlined, SettingOutlined, ThunderboltOutlined } from '@ant-design/icons';
 
 export type NavItem = { key: string; label: string; short?: string; icon: ReactNode };
 
@@ -13,6 +13,7 @@ export const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { key: '/respostas', label: 'Respostas prontas', short: 'Respostas', icon: <ThunderboltOutlined /> },
       { key: '/canais', label: 'Canais', icon: <ApiOutlined /> },
+      { key: '/conexoes', label: 'Conexões', icon: <LinkOutlined /> },
       { key: '/ajustes', label: 'Ajustes', icon: <SettingOutlined /> },
     ],
   },
