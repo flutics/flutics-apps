@@ -35,7 +35,7 @@ export const suppliers = [
 
 // kind: component / raw_material / packaging / finished_good. cost is the supplier price in cents.
 // stock is the opening balance; loc is where it lands. policy tells Sales how the SKU is sold.
-export const items = [
+const rawItems = [
   { key: 'h2000', sku: 'HLF-HZ-2000', name: 'Cabine horizontal Helio 2000', kind: 'finished_good', uom: 'un', category: 'Cabines horizontais', cost: 1290000, price: 2490000, policy: 'make', min: 0, reorder: 0, stock: 0, loc: 'factory' },
   { key: 'h2400', sku: 'HLF-HZ-2400', name: 'Cabine horizontal Helio 2400', kind: 'finished_good', uom: 'un', category: 'Cabines horizontais', cost: 1510000, price: 2990000, policy: 'make', min: 0, reorder: 0, stock: 0, loc: 'factory' },
   { key: 'h2600', sku: 'HLF-HZ-2600', name: 'Cabine horizontal Helio 2600', kind: 'finished_good', uom: 'un', category: 'Cabines horizontais', cost: 1760000, price: 3490000, policy: 'make', min: 0, reorder: 0, stock: 0, loc: 'factory' },
@@ -81,6 +81,19 @@ export const items = [
   { key: 'fanrepl', sku: 'FAN-REPL-01', name: 'Kit ventilador de reposição', kind: 'finished_good', uom: 'kit', category: 'Kits e peças', cost: 12900, price: 27900, policy: 'resell', min: 6, reorder: 18, stock: 12, loc: 'parts' },
 ];
 
+// The raw table above lists bare supplier prices, which made machines look 70% profitable.
+// Real unit costs carry freight, scrap, taxes on inputs and shop-floor labour: components cost 2.3x the
+// listed price, resold goods and services leave a 38% margin, and a machine costs what its BOM explodes to.
+export const items = rawItems.map((it) => {
+  if (it.policy === 'buy') {
+    const cost = Math.round((it.cost * 2.3) / 100) * 100;
+    return { ...it, cost, price: Math.round((cost * 1.55) / 100) * 100 };
+  }
+  if (it.policy === 'resell') return { ...it, cost: Math.round((it.price * 0.62) / 100) * 100 };
+  return it;
+});
+const bySkuRaw = Object.fromEntries(items.map((i) => [i.sku, i]));
+
 export const itemBySku = Object.fromEntries(items.map((i) => [i.sku, i]));
 
 // BOM of each make-to-order machine: [component SKU, quantity per unit, scrap %].
@@ -94,6 +107,11 @@ export const boms = {
   'HLF-FC-1200': [['LAMP-FC-40W', 12, 2], ['BAL-230-100', 6, 1], ['ACR-FC-900', 1, 0], ['SHL-FBG-FC', 1, 0], ['FAN-AX-120', 2, 0], ['TMR-DIG-01', 1, 0], ['WIR-HRN-01', 1, 0], ['PKG-CRT-VT', 1, 0]],
   'HLF-HZ-ECO': [['LAMP-UV-100W', 16, 2], ['BAL-230-100', 8, 1], ['ACR-HZ-2000', 1, 0], ['FRM-STL-ECO', 1, 0], ['FAN-AX-120', 2, 0], ['TMR-DIG-01', 1, 0], ['WIR-HRN-01', 1, 0], ['PKG-CRT-HZ', 1, 0]],
 };
+
+for (const it of items) {
+  const bom = boms[it.sku];
+  if (bom) it.cost = Math.round(bom.reduce((sum, [c, q, scrap]) => sum + q * (1 + (scrap ?? 0) / 100) * bySkuRaw[c].cost, 0));
+}
 
 export const paymentTerms = [
   { key: 'entrada5x', name: 'Entrada 30% + 5x', installments: [{ bp: 3000, days: 0, from: 'confirm' }, { bp: 1400, days: 30, from: 'confirm' }, { bp: 1400, days: 60, from: 'confirm' }, { bp: 1400, days: 90, from: 'confirm' }, { bp: 1400, days: 120, from: 'confirm' }, { bp: 1400, days: 150, from: 'confirm' }] },
@@ -268,6 +286,13 @@ const openOpportunities = [
   { key: 'opp-prop-2', title: 'Central Beauty · reposição anual', account: 'central-beauty', contact: 1, stage: 'proposal', value: 3180000, close: 22, probability: 55, source: 'trade_show' },
   { key: 'opp-neg-1', title: 'Tropical Bronze · lote de quatro Helio 2000', account: 'tropical-bronze', contact: 0, stage: 'negotiation', value: 9960000, close: 12, probability: 75, source: 'visit' },
   { key: 'opp-neg-2', title: 'Derma Luz · três verticais com manutenção', account: 'derma-luz', contact: 1, stage: 'negotiation', value: 11670000, close: 9, probability: 80, source: 'web' },
+  { key: 'opp-lead-3', title: 'Bronze Palmas · cabine vertical e kit de lâmpadas', account: 'sol-mar', contact: 0, stage: 'lead', value: 3680000, close: 50, probability: 20, source: 'web' },
+  { key: 'opp-qual-3', title: 'Lumière · segunda unidade facial', account: 'lumiere', contact: 0, stage: 'qualified', value: 2580000, close: 30, probability: 40, source: 'referral' },
+  { key: 'opp-prop-3', title: 'Belo Bronze · reposição de acrílicos', account: 'belo-bronze', contact: 0, stage: 'proposal', value: 4190000, close: 16, probability: 55, source: 'trade_show' },
+  { key: 'opp-neg-3', title: 'Bronze Vida · cabine horizontal Helio 2600', account: 'bronze-vida', contact: 0, stage: 'negotiation', value: 3490000, close: 6, probability: 70, source: 'visit' },
+  { key: 'opp-lost-3', title: 'Raio de Sol · duas cabines Eco', account: 'raio-sol', contact: 0, stage: 'lost', value: 3980000, close: -40, probability: 0, source: 'web', lost: 'Escolheu financiamento de outro fabricante.' },
+  { key: 'opp-lost-4', title: 'Beleza Integral · três unidades faciais', account: 'beleza-integral', contact: 0, stage: 'lost', value: 2970000, close: -75, probability: 0, source: 'referral', lost: 'Projeto adiado para o próximo ano.' },
+  { key: 'opp-lost-5', title: 'Bronze Caxias · cabine vertical', account: 'bronze-caxias', contact: 0, stage: 'lost', value: 3290000, close: -110, probability: 0, source: 'visit', lost: 'Preço acima do orçamento do cliente.' },
   { key: 'opp-lost-1', title: 'Clínica Sereno · unidade facial', account: 'derma-sol', contact: 0, stage: 'lost', value: 1290000, close: -12, probability: 0, source: 'web', lost: 'Optou por equipamento importado com prazo menor.' },
   { key: 'opp-lost-2', title: 'Pele Dourada · cabine vertical', account: 'pele-dourada', contact: 0, stage: 'lost', value: 3290000, close: -22, probability: 0, source: 'visit', lost: 'Concorrente local ofereceu instalação gratuita.' },
 ];
@@ -300,18 +325,24 @@ export function channelDays(today) {
   const campaign = { instagram: 'camp-1', google: 'camp-2', email: 'camp-3' };
   const out = [];
   const mod = (a, b) => ((a % b) + b) % b;
-  for (let d = -179; d <= 0; d++) {
+  // Seasonality by calendar month (Jan..Dec): tanning demand peaks before and during summer.
+  const season = [1.25, 1.0, 0.85, 0.75, 0.7, 0.7, 0.8, 0.95, 1.1, 1.3, 1.5, 1.45];
+  for (let d = -364; d <= 0; d++) {
     const iso = new Date(Date.parse(today) + d * 86400000).toISOString().slice(0, 10);
     const stamp = Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86400000); // stable per calendar day
-    const channel = channels[mod(stamp, 3)];
     const weekday = new Date(`${iso}T00:00:00Z`).getUTCDay();
-    const base = channel === 'instagram' ? 21400 : channel === 'google' ? 25800 : 2300;
-    const spend = base + mod(stamp * 977 + (channel === 'google' ? 311 : 173), 4200) + (weekday === 0 || weekday === 6 ? 1200 : 0);
-    const impressions = 900 + mod(stamp * 613 + 211, 1400);
-    const clicks = Math.max(8, Math.round(impressions * (channel === 'email' ? 0.035 : 0.048)));
-    const leads = Math.max(1, Math.round(clicks * (channel === 'email' ? 0.18 : 0.12)));
-    const orders = leads > 8 ? 1 : 0;
-    out.push({ day: d, channel, campaign: campaign[channel], spend_minor: spend, impressions, clicks, leads, orders });
+    const f = season[Number(iso.slice(5, 7)) - 1];
+    for (const channel of channels) {
+      const base = channel === 'instagram' ? 9000 : channel === 'google' ? 11000 : 1500;
+      const salt = channel === 'google' ? 311 : channel === 'email' ? 97 : 173;
+      if (channel === 'email' && weekday !== 2 && weekday !== 4) continue; // newsletters go out Tue/Thu
+      const spend = Math.round((base + mod(stamp * 977 + salt, 2600)) * f * (weekday === 0 || weekday === 6 ? 1.15 : 1));
+      const impressions = Math.round((700 + mod(stamp * 613 + salt, 900)) * f * (channel === 'email' ? 4 : 1));
+      const clicks = Math.max(6, Math.round(impressions * (channel === 'email' ? 0.035 : 0.048)));
+      const leads = Math.max(1, Math.round(clicks * (channel === 'email' ? 0.1 : 0.09)));
+      const orders = leads >= 5 && mod(stamp, 3) === 0 ? 1 : 0;
+      out.push({ day: d, channel, campaign: campaign[channel], spend_minor: spend, impressions, clicks, leads, orders });
+    }
   }
   return out;
 }
@@ -380,7 +411,7 @@ export const obligations = [
 ];
 
 // Orders. `prod`/`ship` describe the state to build; `pay` picks which installments to settle.
-export const orders = [
+const baseOrders = [
   { n: 1, account: 'bella-pele', promised: 45, term: 'entrada4x', lines: [['HLF-HZ-2400', 1, 0], ['SVC-INSTALL-01', 1, 0]], status: 'draft', prod: 'none', ship: 'none', pay: 'none', note: 'Rascunho aguardando aprovação da clínica.' },
   { n: 2, account: 'raio-sol', promised: 20, term: 'tresx', lines: [['HLF-HZ-ECO', 1, 0]], status: 'cancelled', prod: 'none', ship: 'none', pay: 'none', note: 'Cliente desistiu após reforma do salão.' },
   { n: 3, account: 'bronze-caxias', promised: 15, term: 'sinal50', lines: [['KIT-LAMP-HZ', 10, 300], ['SAN-CLN-01', 20, 300]], status: 'cancelled', prod: 'none', ship: 'none', pay: 'none', note: 'Pedido duplicado; cliente pediu cancelamento.' },
@@ -419,6 +450,61 @@ export const orders = [
 ];
 
 const accountByKey = Object.fromEntries(accounts.map((a) => [a.key, a]));
+
+// Twelve months of history before the six-month story above. Demand is seasonal: strongest before
+// and during the summer, weakest in the autumn. Equipment orders come from won deals; the rest are
+// consumable reorders. Two old equipment orders are still partly unpaid (aged receivables).
+const historyMonths = [
+  { c: -325, eq: 4, rep: 3 }, { c: -298, eq: 3, rep: 3 }, { c: -271, eq: 2, rep: 3 }, { c: -244, eq: 2, rep: 2 },
+  { c: -217, eq: 1, rep: 2 }, { c: -190, eq: 1, rep: 2 }, { c: -163, eq: 2, rep: 2 }, { c: -136, eq: 3, rep: 3 },
+];
+const models = ['HLF-HZ-2000', 'HLF-VT-180', 'HLF-FC-1200', 'HLF-HZ-2400', 'HLF-HZ-ECO', 'HLF-VT-220', 'HLF-FC-900', 'HLF-HZ-2600'];
+const accessory = { 'HLF-HZ-2000': 'KIT-LAMP-HZ', 'HLF-HZ-2400': 'KIT-LAMP-HZ', 'HLF-HZ-2600': 'KIT-LAMP-HZ', 'HLF-HZ-ECO': 'KIT-LAMP-HZ', 'HLF-VT-180': 'KIT-LAMP-VT', 'HLF-VT-220': 'KIT-LAMP-VT', 'HLF-FC-900': 'GOG-UV-01', 'HLF-FC-1200': 'KIT-FACIAL' };
+const reorders = [
+  [['KIT-LAMP-HZ', 8], ['SAN-CLN-01', 16]], [['KIT-LAMP-VT', 6], ['GOG-UV-01', 20]], [['KIT-FACIAL', 5], ['SAN-CLN-01', 12]],
+  [['ACR-SPR-2000', 2], ['FAN-REPL-01', 4]], [['KIT-LAMP-HZ', 14], ['GOG-UV-01', 30]], [['ACR-SPR-VT180', 2], ['KIT-LAMP-VT', 4]],
+];
+let seq = baseOrders.length;
+const historyOrders = [];
+historyMonths.forEach((m, mi) => {
+  for (let k = 0; k < m.eq + m.rep; k++) {
+    const eq = k < m.eq;
+    const i = seq++;
+    const a = accounts[(i * 7 + 3) % accounts.length];
+    const promised = m.c + ((k * 11 + mi * 5) % 24) - 12;
+    const note = eq ? `Instalado e pago · ${a.trade}.` : `Reposição de consumíveis · ${a.trade}.`;
+    if (eq) {
+      const model = models[(i + mi) % models.length];
+      const qty = a.segment === 'wholesale' || a.segment === 'distributor' ? 2 + (i % 3) : 1 + (i % 7 === 0 ? 1 : 0);
+      const lines = [[model, qty, a.segment === 'retail' ? 0 : 500], [accessory[model], qty, 0]];
+      if (i % 3 === 0) lines.push(['SVC-INSTALL-01', qty, 0]);
+      // Orders 3 and 5 of the first two months stay partly unpaid (old, overdue instalments).
+      const aged = (mi === 1 && k === 0) || (mi === 3 && k === 1);
+      historyOrders.push({ n: i + 1, account: a.key, promised, quote: true, term: a.terms, lines, status: aged ? 'delivered' : 'closed', prod: 'done', ship: 'delivered', pay: aged ? 'partial2' : 'all', note: aged ? `${note} Saldo em aberto, cliente renegociando.` : note });
+    } else {
+      const lines = reorders[(i + mi) % reorders.length].map(([sku, q]) => [sku, q, 300]);
+      historyOrders.push({ n: i + 1, account: a.key, promised, term: i % 2 ? 'avista30' : 'avista15', lines, status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', note });
+    }
+  }
+});
+export const orders = [...baseOrders, ...historyOrders];
+
+// Past orders consumed stock that the opening balances never held: add the consumed amount so
+// today's balances stay the same story. Items that were already under minimum keep that gap.
+const used = {};
+for (const o of historyOrders) {
+  for (const [sku, qty] of o.lines) {
+    if (itemBySku[sku].category === 'Serviços') continue;
+    const bom = boms[sku];
+    if (!bom) { used[sku] = (used[sku] ?? 0) + qty; continue; }
+    for (const [comp, per, scrap] of bom) used[comp] = (used[comp] ?? 0) + Math.ceil(qty * per * (1 + (scrap ?? 0) / 100));
+  }
+}
+for (const [sku, qty] of Object.entries(used)) {
+  const it = itemBySku[sku];
+  if (it.stock < it.min) { it.min += qty; it.reorder += qty; }
+  it.stock += qty;
+}
 const orderTotal = (o) => o.lines.reduce((sum, [sku, qty, disc]) => sum + Math.round(qty * itemBySku[sku].price * (1 - disc / 10000)), 0);
 
 // The equipment orders marked `quote: true` were really sold the way a salesperson works:
@@ -445,7 +531,38 @@ export const quotes = [
   })),
 ];
 
+// Monthly running costs for the last seven months, paid on time; the current month's later ones are still open.
+const recurring = [
+  { k: 'aluguel', supplier: 'Imobiliária Centro Sul Ltda', cat: 'Aluguel', amount: 1400000, dueDay: 5, doc: 'Aluguel' },
+  { k: 'energia', supplier: 'Companhia de Energia do Paraná', cat: 'Utilidades', amount: 450000, dueDay: 12, doc: 'Energia' },
+  { k: 'contab', supplier: 'Contabilidade Horizonte Ltda', cat: 'Serviços', amount: 420000, dueDay: 10, doc: 'Honorários' },
+  { k: 'folha', supplier: 'Folha de pagamento e encargos', cat: 'Pessoal', amount: 4600000, dueDay: 5, doc: 'Folha' },
+  { k: 'mkt', supplier: 'Meta e Google Ads', cat: 'Marketing', amount: 1000000, dueDay: 20, doc: 'Mídia paga' },
+  { k: 'frete', supplier: 'Transportes Rota Sul Ltda', cat: 'Frete', amount: 1000000, dueDay: 25, doc: 'Fretes do mês' },
+  { k: 'mat', supplier: 'Luvent Lâmpadas Especiais Ltda', cat: 'Matéria-prima', amount: 6800000, dueDay: 15, doc: 'Lâmpadas e balastros' },
+  { k: 'mat2', supplier: 'Acriform Acrílicos Técnicos Ltda', cat: 'Matéria-prima', amount: 5200000, dueDay: 22, doc: 'Acrílicos e vidros' },
+  { k: 'simples', supplier: 'Receita Federal · Simples Nacional', cat: 'Impostos', amount: 1600000, dueDay: 20, doc: 'DAS' },
+];
+const monthWeights = [1.25, 1.0, 0.85, 0.75, 0.7, 0.7, 0.8, 0.95, 1.1, 1.3, 1.5, 1.45]; // same seasonality as demand
+const recurringBills = [];
+for (let back = 7; back >= 0; back--) {
+  const ref = new Date(); ref.setUTCDate(1); ref.setUTCMonth(ref.getUTCMonth() - back);
+  const y = ref.getUTCFullYear(); const mo = ref.getUTCMonth();
+  for (const r of recurring) {
+    const vary = ['mat', 'mat2', 'mkt', 'frete', 'simples'].includes(r.k);
+    const due = new Date(Date.UTC(y, mo, r.dueDay));
+    const todayMs = Date.now();
+    const dueOff = Math.round((due.getTime() - todayMs) / 86400000);
+    recurringBills.push({
+      key: `rec-${r.k}-${y}-${mo + 1}`, supplier: r.supplier, document: `${r.doc} ${String(mo + 1).padStart(2, '0')}/${y}`, category: r.cat,
+      due: dueOff, issued: dueOff - 14, amount: Math.round((r.amount * (vary ? monthWeights[mo] : 1)) / 100) * 100,
+      pay: dueOff < -2, paid: dueOff,
+    });
+  }
+}
+
 export const bills = [
+  ...recurringBills,
   { key: 'bill-1', supplier: 'Luvent Lâmpadas Especiais Ltda', document: 'NF 48211', category: 'Matéria-prima', due: -38, issued: -52, amount: 1180000, pay: true, paid: -40 },
   { key: 'bill-2', supplier: 'Reativa Balastros Industriais Ltda', document: 'NF 77120', category: 'Matéria-prima', due: -12, issued: -30, amount: 640000, pay: false, approval: 'approve' },
   { key: 'bill-3', supplier: 'Acriform Acrílicos Técnicos Ltda', document: 'NF 19340', category: 'Matéria-prima', due: 2, issued: -16, amount: 1480000, pay: false },
@@ -458,4 +575,26 @@ export const bills = [
   { key: 'bill-10', supplier: 'Transportes Rota Sul Ltda', document: 'CTe 90217', category: 'Frete', due: 4, issued: -2, amount: 268000, pay: false },
   { key: 'bill-11', supplier: 'Contabilidade Horizonte Ltda', document: 'Mensalidade 11/2026', category: 'Serviços', due: -2, issued: -20, amount: 420000, pay: false },
   { key: 'bill-12', supplier: 'Luvent Lâmpadas Especiais Ltda', document: 'NF 48990', category: 'Matéria-prima', due: 9, issued: -6, amount: 960000, pay: false, approval: 'approve' },
+];
+
+// Inbox: Instagram DMs fed through the Meta intake action, so no real Meta account is needed.
+// `handle` is the sender id shown as the name; `in` is [hours ago, text]; replies and notes are
+// written now (the app stamps them), so a replied thread always has its customer message < 24 h old.
+export const inboxAccountId = '17841400000000001';
+const handleOf = (key) => `@${accountByKey[key].trade.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '')}`.slice(1);
+export const inboxThreads = [
+  { key: 't1', handle: handleOf('sol-nascente'), account: 'sol-nascente', opp: 'opp-prop-1', in: [[3, 'Oi! A segunda cabine já tem previsão de entrega?']] },
+  { key: 't2', handle: handleOf('tropical-bronze'), account: 'tropical-bronze', opp: 'opp-neg-1', in: [[6, 'Podem mandar a proposta revisada das 4 Helio 2000?'], [5, 'O comitê reúne amanhã cedo.']], reply: 'Enviamos a proposta revisada agora há pouco. Qualquer ajuste, é só falar!', note: 'Cliente aceita 7% de desconto; confirmar prazo de entrega com a produção.' },
+  { key: 't3', handle: handleOf('derma-luz'), account: 'derma-luz', opp: 'opp-neg-2', in: [[20, 'Bom dia! Conseguem incluir a manutenção preventiva no contrato das 3 verticais?']], reply: 'Bom dia! Sim, a manutenção entra no contrato. Mandamos a minuta ainda hoje.' },
+  { key: 't4', handle: handleOf('bronze-vida'), account: 'bronze-vida', in: [[52, 'Boa tarde, a cabine chegou com um arranhão no acrílico. Como faço?']], note: 'Pedir foto ao cliente e abrir chamado de troca do acrílico.' },
+  { key: 't5', handle: handleOf('litoral-dist'), account: 'litoral-dist', opp: 'opp-qual-2', in: [[30, 'Qual o prazo para 6 unidades faciais?']] },
+  { key: 't6', handle: handleOf('central-beauty'), account: 'central-beauty', opp: 'opp-prop-2', in: [[8, 'Preciso de 24 kits de lâmpada horizontal. Qual o valor?']], reply: 'Olá! Os 24 kits saem com 5% de desconto; o orçamento já está no seu e-mail.' },
+  { key: 't7', handle: handleOf('estetica-aurora'), account: 'estetica-aurora', in: [[2, 'Os óculos de proteção vêm junto com as unidades faciais?']] },
+  { key: 't8', handle: handleOf('pele-saude'), account: 'pele-saude', in: [[10, 'Obrigada pelo treinamento de ontem, a equipe adorou!']], reply: 'Que bom saber! Qualquer dúvida estamos à disposição.', close: true },
+  { key: 't9', handle: handleOf('sol-sul'), account: 'sol-sul', in: [[14, 'Vocês fazem visita técnica no domingo?']], reply: 'Fazemos sim, com agendamento até sexta. Qual o melhor horário?', snooze: 20 },
+  { key: 't10', handle: handleOf('bronze-pelotas'), account: 'bronze-pelotas', opp: 'opp-qual-1', in: [[70, 'Vocês parcelam em 10x no cartão?']] },
+  { key: 't11', handle: handleOf('studio-verao'), account: 'studio-verao', in: [[5, 'Quero repor 10 lâmpadas e o sanitizante. Mandam a tabela?'], [4, 'Pode enviar para Joinville mesmo.']], reply: 'Mandamos a tabela por e-mail. O frete para Joinville sai junto com o pedido.' },
+  { key: 't12', handle: handleOf('bronze-foz'), account: 'bronze-foz', in: [[1, 'Bom dia! O kit de lâmpadas chegou, obrigado.']], reply: 'Por nada! Boas vendas.', close: true },
+  { key: 't13', handle: 'novo.studio.maringa', in: [[4, 'Vi o anúncio da cabine Eco. Qual o valor?']] },
+  { key: 't14', handle: 'clinica.vitta', in: [[7, 'Gostaria de agendar uma demonstração da unidade facial.']] },
 ];

@@ -100,6 +100,7 @@ if (clearSample) {
     ['marketing', 'clear_sample_data'],
     ['legal', 'clear_sample_data'],
     ['people', 'clear_sample_data'],
+    ['inbox', 'clear_demo'],
   ];
   for (const [app, action] of apps) {
     log(`limpando dados de exemplo de ${app}`);
@@ -112,6 +113,8 @@ log('configurando a empresa');
 await cli.action('billing', 'save_settings', {
   singleton: 'main', legal_name: d.company.legalName, trade_name: d.company.tradeName,
   country: 'BR', currency: 'BRL', locale: 'pt-BR', timezone: 'America/Sao_Paulo', tax_id_label: 'CNPJ',
+  tax_id: d.company.taxId, address_line: d.company.street, city: d.company.city, state: d.company.uf,
+  zip: d.company.postalCode, phone: d.company.phone, email: d.company.email, pix_key: d.company.taxId.replace(/\D/g, ''),
 });
 await cli.action('sales', 'save_settings', {
   currency: 'BRL', locale: 'pt-BR', timezone: 'America/Sao_Paulo', quote_validity_days: 15, require_full_reservation: false,
@@ -413,10 +416,13 @@ for (const q of d.quotes) {
 log('campanhas e métricas de canal');
 let campaignRows = await all('marketing', 'campaigns_list', { limit: 500 });
 let campaignByTitle = byKey(campaignRows, (r) => r.title);
+// Campaign totals are the sum of its daily rows, so the campaign screen and the spend chart agree.
+const metricDays = d.channelDays(today);
+const sumFor = (key, field) => metricDays.filter((m) => m.campaign === key).reduce((t, m) => t + m[field], 0);
 for (const c of d.campaigns) {
   const current = campaignByTitle.get(c.title);
   const fields = {
-    progress: c.progress, spent_minor: c.spent, leads: c.leads,
+    progress: c.progress, spent_minor: sumFor(c.key, 'spend_minor') || c.spent, leads: sumFor(c.key, 'leads') || c.leads,
   };
   if (!current) {
     await cli.action('marketing', 'create_campaign', {
@@ -433,11 +439,11 @@ for (const c of d.campaigns) {
 campaignRows = await all('marketing', 'campaigns_list', { limit: 500 });
 campaignByTitle = byKey(campaignRows, (r) => r.title);
 const campaignId = (key) => campaignByTitle.get(d.campaigns.find((c) => c.key === key)?.title)?.id;
-const metrics = await all('marketing', 'channel_metrics_list', { from: day(-179), to: day(0), limit: 4000 });
+const metrics = await all('marketing', 'channel_metrics_list', { from: day(-364), to: day(0), limit: 5000 });
 const seenMetric = new Set(metrics.map((m) => `${m.day}|${m.channel}`));
 const missing = d.channelDays(today).filter((m) => !seenMetric.has(`${day(m.day)}|${m.channel}`));
 if (missing.length) {
-  log(`gravando ${missing.length} dias de métricas de canal`);
+  log(`gravando ${missing.length} linhas de métricas de canal`);
   await mapPool(missing, async (m) => {
     await cli.action('marketing', 'record_channel_metrics', {
       day: day(m.day), channel: m.channel, campaign_id: campaignId(m.campaign),
@@ -613,13 +619,12 @@ for (const o of d.orders) {
   orderLinesByN.set(o.n, lines);
 }
 
-// Repair line costs on rows created by an older run (draft and cancelled lines included).
+// Repair line costs on rows created by an older run (missing or stale; draft and cancelled lines included).
 for (const o of d.orders) {
   const oid = orderIdByN.get(o.n);
   for (const l of orderLinesByN.get(o.n) ?? []) {
-    if (l.unit_cost_minor != null) continue;
     const sku = skuByName.get(l.description);
-    if (!sku) continue;
+    if (!sku || num(l.unit_cost_minor ?? -1) === lineCostOf(sku)) continue;
     await cli.action('sales', 'save_order_line', {
       id: l.id, order_id: oid, line_no: l.line_no, product_id: l.product_id,
       qty: num(l.qty), unit_price_minor: num(l.unit_price_minor), discount_bp: num(l.discount_bp),
@@ -685,10 +690,12 @@ for (const o of d.orders.filter((x) => x.pay !== 'none')) {
     if (ins.status === 'paid') continue;
     const due = offsetOf(String(ins.due_date).slice(0, 10));
     const paidOff = Math.max(tl.confirmed, Math.min(due < 0 ? due - 1 : o.promised + 3, -1));
+    const method = ['pix', 'transfer', 'boleto'][(o.n + ins.seq) % 3];
     await cli.action('billing', 'record_payment', {
       invoice_id: invoice.id, installment_id: ins.id, amount_minor: num(ins.amount_minor),
-      method: ['pix', 'transfer', 'boleto'][(o.n + ins.seq) % 3], paid_at: at(paidOff),
-      client_ref: id(`payment:${o.n}:${ins.seq}`),
+      method, paid_at: at(paidOff), client_ref: id(`payment:${o.n}:${ins.seq}`),
+      ...(method === 'pix' ? { pix_e2e: `E${String(o.n).padStart(3, '0')}${ins.seq}`.padEnd(32, '0') } : {}),
+      ...(method === 'boleto' ? { boleto_nosso_numero: `${String(o.n).padStart(5, '0')}${ins.seq}`.padEnd(11, '7') } : {}),
     }, { idem: true });
   }
 }
@@ -924,10 +931,15 @@ await sleep(2000);
 
 // close delivered orders that are fully paid
 log('encerrando pedidos pagos');
-for (const o of d.orders.filter((x) => x.status === 'closed')) {
+for (const o of d.orders.filter((x) => ['closed', 'delivered'].includes(x.status))) {
   const oid = orderIdByN.get(o.n);
   const detail = (await all('sales', 'order_detail', { order_id: oid }))[0];
-  if (detail?.status === 'delivered') await cli.action('sales', 'close_order_v1', { order_id: oid });
+  if (detail?.status !== 'delivered') continue;
+  // A delivered order is closed once its invoice is fully paid (installments can settle it before the script's status says so).
+  const paid = o.status === 'closed' || (await all('billing', 'invoices_list', { q: orderNumberById.get(o.n), limit: 200 })).some((i) => i.sales_order_id === oid && i.status === 'paid');
+  if (!paid) continue;
+  await cli.action('sales', 'close_order_v1', { order_id: oid });
+  await cli.action('sales', 'save_order', { id: oid, account_id: id(`account:${o.account}`), paid_at: at(Math.min(o.promised + 3, -1)) });
 }
 
 // ---------------------------------------------------------------- purchasing drafts
@@ -995,10 +1007,16 @@ const billById = byKey(bills, (r) => r.id);
 for (const b of d.bills) {
   const current = billById.get(id(`bill:${b.key}`));
   if (!current) {
-    await cli.action('billing', 'save_bill', {
-      id: id(`bill:${b.key}`), supplier: b.supplier, document: b.document, category: b.category,
-      due_date: day(b.due), amount_minor: b.amount, issued_on: day(b.issued), notes: `Conta demo ${b.document}`,
-    });
+    try {
+      await cli.action('billing', 'save_bill', {
+        id: id(`bill:${b.key}`), supplier: b.supplier, document: b.document, category: b.category,
+        due_date: day(b.due), amount_minor: b.amount, issued_on: day(b.issued), notes: `Conta demo ${b.document}`,
+      });
+    } catch (e) {
+      // bills_list hides bills paid over 90 days ago, so a rerun cannot see them; they are already settled.
+      if (!/já paga/.test(String(e.message))) throw e;
+      continue;
+    }
   }
   let row = (await all('billing', 'bills_list', { limit: 1000 })).find((r) => r.supplier === b.supplier && r.document === b.document);
   if (!row) continue;
@@ -1026,6 +1044,77 @@ for (const a of d.activities) {
   }
   if (a.done != null && created && !created.done_at) {
     await cli.action('sales', 'set_activity_done', { id: created.id, done_at: `${day(a.done)}T15:00:00Z` });
+  }
+}
+
+// ---------------------------------------------------------------- inbox
+// ---------------------------------------------------------------- Command Center thresholds
+// A busy company always has an overdue item or two per area; the default limit of one would paint every area critical.
+log('Command Center: limites de saúde');
+const limits = { billing: [5, 5], shipping: [5, 5], inventory: [3, 5] }; // [warn, crit] items; everything else 3/3
+for (const r of (await cli.query('command-center', 'rules')).filter((x) => x.scope === 'central' && x.subsystem)) {
+  const [warn, crit] = limits[r.subsystem] ?? [3, 3];
+  if (num(r.warn) !== warn || num(r.crit) !== crit) await cli.action('command-center', 'save_rule', { id: r.id, warn, crit });
+}
+
+log('Inbox: canal e conversas');
+{
+  const channelId = id('inbox:channel');
+  const channels = await all('inbox', 'channels_list');
+  if (!channels.some((c) => c.id === channelId)) {
+    await cli.action('inbox', 'save_channel', {
+      id: channelId, kind: 'instagram', name: 'Instagram · @helioforma', external_account_id: d.inboxAccountId,
+      secret_name: 'meta_broker', status: 'active',
+    });
+  }
+  const sla = (await all('inbox', 'get_settings'))[0] ?? {};
+  // save_settings writes every field, so pass the current ones back; the app secret stays empty (unsigned intake).
+  const settings = (enabled) => ({
+    first_response_sla_min: num(sla.first_response_sla_min) || 240, warning_at_pct: num(sla.warning_at_pct) || 75,
+    business_hours: sla.business_hours ?? 'Seg–Sex 8h–18h', notify_group: sla.notify_group ?? '', auto_assign: sla.auto_assign ?? 'none',
+    meta_webhook_enabled: enabled, meta_verify_token: '', meta_app_secret: '', meta_webhook_channel_id: channelId,
+  });
+  const queue = async () => [...await all('inbox', 'conversations_queue', {}), ...await all('inbox', 'conversations_queue', { closed: true })];
+  // Unsigned intake stays on only while the demo posts its messages.
+  await cli.action('inbox', 'save_settings', settings(true));
+  try {
+    for (const t of d.inboxThreads) {
+      const events = t.in.map(([hours, text], i) => ({
+        sender: { id: t.handle }, timestamp: Date.now() - Math.round(hours * 3600000),
+        message: { mid: `helioforma-${t.key}-${i}`, text },
+      }));
+      await cli.action('inbox', 'meta_webhook_intake', { channel_id: channelId, payload: { entry: [{ messaging: events }] }, signature: '' });
+    }
+  } finally {
+    await cli.action('inbox', 'save_settings', settings(false));
+  }
+  const conversations = await queue();
+  const byHandle = new Map(conversations.map((c) => [c.participant_name, c]));
+  for (const t of d.inboxThreads) {
+    const conv = byHandle.get(t.handle);
+    if (!conv) throw new Error(`conversa ${t.handle} não encontrada no Inbox`);
+    if (t.account) {
+      const acc = t.account;
+      if (!conv.sales_account_id) {
+        await cli.action('inbox', 'link_sales_contact', { conversation_id: conv.id, sales_contact_id: id(`contact:${acc}-0`), sales_account_id: id(`account:${acc}`) });
+      }
+      if (t.opp && !conv.sales_opportunity_id) {
+        await cli.action('inbox', 'link_sales_opportunity', { conversation_id: conv.id, sales_opportunity_id: id(`opp:${t.opp}`) });
+      }
+    }
+    const messages = await all('inbox', 'messages_list', { conversation_id: conv.id });
+    if (t.reply && !messages.some((m) => m.direction === 'outbound')) {
+      const ref = id(`inbox:reply:${t.key}`);
+      await cli.action('inbox', 'send_reply', { conversation_id: conv.id, body: t.reply, client_ref: ref });
+      await cli.action('inbox', 'mark_reply_status', { client_ref: ref, status: 'sent' });
+    }
+    if (t.note && !messages.some((m) => m.direction === 'note')) {
+      await cli.action('inbox', 'add_internal_note', { conversation_id: conv.id, body: t.note, client_ref: id(`inbox:note:${t.key}`) });
+    }
+    if (t.close && conv.status !== 'closed') await cli.action('inbox', 'close_conversation', { conversation_id: conv.id });
+    if (t.snooze && conv.status !== 'snoozed') {
+      await cli.action('inbox', 'snooze_conversation', { conversation_id: conv.id, snoozed_until: new Date(Date.now() + t.snooze * 3600000).toISOString() });
+    }
   }
 }
 

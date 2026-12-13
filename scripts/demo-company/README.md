@@ -3,7 +3,7 @@
 # Helioforma demo company
 
 Builds a fictional Brazilian maker of artificial tanning equipment (cabines horizontais,
-verticais e unidades faciais) with about six months of history, only through app actions.
+verticais e unidades faciais) with twelve months of seasonal history, only through app actions.
 
 ```
 node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample] [--stop-after N]
@@ -22,17 +22,26 @@ stdin and retries. Never put credentials in this folder.
 ## What it creates
 
 - 2 warehouses, a WIP area and 41 SKUs: 8 make-to-order machines with BOMs, 23 components
-  or packaging items, and 10 resale or service items.
+  or packaging items, and 10 resale or service items. Costs are realistic: machines explode to
+  a BOM cost that leaves a 31–44% gross margin, resold goods 38%.
 - 8 suppliers with supplier items, prices, lead times and preferred suppliers; purchase
   drafts in draft/approved/partially received/received/cancelled states.
 - 30 companies and 60 contacts, 8 leads and 72 activities (commercial follow-ups plus
-  technical service visits that are done, due soon or overdue). 36 opportunities at every
-  pipeline stage, 33 quotes in draft/sent/accepted/declined/expired states: every equipment
-  order past draft has an accepted quote linked to a won opportunity, with matching values.
-- 6 campaigns with one channel-metric row per day for 180 days.
-- 35 orders covering draft, cancelled, confirmed, in fulfillment, shipped, delivered and
-  closed; equipment sales with down payments/installments, payment gates, recurring lamp
-  and parts reorders, work orders, shipments, invoices and supplier bills.
+  technical service visits that are done, due soon or overdue). About 55 opportunities across
+  every pipeline stage (12 open, 5 lost with a reason) and 50 quotes in draft/sent/accepted/
+  declined/expired states: every equipment order past draft has an accepted quote linked to a
+  won opportunity, with matching values.
+- 73 orders over about 13 months of confirmations with seasonality (peak before and during the
+  summer, trough in autumn): draft, cancelled, confirmed, in fulfillment, shipped, delivered and
+  closed; down payments/installments, payment gates, recurring lamp and parts reorders, work
+  orders, shipments, invoices with Pix and boleto payments, a few overdue and partly paid.
+- 75 supplier bills: seven months of rent, energy, payroll, media, freight, materials and taxes,
+  so the Resultado screen shows revenue and expenses for each of its six months.
+- 6 campaigns with one metric row per channel per day for 365 days, seasonal; campaign spend
+  and leads are the sum of those rows.
+- 14 Inbox conversations (Instagram DMs) fed through the Meta intake action with real
+  timestamps: unanswered and breached, replied, internal notes, snoozed, closed, linked to Sales.
+  The unsigned intake is switched on only while the script posts them.
 - 15 staff, time off, candidates, legal contracts with obligations and two matters.
 - Every Command Center area (`area_health`) has active, overdue and due-soon items, and
   `order_pipeline` has orders at every stage.
@@ -47,8 +56,8 @@ keyed by calendar day and channel, so a later day only appends the new day.
 
 ## `--clear-sample`
 
-Calls the built-in sample clear action of all eight apps: shipping, production, sales,
-inventory, billing, marketing, legal and people. Each clear removes only its fixture rows
+Calls the built-in sample clear action of all nine apps: shipping, production, sales,
+inventory, billing, marketing, legal, people and inbox. Each clear removes only its fixture rows
 (fixture ids / fixture client refs); rows people or this demo created are left alone. It
 also sets `demo_mode=false` so the apps do not reseed. Without the flag the script deletes
 nothing.
