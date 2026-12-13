@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.8.1
+version: 0.9.0
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -259,6 +259,23 @@ tables:
           end loop;
 
           update {schema}.channels set last_event_at = now(), status = 'active', updated_at = now() where id = v_ch and deleted_at is null;
+          return true;
+        end;
+        $fn$;
+        create or replace function {schema}.inbox_sync_meta_channel(p_account_id text, p_name text, p_connected boolean) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $fn$
+        begin
+          if p_account_id is null or p_account_id !~ '^[0-9]{1,64}$' then return false; end if;
+          if p_connected then
+            -- An existing channel keeps its name; a paused one comes back after a reconnect.
+            insert into {schema}.channels as ch (kind, name, external_account_id, secret_name, status)
+            values ('instagram', coalesce(nullif(left(trim(p_name), 120), ''), p_account_id), p_account_id, 'meta_broker', 'active')
+            on conflict (kind, external_account_id) where deleted_at is null do update set status = 'active', updated_at = now()
+            where ch.status = 'paused';
+          else
+            update {schema}.channels set status = 'paused', updated_at = now()
+            where kind = 'instagram' and external_account_id = p_account_id and deleted_at is null;
+          end if;
           return true;
         end;
         $fn$;
@@ -896,6 +913,22 @@ actions:
     mutations: []
     rate_limit: 120/min
 
+
+  - id: sync_meta_channel
+    description: Cria, reativa ou pausa o canal de uma conta Meta conectada ou desconectada.
+    kind: transaction
+    agent: false
+    require: sales-manager
+    args:
+      account_id: { type: text, required: true, max_length: 64, description: Id da conta na Meta. }
+      name: { type: text, default: "", max_length: 120, description: Nome da conta. }
+      connected: { type: boolean, required: true, description: Conectada (true) ou desconectada (false). }
+    assertions:
+      - id: sync
+        sql: "select inbox_sync_meta_channel(:account_id, :name, :connected)"
+        error: { code: INVALID, message: Id de conta inválido. }
+    mutations: []
+    rate_limit: 120/min
 
   - id: mark_reply_status
     description: Registra o resultado do envio da resposta pelo broker Meta.

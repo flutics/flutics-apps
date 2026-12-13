@@ -167,6 +167,33 @@ func TestInboxMetaBroker(t *testing.T) {
 		t.Fatalf("media-only preview %q, want Anexo", preview)
 	}
 
+	// Connecting an account creates its channel once; disconnect pauses it and a reconnect reactivates it.
+	mg, err := f.s.CreateGroup(ctx, f.wsA.ID, "sales-manager", "", "local", nil)
+	must(t, err)
+	must(t, f.s.SetGroupMembers(ctx, f.wsA.ID, mg.ID, []string{f.owner.ID}))
+	syncChannel := func(account, name string, connected bool) error {
+		_, err := f.s.RunAction(ctx, app, "sync_meta_channel", map[string]any{"account_id": account, "name": name, "connected": connected}, f.ident(t, f.owner, f.wsA), nil)
+		return err
+	}
+	channelState := func(account string) (n int, name, status string) {
+		must(t, f.s.DB.QueryRow(ctx, fmt.Sprintf(`select count(*), coalesce(max(name), ''), coalesce(max(status), '') from %s.channels
+			where external_account_id = $1 and deleted_at is null`, schema), account).Scan(&n, &name, &status))
+		return
+	}
+	for i, step := range []struct {
+		name      string
+		connected bool
+		want      string
+	}{{"@nova", true, "active"}, {"@outra", true, "active"}, {"", false, "paused"}, {"@outra", true, "active"}} {
+		must(t, syncChannel("17841499999999999", step.name, step.connected))
+		if n, name, status := channelState("17841499999999999"); n != 1 || name != "@nova" || status != step.want {
+			t.Fatalf("step %d: channels=%d name=%q status=%q, want 1 @nova %s", i, n, name, status, step.want)
+		}
+	}
+	if err := syncChannel("not-a-number", "x", true); err == nil {
+		t.Fatal("a non-numeric account id was accepted")
+	}
+
 	var convID string
 	must(t, f.s.DB.QueryRow(ctx, fmt.Sprintf(`select c.id::text from %s.conversations c
 		join %s.participants p on p.id = c.participant_id where p.external_id = $1`, schema, schema), "17841455500000001").Scan(&convID))

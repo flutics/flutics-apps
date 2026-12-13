@@ -91,6 +91,18 @@ export function Link({ to = '/', children, style, className, onClick }: { to?: s
 
 export const getShellOrigin = () => '';
 export const shellHref = (path = '/') => `#${path}`;
+export class FluticsError extends Error {
+  status = 0;
+}
+export async function connectMeta() {
+  return { url: 'https://broker.example/connect/demo' };
+}
+export async function listMetaConnections() {
+  return { connections: [{ account_id: '17841400000000001', name: '@lumina.bronze' }] };
+}
+export async function disconnectMeta(_accountId: string) {
+  return { ok: true };
+}
 export async function sendMetaMessage(_accountId: string | number, _recipientId: string | number, _text: string) {
   return { message_id: 'mock-meta-message' };
 }

@@ -2,8 +2,8 @@
 
 Audit date: 2026-12-12. Target: sell the CRM/ERP suite (Sales, Billing, Inventory,
 Production, Inbox, Command Center) to small businesses running Flutics core **v1.9.1**.
-Inbox additionally needs core **main after #159** (`8f94505`), which adds the Meta
-broker event/send routes; tag `v1.9.1` predates it. No live cell was touched; the suite
+Inbox additionally needs core **main after #160** (`a806812`), which adds the Meta
+broker event, send and connect routes; tag `v1.9.1` predates it. No live cell was touched; the suite
 ran on a local cell built from tag `v1.9.1` (commit `d9728ae`) with a throwaway Postgres 16,
 and the Inbox broker path was verified on core main with mocked broker deliveries.
 
@@ -30,7 +30,7 @@ line by hand and lists overdue installments for dunning.
 | Billing | 0.6.1 | Ready for internal invoices | Cancellation did not cancel the invoice; fixed here (open invoice + installments are voided, a paid one is flagged for a credit note). | NF-e/tax fields and cancellation event, and bank reconciliation. Printable invoice/carnê, Pix BR Code (from the company key) and an overdue-dunning screen are in this change; the boleto line is typed by hand, with no bank integration. |
 | Inventory | 0.5.5 | Ready | None found. | Barcode/QR scanning, purchase order print/email to the supplier, stock valuation report, lot expiry/shelf-life. |
 | Production | 0.4.3 | Ready | Cancelled orders left open work orders (fixed here). | Routings/planned capacity (only logged hours), automatic receipt of finished goods, scrap/rework/by-products, shop calendar and shifts. |
-| Inbox | 0.8.1 | Ready for Instagram DMs with inbound attachment links via the broker (not live-tested) | None found in the app path. Needs core main after #159 and a connected Meta account; the user needs `apps:execute`. | Connect/disconnect UI inside Inbox (core has no broker connect/list/disconnect route or SDK call), outbound attachments (broker sends text only), live Meta verification, WhatsApp templates, comment replies, and WhatsApp/Facebook broker support. Notifications outside the app. |
+| Inbox | 0.8.1 | Ready for Instagram DMs with inbound attachment links via the broker (not live-tested) | None found in the app path. Needs core main after #160 and a connected Meta account (an org admin connects it in Conexões); the user needs `apps:execute`. | Outbound attachments (broker sends text only), live Meta verification, WhatsApp templates, comment replies, and WhatsApp/Facebook broker support. Notifications outside the app. |
 | Command Center | 0.5.1 | Ready | None found. | Alert delivery (email/WhatsApp); event delivery/retry counters in the UI (core 1.9.1 exposes them over HTTP, but no query/action feeds the Command Center); custom board layouts. |
 
 Supporting apps in the same install (outside the requested suite, verified at install and by UI
@@ -98,25 +98,18 @@ Cloud #40 (`flutics-cloud` `main`) already serves the Meta broker:
 - `GET /integrations/meta/connections` → `{"connections": [{"account_id", "name", "expires_at"}]}`
 - `POST /integrations/meta/disconnect` `{"account_id"}` (cell assertion, `integrations:manage`)
 
-Core main `8f94505` has the signing client (`internal/cpintegrations`) and exposes only
-`POST /api/v1/w/{workspace}/apps/{slug}/integrations/meta/messages` to apps. It exposes
-GitHub admin routes (`/api/v1/org/github`, `/connect`, `/disconnect`) but no Meta equivalents,
-and `web/toolchain/sdk.js` exports only `sendMetaMessage`. So Inbox cannot request a connect
-URL, read broker connection status/token expiry, bind the returned account id to
-`channels.external_account_id`, or disconnect. Calling the control plane directly from the
-app is not an option: every broker request must be signed with the cell's Ed25519 assertion
-key, which the app does not have. Required in core: those three routes for an org admin/session
-plus SDK calls, then Inbox can add the button and poll/list status. Outbound media needs a
+Core main `a806812` (#160) exposes connect, connections and disconnect to apps for an org admin
+(`connectMeta`, `listMetaConnections`, `disconnectMeta`); Inbox's Conexões screen uses them.
+Outbound media needs a
 separate broker `Message` media field and `sendMetaMessage` signature; today both are text-only.
 
 ## Go/no-go
 
 - **Go (controlled pilot):** Sales, Billing, Inventory, Production, Command Center on core 1.9.1,
-  billed as an internal CRM/ERP with manual invoicing. Inbox on core main after #159 for
-  Instagram DMs only, after the operator connects the Meta account and runs one live send/receive
+  billed as an internal CRM/ERP with manual invoicing. Inbox on core main after #160 for
+  Instagram DMs only, after an org admin connects the Meta account and runs one live send/receive
   check; keep WhatsApp/Facebook and comment replies out of the offer.
-- **No-go (self-serve sale of the full suite):** ship Inbox self-serve only after the core
-  broker hook gives it a connect/disconnect UI and status, plus live Meta review and outbound
-  attachments; inbound attachments are covered now. Keep tax invoices (NF-e), automatic
+- **No-go (self-serve sale of the full suite):** ship Inbox self-serve only after live Meta review and outbound
+  attachments (connect/disconnect is in Conexões); inbound attachments are covered now. Keep tax invoices (NF-e), automatic
   boleto issuance and bank reconciliation out of the first offer. Pix is a static BR Code (no
   gateway), so reconcile payments by hand.
