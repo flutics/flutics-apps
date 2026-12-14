@@ -85001,7 +85001,8 @@
       "kind": "query",
       "app": "inbox",
       "name": "channels_list",
-      "args": {}
+      "args": {},
+      "inbox": true
     },
     {
       "id": "s5497",
@@ -85023,7 +85024,8 @@
       "kind": "query",
       "app": "inbox",
       "name": "get_settings",
-      "args": {}
+      "args": {},
+      "inbox": true
     },
     {
       "id": "s5499",
@@ -85492,7 +85494,8 @@
       "kind": "query",
       "app": "inbox",
       "name": "conversations_queue",
-      "args": {}
+      "args": {},
+      "inbox": true
     },
     {
       "id": "s5516",
@@ -85501,7 +85504,8 @@
       "name": "conversations_queue",
       "args": {
         "closed": true
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5517",
@@ -85539,7 +85543,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.2.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5520",
@@ -85577,7 +85582,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.5.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5523",
@@ -85654,7 +85660,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.10.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5529",
@@ -85704,7 +85711,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.12.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5533",
@@ -85756,7 +85764,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.11.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5537",
@@ -85794,7 +85803,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.7.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5540",
@@ -85844,7 +85854,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.1.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5544",
@@ -85869,7 +85880,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.8.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5546",
@@ -85931,7 +85943,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.9.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5551",
@@ -86007,7 +86020,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.13.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5557",
@@ -86032,7 +86046,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.4.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5559",
@@ -86082,7 +86097,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.0.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5563",
@@ -86130,7 +86146,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.3.id"
         }
-      }
+      },
+      "inbox": true
     },
     {
       "id": "s5567",
@@ -86141,7 +86158,8 @@
         "conversation_id": {
           "$ref": "s5515.rows.6.id"
         }
-      }
+      },
+      "inbox": true
     }
   ]
 }

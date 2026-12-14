@@ -125,10 +125,8 @@ export class PlanRecorder {
       name: meta.name,
       args,
     };
-    if (meta.kind === 'action') {
-      if (meta.idem) step.idem = true;
-      if (meta.inbox) step.inbox = true;
-    }
+    if (meta.inbox) step.inbox = true;
+    if (meta.kind === 'action' && meta.idem) step.idem = true;
     this.steps.push(step);
     this.results.set(id, rawResult);
     indexResult(rawResult, id, this.uuidToRef);

@@ -174,7 +174,7 @@ export class RecordingCli extends Cli {
       ['query', app, id, '--workspace', this.workspace, '--args', JSON.stringify(args)],
       { actionKey: `query.${app}.${id}` },
     );
-    this.recorder.recordStep({ kind: 'query', app, name: id, args }, res);
+    this.recorder.recordStep({ kind: 'query', app, name: id, args, inbox: app === 'inbox' }, res);
     return res.rows ?? [];
   }
 
