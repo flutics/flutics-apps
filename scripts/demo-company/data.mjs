@@ -113,9 +113,9 @@ for (const it of items) {
   if (bom) it.cost = Math.round(bom.reduce((sum, [c, q, scrap]) => sum + q * (1 + (scrap ?? 0) / 100) * bySkuRaw[c].cost, 0));
 }
 
-/** Confirmed-at offset used by the demo script and sales_schedule_of (promised - 30, floor -7). */
+/** Base of `confirm` installments: sales_build_schedule runs before confirmed_at is stamped, so it is least(promised - 30, today). */
 export function orderConfirmedOffset(o) {
-  return Math.min(o.promised - 30, -7);
+  return Math.min(o.promised - 30, 0);
 }
 
 /** Expected installment due dates from payment term offsets (matches sales_schedule_of). */
@@ -622,6 +622,7 @@ if (process.argv[1]?.endsWith('data.mjs') && process.argv.includes('--self-check
   const day = (n) => dayOffset('2026-06-01', n);
   assert.deepEqual(expectedInstallmentDues({ promised: -28, term: 'avista30' }, day), [{ seq: 1, due_date: day(2) }]);
   assert.deepEqual(expectedInstallmentDues({ promised: -12, term: 'avista15' }, day), [{ seq: 1, due_date: day(3) }]);
+  assert.equal(expectedInstallmentDues({ promised: 34, term: 'entrada5x' }, day)[0].due_date, day(0));
   assert.deepEqual(
     expectedInstallmentDues({ promised: -45, term: 'avista30' }, day)[0].due_date,
     day(-15),
