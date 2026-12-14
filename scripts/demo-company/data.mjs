@@ -313,7 +313,7 @@ export const campaigns = [
   { key: 'camp-1', title: 'Verão Bronze 2026 · captação de estúdios', stage: 'no_ar', due: 12, amount: 4800000, channel: 'instagram', start: -180, end: 12, spent: 3120000, leads: 86, progress: 65 },
   { key: 'camp-2', title: 'Google Ads · cabines horizontais', stage: 'no_ar', due: 25, amount: 3600000, channel: 'google', start: -180, end: 25, spent: 2410000, leads: 54, progress: 60 },
   { key: 'camp-3', title: 'Newsletter técnica · lâmpadas UV', stage: 'producao', due: -2, amount: 480000, channel: 'email', start: -180, end: -2, spent: 185000, leads: 19, progress: 80 },
-  { key: 'camp-4', title: 'Beauty Fair 2026 · stand e demonstração', stage: 'aprovacao', due: 2, amount: 7200000, channel: 'feira', start: 5, end: 9, spent: 0, leads: 0, progress: 40 },
+  { key: 'camp-4', title: 'Beauty Fair 2026 · stand e demonstração', stage: 'aprovacao', due: 1, amount: 7200000, channel: 'feira', start: 5, end: 9, spent: 0, leads: 0, progress: 40 },
   { key: 'camp-5', title: 'Remarketing · orçamentos parados', stage: 'briefing', due: 20, amount: 950000, channel: 'google', start: 10, end: 40, spent: 0, leads: 0, progress: 10 },
   { key: 'camp-6', title: 'Programa de revendas 2026', stage: 'ideia', due: 45, amount: 1500000, channel: 'whatsapp', start: 30, end: 90, spent: 0, leads: 0, progress: 0 },
 ];
@@ -432,7 +432,7 @@ const baseOrders = [
   { n: 18, account: 'vitalle', promised: -15, quote: true, term: 'tresx', lines: [['HLF-VT-180', 2, 0], ['SVC-VISIT-01', 2, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'partial2', shipDue: -15, note: 'Duas parcelas pagas; saldo em aberto.' },
   { n: 19, account: 'derma-sol', promised: -30, quote: true, term: 'entrada5x', lines: [['HLF-FC-900', 8, 0], ['GOG-UV-01', 30, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'partial2', shipDue: -30, note: 'Cliente com atraso na terceira parcela.' },
   { n: 20, account: 'tropical-bronze', promised: -10, quote: true, term: 'sinal50', lines: [['HLF-HZ-2000', 3, 700], ['ACR-SPR-2000', 3, 700]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'first', shipDue: -10, note: 'Sinal pago; saldo de entrega vence em breve.' },
-  { n: 21, account: 'bronze-beleza', promised: -5, quote: true, term: 'avista30', lines: [['HLF-HZ-ECO', 1, 0], ['KIT-LAMP-HZ', 1, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'none', shipDue: -5, note: 'Fatura em aberto, cliente negociando prazo.' },
+  { n: 21, account: 'bronze-beleza', promised: -28, quote: true, term: 'avista30', lines: [['HLF-HZ-ECO', 1, 0], ['KIT-LAMP-HZ', 1, 0]], status: 'delivered', prod: 'done', ship: 'delivered', pay: 'none', shipDue: -28, note: 'Fatura em aberto, vencimento em poucos dias.' },
   { n: 22, account: 'bronze-floripa', promised: -90, quote: true, term: 'entrada5x', lines: [['HLF-HZ-2600', 2, 0], ['KIT-LAMP-HZ', 2, 0]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -90, note: 'Pedido encerrado e pago.' },
   { n: 23, account: 'renove', promised: -120, quote: true, term: 'entrada4x', lines: [['HLF-VT-220', 2, 0], ['SVC-INSTALL-01', 2, 0]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -120, note: 'Contrato de manutenção incluído.' },
   { n: 24, account: 'litoral-dist', promised: -75, quote: true, term: 'sinal50', lines: [['HLF-HZ-2000', 4, 700], ['ACR-SPR-2000', 4, 700]], status: 'closed', prod: 'done', ship: 'delivered', pay: 'all', shipDue: -75, note: 'Revenda recebeu o lote completo.' },
