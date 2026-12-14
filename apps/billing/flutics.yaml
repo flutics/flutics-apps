@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.0
+version: 0.7.3
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -1560,7 +1560,7 @@ actions:
       due_date: { type: date, required: true }
     assertions:
       - id: updated
-        sql: "select billing_set_installment_due(:invoice_id, :seq, :due_date)"
+        sql: "select billing_set_installment_due(:invoice_id, :seq::int, :due_date)"
         error: { code: INSTALLMENT_NOT_FOUND, message: Parcela não encontrada ou já quitada. }
     rate_limit: 120/min
 
