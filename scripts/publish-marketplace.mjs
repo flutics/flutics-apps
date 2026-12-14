@@ -8,7 +8,7 @@
 import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const DEFAULT_MARKETPLACE_URL = 'https://login.flutics.com';
 
@@ -47,8 +47,10 @@ export async function discoverApps(appsDir, onlySlugs) {
       const { slug, version } = await readAppManifest(manifestPath);
       if (filter && !filter.has(slug)) continue;
       apps.push({ dir, slug, version });
-    } catch {
-      // not an app package
+    } catch (err) {
+      // Only a directory without flutics.yaml is "not an app"; a broken manifest must fail loudly.
+      if (/** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT') continue;
+      throw err;
     }
   }
   apps.sort((a, b) => a.slug.localeCompare(b.slug));
@@ -129,9 +131,9 @@ export async function fetchPublisherSlug(fetchFn, baseUrl, token) {
  *   opts: { env?: Record<string, string>; cwd?: string }
  * ) => Promise<{ code: number; stdout: string; stderr: string }>} execFn
  */
-export async function runFluticsMarketplacePublish(execFn, fluticsBin, marketplaceUrl, appDir, token) {
+export async function runFluticsMarketplacePublish(execFn, fluticsBin, marketplaceUrl, appDir, token, env = process.env) {
   return execFn(fluticsBin, ['publish', '--marketplace', '--marketplace-url', marketplaceUrl, appDir], {
-    env: { ...process.env, FLUTICS_MARKETPLACE_TOKEN: token },
+    env: { ...env, FLUTICS_MARKETPLACE_TOKEN: token },
   });
 }
 
@@ -162,14 +164,13 @@ export function requirePublisherToken(env = process.env) {
  */
 export async function runPublishMarketplace(opts = {}) {
   const env = opts.env ?? process.env;
-  const repoRoot = opts.repoRoot ?? path.join(path.dirname(new URL(import.meta.url).pathname), '..');
+  const repoRoot = opts.repoRoot ?? path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
   const dryRun = Boolean(opts.dryRun);
   const marketplaceUrl = opts.marketplaceUrl ?? env.FLUTICS_MARKETPLACE_URL ?? DEFAULT_MARKETPLACE_URL;
   const fluticsBin = opts.fluticsBin ?? env.FLUTICS_BIN ?? 'flutics';
   const fetchFn = opts.fetchFn ?? fetch;
   const log = opts.log ?? ((line) => console.log(line));
 
-  const token = opts.token ?? requirePublisherToken(env);
   const apps = await discoverApps(path.join(repoRoot, 'apps'), opts.slugs);
   let failed = 0;
 
@@ -180,6 +181,7 @@ export async function runPublishMarketplace(opts = {}) {
     return { failed: 0 };
   }
 
+  const token = opts.token ?? requirePublisherToken(env);
   const publisher = await fetchPublisherSlug(fetchFn, marketplaceUrl, token);
 
   for (const app of apps) {
@@ -198,6 +200,7 @@ export async function runPublishMarketplace(opts = {}) {
         marketplaceUrl,
         app.dir,
         token,
+        env,
       );
       const combined = `${stdout}\n${stderr}`;
       if (code === 0) {

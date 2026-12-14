@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { mkdtemp, mkdir, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -170,6 +172,23 @@ describe('runPublishMarketplace', () => {
     expect(fetchFn).not.toHaveBeenCalled();
     expect(execFn).not.toHaveBeenCalled();
     expect(logs[0]).toMatch(/^would publish inventory@/);
+  });
+
+  it('dry-run needs no token', async () => {
+    const { failed } = await runPublishMarketplace({
+      repoRoot, dryRun: true, slugs: ['inventory'], env: {}, log: () => {},
+    });
+    expect(failed).toBe(0);
+  });
+
+  it('a broken manifest fails discovery, a dir without flutics.yaml is ignored', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'mp apps '));
+    await mkdir(path.join(dir, 'notapp'));
+    await mkdir(path.join(dir, 'bad'));
+    await writeFile(path.join(dir, 'bad', 'flutics.yaml'), 'slug: bad\n');
+    await expect(discoverApps(dir)).rejects.toThrow(/missing slug or version/);
+    await writeFile(path.join(dir, 'bad', 'flutics.yaml'), 'slug: ok\nversion: 1.0.0\n');
+    expect((await discoverApps(dir)).map((a) => a.slug)).toEqual(['ok']);
   });
 
   it('never prints the token', async () => {
