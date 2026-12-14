@@ -53,13 +53,34 @@ Plan shape (`version: 1`):
 - **`$ref`**: any arg string equal to a UUID from an **earlier** step becomes
   `{"$ref":"<stepId>.<dotted.path>"}`.
 - **Deterministic ids** from `uid('helioforma:…')` / `client_ref` stay literal in the plan.
-- **`$date` / `$at`**: `YYYY-MM-DD` and `YYYY-MM-DDT12:00:00Z` values relative to today in
-  `America/Sao_Paulo` (±900 days) become `{"$date":N}` and `{"$at":N}`.
+- **`$date` / `$at`**: `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM:SSZ` values relative to today in
+  `America/Sao_Paulo` (±900 days) become `{"$date":N}` and `{"$at":N}` (optional `"time":"HH:MM:SS"`;
+  default `12:00:00` so bare `{"$at":N}` is unchanged).
+- **`$iso`**: ISO-8601 UTC with milliseconds (`…T15:04:05.000Z`) becomes `{"$iso":D}` where
+  `D` is milliseconds from the recording start (replay-now + `D`). For inbox snooze times and
+  similar fields within ±900 days of the recording run.
+- **`$ms`**: 13-digit epoch milliseconds become `{"$ms":D}` with the same replay offset (Meta
+  webhook `timestamp` fields in intake payloads).
+- **`$fmt`**: strings containing `PV-<yy>-` for the recording year (UTC) become
+  `{"$fmt":"PV-{yy}-…"}`; only that segment is templated, the rest of the string stays literal.
+  `{yy}` is the two-digit UTC year at replay (`billing.invoices_list` `q`, shipping order refs,
+  titles, etc.). Strings that would need two different substitution kinds at once stay literal
+  and must be listed in the PR when that happens.
+- **`$find`**: instead of positional `rows.N.id` for `inventory.drafts_list`, use
+  `{"$find":{"from":"sNNN.rows","where":{"supplier_id":…},"get":"id"}}` (first matching row;
+  one draft per supplier in the recorded result).
 - **`idem`**: `true` when the script passed `{ idem: true }`.
 - **`inbox`**: `true` for every Inbox app step (including `clear_demo` and the intake seed).
 
 Replay is strictly sequential; branches taken from query results on the recording run are baked
 into the step list. Re-record after changing `run.mjs` or fixture data.
+
+### Known limits (recorded plans)
+
+- Supplier bill **labels** still embed the calendar month/year from when the plan was recorded
+  (cosmetic only; amounts and dates use `$date`).
+- Replay assumes the target cell was cleared by the nine leading clear steps so fixture rows do
+  not skew query ordering or draft lists.
 
 The driver uses `FLUTICS_CLI` (default `flutics`), the existing CLI session and
 `FLUTICS_TOKEN`. If the short-lived password session expires and `FLUTICS_URL`,

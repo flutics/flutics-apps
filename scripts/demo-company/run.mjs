@@ -41,7 +41,7 @@ const log = (msg) => console.log(`[demo] ${msg}`);
 const at = (offset) => `${day(offset)}T12:00:00Z`;
 
 if (recordPath) {
-  recorder = new PlanRecorder({ today, literalIds });
+  recorder = new PlanRecorder({ today, literalIds, recordingStartedMs: Date.now() });
   cli = new RecordingCli(workspace, recorder);
 }
 if (stopAfter > 0) {
