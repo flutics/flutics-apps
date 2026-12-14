@@ -15,9 +15,9 @@ function billingFunctionParamTypes(): Map<string, string[]> {
       continue;
     }
     const types = raw.split(',').map((chunk) => {
-      const tokens = chunk.trim().split(/\s+/);
-      const type = tokens[tokens.length - 1].replace(/\[\]$/, '[]');
-      return type;
+      // `p_name type [default ...]`: the type is the second token.
+      const type = chunk.trim().split(/\s+/)[1];
+      return /^(int|integer|int4)$/.test(type) ? 'int' : type;
     });
     out.set(name, types);
   }
@@ -68,10 +68,6 @@ function bareBind(expr: string): string | null {
   return m ? m[1] : null;
 }
 
-function hasCast(expr: string, bind: string, pgType: string): boolean {
-  return new RegExp(`:${bind}\\s*::\\s*${pgType}\\b`).test(expr);
-}
-
 describe('billing action SQL vs billing_* function signatures', () => {
   it('casts int function params when the binder would otherwise be bigint', () => {
     const sigs = billingFunctionParamTypes();
@@ -84,10 +80,7 @@ describe('billing action SQL vs billing_* function signatures', () => {
         const want = types[i];
         if (want !== 'int') return;
         const bind = bareBind(expr);
-        if (!bind) return;
-        if (!hasCast(expr, bind, 'int')) {
-          mismatches.push(`${fn} arg ${i + 1} (:${bind}) needs ::int (function expects int)`);
-        }
+        if (bind) mismatches.push(`${fn} arg ${i + 1} (:${bind}) needs ::int (function expects int)`);
       });
     }
 
