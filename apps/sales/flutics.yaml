@@ -1746,10 +1746,10 @@ tables:
         begin
           select account_id, title into v_acc, v_title from {schema}.opportunities where id = p_id and deleted_at is null for update;
           if not found then return false; end if;
-          if v_acc is not null then
-            insert into {schema}.activities (account_id, kind, subject, done_at, owner)
-            values (v_acc, 'note', 'Oportunidade excluída: ' || v_title, v_now, flutics_rt.current_user_id());
-          end if;
+          insert into {schema}.activities (account_id, kind, subject, done_at, owner)
+          values (v_acc, 'note', left('Oportunidade excluída: ' || v_title, 240), v_now, flutics_rt.current_user_id());
+          update {schema}.leads set converted_opportunity_id = null, updated_at = v_now
+          where converted_opportunity_id = p_id and deleted_at is null;
           update {schema}.activities set deleted_at = v_now, updated_at = v_now
           where opportunity_id = p_id and deleted_at is null;
           update {schema}.opportunities set deleted_at = v_now, updated_at = v_now where id = p_id;
@@ -4327,6 +4327,7 @@ actions:
     rate_limit: 120/min
 
   # Billing só fatura pedidos confirmados (sales.order_confirmed.v1); Sales não importa visão de faturas do Financeiro.
+  # shortcut: remessa sem linhas (shipment_lines_v1 não a lista) não bloqueia a exclusão; rascunho não é despachado na prática, revisar se o Envio passar a expor remessas por pedido.
   - id: delete_order
     description: Exclui um pedido em rascunho sem pagamentos, remessas, entregas nem fatura.
     kind: transaction
