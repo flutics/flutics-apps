@@ -1,11 +1,11 @@
 import { PaymentTermSelect } from './paymentTerms';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Select, Switch, Table, Upload } from 'antd';
-import { UploadOutlined } from '@ant-design/icons';
+import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Select, Switch, Table, Upload } from 'antd';
+import { DeleteOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, navigateApp, query, toast } from '@flutics/sdk';
 import { DuplicateWarning } from './DuplicateWarning';
-import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, parseCsv, useOptions } from '../flutics-ui';
+import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, parseCsv, useOptions, useRun } from '../flutics-ui';
 import {
   ACCOUNT_STATUS_LABEL,
   ACTIVITY_KIND_LABEL,
@@ -201,6 +201,7 @@ export type OpportunityValues = {
 export function OpportunityForm({ open, onClose, record, accountId, contactId }: Editing<Record<string, unknown>> & { accountId?: string; contactId?: string }) {
   const accounts = useAccountOptions(open);
   const contacts = useContactOptions(open);
+  const { run, busy } = useRun();
   const [form] = Form.useForm<OpportunityValues>();
   // Picking a contact fills the company unless the user chose one; a company we filled follows the contact. The server does the same on save.
   const filled = useRef<{ contact?: string; account?: string }>({});
@@ -271,6 +272,25 @@ export function OpportunityForm({ open, onClose, record, accountId, contactId }:
       <Form.Item name="source" label="Origem">
         <Select options={options(SOURCE_LABEL)} />
       </Form.Item>
+      {record && (
+        <Popconfirm
+          title="Excluir esta oportunidade?"
+          description="Atividades dela serão removidas; leads vinculados ficam sem oportunidade."
+          okText="Excluir"
+          okButtonProps={{ danger: true }}
+          cancelText="Voltar"
+          onConfirm={async () => {
+            if (record && (await run('delete_opportunity', { id: record.id }, 'Oportunidade excluída'))) {
+              onClose();
+              navigateApp('/pipeline');
+            }
+          }}
+        >
+          <Button danger type="text" icon={<DeleteOutlined />} loading={busy === 'delete_opportunity'}>
+            Excluir oportunidade
+          </Button>
+        </Popconfirm>
+      )}
     </FormDrawer>
   );
 }

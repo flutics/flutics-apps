@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Popconfirm, Table, Timeline, Typography, theme } from 'antd';
-import { CheckOutlined, EditOutlined, MailOutlined, RightOutlined } from '@ant-design/icons';
+import { CheckOutlined, DeleteOutlined, EditOutlined, MailOutlined, RightOutlined } from '@ant-design/icons';
 import { DownloadPdf, Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange, useRun } from '../flutics-ui';
 import { reserveOrder, shortQtyByLine, waitForReservation } from '../domain/reservation';
@@ -72,6 +72,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       'E-mail na fila de envio',
     );
   const cancel = () => runTask('cancel', async () => action('cancel_order', { order_id: orderId }), 'Pedido cancelado');
+  const remove = async () => {
+    if (await runTask('delete_order', async () => action('delete_order', { order_id: orderId }), 'Pedido excluído')) navigateApp('/');
+  };
 
   return (
     <>
@@ -94,9 +97,23 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
               </Button>
             )}
             {draft && (
-              <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>
-                Editar
-              </Button>
+              <>
+                <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>
+                  Editar
+                </Button>
+                <Popconfirm
+                  title="Excluir este pedido?"
+                  description="O rascunho e seus itens serão removidos."
+                  okText="Excluir"
+                  okButtonProps={{ danger: true }}
+                  cancelText="Voltar"
+                  onConfirm={remove}
+                >
+                  <Button danger icon={<DeleteOutlined />} loading={busy === 'delete_order'} disabled={!!busy}>
+                    Excluir
+                  </Button>
+                </Popconfirm>
+              </>
             )}
             {open && (
               <Popconfirm title="Cancelar este pedido?" description="A reserva de estoque é liberada." okText="Cancelar pedido" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={cancel}>
