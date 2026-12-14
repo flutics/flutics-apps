@@ -6,13 +6,60 @@ Builds a fictional Brazilian maker of artificial tanning equipment (cabines hori
 verticais e unidades faciais) with twelve months of seasonal history, only through app actions.
 
 ```
-node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample] [--stop-after N]
+node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample] [--record plan.json] [--stop-after N]
 node scripts/demo-company/check.mjs --workspace <slug>
 node scripts/demo-company/counts.mjs --workspace <slug>
+node --test scripts/demo-company/record.test.mjs
 ```
 
 `--stop-after N` is a test hook: it exits after N successful actions (code 75) so the next run
 has to resume a half-built company.
+
+## Record mode (`--record`)
+
+Against a **throwaway local workspace** with the suite published, record a replayable install plan
+for [flutics-cloud](https://github.com/flutics/flutics-cloud) Sample Stack (fixture data only):
+
+```bash
+node scripts/demo-company/run.mjs --workspace <slug> --clear-sample \
+  --record scripts/demo-company/sample-stack.plan.json
+```
+
+`--clear-sample` is required so the plan always starts with the nine clear steps and replay
+wipes fixture rows before seeding. The recorder wraps the CLI client: every `flutics action`
+and `flutics query` becomes one sequential step `s1`…`sN`.
+
+Plan shape (`version: 1`):
+
+```json
+{
+  "version": 1,
+  "steps": [
+    {
+      "id": "s12",
+      "kind": "action",
+      "app": "sales",
+      "name": "save_product",
+      "args": { "code": "SKU", "inventory_item_id": { "$ref": "s45.rows.2.id" } },
+      "idem": true,
+      "inbox": false
+    }
+  ]
+}
+```
+
+- **Queries** use `"kind": "query"`; their JSON results live only in the recorder’s memory on
+  the recording run (paths like `rows.0.id` refer to the stored API response).
+- **`$ref`**: any arg string equal to a UUID from an **earlier** step becomes
+  `{"$ref":"<stepId>.<dotted.path>"}`.
+- **Deterministic ids** from `uid('helioforma:…')` / `client_ref` stay literal in the plan.
+- **`$date` / `$at`**: `YYYY-MM-DD` and `YYYY-MM-DDT12:00:00Z` values relative to today in
+  `America/Sao_Paulo` (±900 days) become `{"$date":N}` and `{"$at":N}`.
+- **`idem`**: `true` when the script passed `{ idem: true }`.
+- **`inbox`**: `true` for every Inbox app step (including `clear_demo` and the intake seed).
+
+Replay is strictly sequential; branches taken from query results on the recording run are baked
+into the step list. Re-record after changing `run.mjs` or fixture data.
 
 The driver uses `FLUTICS_CLI` (default `flutics`), the existing CLI session and
 `FLUTICS_TOKEN`. If the short-lived password session expires and `FLUTICS_URL`,

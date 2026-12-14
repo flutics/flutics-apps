@@ -2,7 +2,8 @@
 // Builds the Helioforma demo company through app actions only. Safe to run again:
 // every create uses a stable id/client_ref or a natural-key lookup, and every
 // transition checks the current state first.
-import { Cli, uid, mapPool, dayOffset, sleep } from './lib.mjs';
+import { Cli, RecordingCli, uid, mapPool, dayOffset, sleep } from './lib.mjs';
+import { PlanRecorder } from './record.mjs';
 import * as d from './data.mjs';
 
 const argv = process.argv.slice(2);
@@ -13,13 +14,36 @@ function flag(name) {
 }
 const workspace = flag('--workspace') || process.env.FLUTICS_WORKSPACE;
 const clearSample = argv.includes('--clear-sample');
+const recordPath = flag('--record');
 const stopAfter = Number(flag('--stop-after') ?? 0);
 if (!workspace) {
-  console.error('uso: node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample] [--stop-after N]');
+  console.error('uso: node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample] [--record plan.json] [--stop-after N]');
+  process.exit(2);
+}
+if (recordPath && !clearSample) {
+  console.error('modo --record exige --clear-sample para o replay começar num workspace limpo');
   process.exit(2);
 }
 
-const cli = new Cli(workspace);
+const literalIds = new Set();
+let recorder;
+let cli = new Cli(workspace);
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+const day = (n) => dayOffset(today, n);
+const num = (v) => Number(v ?? 0);
+const id = (key) => {
+  const v = uid(`helioforma:${key}`);
+  literalIds.add(v);
+  return v;
+};
+const log = (msg) => console.log(`[demo] ${msg}`);
+// Business dates are offsets from today; timestamps stay at noon UTC to compare cleanly.
+const at = (offset) => `${day(offset)}T12:00:00Z`;
+
+if (recordPath) {
+  recorder = new PlanRecorder({ today, literalIds });
+  cli = new RecordingCli(workspace, recorder);
+}
 if (stopAfter > 0) {
   // Test hook: stop after N successful actions so the next run has to resume a half-built company.
   let done = 0;
@@ -33,13 +57,6 @@ if (stopAfter > 0) {
     return row;
   };
 }
-const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
-const day = (n) => dayOffset(today, n);
-const num = (v) => Number(v ?? 0);
-const id = (key) => uid(`helioforma:${key}`);
-const log = (msg) => console.log(`[demo] ${msg}`);
-// Business dates are offsets from today; timestamps stay at noon UTC to compare cleanly.
-const at = (offset) => `${day(offset)}T12:00:00Z`;
 const offsetOf = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
 // The order's business timeline, always quote <= confirmation <= production <= shipping <= delivery.
 const timelineOf = (o) => {
@@ -1188,4 +1205,8 @@ log('Inbox: canal e conversas');
   }
 }
 
+if (recorder) {
+  recorder.writeFile(recordPath);
+  log(`plano gravado (${recorder.steps.length} passos) → ${recordPath}`);
+}
 log('pronto');

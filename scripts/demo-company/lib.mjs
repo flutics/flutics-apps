@@ -161,3 +161,42 @@ export function dayOffset(today, days) {
 export function isDuplicate(err) {
   return /409|duplicate|conflict/i.test(String(err?.message ?? err));
 }
+
+/** CLI wrapper that records every action/query into a replay plan (see record.mjs). */
+export class RecordingCli extends Cli {
+  constructor(workspace, recorder) {
+    super(workspace);
+    this.recorder = recorder;
+  }
+
+  async query(app, id, args = {}) {
+    const res = await this.run(
+      ['query', app, id, '--workspace', this.workspace, '--args', JSON.stringify(args)],
+      { actionKey: `query.${app}.${id}` },
+    );
+    this.recorder.recordStep({ kind: 'query', app, name: id, args }, res);
+    return res.rows ?? [];
+  }
+
+  async action(app, id, args = {}, { idem = false } = {}) {
+    const res = await this.run(
+      ['action', app, id, '--workspace', this.workspace, '--args', JSON.stringify(args)],
+      { idem, actionKey: `${app}.${id}` },
+    );
+    this.recorder.recordStep(
+      { kind: 'action', app, name: id, args, idem, inbox: app === 'inbox' },
+      res,
+    );
+    return res?.rows?.[0] ?? res ?? null;
+  }
+
+  async queryAll(app, id, args = {}, opts = {}) {
+    const rows = [];
+    const { limit = 200, offsetKey = 'offset', limitKey = 'limit' } = opts;
+    for (let offset = 0; ; offset += limit) {
+      const page = await this.query(app, id, { ...args, [limitKey]: limit, [offsetKey]: offset });
+      rows.push(...page);
+      if (page.length < limit) return rows;
+    }
+  }
+}
