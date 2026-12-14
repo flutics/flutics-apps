@@ -91,13 +91,12 @@ const skuByName = new Map(d.items.map((it) => [it.name, it.sku]));
 
 // ---------------------------------------------------------------- clear sample
 if (clearSample) {
-  // Billing and shipping hold FKs to sample sales rows; clear them before sales, then run sales twice.
   const apps = [
     ['shipping', 'clear_sample_data'],
     ['production', 'clear_sample_data'],
-    ['billing', 'clear_sample'],
     ['sales', 'clear_sample_data'],
     ['inventory', 'clear_sample_data'],
+    ['billing', 'clear_sample'],
     ['marketing', 'clear_sample_data'],
     ['legal', 'clear_sample_data'],
     ['people', 'clear_sample_data'],
@@ -107,8 +106,6 @@ if (clearSample) {
     log(`limpando dados de exemplo de ${app}`);
     await cli.action(app, action, {});
   }
-  log('limpando dados de exemplo de sales (segunda passagem)');
-  await cli.action('sales', 'clear_sample_data', {});
 }
 
 // ---------------------------------------------------------------- company settings
