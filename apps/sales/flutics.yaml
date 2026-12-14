@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.9.0
+version: 0.10.0
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -1717,6 +1717,44 @@ tables:
           end if;
           return true;
         end; $as$;
+      - |
+        -- Audits and removes a draft order (guards run in delete_order). Uses soft delete like platform mutations.
+        create or replace function {schema}.sales_delete_order(p_order uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $do$
+        declare v_acc uuid; v_num text; v_now timestamptz := now();
+        begin
+          select account_id, number into v_acc, v_num from {schema}.sales_orders where id = p_order and deleted_at is null for update;
+          if v_acc is null then return false; end if;
+          insert into {schema}.activities (account_id, kind, subject, done_at, owner)
+          values (v_acc, 'note', 'Pedido excluído ' || v_num, v_now, flutics_rt.current_user_id());
+          update {schema}.order_line_requirements set deleted_at = v_now, updated_at = v_now
+          where order_id = p_order and deleted_at is null;
+          update {schema}.order_payments set deleted_at = v_now, updated_at = v_now
+          where sales_order_id = p_order and deleted_at is null;
+          update {schema}.deliveries d set deleted_at = v_now, updated_at = v_now
+          from {schema}.sales_order_lines l
+          where l.order_id = p_order and d.order_line_id = l.id and d.deleted_at is null;
+          update {schema}.sales_order_lines set deleted_at = v_now, updated_at = v_now
+          where order_id = p_order and deleted_at is null;
+          update {schema}.sales_orders set deleted_at = v_now, updated_at = v_now where id = p_order;
+          return true;
+        end; $do$;
+      - |
+        create or replace function {schema}.sales_delete_opportunity(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dop$
+        declare v_acc uuid; v_title text; v_now timestamptz := now();
+        begin
+          select account_id, title into v_acc, v_title from {schema}.opportunities where id = p_id and deleted_at is null for update;
+          if not found then return false; end if;
+          if v_acc is not null then
+            insert into {schema}.activities (account_id, kind, subject, done_at, owner)
+            values (v_acc, 'note', 'Oportunidade excluída: ' || v_title, v_now, flutics_rt.current_user_id());
+          end if;
+          update {schema}.activities set deleted_at = v_now, updated_at = v_now
+          where opportunity_id = p_id and deleted_at is null;
+          update {schema}.opportunities set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dop$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager') or has_group('warehouse')"
@@ -4287,6 +4325,64 @@ actions:
         table: sales_order_lines
         where: "id = :line_id"
     rate_limit: 120/min
+
+  # Billing só fatura pedidos confirmados (sales.order_confirmed.v1); Sales não importa visão de faturas do Financeiro.
+  - id: delete_order
+    description: Exclui um pedido em rascunho sem pagamentos, remessas, entregas nem fatura.
+    kind: transaction
+    require: sales
+    args:
+      order_id: { type: uuid, required: true, description: Id do pedido. }
+    assertions:
+      - id: is_draft
+        sql: "select status = 'draft' from sales_orders where id = :order_id and deleted_at is null for update"
+        error: { code: NOT_DRAFT, message: Só pedidos em rascunho podem ser excluídos. }
+      - id: no_payments
+        sql: "select not exists (select 1 from order_payments p where p.sales_order_id = :order_id and p.deleted_at is null)"
+        error: { code: HAS_PAYMENTS, message: Não é possível excluir um pedido com pagamentos registrados. }
+      - id: no_shipments
+        sql: |
+          select not exists (
+            select 1 from sales_orders o
+            join shipment_lines_v1 v on v.sales_order_ref = o.number
+            where o.id = :order_id and o.deleted_at is null
+          )
+        error: { code: HAS_SHIPMENT, message: Não é possível excluir um pedido com remessa registrada. }
+      - id: no_deliveries
+        sql: |
+          select not exists (
+            select 1 from deliveries d
+            join sales_order_lines l on l.id = d.order_line_id and l.deleted_at is null
+            where l.order_id = :order_id and d.deleted_at is null
+          )
+        error: { code: HAS_DELIVERY, message: Não é possível excluir um pedido com entregas registradas. }
+      - id: deleted
+        sql: "select sales_delete_order(:order_id)"
+        error: { code: DELETE_FAILED, message: Não foi possível excluir o pedido. }
+    rate_limit: 60/min
+
+  - id: delete_opportunity
+    description: Exclui uma oportunidade sem orçamentos nem pedidos vinculados.
+    kind: transaction
+    require: sales
+    args:
+      id: { type: uuid, required: true, description: Id da oportunidade. }
+    assertions:
+      - id: no_quotes
+        sql: "select not exists (select 1 from quotes q where q.opportunity_id = :id and q.deleted_at is null)"
+        error: { code: HAS_QUOTES, message: Não é possível excluir uma oportunidade com orçamentos vinculados. }
+      - id: no_orders
+        sql: |
+          select not exists (
+            select 1 from sales_orders o
+            join quotes q on q.id = o.quote_id and q.deleted_at is null
+            where q.opportunity_id = :id and o.deleted_at is null
+          )
+        error: { code: HAS_ORDERS, message: Não é possível excluir uma oportunidade com pedidos vinculados. }
+      - id: deleted
+        sql: "select sales_delete_opportunity(:id)"
+        error: { code: DELETE_FAILED, message: Não foi possível excluir a oportunidade. }
+    rate_limit: 60/min
 
   - id: decline_quote
     description: Marca um orçamento enviado como recusado.
