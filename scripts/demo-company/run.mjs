@@ -91,12 +91,13 @@ const skuByName = new Map(d.items.map((it) => [it.name, it.sku]));
 
 // ---------------------------------------------------------------- clear sample
 if (clearSample) {
+  // Billing and shipping hold FKs to sample sales rows; clear them before sales, then run sales twice.
   const apps = [
     ['shipping', 'clear_sample_data'],
     ['production', 'clear_sample_data'],
+    ['billing', 'clear_sample'],
     ['sales', 'clear_sample_data'],
     ['inventory', 'clear_sample_data'],
-    ['billing', 'clear_sample'],
     ['marketing', 'clear_sample_data'],
     ['legal', 'clear_sample_data'],
     ['people', 'clear_sample_data'],
@@ -106,6 +107,8 @@ if (clearSample) {
     log(`limpando dados de exemplo de ${app}`);
     await cli.action(app, action, {});
   }
+  log('limpando dados de exemplo de sales (segunda passagem)');
+  await cli.action('sales', 'clear_sample_data', {});
 }
 
 // ---------------------------------------------------------------- company settings
@@ -433,7 +436,9 @@ for (const c of d.campaigns) {
     }, { idem: true });
   } else {
     // Repair campaigns created before spend/leads/progress were accepted by the action.
-    await cli.action('marketing', 'update_campaign', { id: current.id, ...fields });
+    await cli.action('marketing', 'update_campaign', {
+      id: current.id, due_date: day(c.due), ...fields,
+    });
   }
 }
 campaignRows = await all('marketing', 'campaigns_list', { limit: 500 });
@@ -525,15 +530,22 @@ for (const t of d.timeOff) {
   }
 }
 const candidateRows = await all('people', 'candidates_list', { limit: 500 });
-const candidateByTitle = new Set(candidateRows.map((r) => r.title));
+const candidateTitle = (c) => `${c.name} · ${c.job}`;
 for (const c of d.candidates) {
   const cid = id(`candidate:${c.key}`);
-  if (candidateByTitle.has(`${c.name} · ${c.job}`)) continue;
-  await cli.action('people', 'create_candidate', {
-    title: `${c.name} · ${c.job}`, subtitle: `Fonte: ${c.sourceLabel}`, stage: c.stage,
-    due_date: day(c.due), amount_minor: c.salary * 100, flag: c.flag,
-    tags: [c.sourceLabel], job_title: c.job, source: c.source, client_ref: cid,
-  }, { idem: true });
+  const title = candidateTitle(c);
+  const existing = candidateRows.find((r) => r.title === title);
+  if (!existing) {
+    await cli.action('people', 'create_candidate', {
+      title, subtitle: `Fonte: ${c.sourceLabel}`, stage: c.stage,
+      due_date: day(c.due), amount_minor: c.salary * 100, flag: c.flag,
+      tags: [c.sourceLabel], job_title: c.job, source: c.source, client_ref: cid,
+    }, { idem: true });
+    continue;
+  }
+  if (String(existing.due_date).slice(0, 10) !== day(c.due)) {
+    await cli.action('people', 'update_candidate', { id: existing.id, due_date: day(c.due) });
+  }
 }
 
 // ---------------------------------------------------------------- production stations
@@ -630,6 +642,44 @@ for (const o of d.orders) {
       qty: num(l.qty), unit_price_minor: num(l.unit_price_minor), discount_bp: num(l.discount_bp),
       unit_cost_minor: lineCostOf(sku),
     });
+  }
+}
+
+// Keep each live order inside check.mjs gross-margin bounds (cost snapshot vs line revenue).
+function marginOf(lines) {
+  let revenue = 0;
+  let cost = 0;
+  for (const l of lines) {
+    if (l.cancelled) continue;
+    revenue += num(l.line_total_minor);
+    cost += num(l.unit_cost_minor) * num(l.qty);
+  }
+  return { revenue, cost, margin: revenue ? 1 - cost / revenue : 0 };
+}
+for (const o of d.orders) {
+  if (['draft', 'cancelled'].includes(o.status)) continue;
+  const oid = orderIdByN.get(o.n);
+  let lines = await all('sales', 'order_lines', { order_id: oid });
+  let { revenue, cost, margin } = marginOf(lines);
+  if (margin >= 0.25 && margin <= 0.45) continue;
+  const line = lines.filter((l) => !l.cancelled).sort((a, b) => num(b.line_total_minor) - num(a.line_total_minor))[0];
+  if (!line) continue;
+  const list = num(line.unit_price_minor); // list price; the discount applies on top
+  let disc = num(line.discount_bp);
+  const step = margin > 0.45 ? 100 : -100;
+  for (let i = 0; i < 80; i++) {
+    disc = Math.max(0, Math.min(8000, disc + step));
+    const unit = Math.round(list * (10000 - disc) / 10000);
+    const newRevenue = revenue - num(line.line_total_minor) + unit * num(line.qty);
+    const newMargin = newRevenue > 0 ? 1 - cost / newRevenue : 0;
+    if (newMargin >= 0.25 && newMargin <= 0.45) {
+      await cli.action('sales', 'save_order_line', {
+        id: line.id, order_id: oid, line_no: line.line_no, product_id: line.product_id,
+        qty: num(line.qty), unit_price_minor: list, discount_bp: disc,
+        unit_cost_minor: num(line.unit_cost_minor),
+      });
+      break;
+    }
   }
 }
 
@@ -1051,7 +1101,7 @@ for (const a of d.activities) {
 // ---------------------------------------------------------------- Command Center thresholds
 // A busy company always has an overdue item or two per area; the default limit of one would paint every area critical.
 log('Command Center: limites de saúde');
-const limits = { billing: [5, 5], shipping: [5, 5], inventory: [3, 5] }; // [warn, crit] items; everything else 3/3
+const limits = { billing: [5, 5], shipping: [5, 5], inventory: [3, 5], production: [3, 4] }; // [warn, crit] items; else 3/3
 for (const r of (await cli.query('command-center', 'rules')).filter((x) => x.scope === 'central' && x.subsystem)) {
   const [warn, crit] = limits[r.subsystem] ?? [3, 3];
   if (num(r.warn) !== warn || num(r.crit) !== crit) await cli.action('command-center', 'save_rule', { id: r.id, warn, crit });
