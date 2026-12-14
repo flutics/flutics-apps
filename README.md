@@ -56,6 +56,20 @@ Config-as-code for workspace settings (groups, SSO, storage, etc.) uses `flutics
 
 Bump `version` in each app's `flutics.yaml` on every publish. Use `flutics publish --dry-run` before the real push.
 
+### Marketplace
+
+To submit apps to the public Flutics marketplace (admin review, not a workspace publish), use [`scripts/publish-marketplace.mjs`](scripts/publish-marketplace.mjs). It discovers packages under `apps/`, skips versions already in the catalog, and runs `flutics publish --marketplace` for the rest.
+
+```bash
+export FLUTICS_PUBLISHER_TOKEN=flmp_…   # publisher token from the login origin
+# optional: FLUTICS_MARKETPLACE_URL=https://login.flutics.com  FLUTICS_BIN=flutics
+node scripts/publish-marketplace.mjs              # all apps
+node scripts/publish-marketplace.mjs inventory sales  # subset
+node scripts/publish-marketplace.mjs --dry-run     # list only
+```
+
+The script maps `FLUTICS_PUBLISHER_TOKEN` into `FLUTICS_MARKETPLACE_TOKEN` for the CLI (the token is never passed on the command line). Exit status is non-zero if any app failed; skipped apps (already listed or duplicate submission) are not failures.
+
 ## Infra and deploy
 
 GitHub Actions applies workspace config and publishes apps to the owner's `default` workspace. The CLI is **built in CI** from [`flutics/flutics`](https://github.com/flutics/flutics) (pinned with `FLUTICS_CLI_REF` when set; otherwise `main`). Nothing in this repo runs builds on the Flutics cell.
