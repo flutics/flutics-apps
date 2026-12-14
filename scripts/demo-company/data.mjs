@@ -113,6 +113,22 @@ for (const it of items) {
   if (bom) it.cost = Math.round(bom.reduce((sum, [c, q, scrap]) => sum + q * (1 + (scrap ?? 0) / 100) * bySkuRaw[c].cost, 0));
 }
 
+/** Base of `confirm` installments: sales_build_schedule runs before confirmed_at is stamped, so it is least(promised - 30, today). */
+export function orderConfirmedOffset(o) {
+  return Math.min(o.promised - 30, 0);
+}
+
+/** Expected installment due dates from payment term offsets (matches sales_schedule_of). */
+export function expectedInstallmentDues(o, dayFn) {
+  const term = paymentTerms.find((t) => t.key === o.term);
+  if (!term?.installments?.length) return [];
+  const confirmed = orderConfirmedOffset(o);
+  return term.installments.map((inst, idx) => {
+    const base = inst.from === 'promised' ? o.promised : confirmed;
+    return { seq: idx + 1, due_date: dayFn(base + inst.days) };
+  });
+}
+
 export const paymentTerms = [
   { key: 'entrada5x', name: 'Entrada 30% + 5x', installments: [{ bp: 3000, days: 0, from: 'confirm' }, { bp: 1400, days: 30, from: 'confirm' }, { bp: 1400, days: 60, from: 'confirm' }, { bp: 1400, days: 90, from: 'confirm' }, { bp: 1400, days: 120, from: 'confirm' }, { bp: 1400, days: 150, from: 'confirm' }] },
   { key: 'entrada4x', name: 'Entrada 40% + 4x', installments: [{ bp: 4000, days: 0, from: 'confirm' }, { bp: 1500, days: 30, from: 'confirm' }, { bp: 1500, days: 60, from: 'confirm' }, { bp: 1500, days: 90, from: 'confirm' }, { bp: 1500, days: 120, from: 'confirm' }] },
@@ -599,3 +615,16 @@ export const inboxThreads = [
   { key: 't13', handle: 'novo.studio.maringa', in: [[4, 'Vi o anúncio da cabine Eco. Qual o valor?']] },
   { key: 't14', handle: 'clinica.vitta', in: [[7, 'Gostaria de agendar uma demonstração da unidade facial.']] },
 ];
+
+if (process.argv[1]?.endsWith('data.mjs') && process.argv.includes('--self-check')) {
+  const assert = (await import('node:assert/strict')).default;
+  const { dayOffset } = await import('./lib.mjs');
+  const day = (n) => dayOffset('2026-06-01', n);
+  assert.deepEqual(expectedInstallmentDues({ promised: -28, term: 'avista30' }, day), [{ seq: 1, due_date: day(2) }]);
+  assert.deepEqual(expectedInstallmentDues({ promised: -12, term: 'avista15' }, day), [{ seq: 1, due_date: day(3) }]);
+  assert.equal(expectedInstallmentDues({ promised: 34, term: 'entrada5x' }, day)[0].due_date, day(0));
+  assert.deepEqual(
+    expectedInstallmentDues({ promised: -45, term: 'avista30' }, day)[0].due_date,
+    day(-15),
+  );
+}

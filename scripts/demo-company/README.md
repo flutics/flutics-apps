@@ -80,7 +80,7 @@ in business dates: quote date, order promised and confirmation dates, work-order
 planned/actual dates, shipment dispatch/delivery dates, invoice issue and paid dates,
 contract/obligation due dates, campaign and work-order due dates and purchase forecasts.
 The actions accept these dates (`confirm_order.confirmed_at`, `dispatch_shipment.shipped_at`,
-`mark_line_delivered_v1.delivered_on`, `set_invoice_dates`, `start_work_order.started_on`,
+`mark_line_delivered_v1.delivered_on`, `set_invoice_dates`, `set_installment_due`, `start_work_order.started_on`,
 `complete_work_order.completed_on`), so the demo timeline is historical and monotonic.
 
 Note: the Inbox step turns the unsigned Meta intake on for the demo channel and off again, and saves Inbox settings with an empty app secret and verify token. Do not run it on a workspace that has a real Meta webhook configured.

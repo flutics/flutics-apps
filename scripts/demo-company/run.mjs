@@ -760,6 +760,24 @@ for (const o of d.orders) {
   await cli.action('billing', 'set_invoice_dates', patch);
 }
 
+// Repair installment due dates on idempotent invoices (created on an earlier run with stale schedule dates).
+for (const o of d.orders) {
+  if (['draft', 'cancelled'].includes(o.status)) continue;
+  const number = orderNumberById.get(o.n);
+  const oid = orderIdByN.get(o.n);
+  const invoice = (await all('billing', 'invoices_list', { q: number, limit: 200 })).find((i) => i.sales_order_id === oid);
+  if (!invoice) continue;
+  const installments = await all('billing', 'installments_list', { invoice_id: invoice.id });
+  const bySeq = new Map(installments.map((ins) => [ins.seq, ins]));
+  for (const exp of d.expectedInstallmentDues(o, day)) {
+    const ins = bySeq.get(exp.seq);
+    if (!ins || ins.status === 'paid' || !['open', 'overdue'].includes(ins.status)) continue;
+    const cur = String(ins.due_date).slice(0, 10);
+    if (cur === exp.due_date) continue;
+    await cli.action('billing', 'set_installment_due', { invoice_id: invoice.id, seq: exp.seq, due_date: exp.due_date });
+  }
+}
+
 // work orders requested by Sales
 log('ordens de produção');
 let workOrders = await cli.queryAll('production', 'work_orders_list', {});
