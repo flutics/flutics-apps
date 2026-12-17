@@ -20,6 +20,13 @@ export function manifestField(yaml, key) {
   return m[1].trim().replace(/^['"]|['"]$/g, '');
 }
 
+/** @param {string} yaml */
+export function manifestImports(yaml) {
+  // Comments out first, then everything under `imports:` up to the next top-level key (block or flow list).
+  const block = yaml.replace(/(^|\s)#.*$/gm, '$1').match(/^imports:([^\n]*(?:\n(?:[ \t\r\-\]][^\n]*)?)*)/m);
+  return [...new Set(block?.[1].match(/[\w-]+\.[\w-]+/g) ?? [])];
+}
+
 /** @param {string} fluticsYamlPath */
 export async function readAppManifest(fluticsYamlPath) {
   const yaml = await readFile(fluticsYamlPath, 'utf8');
@@ -28,7 +35,8 @@ export async function readAppManifest(fluticsYamlPath) {
   if (!slug || !version) {
     throw new Error(`missing slug or version in ${fluticsYamlPath}`);
   }
-  return { slug, version };
+  const imports = manifestImports(yaml);
+  return { slug, version, imports };
 }
 
 /**
@@ -44,9 +52,9 @@ export async function discoverApps(appsDir, onlySlugs) {
     const dir = path.join(appsDir, ent.name);
     const manifestPath = path.join(dir, 'flutics.yaml');
     try {
-      const { slug, version } = await readAppManifest(manifestPath);
+      const { slug, version, imports } = await readAppManifest(manifestPath);
       if (filter && !filter.has(slug)) continue;
-      apps.push({ dir, slug, version });
+      apps.push({ dir, slug, version, imports });
     } catch (err) {
       // Only a directory without flutics.yaml is "not an app"; a broken manifest must fail loudly.
       if (/** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT') continue;
@@ -62,6 +70,45 @@ export async function discoverApps(appsDir, onlySlugs) {
     }
   }
   return apps;
+}
+
+/** @param {string} bundleYamlPath */
+export async function readBundleManifest(bundleYamlPath) {
+  const yaml = await readFile(bundleYamlPath, 'utf8');
+  const slug = manifestField(yaml, 'slug');
+  const version = manifestField(yaml, 'version');
+  const summary = manifestField(yaml, 'summary');
+  const description = manifestField(yaml, 'description');
+  if (!slug || !version) {
+    throw new Error(`missing slug or version in ${bundleYamlPath}`);
+  }
+  return { slug, version, summary, description, manifestPath: bundleYamlPath };
+}
+
+/**
+ * @param {string} bundlesDir
+ */
+export async function discoverBundles(bundlesDir) {
+  let names;
+  try {
+    names = await readdir(bundlesDir, { withFileTypes: true });
+  } catch (err) {
+    if (/** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT') return [];
+    throw err;
+  }
+  const bundles = [];
+  for (const ent of names) {
+    if (!ent.isDirectory()) continue;
+    const manifestPath = path.join(bundlesDir, ent.name, 'flutics-bundle.yaml');
+    try {
+      bundles.push(await readBundleManifest(manifestPath));
+    } catch (err) {
+      if (/** @type {NodeJS.ErrnoException} */ (err).code === 'ENOENT') continue;
+      throw err;
+    }
+  }
+  bundles.sort((a, b) => a.slug.localeCompare(b.slug));
+  return bundles;
 }
 
 /**
@@ -131,8 +178,28 @@ export async function fetchPublisherSlug(fetchFn, baseUrl, token) {
  *   opts: { env?: Record<string, string>; cwd?: string }
  * ) => Promise<{ code: number; stdout: string; stderr: string }>} execFn
  */
-export async function runFluticsMarketplacePublish(execFn, fluticsBin, marketplaceUrl, appDir, token, env = process.env) {
-  return execFn(fluticsBin, ['publish', '--marketplace', '--marketplace-url', marketplaceUrl, appDir], {
+/**
+ * @param {{
+ *   unlisted?: boolean;
+ *   summary?: string;
+ *   description?: string;
+ * }} publishOpts
+ */
+export async function runFluticsMarketplacePublish(
+  execFn,
+  fluticsBin,
+  marketplaceUrl,
+  targetPath,
+  token,
+  env = process.env,
+  publishOpts = {},
+) {
+  const args = ['publish', '--marketplace', '--marketplace-url', marketplaceUrl];
+  if (publishOpts.unlisted) args.push('--unlisted');
+  if (publishOpts.summary) args.push('--summary', publishOpts.summary);
+  if (publishOpts.description) args.push('--description', publishOpts.description);
+  args.push(targetPath);
+  return execFn(fluticsBin, args, {
     env: { ...env, FLUTICS_MARKETPLACE_TOKEN: token },
   });
 }
@@ -171,12 +238,20 @@ export async function runPublishMarketplace(opts = {}) {
   const fetchFn = opts.fetchFn ?? fetch;
   const log = opts.log ?? ((line) => console.log(line));
 
-  const apps = await discoverApps(path.join(repoRoot, 'apps'), opts.slugs);
+  const appsDir = path.join(repoRoot, 'apps');
+  const bundlesDir = path.join(repoRoot, 'bundles');
+  const apps = await discoverApps(appsDir, opts.slugs);
+  const publishBundles = !opts.slugs?.length;
+  const bundles = publishBundles ? await discoverBundles(bundlesDir) : [];
   let failed = 0;
 
   if (dryRun) {
     for (const app of apps) {
-      log(`would publish ${app.slug}@${app.version}`);
+      const unlisted = app.imports.length > 0 ? ' (unlisted)' : '';
+      log(`would publish ${app.slug}@${app.version}${unlisted}`);
+    }
+    for (const bundle of bundles) {
+      log(`would publish bundle ${bundle.slug}@${bundle.version}`);
     }
     return { failed: 0 };
   }
@@ -194,6 +269,7 @@ export async function runPublishMarketplace(opts = {}) {
       if (!opts.execFn) {
         throw new Error('execFn required for publish');
       }
+      const unlisted = app.imports.length > 0;
       const { code, stdout, stderr } = await runFluticsMarketplacePublish(
         opts.execFn,
         fluticsBin,
@@ -201,6 +277,7 @@ export async function runPublishMarketplace(opts = {}) {
         app.dir,
         token,
         env,
+        { unlisted },
       );
       const combined = `${stdout}\n${stderr}`;
       if (code === 0) {
@@ -215,6 +292,45 @@ export async function runPublishMarketplace(opts = {}) {
       failed += 1;
     } catch (err) {
       log(`failed ${app.slug}@${app.version}`);
+      failed += 1;
+    }
+  }
+
+  for (const bundle of bundles) {
+    try {
+      const listing = await fetchPublicListing(fetchFn, marketplaceUrl, publisher, bundle.slug);
+      if (versionAlreadyListed(listing, bundle.version)) {
+        log(`skipped bundle ${bundle.slug}@${bundle.version} (already listed)`);
+        continue;
+      }
+      if (!opts.execFn) {
+        throw new Error('execFn required for publish');
+      }
+      const publishOpts = {};
+      if (bundle.summary) publishOpts.summary = bundle.summary;
+      if (bundle.description) publishOpts.description = bundle.description;
+      const { code, stdout, stderr } = await runFluticsMarketplacePublish(
+        opts.execFn,
+        fluticsBin,
+        marketplaceUrl,
+        bundle.manifestPath,
+        token,
+        env,
+        publishOpts,
+      );
+      const combined = `${stdout}\n${stderr}`;
+      if (code === 0) {
+        log(`published bundle ${bundle.slug}@${bundle.version}`);
+        continue;
+      }
+      if (isPublishSkipError(combined)) {
+        log(`skipped bundle ${bundle.slug}@${bundle.version} (already submitted)`);
+        continue;
+      }
+      log(`failed bundle ${bundle.slug}@${bundle.version}`);
+      failed += 1;
+    } catch (err) {
+      log(`failed bundle ${bundle.slug}@${bundle.version}`);
       failed += 1;
     }
   }
