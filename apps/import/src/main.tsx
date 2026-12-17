@@ -27,6 +27,7 @@ import {
   errorsToCsv,
   fetchAllRefs,
   FIELD_LABEL,
+  decodeCsv,
   parseCsv,
   runImport,
   type ColumnOverrides,
@@ -66,7 +67,7 @@ const css = (t: ReturnType<typeof theme.useToken>['token']) => `
 `;
 
 async function readFileText(file: File): Promise<string> {
-  return file.text();
+  return decodeCsv(await file.arrayBuffer());
 }
 
 export default function ImportApp() {
@@ -203,7 +204,8 @@ export default function ImportApp() {
 
   const downloadErrors = useCallback(async () => {
     if (!result?.errors.length) return;
-    await saveFile(errorsToCsv(result.errors), { filename: 'erros-importacao.csv', contentType: 'text/csv' });
+    const bytes = new TextEncoder().encode(`\uFEFF${errorsToCsv(result.errors)}`);
+    await saveFile(bytes, { filename: 'erros-importacao.csv', contentType: 'text/csv;charset=utf-8' });
   }, [result]);
 
   const messageRows = plan?.rows.filter((r) => r.messages.length > 0) ?? [];
@@ -354,7 +356,7 @@ export default function ImportApp() {
                               [entity]: { ...o[entity], [field]: v ?? '' },
                             }))
                           }
-                          options={headers.map((h) => ({ value: h, label: h }))}
+                          options={headers.filter((h) => h !== '').map((h) => ({ value: h, label: h }))}
                         />
                       </Col>
                     ))}

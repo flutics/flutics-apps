@@ -1,0 +1,7 @@
+Id,Name,Alias Name,Customer Code,Address,Zip Code,City,State/Province,Country,Country code,Phone,Email,Professional ID 1,
+10{S},Empresa Alfa {S},Alfa Trade {S},EA-{S},"Rua A, bloco 2",01310-100,São Paulo,SP,Brazil,BR,11999990001,alfa{S}@example.test,12345678{N},
+11{S},Empresa Beta {S},,EB-{S},"Rua B
+com quebra real",02000-000,Rio de Janeiro,RJ,Brazil,BR,,beta{S}@example.test,,
+12{S},Empresa Gama {S},,EG-{S},Rua C\nliteral,03000-000,Curitiba,PR,Brazil,BR,,gama{S}@example.test,,
+10{S},Empresa Alfa {S},Alfa Trade {S},EA-{S},"Rua A, bloco 2",01310-100,São Paulo,SP,Brazil,BR,11999990001,alfa{S}@example.test,12345678{N},
+10{S},Empresa Alfa ALTERADA,Alfa Trade {S},EA-{S},"Rua A, bloco 2",01310-100,São Paulo,SP,Brazil,BR,11999990001,alfa{S}@example.test,12345678{N},

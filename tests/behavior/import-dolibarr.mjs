@@ -3,12 +3,39 @@
  * End-to-end Dolibarr import via real CLI + dolibarr.ts engine.
  */
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   buildPlan,
+  errorsToCsv,
   fetchAllRefs,
   parseCsv,
   runImport,
 } from '../../apps/import/src/dolibarr.ts';
+
+const fixtureDir = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../apps/import/src/fixtures/dolibarr',
+);
+
+function loadFixture(name, suffix) {
+  const numeric = String(suffix).replace(/\D/g, '') || '99';
+  return readFileSync(path.join(fixtureDir, name), 'utf8')
+    .replaceAll('{S}', suffix)
+    .replaceAll('{N}', numeric);
+}
+
+function tablesFromExportFixtures(suffix, locale = 'en') {
+  const prefix = locale === 'pt' ? 'pt' : 'en';
+  return {
+    customers: parseCsv(loadFixture(`${prefix}-customers.csv`, suffix)),
+    contacts: parseCsv(loadFixture(`${prefix}-contacts.csv`, suffix)),
+    products: parseCsv(loadFixture(`${prefix}-products.csv`, suffix)),
+    invoices: parseCsv(loadFixture(`${prefix}-invoices.csv`, suffix)),
+    payments: parseCsv(loadFixture(`${prefix}-payments.csv`, suffix)),
+  };
+}
 
 const CLI = process.env.FLUTICS_CLI ?? 'flutics';
 const WS = process.env.FLUTICS_WORKSPACE ?? 'acme-ops';
@@ -96,6 +123,126 @@ async function refCount() {
   return { sales, billing };
 }
 
+async function runExportFixturesScenario(suffix) {
+  const S = `ex${suffix}`;
+  const tablesParsedFx = tablesFromExportFixtures(S);
+  let refs = await fetchAllRefs(io);
+  let plan = buildPlan({ preset: 'dolibarr', tables: tablesParsedFx, refs });
+  expectStats(plan, {
+    customers: { new: 3, errors: 1 },
+    products: { new: 1, errors: 1 },
+    invoices: { new: 5, errors: 3 },
+    payments: { new: 4 },
+  });
+  const res1 = await runImport(plan, io, undefined, refs);
+  if (res1.failed) {
+    console.error('fixtures import failed', res1.errors);
+    process.exit(1);
+  }
+  const errCsv = errorsToCsv(res1.errors);
+  if (!errCsv.includes('Cliente não encontrado') || !errCsv.includes('duplicada')) {
+    console.error('errorsToCsv missing expected rows', errCsv);
+    process.exit(1);
+  }
+
+  const invPaidRef = `dolibarr:invoice:302${S}`;
+  const invPaidId = qryImport('billing_ref_lookup', { external_ref: invPaidRef }).find((r) => r.entity === 'invoice')?.id;
+  const invPaidRow = qryBilling('invoice_detail', { invoice_id: invPaidId })[0];
+  if (invPaidRow?.status !== 'paid' || invPaidRow?.total_minor !== 55000) {
+    console.error('paid invoice mismatch', invPaidRow);
+    process.exit(1);
+  }
+
+  const invOpenId = qryImport('billing_ref_lookup', { external_ref: `dolibarr:invoice:301${S}` }).find((r) => r.entity === 'invoice')
+    ?.id;
+  const paymentsOnOpen = qryBilling('payments_list', { invoice_id: invOpenId });
+  if (!paymentsOnOpen.some((p) => p.amount_minor === 15000)) {
+    console.error('partial payment missing', paymentsOnOpen);
+    process.exit(1);
+  }
+
+  const mid = await refCount();
+  refs = await fetchAllRefs(io);
+  plan = buildPlan({ preset: 'dolibarr', tables: tablesParsedFx, refs });
+  const res2 = await runImport(plan, io, undefined, refs);
+  if (res2.failed) {
+    console.error('fixtures reimport failed', res2.errors);
+    process.exit(1);
+  }
+  const after = await refCount();
+  if (after.sales !== mid.sales || after.billing !== mid.billing) {
+    console.error('fixtures duplicate refs', { mid, after });
+    process.exit(1);
+  }
+  console.log('import-dolibarr-fixtures-ok', S);
+}
+
+async function runExportFixturesPtScenario(suffix) {
+  const S = `pt${suffix}`;
+  const tablesParsedFx = tablesFromExportFixtures(S, 'pt');
+  if (tablesParsedFx.customers.headers[0] !== 'Id') {
+    console.error('PT customers missing BOM/header', tablesParsedFx.customers.headers[0]);
+    process.exit(1);
+  }
+  if (tablesParsedFx.customers.delimiter !== ';') {
+    console.error('PT delimiter mismatch', tablesParsedFx.customers.delimiter);
+    process.exit(1);
+  }
+  let refs = await fetchAllRefs(io);
+  let plan = buildPlan({ preset: 'dolibarr', tables: tablesParsedFx, refs });
+  expectStats(plan, {
+    customers: { new: 2 },
+    products: { new: 1 },
+    invoices: { new: 2 },
+    payments: { new: 1 },
+  });
+  const res1 = await runImport(plan, io, undefined, refs);
+  if (res1.failed) {
+    console.error('PT fixtures import failed', res1.errors);
+    process.exit(1);
+  }
+
+  const invPaidRef = `dolibarr:invoice:302${S}`;
+  const invPaidId = qryImport('billing_ref_lookup', { external_ref: invPaidRef }).find((r) => r.entity === 'invoice')?.id;
+  const invPaidRow = qryBilling('invoice_detail', { invoice_id: invPaidId })[0];
+  if (invPaidRow?.status !== 'paid' || invPaidRow?.total_minor !== 55000) {
+    console.error('PT paid invoice mismatch', invPaidRow);
+    process.exit(1);
+  }
+  const payments = qryBilling('payments_list', { invoice_id: invPaidId });
+  if (!payments.some((p) => p.amount_minor === 55000)) {
+    console.error('PT payment amount mismatch', payments);
+    process.exit(1);
+  }
+
+  const mid = await refCount();
+  refs = await fetchAllRefs(io);
+  plan = buildPlan({ preset: 'dolibarr', tables: tablesParsedFx, refs });
+  const res2 = await runImport(plan, io, undefined, refs);
+  if (res2.failed) {
+    console.error('PT fixtures reimport failed', res2.errors);
+    process.exit(1);
+  }
+  const after = await refCount();
+  if (after.sales !== mid.sales || after.billing !== mid.billing) {
+    console.error('PT fixtures duplicate refs', { mid, after });
+    process.exit(1);
+  }
+  console.log('import-dolibarr-fixtures-pt-ok', S);
+}
+
+function expectStats(plan, expected) {
+  for (const [entity, exp] of Object.entries(expected)) {
+    const s = plan.stats[entity];
+    for (const [k, v] of Object.entries(exp)) {
+      if (s[k] !== v) {
+        console.error('preview stats mismatch', entity, k, { want: v, got: s[k], stats: plan.stats });
+        process.exit(1);
+      }
+    }
+  }
+}
+
 async function main() {
   const before = await refCount();
   let refs = await fetchAllRefs(io);
@@ -173,6 +320,9 @@ async function main() {
     process.exit(1);
   }
   console.log('import-dolibarr-ok', suffix);
+
+  await runExportFixturesScenario(suffix);
+  await runExportFixturesPtScenario(suffix);
 }
 
 main().catch((e) => {

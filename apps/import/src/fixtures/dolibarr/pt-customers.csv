@@ -1,0 +1,3 @@
+Id;Name;Nome alternativo;Código de Cliente;Endereço;CEP;Município;Estado/Província;Country;Código do país;Phone;E-mail;ID profissional 1;
+10{S};Empresa Alfa {S};Alfa Trade {S};EA-{S};"Rua A; bloco 2";01310-100;São Paulo;SP;Brazil;BR;11999990001;alfa{S}@example.test;87654321{N};
+11{S};Empresa Beta {S};;EB-{S};Rua B\nliteral;02000-000;Rio de Janeiro;RJ;Brazil;BR;;beta{S}@example.test;;

@@ -116,62 +116,137 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
   dolibarr: {
     customers: {
       id: ['id', 'rowid'],
-      code: ['ref', 'ref cliente', 'referencia', 'referência', 'código cliente', 'codigo cliente', 'customer code'],
-      name: ['nom', 'nome', 'name', 'razao social', 'razão social', 'third party name', 'nome do terceiro'],
-      trade_name: ['nom alias', 'nome alternativo', 'alias', 'trade name'],
-      tax_id: ['prof id 1', 'idprof1', 'siren', 'siret', 'cnpj', 'cpf', 'documento', 'vat number'],
+      code: [
+        'customer code',
+        'codigo de cliente',
+        'código de cliente',
+        'código cliente',
+        'ref',
+        'ref cliente',
+        'referencia',
+        'referência',
+        'codigo cliente',
+      ],
+      name: [
+        'company name',
+        'terceiro',
+        'nom',
+        'nome',
+        'name',
+        'razao social',
+        'razão social',
+        'third party name',
+        'nome do terceiro',
+      ],
+      trade_name: ['alias name', 'nome alternativo', 'nom alias', 'alias', 'trade name'],
+      tax_id: [
+        'professional id 1',
+        'id profissional 1',
+        'cnpj cpf',
+        'prof id 1',
+        'idprof1',
+        'siren',
+        'siret',
+        'cnpj',
+        'cpf',
+        'documento',
+        'vat number',
+      ],
       email: ['email', 'e mail', 'e-mail'],
       phone: ['phone', 'telefone', 'tel'],
       line1: ['address', 'endereco', 'endereço', 'adresse'],
-      city: ['town', 'cidade', 'city'],
-      region: ['state', 'estado', 'departement'],
-      postal_code: ['zip', 'cep', 'codigo postal', 'código postal'],
-      country: ['country', 'pais', 'país', 'country code'],
+      city: ['city', 'municipio', 'município', 'town', 'cidade'],
+      region: ['state province', 'estado provincia', 'estado província', 'state', 'estado', 'departement'],
+      postal_code: ['zip code', 'cep', 'zip', 'codigo postal', 'código postal'],
+      country: ['country code', 'codigo do pais', 'código do país', 'country', 'pais', 'país'],
     },
     contacts: {
-      id: ['id', 'rowid'],
+      id: ['contact id', 'id do contato', 'id', 'rowid'],
       code: ['ref', 'referencia', 'referência'],
       name: ['nom', 'nome', 'name', 'full name'],
-      email: ['email', 'e-mail'],
-      phone: ['phone', 'phone_mobile', 'telefone'],
-      account_id: ['socid', 'thirdparty id', 'id thirdparty', 'id terceiro', 'company id'],
-      account_code: ['thirdparty ref', 'ref cliente', 'customer ref'],
-      account_name: ['company', 'third party', 'socname', 'cliente'],
-      job_title: ['poste', 'cargo', 'job title'],
+      email: ['email', 'e-mail', 'e mail'],
+      phone: ['phone', 'telefone', 'mobile', 'phone_mobile'],
+      account_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id thirdparty', 'id terceiro'],
+      account_code: ['customer code', 'codigo de cliente', 'código de cliente', 'thirdparty ref', 'ref cliente', 'customer ref'],
+      account_name: ['company name', 'terceiro', 'company', 'third party', 'socname', 'cliente'],
+      job_title: ['job position', 'cargo', 'poste', 'job title'],
       role: ['role', 'papel'],
     },
     products: {
       id: ['id', 'rowid'],
-      code: ['ref', 'referencia', 'referência'],
-      sku: ['ref', 'sku', 'code'],
-      name: ['label', 'libelle', 'libellé', 'nome', 'name'],
-      price: ['price', 'preco', 'preço', 'price ht', 'pu_ht'],
+      code: ['ref.', 'ref', 'referencia', 'referência'],
+      sku: ['ref.', 'ref', 'sku', 'code'],
+      name: ['label', 'rotulo', 'rótulo', 'libelle', 'libellé', 'nome', 'name'],
+      price: [
+        'unit price (excl.)',
+        'unit price excl.',
+        'preco unit. (liq.)',
+        'preço unit. (liq.)',
+        'preço unit liq',
+        'unit price',
+        'preco unit. total',
+        'preço unit. total',
+        'price',
+        'preco',
+        'preço',
+        'price ht',
+        'pu_ht',
+      ],
       uom: ['unit', 'unidade', 'uom'],
     },
     invoices: {
-      id: ['id', 'rowid'],
-      code: ['ref', 'referencia', 'referência'],
-      number: ['ref', 'numero', 'número', 'number'],
-      customer_id: ['socid', 'thirdparty id', 'id cliente'],
-      customer_code: ['thirdparty ref', 'ref cliente'],
-      customer_name: ['company', 'socname', 'cliente'],
-      total: ['total', 'total ttc', 'total incl', 'total incl tax', 'amount incl tax', 'valor total', 'montant'],
-      subtotal: ['total ht', 'total excl tax', 'subtotal'],
-      tax: ['total tva', 'total tax', 'tax', 'imposto'],
-      status: ['status', 'statut', 'situacao', 'situação'],
-      paid: ['paye', 'paid', 'pago'],
-      issue_date: ['date', 'datef', 'date invoice', 'invoice date', 'data da fatura', 'data'],
-      due_date: ['date_lim_reglement', 'due date', 'data de vencimento', 'vencimento'],
+      id: ['invoice id', 'id fatura', 'id', 'rowid'],
+      code: ['invoice ref.', 'ref. fatura', 'fatura', 'ref', 'referencia', 'referência'],
+      number: ['invoice ref.', 'ref. fatura', 'fatura', 'ref', 'numero', 'número', 'number'],
+      customer_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id cliente'],
+      customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'código cliente', 'thirdparty ref', 'ref cliente'],
+      customer_name: ['company name', 'terceiro', 'company', 'socname', 'cliente'],
+      total: [
+        'total inc. tax',
+        'total',
+        'valor com impostos',
+        'total ttc',
+        'total incl',
+        'total incl tax',
+        'amount incl tax',
+        'valor total',
+        'montant',
+      ],
+      subtotal: ['total excl. tax', 'total sem imposto', 'total ht', 'total excl tax', 'subtotal'],
+      tax: ['total tax', 'total do icms', 'total tva', 'tax', 'imposto'],
+      status: ['invoice status', 'status da fatura', 'status', 'statut', 'situacao', 'situação'],
+      paid: ['paid completely', 'pago completamente', 'pago', 'paye', 'paid'],
+      issue_date: ['invoice date', 'data da fatura', 'datef', 'date invoice', 'data', 'date'],
+      due_date: ['due date', 'data vencimento', 'data de vencimento', 'date_lim_reglement', 'vencimento'],
       close_date: ['date cloture', 'date clôture', 'close date'],
     },
     payments: {
-      id: ['id', 'rowid'],
-      code: ['ref', 'referencia', 'referência'],
-      invoice_id: ['fk_facture', 'facid', 'invoice id', 'id fatura'],
-      invoice_ref: ['invoice ref', 'ref facture', 'ref fatura'],
-      amount: ['amount', 'montant', 'valor'],
-      paid_date: ['date', 'datep', 'paid at', 'data pagamento'],
-      method: ['mode', 'method', 'forma'],
+      id: ['payment id', 'id pagamento', 'id', 'rowid'],
+      code: ['payment ref.', 'ref. do pagamento', 'ref', 'referencia', 'referência'],
+      invoice_id: ['invoice id', 'id fatura', 'fk_facture', 'facid'],
+      invoice_ref: ['invoice ref.', 'ref. fatura', 'invoice ref', 'ref facture', 'ref fatura'],
+      amount: [
+        'payment amount distributed on invoice',
+        'valor do pagamento distribuido na fatura',
+        'valor do pagamento distribuído na fatura',
+        'payment amount',
+        'valor pagamento',
+        'valor do pagamento',
+        'amount',
+        'montant',
+        'valor',
+      ],
+      paid_date: ['date of payment', 'data de pagamento', 'datep', 'paid at', 'data pagamento', 'date'],
+      method: [
+        'payment method label',
+        'forma de pagamento etiqueta',
+        'payment method code',
+        'forma de pagamento codigo',
+        'forma de pagamento código',
+        'mode',
+        'method',
+        'forma',
+      ],
     },
   },
   generic: {
@@ -289,6 +364,23 @@ export function stripBom(text: string): string {
   return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
 }
 
+/** UTF-8 strict, fallback windows-1252 (Dolibarr “CSV ISO-8859-1”). */
+export function decodeCsv(buf: ArrayBuffer): string {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+  } catch {
+    return new TextDecoder('windows-1252').decode(buf);
+  }
+}
+
+function dolibarrCell(s: string): string {
+  return s.replace(/\\n/g, ' ');
+}
+
+function payloadFingerprint(payload: Record<string, string | number> | undefined, fields: Record<string, string>): string {
+  return JSON.stringify(payload ?? fields);
+}
+
 /** Conta delimitadores só na primeira linha (fora de aspas). */
 export function detectDelimiterFromHeader(line: string): ',' | ';' {
   let semi = 0;
@@ -321,6 +413,14 @@ function normHeader(h: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+}
+
+const DISTRIBUTED_AMOUNT_HEADERS = new Set(
+  ['payment amount distributed on invoice', 'valor do pagamento distribuido na fatura'].map(normHeader),
+);
+
+function isDistributedAmountColumn(header: string | null): boolean {
+  return header != null && DISTRIBUTED_AMOUNT_HEADERS.has(normHeader(header));
 }
 
 export function parseCsv(text: string): CsvTable {
@@ -625,6 +725,10 @@ export function mapRole(raw: string): string {
 export function mapPayMethod(raw: string): string {
   const t = raw.trim().toLowerCase();
   if (!t) return '';
+  if (t === 'vir') return 'transfer';
+  if (t === 'cb') return 'card';
+  if (t === 'liq') return 'cash';
+  if (t === 'chq' || t.includes('cheque') || t.includes('check')) return 'other';
   if (t.includes('pix')) return 'pix';
   if (t.includes('boleto')) return 'boleto';
   if (t.includes('card') || t.includes('cartao') || t.includes('cartão')) return 'card';
@@ -701,12 +805,12 @@ export function buildPlan(input: BuildInput): ImportPlan {
   const stats = emptyStats();
   const columnMap = {} as Record<EntityId, Record<FieldId, string | null>>;
   const planned: PlannedRow[] = [];
-  const seenKeys: Record<EntityId, Set<string>> = {
-    customers: new Set(),
-    contacts: new Set(),
-    products: new Set(),
-    invoices: new Set(),
-    payments: new Set(),
+  const seenFingerprints: Record<EntityId, Map<string, string>> = {
+    customers: new Map(),
+    contacts: new Map(),
+    products: new Map(),
+    invoices: new Map(),
+    payments: new Map(),
   };
   const runCustomerById: Record<string, string> = {};
   const runCustomerByCode: Record<string, string> = {};
@@ -733,12 +837,31 @@ export function buildPlan(input: BuildInput): ImportPlan {
       const lineNo = table.rowLines[idx] ?? idx + 2;
       const messages: RowMessage[] = [];
       const fields: Record<string, string> = {};
-      for (const f of ENTITY_FIELDS[entity]) fields[f] = rowValue(table, map, f, line);
+      for (const f of ENTITY_FIELDS[entity]) {
+        let v = rowValue(table, map, f, line);
+        if (input.preset === 'dolibarr') v = dolibarrCell(v);
+        fields[f] = v;
+      }
+
+      if (entity === 'payments') {
+        const noPay =
+          !fields.id.trim() && !fields.code.trim() && !fields.amount.trim() && !fields.paid_date.trim();
+        if (noPay) return;
+      }
 
       if (entity === 'contacts' && !input.overrides?.contacts?.name) {
-        const fnCol = pickColumn(table.headers, ['firstname', 'first name', 'prenom', 'nome'], undefined);
+        const fnCol = pickColumn(
+          table.headers,
+          ['firstname', 'first name', 'primeiro nome', 'prenom', 'nome'],
+          undefined,
+        );
         const lnCol = pickColumn(table.headers, ['lastname', 'last name', 'sobrenome', 'nom de famille'], undefined);
-        if ((fnCol || lnCol) && !fields.name.trim()) {
+        if (lnCol) {
+          const fv = fnCol ? dolibarrCell((line[table.headers.indexOf(fnCol)] ?? '').trim()) : '';
+          const lv = dolibarrCell((line[table.headers.indexOf(lnCol)] ?? '').trim());
+          const combined = `${fv} ${lv}`.trim();
+          if (combined) fields.name = combined;
+        } else if ((fnCol || lnCol) && !fields.name.trim()) {
           const fv = fnCol ? (line[table.headers.indexOf(fnCol)] ?? '').trim() : '';
           const lv = lnCol ? (line[table.headers.indexOf(lnCol)] ?? '').trim() : '';
           const combined = `${fv} ${lv}`.trim();
@@ -747,16 +870,18 @@ export function buildPlan(input: BuildInput): ImportPlan {
         if (!fields.name && fields.email) fields.name = fields.email.split('@')[0] ?? 'Contato';
       }
 
-      const stable = deriveStableKey(entity, fields);
+      let stable: string | null;
+      if (entity === 'payments' && isDistributedAmountColumn(map.amount) && fields.id.trim()) {
+        const invPart = fields.invoice_id.trim() || fields.invoice_ref.trim();
+        stable = invPart ? `${fields.id.trim()}:${invPart}` : fields.id.trim();
+      } else {
+        stable = deriveStableKey(entity, fields);
+      }
       if (!stable) {
         messages.push({ level: 'error', text: 'Chave estável ausente (id, código ou nome)' });
       }
       let externalRef = stable ? makeExternalRef(entity, stable) : '';
       if (externalRef.length > 200) messages.push({ level: 'error', text: 'external_ref longo demais (máx. 200)' });
-      if (stable && seenKeys[entity].has(stable)) {
-        messages.push({ level: 'error', text: 'Chave duplicada no arquivo' });
-      }
-      if (stable) seenKeys[entity].add(stable);
 
       let classification: PlannedRow['classification'] = 'new';
       const existsSales =
@@ -918,10 +1043,23 @@ export function buildPlan(input: BuildInput): ImportPlan {
         };
       }
 
-      const hasError = messages.some((m) => m.level === 'error');
+      let hasError = messages.some((m) => m.level === 'error');
+
+      const fp = payloadFingerprint(hasError ? undefined : payload, fields);
+      if (stable) {
+        const prev = seenFingerprints[entity].get(stable);
+        if (prev !== undefined) {
+          if (prev === fp) return;
+          messages.push({ level: 'error', text: 'Chave duplicada no arquivo' });
+        } else {
+          seenFingerprints[entity].set(stable, fp);
+        }
+      }
+
+      hasError = messages.some((m) => m.level === 'error');
       if (hasError) classification = 'error';
       if (messages.some((m) => m.level === 'warning')) stats[entity].warnings += 1;
-      if (classification === 'error') stats[entity].errors += 1;
+      if (hasError) stats[entity].errors += 1;
       else if (classification === 'existing') stats[entity].existing += 1;
       else stats[entity].new += 1;
 
@@ -929,7 +1067,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
         entity,
         line: lineNo,
         externalRef,
-        classification,
+        classification: hasError ? 'error' : classification,
         messages,
         payload: hasError ? undefined : payload,
       });
