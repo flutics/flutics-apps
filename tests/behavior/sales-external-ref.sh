@@ -73,4 +73,29 @@ expect "country alone adds no address" "$(qry sales addresses_list "{\"account_i
 act sales upsert_contact_v1 "{\"full_name\":\"Email Only $T\",\"email\":\"$CEM\"}" >/dev/null
 expect "email-only re-import of a referenced contact" "$?" "0"
 expect "unknown account id rejected" "$(fails sales upsert_contact_v1 "{\"external_ref\":\"ghost2-$T\",\"full_name\":\"X\",\"account_id\":\"$(uuid)\"}")" "rejected"
+# Role and document type follow the source
+act sales upsert_contact_v1 "{\"external_ref\":\"$CREF\",\"full_name\":\"Pessoa $T\",\"account_external_ref\":\"$AREF\",\"role\":\"finance\"}" >/dev/null
+expect "role updated on re-import" "$(qry sales account_contacts "{\"account_id\":\"$AID\",\"contact_id\":\"$CID\"}" | jq -r .role)" "finance"
+act sales upsert_account_v1 "{\"external_ref\":\"$ADOPT_REF\",\"legal_name\":\"Adopt Account $T\",\"tax_id\":\"9${T: -8}\"}" >/dev/null
+expect "changed document drops the old type" "$(qry sales account_detail "{\"account_id\":\"$A2\"}" | jq -r .tax_id_type)" "other"
+
+# A merged-away ref keeps resolving and never creates or overwrites
+act sales merge_accounts "{\"keep_id\":\"$AID\",\"drop_id\":\"$A2\",\"fields\":{}}" >/dev/null
+act sales upsert_account_v1 "{\"external_ref\":\"$ADOPT_REF\",\"legal_name\":\"Stale $T\"}" >/dev/null
+expect "merged account ref resolves to the kept one" "$(ref_id "$ADOPT_REF")" "$AID"
+expect "merged account ref does not overwrite" "$(qry sales account_detail "{\"account_id\":\"$AID\"}" | jq -r .legal_name)" "Empresa Ext $T Ltda"
+act sales merge_contacts "{\"keep_id\":\"$CID\",\"drop_id\":\"$C3\",\"fields\":{}}" >/dev/null
+act sales upsert_contact_v1 "{\"external_ref\":\"$C_ADOPT\",\"full_name\":\"Stale $T\",\"account_external_ref\":\"$ADOPT_REF\"}" >/dev/null
+expect "merged contact ref resolves to the kept one" "$(ref_id "$C_ADOPT")" "$CID"
+
+# Product: Inventory's name wins for an explicit item; SKU case does not duplicate
+SKU3="ER3-$T"
+act inventory save_item "{\"sku\":\"$SKU3\",\"name\":\"Item3 $T\",\"kind\":\"finished_good\",\"uom\":\"cx\"}" >/dev/null
+I3=$(qry inventory stock_list "{\"q\":\"$SKU3\"}" | jq -r .id)
+act sales upsert_product_v1 "{\"external_ref\":\"p3-$T\",\"sku\":\"OTHER-$T\",\"name\":\"Outro $T\",\"inventory_item_id\":\"$I3\"}" >/dev/null
+P3=$(ref_id "p3-$T")
+expect "explicit item sets code, name and unit" "$(qry sales product_detail "{\"product_id\":\"$P3\"}" | jq -r '[.code,.name,.uom]|join(",")')" "$SKU3,Item3 $T,cx"
+act sales upsert_product_v1 "{\"sku\":\"${SKU3,,}\",\"name\":\"Outro $T\"}" >/dev/null
+expect "sku case does not duplicate" "$?" "0"
+expect "unknown item id rejected" "$(fails sales upsert_product_v1 "{\"external_ref\":\"p4-$T\",\"sku\":\"NOPE-$T\",\"name\":\"X\",\"inventory_item_id\":\"$(uuid)\"}")" "rejected"
 finish

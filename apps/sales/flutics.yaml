@@ -673,6 +673,7 @@ tables:
       kind: { type: enum, values: [account, contact], required: true }
       from_id: { type: uuid, required: true }
       into_id: { type: uuid, required: true }
+      external_ref: { type: text, max_length: 200 } # the archived record's ref, when the kept one already had its own
     indexes: [[kind, from_id], [kind, into_id]]
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
@@ -2244,7 +2245,7 @@ tables:
           end loop;
           update {schema}.contacts set deleted_at = now() where id = p_drop;
           update {schema}.merges set into_id = p_keep where kind = 'contact' and into_id = p_drop and deleted_at is null;
-          insert into {schema}.merges (kind, from_id, into_id) values ('contact', p_drop, p_keep);
+          insert into {schema}.merges (kind, from_id, into_id, external_ref) values ('contact', p_drop, p_keep, case when k.external_ref is not null then d.external_ref end);
           update {schema}.contacts set
             full_name = case when p_fields ? 'full_name' and nullif(p_fields->>'full_name', '') is not null then p_fields->>'full_name' else full_name end,
             job_title = case when p_fields ? 'job_title' then p_fields->>'job_title' else job_title end,
@@ -2290,7 +2291,7 @@ tables:
           end loop;
           update {schema}.accounts set deleted_at = now() where id = p_drop;
           update {schema}.merges set into_id = p_keep where kind = 'account' and into_id = p_drop and deleted_at is null;
-          insert into {schema}.merges (kind, from_id, into_id) values ('account', p_drop, p_keep);
+          insert into {schema}.merges (kind, from_id, into_id, external_ref) values ('account', p_drop, p_keep, case when k.external_ref is not null then d.external_ref end);
           update {schema}.accounts set
             legal_name = case when p_fields ? 'legal_name' and nullif(p_fields->>'legal_name', '') is not null then p_fields->>'legal_name' else legal_name end,
             trade_name = case when p_fields ? 'trade_name' then p_fields->>'trade_name' else trade_name end,
@@ -2372,6 +2373,7 @@ tables:
           if v_ref is null and v_tax is null then return false; end if;
           if v_seg is not null and v_seg <> all (array['architect','distributor','contractor','retail','end_customer','wholesale','food_service','services','industry','public_sector','other']) then return false; end if;
           if v_stat is not null and v_stat <> all (array['prospect','active','inactive']) then return false; end if;
+          if exists (select 1 from {schema}.merges where kind = 'account' and external_ref = v_ref and deleted_at is null) then return true; end if;
           v_id := null;
           if v_ref is not null then
             select a.id into v_id from {schema}.accounts a where a.deleted_at is null and a.external_ref = v_ref limit 1;
@@ -2393,7 +2395,7 @@ tables:
               legal_name = trim(p_legal_name),
               trade_name = coalesce(nullif(trim(p_trade_name), ''), trade_name),
               tax_id = coalesce(v_tax, tax_id),
-              tax_id_type = coalesce(v_type, tax_id_type),
+              tax_id_type = coalesce(v_type, case when v_tax is distinct from tax_id and v_tax is not null then 'other' else tax_id_type end),
               segment = coalesce(v_seg, segment),
               status = coalesce(v_stat, status),
               payment_terms = coalesce(nullif(trim(p_payment_terms), ''), payment_terms),
@@ -2437,20 +2439,23 @@ tables:
           p_account_id text, p_account_external_ref text, p_role text, p_allow_duplicate text
         ) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $uc$
         declare v_id uuid; v_ref text := nullif(trim(p_external_ref), ''); v_email text := nullif(trim(p_email), '');
-          v_acc uuid; v_role text; v_dup boolean := coalesce(p_allow_duplicate, '') = 'true';
+          v_acc uuid; v_merged uuid; v_role text; v_dup boolean := coalesce(p_allow_duplicate, '') = 'true';
         begin
           if nullif(trim(p_full_name), '') is null then return false; end if;
           if v_ref is null and v_email is null then return false; end if;
           if nullif(trim(p_role), '') is not null and trim(p_role) <> all (array['buyer','architect','finance','site','other']) then return false; end if;
-          v_id := null;
-          if v_ref is not null then
+          select into_id into v_merged from {schema}.merges where kind = 'contact' and external_ref = v_ref and deleted_at is null limit 1;
+          v_id := v_merged;
+          if v_id is null and v_ref is not null then
             select c.id into v_id from {schema}.contacts c where c.deleted_at is null and c.external_ref = v_ref limit 1;
           end if;
           if v_id is null and v_email is not null then
             select c.id into v_id from {schema}.contacts c where c.deleted_at is null and (v_ref is null or c.external_ref is null)
               and lower(trim(c.email)) = lower(v_email) order by c.created_at, c.id limit 1;
           end if;
-          if v_id is not null then
+          if v_merged is not null then
+            null;
+          elsif v_id is not null then
             perform 1 from {schema}.contacts where id = v_id for update;
             if v_ref is not null and exists (select 1 from {schema}.contacts c where c.id = v_id and c.external_ref is not null and c.external_ref <> v_ref) then return false; end if;
             update {schema}.contacts set
@@ -2476,10 +2481,15 @@ tables:
             v_acc := trim(p_account_id)::uuid;
           elsif nullif(trim(p_account_external_ref), '') is not null then
             select a.id into v_acc from {schema}.accounts a where a.deleted_at is null and a.external_ref = trim(p_account_external_ref) limit 1;
+            if v_acc is null then
+              select into_id into v_acc from {schema}.merges where kind = 'account' and external_ref = trim(p_account_external_ref) and deleted_at is null limit 1;
+            end if;
           end if;
           v_acc := (select a.id from {schema}.accounts a where a.id = v_acc and a.deleted_at is null);
           if coalesce(nullif(trim(p_account_id), ''), nullif(trim(p_account_external_ref), '')) is not null and v_acc is null then return false; end if;
           if v_acc is not null then
+            update {schema}.account_contacts set role = trim(p_role)
+            where account_id = v_acc and contact_id = v_id and deleted_at is null and nullif(trim(p_role), '') is not null;
             v_role := coalesce(nullif(trim(p_role), ''), 'other');
             if not exists (select 1 from {schema}.account_contacts where account_id = v_acc and contact_id = v_id and deleted_at is null) then
               insert into {schema}.account_contacts (account_id, contact_id, role, is_primary)
@@ -2489,10 +2499,10 @@ tables:
           return true;
         end; $uc$;
         create or replace function {schema}.sales_upsert_product(
-          p_id text, p_external_ref text, p_sku text, p_name text, p_family text, p_list_price_minor text, p_currency text, p_status text, p_uom text, p_inventory_item_id text
+          p_id text, p_external_ref text, p_sku text, p_name text, p_family text, p_list_price_minor text, p_currency text, p_status text, p_uom text, p_item jsonb
         ) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $up$
         declare v_id uuid; v_ref text := nullif(trim(p_external_ref), ''); v_sku text := nullif(trim(p_sku), '');
-          v_item uuid := nullif(trim(p_inventory_item_id), '')::uuid; v_price bigint; v_linked uuid;
+          v_item uuid := (p_item->>'id')::uuid; v_price bigint; v_linked uuid;
           v_stat text := nullif(trim(p_status), ''); v_old_item uuid;
         begin
           if v_sku is null or nullif(trim(p_name), '') is null then return false; end if;
@@ -2503,7 +2513,9 @@ tables:
             select p.id into v_id from {schema}.products p where p.deleted_at is null and p.external_ref = v_ref limit 1;
           end if;
           if v_id is null then
-            select p.id into v_id from {schema}.products p where p.deleted_at is null and (v_ref is null or p.external_ref is null) and p.code = v_sku order by p.id limit 1;
+            select p.id into v_id from {schema}.products p where p.deleted_at is null and (v_ref is null or p.external_ref is null) and lower(p.code) = lower(v_sku)
+              and (p.code = v_sku or (select count(*) from {schema}.products x where x.deleted_at is null and lower(x.code) = lower(v_sku)) = 1)
+              order by (p.code = v_sku) desc, p.id limit 1;
           end if;
           select inventory_item_id into v_old_item from {schema}.products where id = v_id;
           v_item := coalesce(v_old_item, v_item);
@@ -2522,13 +2534,13 @@ tables:
               where id = v_id;
             else
               update {schema}.products set
-                code = v_sku,
-                name = trim(p_name),
+                code = coalesce(p_item->>'sku', v_sku),
+                name = coalesce(p_item->>'name', trim(p_name)),
                 family = coalesce(nullif(trim(p_family), ''), family),
                 list_price_minor = coalesce(v_price, list_price_minor),
                 currency = coalesce(nullif(trim(p_currency), ''), currency),
                 status = coalesce(v_stat, status),
-                uom = coalesce(nullif(trim(p_uom), ''), uom),
+                uom = coalesce(p_item->>'uom', nullif(trim(p_uom), ''), uom),
                 external_ref = coalesce(external_ref, v_ref),
                 inventory_item_id = coalesce(v_item, inventory_item_id)
               where id = v_id;
@@ -2539,8 +2551,8 @@ tables:
               insert into {schema}.products (id, code, name, family, list_price_minor, currency, status, uom, inventory_item_id, external_ref)
               values (
                 coalesce(nullif(trim(p_id), '')::uuid, gen_random_uuid()),
-                v_sku, trim(p_name), nullif(trim(p_family), ''), v_price,
-                coalesce(nullif(trim(p_currency), ''), 'BRL'), coalesce(v_stat, 'active'), coalesce(nullif(trim(p_uom), ''), 'un'),
+                coalesce(p_item->>'sku', v_sku), coalesce(p_item->>'name', trim(p_name)), nullif(trim(p_family), ''), v_price,
+                coalesce(nullif(trim(p_currency), ''), 'BRL'), coalesce(v_stat, 'active'), coalesce(p_item->>'uom', nullif(trim(p_uom), ''), 'un'),
                 v_item, v_ref
               ) returning id into v_id;
 
@@ -3114,6 +3126,7 @@ queries:
         select 'account'::text as kind, external_ref, id from accounts where deleted_at is null
         union all select 'contact', external_ref, id from contacts where deleted_at is null
         union all select 'product', external_ref, id from products where deleted_at is null
+        union all select kind, external_ref, into_id from merges where deleted_at is null
       ) r
       where external_ref = :external_ref
       order by kind, id
@@ -5097,13 +5110,10 @@ actions:
       - id: upserted
         sql: |
           select sales_upsert_product(:id, :external_ref, :sku, :name, :family, :list_price_minor, :currency, :status, :uom,
-            coalesce(
-              (select i.id::text from items_v1 i where i.id::text = :inventory_item_id),
-              (select i.id::text from items_v1 i where i.sku = :sku order by i.id limit 1),
-              (select i.id::text from items_v1 i where lower(i.sku) = lower(:sku)
-                 and (select count(*) from items_v1 x where lower(x.sku) = lower(:sku)) = 1 order by i.id limit 1),
-              ''
-            ))
+            (select to_jsonb(i) from items_v1 i
+               where case when :inventory_item_id <> '' then i.id::text = :inventory_item_id
+                     else i.sku = :sku or (lower(i.sku) = lower(:sku) and (select count(*) from items_v1 x where lower(x.sku) = lower(:sku)) = 1) end
+               order by (i.sku = :sku) desc, i.id limit 1))
         error: { code: UPSERT_FAILED, message: "Informe external_ref ou SKU; vincule um item do Estoque." }
     rate_limit: 600/min
 
@@ -5597,6 +5607,8 @@ exports:
       select 'contact', external_ref, id from contacts where deleted_at is null and external_ref is not null
       union all
       select 'product', external_ref, id from products where deleted_at is null and external_ref is not null
+      union all
+      select kind, external_ref, into_id from merges where deleted_at is null and external_ref is not null
     columns:
       kind: text
       external_ref: text
