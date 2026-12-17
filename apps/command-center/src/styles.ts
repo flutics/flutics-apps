@@ -109,7 +109,7 @@ export function css(t: GlobalToken) {
   .cc-main { padding: 16px 16px calc(88px + env(safe-area-inset-bottom)); }
   .cc-main .ant-segmented-item-label { min-height: 44px; line-height: 44px; }
   .cc-tabbar { position: fixed; inset: auto 0 0; z-index: 10; display: flex; padding-bottom: env(safe-area-inset-bottom); background: ${t.colorBgContainer}; border-top: 1px solid ${t.colorBorderSecondary}; }
-  .cc-tabbar .cc-tab { flex: 1; min-height: 58px; display: grid; place-items: center; font-size: 12px; color: ${t.colorTextSecondary}; }
+  .cc-tabbar .cc-tab { flex: 1; min-height: 58px; display: grid; place-items: start center; padding-top: 8px; text-align: center; line-height: 1.25; font-size: 12px; color: ${t.colorTextSecondary}; }
   .cc-tabbar .cc-tab > span { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .cc-tabbar .cc-tab.cc-on { color: ${t.colorText}; font-weight: 600; box-shadow: inset 0 2px 0 ${t.colorPrimary}; }
   .cc-tabicon { font-size: 19px; }
@@ -132,6 +132,27 @@ export function css(t: GlobalToken) {
 .cc-cardtime { font-size: 12px; color: ${t.colorTextSecondary}; }
 .cc-sheet { --cc-healthy: ${status.healthy}; --cc-warning: ${status.warning}; --cc-critical: ${status.critical}; --cc-unknown: ${status.unknown}; --cc-glyph-ink: ${status.ink}; font-variant-numeric: tabular-nums; }
 .cc-sheet .ant-drawer-close { min-width: 44px; min-height: 44px; }
+
+.cc-stations { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.cc-station { min-width: 0; }
+.cc-stationbody { display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; border: 1px solid ${t.colorBorderSecondary}; border-radius: 8px; background: ${t.colorFillAlter}; min-height: 100%; }
+.cc-stationlabel { font-size: 12px; font-weight: 600; line-height: 1.25; color: ${t.colorTextSecondary}; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
+.cc-stationtag { font-size: 11px; font-weight: 600; color: ${t.colorText}; }
+.cc-station.cc-bottleneck .cc-stationbody { border-color: ${t.colorWarning}; }
+.cc-station strong { font-size: 26px; font-weight: 650; line-height: 1.1; }
+.cc-stationdetail { font-size: 11px; color: ${t.colorTextSecondary}; line-height: 1.3; }
+.cc-stationshort { font-size: 12px; font-weight: 600; line-height: 1.3; color: ${t.colorWarningText}; }
+.cc-stationbar { display: block; height: 4px; border-radius: 2px; background: ${t.colorFillQuaternary}; margin-top: 4px; position: relative; overflow: hidden; }
+.cc-stationbar::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--cc-pct, 0); background: ${t.colorPrimary}; border-radius: 2px; }
+.cc-shortlist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.cc-shortlist > li { border: 1px solid ${t.colorBorderSecondary}; border-radius: 8px; padding: 12px 14px; }
+.cc-shorthead { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-bottom: 6px; }
+.cc-shortlist ul { margin: 0; padding-left: 18px; font-size: 13px; }
+@media (max-width: 1023px) {
+  .cc-stations { grid-template-columns: minmax(0, 1fr); }
+  .cc-stationbody { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+  .cc-stationbar { flex: 1 1 100%; }
+}
 
 @keyframes cc-spin { to { transform: rotate(360deg); } }
 @keyframes cc-flow { to { stroke-dashoffset: -30; } }

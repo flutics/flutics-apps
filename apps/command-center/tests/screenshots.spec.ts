@@ -4,7 +4,7 @@ import { shotsDir } from '../../../tools/shots';
 
 const dir = shotsDir('command-center');
 const base = 'http://127.0.0.1:5203/';
-const tabs = ['overview', 'orders', 'alerts', 'analytics', 'rules'];
+const tabs = ['overview', 'stations', 'orders', 'alerts', 'analytics', 'rules'];
 
 async function open(page: Page, width: number, height: number, theme: string, tab: string) {
   const errors: string[] = [];
@@ -40,12 +40,14 @@ test('mobile full list', async ({ page }) => {
 });
 
 for (const width of [320, 768, 1024, 1280]) {
-  test(`overview fits ${width}px`, async ({ page }) => {
-    const errors = await open(page, width, 900, 'light', 'overview');
-    expect(await noSideScroll(page)).toBe(true);
-    await page.screenshot({ path: path.join(dir, `width-${width}-overview.png`), fullPage: width >= 768 });
-    expect(errors).toEqual([]);
-  });
+  for (const tab of ['overview', 'stations']) {
+    test(`${tab} fits ${width}px`, async ({ page }) => {
+      const errors = await open(page, width, 900, 'light', tab);
+      expect(await noSideScroll(page)).toBe(true);
+      await page.screenshot({ path: path.join(dir, `width-${width}-${tab}.png`), fullPage: width >= 768 });
+      expect(errors).toEqual([]);
+    });
+  }
 }
 
 test('orbit selection and keyboard', async ({ page }) => {

@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { ConfigProvider, theme } from 'antd';
-import { AlertOutlined, BarChartOutlined, DashboardOutlined, NodeIndexOutlined, SlidersOutlined } from '@ant-design/icons';
+import { AlertOutlined, ApartmentOutlined, BarChartOutlined, DashboardOutlined, NodeIndexOutlined, SlidersOutlined } from '@ant-design/icons';
 import { Link, useAppRoute } from '@flutics/sdk';
 import { Alerts, Analytics } from './Insights';
 import { Rules } from './Rules';
 import { Orders } from './Orders';
+import { Stations } from './Stations';
 import { Overview } from './Overview';
 import { css } from './styles';
 import { flowCss } from './flow-styles';
@@ -12,6 +13,7 @@ import { ptBR } from './locale';
 
 const TABS = [
   { path: '/overview', label: 'Visão geral', short: 'Visão geral', icon: <DashboardOutlined /> },
+  { path: '/stations', label: 'Estações', short: 'Estações', icon: <ApartmentOutlined /> },
   { path: '/orders', label: 'Pedidos', short: 'Pedidos', icon: <NodeIndexOutlined /> },
   { path: '/alerts', label: 'Alertas', short: 'Alertas', icon: <AlertOutlined /> },
   { path: '/analytics', label: 'Análises', short: 'Análises', icon: <BarChartOutlined /> },
@@ -61,6 +63,7 @@ export default function CommandCenterApp() {
         </header>
         <main className="cc-main">
           {current === '/overview' && <Overview phone={phone} />}
+          {current === '/stations' && <Stations />}
           {current === '/orders' && <Orders />}
           {current === '/alerts' && <Alerts />}
           {current === '/analytics' && <Analytics />}

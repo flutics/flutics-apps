@@ -43,6 +43,33 @@ describe('access guards match the exporters', () => {
     const orders = groups(src.slice(src.indexOf('\n  sales_orders:\n')).match(/\n      select: "(.*)"/)![1]!);
     expect([...sales].sort()).toEqual([...orders].sort());
   });
+
+  const stationBlock = () => own.slice(own.indexOf('- id: station_volume'), own.indexOf('- id: missing_pieces_alerts'));
+  const stationGuard = (alias: string) => [...groups(stationBlock().match(new RegExp(`(has_group[^\\n]+) as ${alias}`))![1]!)].sort();
+
+  const stationGuards: [string, () => string[]][] = [
+    ['leads_ok', () => readers('funnel_leads_v1')],
+    ['threads_ok', () => readers('funnel_threads_v1')],
+    ['opps_ok', () => readers('funnel_opportunities_v1')],
+    ['orders_ok', () => readers('orders_v1')],
+    ['invoices_ok', () => readers('funnel_invoiced_v1')],
+    ['production_ok', () => readers('order_progress_v1')],
+    ['shipping_ok', () => readers('order_shipments_v1')],
+    ['req_ok', () => readers('funnel_requirements_v1')],
+    ['res_ok', () => readers('funnel_reservations_v1')],
+    ['items_ok', () => readers('funnel_items_v1')],
+  ];
+
+  it.each(stationGuards)('station_volume guard %s', (alias, expected) => {
+    expect(stationGuard(alias)).toEqual(expected().sort());
+  });
+
+  it.each([['billing', 'orders_ok and g.invoices_ok'], ['production', 'orders_ok and g.production_ok'], ['shipping', 'orders_ok and g.shipping_ok']] as const)(
+    'station %s combines order access with its area',
+    (slug, expr) => {
+      expect(stationBlock()).toContain(`select '${slug}', g.${expr}`);
+    },
+  );
 });
 
 describe('stored rules', () => {
