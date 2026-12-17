@@ -218,7 +218,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       paid: ['paid completely', 'pago completamente', 'pago', 'paye', 'paid'],
       issue_date: ['invoice date', 'data da fatura', 'datef', 'date invoice', 'data', 'date'],
       due_date: ['due date', 'data vencimento', 'data de vencimento', 'date_lim_reglement', 'vencimento'],
-      close_date: ['date cloture', 'date clôture', 'close date'],
+      close_date: ['date cloture', 'date clôture', 'close date', 'closing date'],
     },
     payments: {
       id: ['payment id', 'id pagamento', 'id', 'rowid'],
@@ -843,7 +843,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
         fields[f] = v;
       }
 
-      if (entity === 'payments') {
+      if (entity === 'payments' && map.amount) {
         const noPay =
           !fields.id.trim() && !fields.code.trim() && !fields.amount.trim() && !fields.paid_date.trim();
         if (noPay) return;
@@ -856,12 +856,15 @@ export function buildPlan(input: BuildInput): ImportPlan {
           undefined,
         );
         const lnCol = pickColumn(table.headers, ['lastname', 'last name', 'sobrenome', 'nom de famille'], undefined);
-        if (lnCol) {
+        const nameFromParts =
+          !fields.name.trim() ||
+          (map.name != null && (map.name === lnCol || map.name === fnCol));
+        if (nameFromParts && lnCol) {
           const fv = fnCol ? dolibarrCell((line[table.headers.indexOf(fnCol)] ?? '').trim()) : '';
           const lv = dolibarrCell((line[table.headers.indexOf(lnCol)] ?? '').trim());
           const combined = `${fv} ${lv}`.trim();
           if (combined) fields.name = combined;
-        } else if ((fnCol || lnCol) && !fields.name.trim()) {
+        } else if (nameFromParts && (fnCol || lnCol) && !fields.name.trim()) {
           const fv = fnCol ? (line[table.headers.indexOf(fnCol)] ?? '').trim() : '';
           const lv = lnCol ? (line[table.headers.indexOf(lnCol)] ?? '').trim() : '';
           const combined = `${fv} ${lv}`.trim();
@@ -871,9 +874,14 @@ export function buildPlan(input: BuildInput): ImportPlan {
       }
 
       let stable: string | null;
-      if (entity === 'payments' && isDistributedAmountColumn(map.amount) && fields.id.trim()) {
-        const invPart = fields.invoice_id.trim() || fields.invoice_ref.trim();
-        stable = invPart ? `${fields.id.trim()}:${invPart}` : fields.id.trim();
+      if (entity === 'payments' && isDistributedAmountColumn(map.amount)) {
+        const payBase = (fields.id.trim() || fields.code.trim());
+        if (payBase) {
+          const invPart = fields.invoice_id.trim() || fields.invoice_ref.trim();
+          stable = invPart ? `${payBase}:${invPart}` : payBase;
+        } else {
+          stable = deriveStableKey(entity, fields);
+        }
       } else {
         stable = deriveStableKey(entity, fields);
       }

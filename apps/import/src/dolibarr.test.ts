@@ -270,6 +270,55 @@ describe('buildPlan', () => {
     expect(plan.rows[0].messages.some((m) => /external_ref/.test(m.text))).toBe(true);
   });
 
+  it('keeps explicit full name when generic CSV maps name apart from first/last', () => {
+    const customers = parseCsv('id,name\n1,Acme');
+    const contacts = parseCsv('id,name,first_name,last_name,email\n9,Dr. Jane Doe,Jane,Doe,j@x.test');
+    const plan = buildPlan({
+      preset: 'generic',
+      tables: { customers, contacts },
+      refs: emptyRefBundle(),
+    });
+    const row = plan.rows.find((r) => r.entity === 'contacts');
+    expect(row?.payload?.full_name).toBe('Dr. Jane Doe');
+    const dolPlan = buildPlan({
+      preset: 'dolibarr',
+      tables: { contacts: parseCsv('Contact Id,Last name,First name,EMail\n1,Last,First,a@b.test') },
+      refs: emptyRefBundle(),
+    });
+    expect(dolPlan.rows[0].payload?.full_name).toBe('First Last');
+  });
+
+  it('composes payment stable key from ref when id missing on distributed amount rows', () => {
+    const customers = parseCsv('id;nome\n1;Cliente');
+    const inv = parseCsv('id;total;socid;status;date\n99;100,00;1;1;2020-01-01');
+    const pay = parseCsv(
+      'Payment ref.;Invoice ref.;Payment amount distributed on invoice;Date of payment\nPY-REF;INV-99;50,00;2020-01-15',
+    );
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { customers, invoices: inv, payments: pay },
+      refs: emptyRefBundle(),
+    });
+    const row = plan.rows.find((r) => r.entity === 'payments');
+    expect(row?.externalRef).toBe('dolibarr:payment:PY-REF:INV-99');
+  });
+
+  it('does not skip payment rows when amount column is unmapped', () => {
+    const pay = parseCsv('foo,bar,baz\njunk,,,\n');
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { payments: pay },
+      refs: emptyRefBundle(),
+    });
+    expect(plan.rows.filter((r) => r.entity === 'payments')).toHaveLength(1);
+    expect(plan.stats.payments.errors).toBeGreaterThanOrEqual(1);
+  });
+
+  it('maps Dolibarr Closing date header to close_date', () => {
+    const map = buildColumnMap('dolibarr', 'invoices', ['Invoice ref.', 'Closing date', 'Total inc. tax']);
+    expect(map.close_date).toBe('Closing date');
+  });
+
   it('sends empty role and payment method in payload when unmapped', () => {
     const customers = parseCsv('id;nome\n1;Cliente');
     const contacts = parseCsv('id;nome;email;socid\n1;C;c@t;1');
