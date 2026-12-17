@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.4
+version: 0.7.5
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -234,25 +234,40 @@ tables:
         -- Money pays the oldest installments first; invoice and installment status follow from the total paid.
         create or replace function {schema}.billing_apply_payments(p_invoice_id uuid) returns void
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $apply$
-        declare v_paid bigint; v_total bigint; v_paid_at timestamptz;
+        declare v_paid bigint; v_total bigint; v_paid_at timestamptz; v_closed timestamptz; v_issued timestamptz;
         begin
-          select total_minor into v_total from {schema}.invoices where id = p_invoice_id;
+          select total_minor, case when status <> 'void' then closed_at end, issued_at into v_total, v_closed, v_issued from {schema}.invoices where id = p_invoice_id;
           v_paid := {schema}.billing_net_paid(p_invoice_id);
-          -- The invoice's paid date is the last money-in date, not the moment the balance closed.
           select max(paid_at) into v_paid_at from {schema}.payments
           where invoice_id = p_invoice_id and status = 'posted' and reverses_id is null and deleted_at is null;
-          update {schema}.installments i set
-            status = case when c.upto <= v_paid then 'paid' else 'open' end,
-            paid_at = case when c.upto <= v_paid then coalesce(i.paid_at, v_paid_at, now()) end
-          from (
-            select id, sum(amount_minor) over (order by seq, id) as upto from {schema}.installments
-            where invoice_id = p_invoice_id and deleted_at is null and status <> 'void'
-          ) c
-          where i.id = c.id;
-          update {schema}.invoices set
-            status = case when v_paid >= v_total then 'paid' when v_paid > 0 then 'partial' else 'issued' end,
-            paid_at = case when v_paid >= v_total then coalesce(paid_at, v_paid_at, now()) end
-          where id = p_invoice_id and status <> 'void';
+          if v_closed is not null then
+            -- shortcut: reversing a payment on a closed invoice does not reopen it.
+            update {schema}.installments i set
+              status = case when c.upto <= v_paid then 'paid' else 'void' end,
+              paid_at = case when c.upto <= v_paid then coalesce(v_paid_at, i.paid_at, v_issued) end
+            from (
+              select id, sum(amount_minor) over (order by seq, id) as upto from {schema}.installments
+              where invoice_id = p_invoice_id and deleted_at is null
+            ) c
+            where i.id = c.id;
+            update {schema}.invoices set
+              status = 'paid',
+              paid_at = coalesce(v_paid_at, paid_at, v_issued)
+            where id = p_invoice_id and status <> 'void';
+          else
+            update {schema}.installments i set
+              status = case when c.upto <= v_paid then 'paid' else 'open' end,
+              paid_at = case when c.upto <= v_paid then coalesce(i.paid_at, v_paid_at, now()) end
+            from (
+              select id, sum(amount_minor) over (order by seq, id) as upto from {schema}.installments
+              where invoice_id = p_invoice_id and deleted_at is null and status <> 'void'
+            ) c
+            where i.id = c.id;
+            update {schema}.invoices set
+              status = case when v_paid >= v_total then 'paid' when v_paid > 0 then 'partial' else 'issued' end,
+              paid_at = case when v_paid >= v_total then coalesce(paid_at, v_paid_at, now()) end
+            where id = p_invoice_id and status <> 'void';
+          end if;
         end;
         $apply$;
         create or replace function {schema}.billing_void_invoice(p_invoice_id uuid) returns boolean
@@ -684,9 +699,93 @@ tables:
       payment_terms: { type: text, max_length: 120 }
       sales_account_id: { type: uuid }
       notes: { type: text, max_length: 4000 }
+      external_ref: { type: text, max_length: 200 }
     indexes: [[status], [legal_name]]
     hooks:
+      - "create unique index if not exists clients_external_ref_uq on {schema}.clients (external_ref) where external_ref is not null and deleted_at is null"
       - "create unique index if not exists clients_tax_uq on {schema}.clients (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
+      - |
+        create or replace function {schema}.billing_upsert_client(
+          p_external_ref text, p_legal_name text,
+          p_trade_name text default '', p_tax_id_type text default '', p_tax_id text default '',
+          p_country text default '', p_currency text default '', p_email text default '', p_phone text default '',
+          p_status text default '', p_sales_account_id text default '', p_notes text default ''
+        ) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $uc$
+        declare
+          v_id uuid; v_link uuid; v_other_ref text;
+          v_sales uuid := nullif(p_sales_account_id, '')::uuid;
+        begin
+          if nullif(btrim(p_external_ref), '') is null then raise exception 'external_ref é obrigatório.'; end if;
+          if nullif(btrim(p_legal_name), '') is null then raise exception 'Razão social é obrigatória.'; end if;
+          perform pg_advisory_xact_lock(hashtext('{schema}.billing_client'));
+          select id into v_id from {schema}.clients where external_ref = p_external_ref and deleted_at is null limit 1;
+          if v_id is not null then
+            update {schema}.clients set
+              legal_name = p_legal_name,
+              trade_name = coalesce(nullif(p_trade_name, ''), trade_name),
+              tax_id_type = coalesce(nullif(p_tax_id_type, ''), tax_id_type),
+              tax_id = coalesce(nullif(p_tax_id, ''), tax_id),
+              country = coalesce(nullif(p_country, ''), country),
+              currency = coalesce(nullif(p_currency, ''), currency),
+              email = coalesce(nullif(p_email, ''), email),
+              phone = coalesce(nullif(p_phone, ''), phone),
+              status = coalesce(nullif(p_status, ''), status),
+              sales_account_id = coalesce(v_sales, sales_account_id),
+              notes = coalesce(nullif(p_notes, ''), notes)
+            where id = v_id;
+            return v_id;
+          end if;
+          if v_sales is not null then
+            select id, external_ref into v_link, v_other_ref from {schema}.clients
+            where sales_account_id = v_sales and deleted_at is null order by created_at limit 1;
+            if v_link is not null then
+              if v_other_ref is not null and v_other_ref <> p_external_ref then
+                raise exception 'Cliente já vinculado a outro external_ref (%).', v_other_ref;
+              end if;
+              update {schema}.clients set external_ref = p_external_ref,
+                legal_name = coalesce(nullif(legal_name, ''), p_legal_name),
+                trade_name = coalesce(nullif(trade_name, ''), nullif(p_trade_name, '')),
+                tax_id = coalesce(nullif(tax_id, ''), nullif(p_tax_id, '')),
+                country = coalesce(nullif(country, ''), nullif(p_country, ''), country),
+                currency = coalesce(nullif(currency, ''), nullif(p_currency, ''), currency),
+                email = coalesce(nullif(email, ''), nullif(p_email, '')),
+                phone = coalesce(nullif(phone, ''), nullif(p_phone, '')),
+                status = coalesce(nullif(status::text, ''), nullif(p_status, ''), status),
+                sales_account_id = coalesce(sales_account_id, v_sales),
+                notes = coalesce(nullif(notes, ''), nullif(p_notes, ''))
+              where id = v_link;
+              return v_link;
+            end if;
+          end if;
+          if nullif(p_tax_id, '') is not null and nullif(p_tax_id_type, '') is not null then
+            select id, external_ref into v_link, v_other_ref from {schema}.clients
+            where tax_id = p_tax_id and tax_id_type = p_tax_id_type and deleted_at is null limit 1;
+            if v_link is not null then
+              if v_other_ref is not null and v_other_ref <> p_external_ref then
+                raise exception 'Cliente já vinculado a outro external_ref (%).', v_other_ref;
+              end if;
+              update {schema}.clients set external_ref = p_external_ref,
+                legal_name = coalesce(nullif(legal_name, ''), p_legal_name),
+                trade_name = coalesce(nullif(trade_name, ''), nullif(p_trade_name, '')),
+                country = coalesce(nullif(country, ''), nullif(p_country, ''), country),
+                currency = coalesce(nullif(currency, ''), nullif(p_currency, ''), currency),
+                email = coalesce(nullif(email, ''), nullif(p_email, '')),
+                phone = coalesce(nullif(phone, ''), nullif(p_phone, '')),
+                status = coalesce(nullif(status::text, ''), nullif(p_status, ''), status),
+                sales_account_id = coalesce(sales_account_id, v_sales),
+                notes = coalesce(nullif(notes, ''), nullif(p_notes, ''))
+              where id = v_link;
+              return v_link;
+            end if;
+          end if;
+          insert into {schema}.clients (external_ref, legal_name, trade_name, tax_id_type, tax_id, country, currency, email, phone, status, sales_account_id, notes)
+          values (p_external_ref, p_legal_name, nullif(p_trade_name, ''), coalesce(nullif(p_tax_id_type, ''), 'none'), nullif(p_tax_id, ''),
+                  coalesce(nullif(p_country, ''), 'BR'), coalesce(nullif(p_currency, ''), 'BRL'), nullif(p_email, ''), nullif(p_phone, ''),
+                  coalesce(nullif(p_status, ''), 'active'), v_sales, nullif(p_notes, ''))
+          returning id into v_id;
+          return v_id;
+        end; $uc$;
       - |
         do $trgm$
         declare ns text;
@@ -721,8 +820,10 @@ tables:
       due_at: { type: date }
       paid_at: { type: timestamp }
       voided_at: { type: timestamp }
+      closed_at: { type: timestamp }
       order_cancelled_at: { type: timestamp }
       client_ref: { type: uuid }
+      external_ref: { type: text, max_length: 200 }
       notes: { type: text, max_length: 4000 }
       pix_copy_paste: { type: text, max_length: 512 }
       boleto_barcode: { type: text, max_length: 120 }
@@ -730,6 +831,7 @@ tables:
     indexes: [[client_id, status], [status, issued_at]]
     hooks:
       - "create unique index if not exists invoices_client_ref_uq on {schema}.invoices (client_ref) where client_ref is not null and deleted_at is null"
+      - "create unique index if not exists invoices_external_ref_uq on {schema}.invoices (external_ref) where external_ref is not null and deleted_at is null"
       - |
         do $trgm$
         declare ns text;
@@ -741,6 +843,133 @@ tables:
         exception when insufficient_privilege then
           raise warning 'pg_trgm indexes skipped on {schema}.invoices: %', sqlerrm;
         end $trgm$;
+      - |
+        create or replace function {schema}.billing_upsert_invoice(
+          p_external_ref text,
+          p_client_id text default '', p_client_external_ref text default '',
+          p_number text default '', p_currency text default '',
+          p_total_minor bigint default null,
+          p_subtotal_minor text default '', p_tax_minor text default '', p_discount_minor text default '',
+          p_issued_at text default '', p_due_at text default '', p_paid_at text default '',
+          p_notes text default '', p_installments json default null,
+          p_status text default '', p_dolibarr_status int default -1, p_close_code text default ''
+        ) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ui$
+        declare
+          v_id uuid; v_client uuid; v_num text; v_st text; v_target text; v_closed timestamptz;
+          v_was_closed timestamptz; v_was_void boolean; v_reopen boolean := false;
+          v_sum bigint; v_inst json; v_seq int; v_keep int[] := '{}'; v_note text;
+          v_issued timestamptz := nullif(p_issued_at, '')::timestamptz;
+          v_due date := nullif(p_due_at, '')::date;
+          v_paid timestamptz := nullif(p_paid_at, '')::timestamptz;
+        begin
+          if nullif(btrim(p_external_ref), '') is null then raise exception 'external_ref é obrigatório.'; end if;
+          if p_total_minor is null or p_total_minor < 0 then raise exception 'total_minor é obrigatório e não pode ser negativo.'; end if;
+          perform pg_advisory_xact_lock(hashtext('{schema}.billing_invoice'));
+          v_client := nullif(p_client_id, '')::uuid;
+          if v_client is null then
+            select id into v_client from {schema}.clients where external_ref = nullif(p_client_external_ref, '') and deleted_at is null;
+          end if;
+          if v_client is null then raise exception 'Cliente não encontrado (informe client_id ou client_external_ref).'; end if;
+          if nullif(p_status, '') is not null and p_dolibarr_status >= 0 then
+            raise exception 'Informe status ou dolibarr_status, não ambos.';
+          end if;
+          if p_dolibarr_status >= 0 then
+            case p_dolibarr_status
+              when 0 then v_st := 'draft'; v_closed := null;
+              when 1 then v_st := 'issued'; v_closed := null;
+              when 2 then v_st := 'paid'; v_closed := coalesce(v_paid, v_issued, now());
+              when 3 then v_st := 'void'; v_closed := null;
+              else raise exception 'dolibarr_status inválido (use 0..3).';
+            end case;
+            if p_dolibarr_status = 2 and nullif(p_close_code, '') is not null then
+              v_note := 'close_code: ' || p_close_code;
+            end if;
+          elsif nullif(p_status, '') is not null then
+            if p_status not in ('draft', 'issued', 'partial', 'paid', 'void') then
+              raise exception 'status inválido.';
+            end if;
+            v_st := p_status;
+            v_closed := case when p_status = 'paid' then coalesce(v_paid, v_issued, now()) else null end;
+            if p_status = 'partial' then v_st := 'issued'; end if;
+          else
+            raise exception 'Informe status ou dolibarr_status.';
+          end if;
+          v_target := v_st;
+          select id, closed_at, status = 'void' into v_id, v_was_closed, v_was_void from {schema}.invoices
+          where external_ref = p_external_ref and deleted_at is null limit 1;
+          v_reopen := v_id is not null and (v_was_void or v_was_closed is not null) and v_target in ('draft', 'issued');
+          if v_id is null then
+            v_num := coalesce(nullif(p_number, ''), 'NF-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nf')::text, 4, '0'));
+            insert into {schema}.invoices (external_ref, number, client_id, status, currency, subtotal_minor, tax_minor, discount_minor, total_minor,
+              issued_at, due_at, paid_at, closed_at, notes)
+            values (p_external_ref, v_num, v_client,
+              v_target,
+              coalesce(nullif(p_currency, ''), 'BRL'),
+              coalesce(nullif(p_subtotal_minor, '')::bigint, p_total_minor), coalesce(nullif(p_tax_minor, '')::bigint, 0),
+              coalesce(nullif(p_discount_minor, '')::bigint, 0), p_total_minor,
+              v_issued, v_due, v_paid, v_closed,
+              left(concat_ws(E'\n', nullif(p_notes, ''), v_note), 4000))
+            returning id into v_id;
+          else
+            update {schema}.invoices set
+              client_id = v_client,
+              number = coalesce(nullif(p_number, ''), number),
+              currency = coalesce(nullif(p_currency, ''), currency),
+              subtotal_minor = coalesce(nullif(p_subtotal_minor, '')::bigint, subtotal_minor, p_total_minor),
+              tax_minor = coalesce(nullif(p_tax_minor, '')::bigint, tax_minor),
+              discount_minor = coalesce(nullif(p_discount_minor, '')::bigint, discount_minor),
+              total_minor = p_total_minor,
+              issued_at = coalesce(v_issued, issued_at),
+              due_at = coalesce(v_due, due_at),
+              notes = left(concat_ws(E'\n', coalesce(nullif(p_notes, ''), notes), v_note), 4000),
+              status = v_target,
+              closed_at = case when v_target = 'paid' then coalesce(closed_at, v_closed) when v_target in ('draft', 'void') or v_reopen then null else closed_at end,
+              voided_at = case when v_target = 'void' then coalesce(voided_at, now()) end,
+              paid_at = case when v_target = 'paid' then coalesce(v_paid, paid_at) when v_reopen then null else paid_at end
+            where id = v_id;
+          end if;
+          if v_reopen then
+            update {schema}.installments set status = 'open', paid_at = null
+            where invoice_id = v_id and deleted_at is null and status = 'void';
+          end if;
+          if v_target = 'void' then
+            update {schema}.installments set status = 'void' where invoice_id = v_id and deleted_at is null and status <> 'void';
+          elsif p_installments is not null and json_array_length(p_installments) > 0 then
+            select coalesce(sum((e->>'amount_minor')::bigint), 0) into v_sum from json_array_elements(p_installments) e;
+            if v_sum <> p_total_minor or exists (select 1 from json_array_elements(p_installments) e where coalesce((e->>'amount_minor')::bigint, 0) <= 0) then
+              raise exception 'As parcelas precisam ser positivas e somar o total da fatura.';
+            end if;
+            v_seq := 0;
+            for v_inst in select * from json_array_elements(p_installments) loop
+              v_seq := coalesce((v_inst->>'seq')::int, v_seq + 1);
+              v_keep := v_keep || v_seq;
+              if exists (select 1 from {schema}.installments where invoice_id = v_id and seq = v_seq and deleted_at is null) then
+                update {schema}.installments set
+                  due_date = (v_inst->>'due_date')::date, amount_minor = (v_inst->>'amount_minor')::bigint,
+                  status = case when v_target = 'void' then 'void' when status = 'paid' then 'paid' else 'open' end
+                where invoice_id = v_id and seq = v_seq and deleted_at is null;
+              else
+                insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
+                values (v_id, v_seq, (v_inst->>'due_date')::date, (v_inst->>'amount_minor')::bigint,
+                  case when v_target = 'void' then 'void' else 'open' end);
+              end if;
+            end loop;
+            delete from {schema}.installments where invoice_id = v_id and deleted_at is null and not (seq = any(v_keep));
+          else
+            select coalesce(sum(amount_minor), 0) into v_sum from {schema}.installments where invoice_id = v_id and deleted_at is null;
+            if v_sum <> p_total_minor or not exists (select 1 from {schema}.installments where invoice_id = v_id and deleted_at is null) then
+              delete from {schema}.installments where invoice_id = v_id and deleted_at is null;
+              insert into {schema}.installments (invoice_id, seq, due_date, amount_minor, status)
+              values (v_id, 1, coalesce(v_due, v_issued::date, current_date), p_total_minor,
+                case when v_target = 'void' then 'void' else 'open' end);
+            end if;
+          end if;
+          if v_target not in ('draft', 'void') then
+            perform {schema}.billing_apply_payments(v_id);
+          end if;
+          return v_id;
+        end; $ui$;
     rls:
       select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
@@ -812,10 +1041,54 @@ tables:
       reversal_reason: { type: text, max_length: 400 }
       pix_e2e_id: { type: text, max_length: 64 }
       boleto_nosso_numero: { type: text, max_length: 32 }
+      external_ref: { type: text, max_length: 200 }
       sales_order_id: { type: uuid }
       sales_order_line_id: { type: uuid }
     hooks:
+      - "create unique index if not exists payments_external_ref_uq on {schema}.payments (external_ref) where external_ref is not null and deleted_at is null"
       - "create unique index if not exists payments_client_ref_uq on {schema}.payments (client_ref) where client_ref is not null and deleted_at is null"
+      - |
+        create or replace function {schema}.billing_upsert_payment(
+          p_external_ref text, p_invoice_id text default '', p_invoice_external_ref text default '',
+          p_amount_minor bigint default null, p_method text default '', p_paid_at text default ''
+        ) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $up$
+        declare
+          v_pay uuid; v_inv uuid; v_old_inv uuid; v_inv_st text;
+        begin
+          if nullif(btrim(p_external_ref), '') is null then raise exception 'external_ref é obrigatório.'; end if;
+          if p_amount_minor is null or p_amount_minor <= 0 then raise exception 'amount_minor precisa ser maior que zero.'; end if;
+          perform pg_advisory_xact_lock(hashtext('{schema}.billing_payment'));
+          select id, invoice_id, status into v_pay, v_old_inv, v_inv_st from {schema}.payments
+          where external_ref = p_external_ref and deleted_at is null limit 1;
+          if v_pay is not null and v_inv_st = 'reversed' then return v_pay; end if;
+          v_inv := nullif(p_invoice_id, '')::uuid;
+          if v_inv is null then
+            select id into v_inv from {schema}.invoices where external_ref = nullif(p_invoice_external_ref, '') and deleted_at is null;
+          end if;
+          if v_inv is null then raise exception 'Fatura não encontrada (informe invoice_id ou invoice_external_ref).'; end if;
+          select status into v_inv_st from {schema}.invoices where id = v_inv and deleted_at is null for update;
+          if v_inv_st is null then raise exception 'Fatura não encontrada.'; end if;
+          if v_inv_st = 'draft' then raise exception 'Fatura em rascunho não aceita pagamentos.'; end if;
+          if v_pay is not null then
+            update {schema}.payments set
+              invoice_id = v_inv, amount_minor = p_amount_minor,
+              method = coalesce(nullif(p_method, ''), method),
+              paid_at = coalesce(nullif(p_paid_at, '')::timestamptz, paid_at)
+            where id = v_pay;
+            if v_old_inv is distinct from v_inv then
+              perform {schema}.billing_apply_payments(v_old_inv);
+            end if;
+            perform {schema}.billing_apply_payments(v_inv);
+            return v_pay;
+          end if;
+          insert into {schema}.payments (external_ref, invoice_id, amount_minor, method, paid_at, status)
+          values (p_external_ref, v_inv, p_amount_minor, coalesce(nullif(p_method, ''), 'transfer'),
+            coalesce(nullif(p_paid_at, '')::timestamptz, now()), 'posted')
+          returning id into v_pay;
+          perform {schema}.billing_apply_payments(v_inv);
+          return v_pay;
+        end; $up$;
       - |
         create or replace function {schema}.trg_payment_order_link() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
@@ -960,6 +1233,14 @@ search:
   query: search_all
 
 queries:
+  - id: external_refs
+    description: Id de um registro importado, pelo external_ref (entity client, invoice ou payment).
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+    sql: |
+      select 'client' as entity, id from clients where external_ref = :external_ref and deleted_at is null
+      union all select 'invoice', id from invoices where external_ref = :external_ref and deleted_at is null
+      union all select 'payment', id from payments where external_ref = :external_ref and deleted_at is null
   - id: search_all
     description: Busca única do workspace (Flutics Search); roda como a pessoa, então as regras de acesso valem.
     sql: |
@@ -1999,6 +2280,108 @@ actions:
         error: { code: CREDIT_NOT_ISSUED, message: Nota não encontrada ou já anulada. }
     rate_limit: 30/min
 
+  - id: upsert_client_v1
+    description: Contrato v1 para importar ou atualizar cliente por external_ref (Dolibarr e integrações).
+    kind: transaction
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+      legal_name: { type: text, required: true, max_length: 240 }
+      trade_name: { type: text, optional: true, default: "", max_length: 240 }
+      tax_id_type: { type: text, optional: true, default: "", max_length: 16 }
+      tax_id: { type: text, optional: true, default: "", max_length: 32 }
+      country: { type: text, optional: true, default: "", max_length: 2 }
+      currency: { type: text, optional: true, default: "", max_length: 3 }
+      email: { type: text, optional: true, default: "", max_length: 320 }
+      phone: { type: text, optional: true, default: "", max_length: 40 }
+      status: { type: text, optional: true, default: "", max_length: 16 }
+      sales_account_id: { type: text, optional: true, default: "" }
+      notes: { type: text, optional: true, default: "", max_length: 4000 }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para importar clientes. }
+      - id: upserted
+        sql: |
+          select billing_upsert_client(:external_ref, :legal_name, :trade_name, :tax_id_type, :tax_id, :country, :currency,
+            :email, :phone, :status, :sales_account_id, :notes) is not null
+        error: { code: UPSERT_FAILED, message: Não foi possível gravar o cliente. }
+    mutations:
+      - kind: update
+        optional: true
+        table: clients
+        where: "external_ref = :external_ref and deleted_at is null and created_at = now()"
+        set:
+          external_ref: ":external_ref"
+    rate_limit: 600/min
+
+  - id: upsert_invoice_v1
+    description: Contrato v1 para importar ou atualizar fatura por external_ref.
+    kind: transaction
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+      client_id: { type: text, optional: true, default: "" }
+      client_external_ref: { type: text, optional: true, default: "", max_length: 200 }
+      number: { type: text, optional: true, default: "", max_length: 32 }
+      currency: { type: text, optional: true, default: "", max_length: 3 }
+      total_minor: { type: bigint, required: true, min: 0 }
+      subtotal_minor: { type: text, optional: true, default: "" }
+      tax_minor: { type: text, optional: true, default: "" }
+      discount_minor: { type: text, optional: true, default: "" }
+      issued_at: { type: text, optional: true, default: "" }
+      due_at: { type: text, optional: true, default: "" }
+      paid_at: { type: text, optional: true, default: "" }
+      notes: { type: text, optional: true, default: "", max_length: 4000 }
+      installments: { type: json, optional: true, default: [] }
+      status: { type: text, optional: true, default: "", max_length: 16 }
+      dolibarr_status: { type: int, optional: true, default: -1 }
+      close_code: { type: text, optional: true, default: "", max_length: 120 }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para importar faturas. }
+      - id: upserted
+        sql: |
+          select billing_upsert_invoice(:external_ref, :client_id, :client_external_ref, :number, :currency, :total_minor,
+            :subtotal_minor, :tax_minor, :discount_minor, :issued_at, :due_at, :paid_at, :notes,
+            case when :installments::text in ('', '[]') then null else (:installments)::json end,
+            :status, :dolibarr_status::int, :close_code) is not null
+        error: { code: UPSERT_FAILED, message: Não foi possível gravar a fatura. }
+    mutations:
+      - kind: update
+        optional: true
+        table: invoices
+        where: "external_ref = :external_ref and deleted_at is null and created_at = now()"
+        set:
+          external_ref: ":external_ref"
+    rate_limit: 600/min
+
+  - id: upsert_payment_v1
+    description: Contrato v1 para importar ou atualizar pagamento por external_ref.
+    kind: transaction
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+      invoice_id: { type: text, optional: true, default: "" }
+      invoice_external_ref: { type: text, optional: true, default: "", max_length: 200 }
+      amount_minor: { type: bigint, required: true, min: 1 }
+      method: { type: text, optional: true, default: "", max_length: 16 }
+      paid_at: { type: text, optional: true, default: "" }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para importar pagamentos. }
+      - id: upserted
+        sql: |
+          select billing_upsert_payment(:external_ref, :invoice_id, :invoice_external_ref, :amount_minor, :method, :paid_at) is not null
+        error: { code: UPSERT_FAILED, message: Não foi possível gravar o pagamento. }
+    mutations:
+      - kind: update
+        optional: true
+        table: payments
+        where: "external_ref = :external_ref and deleted_at is null and created_at = now()"
+        set:
+          external_ref: ":external_ref"
+    rate_limit: 600/min
+
   - id: bill_receipts
     description: "Abre a conta a pagar de cada recebimento de compra ainda sem conta (a chave é o movimento de estoque, então repetir não duplica). Se o recebimento foi estornado, cancela a conta aberta ou marca a já paga."
     kind: transaction
@@ -2104,6 +2487,32 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:sales]
+
+  - name: upsert_client_v1
+    kind: action
+    visibility: protected
+
+  - name: upsert_invoice_v1
+    kind: action
+    visibility: protected
+
+  - name: upsert_payment_v1
+    kind: action
+    visibility: protected
+
+  - name: external_refs_v1
+    description: Mapa entity/external_ref/id para resolver registros importados.
+    visibility: protected
+    sql: |
+      select 'client' as entity, external_ref, id::text as id from clients where deleted_at is null and external_ref is not null
+      union all
+      select 'invoice', external_ref, id::text from invoices where deleted_at is null and external_ref is not null
+      union all
+      select 'payment', external_ref, id::text from payments where deleted_at is null and external_ref is not null
+    columns:
+      entity: text
+      external_ref: text
+      id: text
 
 schedules:
   - { name: billing_overdue, cron: "15 6 * * *", action: mark_overdue, groups: [finance] }
