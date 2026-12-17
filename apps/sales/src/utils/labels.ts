@@ -18,16 +18,6 @@ export const LINE_STAGE_LABEL: Record<string, string> = {
   entregue: 'Entregue',
 };
 
-export const LINE_STAGE_COLOR: Record<string, string> = {
-  rascunho: 'default',
-  pedido: 'blue',
-  pecas_reservadas: 'cyan',
-  em_montagem: 'gold',
-  em_estoque: 'green',
-  em_expedicao: 'purple',
-  entregue: 'success',
-};
-
 export const LINE_STAGE_ORDER: LineStage[] = [
   'pedido',
   'pecas_reservadas',
@@ -84,19 +74,6 @@ export const PIPELINE_STAGE_TONE: Record<string, Tone> = {
 };
 
 export const ADDRESS_KIND_LABEL: Record<string, string> = { billing: 'Cobrança', shipping: 'Entrega' };
-
-export const CONVERSATION_STATUS_LABEL: Record<string, string> = {
-  open: 'Aberta',
-  pending: 'Aguardando cliente',
-  snoozed: 'Adiada',
-  closed: 'Encerrada',
-};
-
-export const SLA_LABEL: Record<string, { label: string; tone: Tone }> = {
-  ok: { label: 'No prazo', tone: 'success' },
-  warning: { label: 'Prazo perto do fim', tone: 'warning' },
-  breached: { label: 'Prazo estourado', tone: 'danger' },
-};
 
 export const ORDER_STATUS_TONE: Record<string, Tone> = {
   draft: 'neutral',
