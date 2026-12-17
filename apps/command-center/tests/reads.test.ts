@@ -43,6 +43,56 @@ describe('access guards match the exporters', () => {
     const orders = groups(src.slice(src.indexOf('\n  sales_orders:\n')).match(/\n      select: "(.*)"/)![1]!);
     expect([...sales].sort()).toEqual([...orders].sort());
   });
+
+  const stationBlock = () => own.slice(own.indexOf('- id: station_volume'), own.indexOf('- id: missing_pieces_alerts'));
+  const stationGuard = (alias: string) => [...groups(stationBlock().match(new RegExp(`(has_group[^\\n]+) as ${alias}`))![1]!)].sort();
+
+  const stationGuards: [string, () => string[]][] = [
+    ['leads_ok', () => readers('funnel_leads_v1')],
+    ['threads_ok', () => readers('funnel_threads_v1')],
+    ['opps_ok', () => readers('funnel_opportunities_v1')],
+    ['orders_ok', () => readers('orders_v1')],
+    ['invoices_ok', () => readers('funnel_invoiced_v1')],
+    ['production_ok', () => readers('order_progress_v1')],
+    ['shipping_ok', () => readers('order_shipments_v1')],
+    ['req_ok', () => readers('funnel_requirements_v2')],
+    ['res_ok', () => readers('funnel_reservations_v1')],
+    ['items_ok', () => readers('funnel_items_v1')],
+  ];
+
+  it.each(stationGuards)('station_volume guard %s', (alias, expected) => {
+    expect(stationGuard(alias)).toEqual(expected().sort());
+  });
+
+  it.each([['billing', 'orders_ok and g.invoices_ok'], ['production', 'orders_ok and g.production_ok'], ['shipping', 'orders_ok and g.shipping_ok']] as const)(
+    'station %s combines order access with its area',
+    (slug, expr) => {
+      expect(stationBlock()).toContain(`select '${slug}', g.${expr}`);
+    },
+  );
+
+  const alertsBlock = () => own.slice(own.indexOf('- id: missing_pieces_alerts'), own.indexOf('\n    rate_limit', own.indexOf('- id: missing_pieces_alerts')));
+
+  it.each(stationGuards.filter(([alias]) => ['orders_ok', 'production_ok', 'req_ok', 'res_ok', 'items_ok'].includes(alias)))(
+    'missing_pieces_alerts guard %s',
+    (alias, expected) => {
+      expect([...groups(alertsBlock().match(new RegExp(`(has_group[^\\n]+) as ${alias}`))![1]!)].sort()).toEqual(expected().sort());
+    },
+  );
+
+  it('counts a shortage against the full requirement, capped at what is still open', () => {
+    expect(alertsBlock()).toContain('least(r.qty_open, greatest(r.qty_required - coalesce(rv.qty, 0), 0))');
+  });
+
+  it('reads delivered from the order status, not from shipments', () => {
+    expect(stationBlock()).toContain("select 'delivered', g.orders_ok,");
+    expect(stationBlock()).toContain("from orders_v1 where status in ('delivered', 'closed')");
+  });
+
+  it('shows alerts only when every read behind them is allowed', () => {
+    expect(stationBlock()).toContain('(g.orders_ok and g.production_ok and g.req_ok and g.res_ok and g.items_ok) from g');
+    expect(alertsBlock()).toContain('orders_ok and production_ok and req_ok and res_ok and items_ok as alerts_ok');
+  });
 });
 
 describe('stored rules', () => {

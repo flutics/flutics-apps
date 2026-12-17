@@ -4,7 +4,7 @@ import { shotsDir } from '../../../tools/shots';
 
 const dir = shotsDir('command-center');
 const base = 'http://127.0.0.1:5203/';
-const tabs = ['overview', 'orders', 'alerts', 'analytics', 'rules'];
+const tabs = ['overview', 'stations', 'orders', 'alerts', 'analytics', 'rules'];
 
 async function open(page: Page, width: number, height: number, theme: string, tab: string) {
   const errors: string[] = [];
@@ -40,12 +40,14 @@ test('mobile full list', async ({ page }) => {
 });
 
 for (const width of [320, 768, 1024, 1280]) {
-  test(`overview fits ${width}px`, async ({ page }) => {
-    const errors = await open(page, width, 900, 'light', 'overview');
-    expect(await noSideScroll(page)).toBe(true);
-    await page.screenshot({ path: path.join(dir, `width-${width}-overview.png`), fullPage: width >= 768 });
-    expect(errors).toEqual([]);
-  });
+  for (const tab of ['overview', 'stations']) {
+    test(`${tab} fits ${width}px`, async ({ page }) => {
+      const errors = await open(page, width, 900, 'light', tab);
+      expect(await noSideScroll(page)).toBe(true);
+      await page.screenshot({ path: path.join(dir, `width-${width}-${tab}.png`), fullPage: width >= 768 });
+      expect(errors).toEqual([]);
+    });
+  }
 }
 
 test('orbit selection and keyboard', async ({ page }) => {
@@ -65,6 +67,13 @@ test('overview says when the read fails or nothing is readable', async ({ page }
   await page.goto(`${base}?state=locked#/overview`);
   await expect(page.getByText(/Você ainda não está nos grupos/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Atualizar' })).toBeVisible();
+});
+
+test('stations say when the read fails or access is missing', async ({ page }) => {
+  await page.goto(`${base}?state=error#/stations`);
+  await expect(page.getByText('Não foi possível carregar as estações.')).toBeVisible();
+  await page.goto(`${base}?state=locked#/stations`);
+  await expect(page.getByRole('list', { name: 'Estações do funil' }).getByText('Sem acesso')).toHaveCount(8);
 });
 
 test('tabs navigate', async ({ page }) => {
