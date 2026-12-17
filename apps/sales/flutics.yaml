@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.0
+version: 0.11.1
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -5589,14 +5589,34 @@ exports:
   - name: upsert_account_v1
     kind: action
     visibility: protected
+    share_with: [app:import]
 
   - name: upsert_contact_v1
     kind: action
     visibility: protected
+    share_with: [app:import]
 
   - name: upsert_product_v1
     kind: action
     visibility: protected
+    share_with: [app:import]
+
+  - name: sales_external_refs_v1
+    description: Mapa kind/external_ref/id para o app Importação (nome distinto para não colidir no search_path).
+    visibility: protected
+    share_with: [app:import]
+    sql: |
+      select 'account'::text as kind, external_ref, id from accounts where deleted_at is null and external_ref is not null
+      union all
+      select 'contact', external_ref, id from contacts where deleted_at is null and external_ref is not null
+      union all
+      select 'product', external_ref, id from products where deleted_at is null and external_ref is not null
+      union all
+      select kind, external_ref, into_id from merges where deleted_at is null and external_ref is not null
+    columns:
+      kind: text
+      external_ref: text
+      id: uuid
 
   - name: external_refs_v1
     description: Mapeamento kind, external_ref e id para integrações.
