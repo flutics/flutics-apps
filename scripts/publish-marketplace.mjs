@@ -22,27 +22,9 @@ export function manifestField(yaml, key) {
 
 /** @param {string} yaml */
 export function manifestImports(yaml) {
-  const imports = new Set();
-  const inline = yaml.match(/^imports:\s*\[([^\]]*)\]\s*$/m);
-  if (inline) {
-    const inner = inline[1].trim();
-    if (inner) {
-      for (const part of inner.split(',')) {
-        const s = part.trim().replace(/^['"]|['"]$/g, '');
-        if (s) imports.add(s);
-      }
-    }
-    return [...imports];
-  }
-  const blockRe = /^imports:\s*\n((?:[ \t]+-\s+.+\n?)+)/gm;
-  let m;
-  while ((m = blockRe.exec(yaml)) !== null) {
-    for (const line of m[1].split('\n')) {
-      const item = line.match(/^[ \t]+-\s+(.+)$/);
-      if (item) imports.add(item[1].trim());
-    }
-  }
-  return [...imports];
+  // Comments out first, then everything under `imports:` up to the next top-level key (block or flow list).
+  const block = yaml.replace(/(^|\s)#.*$/gm, '$1').match(/^imports:([^\n]*(?:\n(?:[ \t\r\-\]][^\n]*)?)*)/m);
+  return [...new Set(block?.[1].match(/[\w-]+\.[\w-]+/g) ?? [])];
 }
 
 /** @param {string} fluticsYamlPath */

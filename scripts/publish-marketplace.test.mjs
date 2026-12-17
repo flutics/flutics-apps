@@ -380,6 +380,15 @@ describe('manifestImports', () => {
     expect(manifestImports('imports: []\n')).toEqual([]);
     expect(manifestImports('imports: [a.b, c.d]\n')).toEqual(['a.b', 'c.d']);
     expect(manifestImports('imports:\n  - foo.bar\n  - baz.qux\n')).toEqual(['foo.bar', 'baz.qux']);
+    for (const yaml of [
+      'imports:  # shared\n  - a.b\n',
+      'imports:\n  # why\n\n  - a.b\nqueries:\n  q.x: {}\n',
+      'imports:\n- a.b\n',
+      'imports: [\n  a.b,\n]\n',
+      'imports: [a.b] # why\r\n',
+    ]) {
+      expect(manifestImports(yaml)).toEqual(['a.b']);
+    }
   });
 });
 
