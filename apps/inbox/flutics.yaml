@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.9.1
+version: 0.9.2
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -1204,3 +1204,13 @@ exports:
       sales_contact_name: text
       sales_account_name: text
       sales_opportunity_title: text
+
+  - name: funnel_threads_v1
+    description: Conversas abertas ou pendentes para o funil do Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select id, status from conversations where deleted_at is null and status in ('open', 'pending')
+    columns:
+      id: uuid
+      status: text

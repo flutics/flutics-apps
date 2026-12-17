@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.6
+version: 0.7.7
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -2429,6 +2429,15 @@ exports:
       overdue: int
       due_soon: int
       updated_at: timestamp
+
+  - name: funnel_invoiced_v1
+    description: Pedidos com fatura emitida (rascunhos não contam), para o funil do Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select distinct sales_order_id as order_id from invoices where deleted_at is null and status in ('issued', 'partial', 'paid') and sales_order_id is not null
+    columns:
+      order_id: uuid
 
   - name: order_billing_v1
     description: Situação de faturamento por linha de pedido (billed/open/paid) para o app Vendas.

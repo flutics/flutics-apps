@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.8
+version: 0.5.9
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -2728,7 +2728,7 @@ exports:
   - name: items_v1
     description: Itens de estoque para apps consumidores.
     visibility: protected
-    share_with: [app:sales, app:billing]
+    share_with: [app:sales, app:billing, app:command-center]
     sql: |
       select id, sku, name, kind, uom, category, min_qty, reorder_qty, std_cost_minor, active, preferred_supplier_id, updated_at
       from items where deleted_at is null
@@ -2801,7 +2801,7 @@ exports:
   - name: reservations_v1
     description: Reservas ativas exportáveis.
     visibility: protected
-    share_with: [app:sales, app:billing]
+    share_with: [app:sales, app:billing, app:command-center]
     sql: |
       select id, sales_order_id, sales_order_line_id, order_number, item_id, location_id, qty, status, revision, source_key, updated_at
       from reservations where deleted_at is null
