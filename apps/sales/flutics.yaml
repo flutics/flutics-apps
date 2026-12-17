@@ -5606,6 +5606,24 @@ exports:
     share_with: [app:command-center]
     sql: |
       select r.order_id, o.number as order_number, r.order_line_id, r.item_id,
+             round(r.qty_required * greatest(l.qty - coalesce(l.delivered_qty, 0), 0) / nullif(l.qty, 0), 4) as qty_open
+      from order_line_requirements r
+      join sales_orders o on o.id = r.order_id and o.deleted_at is null and o.status not in ('draft', 'cancelled')
+      join sales_order_lines l on l.id = r.order_line_id and l.deleted_at is null and l.cancelled is not true
+      where r.deleted_at is null and l.qty > coalesce(l.delivered_qty, 0)
+    columns:
+      order_id: uuid
+      order_number: text
+      order_line_id: uuid
+      item_id: uuid
+      qty_open: number
+
+  - name: funnel_requirements_v2
+    description: Necessidades de material ainda em aberto por linha de pedido, para o funil do Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select r.order_id, o.number as order_number, r.order_line_id, r.item_id,
              round(r.qty_required * greatest(l.qty - coalesce(l.delivered_qty, 0), 0) / nullif(l.qty, 0), 4) as qty_open, r.qty_required
       from order_line_requirements r
       join sales_orders o on o.id = r.order_id and o.deleted_at is null and o.status not in ('draft', 'cancelled')
