@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.3
+version: 0.7.4
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -687,6 +687,18 @@ tables:
     indexes: [[status], [legal_name]]
     hooks:
       - "create unique index if not exists clients_tax_uq on {schema}.clients (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists clients_legal_name_trgm on {schema}.clients using gin (legal_name %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists clients_trade_name_trgm on {schema}.clients using gin ((coalesce(trade_name, '''')) %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists clients_tax_id_trgm on {schema}.clients using gin ((coalesce(tax_id, '''')) %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.clients: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
@@ -718,6 +730,17 @@ tables:
     indexes: [[client_id, status], [status, issued_at]]
     hooks:
       - "create unique index if not exists invoices_client_ref_uq on {schema}.invoices (client_ref) where client_ref is not null and deleted_at is null"
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists invoices_number_trgm on {schema}.invoices using gin (number %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists invoices_sales_order_number_trgm on {schema}.invoices using gin ((coalesce(sales_order_number, '''')) %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.invoices: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"

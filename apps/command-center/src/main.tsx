@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ConfigProvider, theme } from 'antd';
-import { AlertOutlined, BarChartOutlined, DashboardOutlined, DeploymentUnitOutlined, NodeIndexOutlined, SlidersOutlined } from '@ant-design/icons';
+import { AlertOutlined, BarChartOutlined, DashboardOutlined, NodeIndexOutlined, SlidersOutlined } from '@ant-design/icons';
 import { Link, useAppRoute } from '@flutics/sdk';
 import { Alerts, Analytics } from './Insights';
 import { Rules } from './Rules';
-import { Automations } from './Automations';
 import { Orders } from './Orders';
 import { Overview } from './Overview';
 import { css } from './styles';
@@ -16,7 +15,6 @@ const TABS = [
   { path: '/orders', label: 'Pedidos', short: 'Pedidos', icon: <NodeIndexOutlined /> },
   { path: '/alerts', label: 'Alertas', short: 'Alertas', icon: <AlertOutlined /> },
   { path: '/analytics', label: 'Análises', short: 'Análises', icon: <BarChartOutlined /> },
-  { path: '/automations', label: 'Automações', short: 'Automações', icon: <DeploymentUnitOutlined /> },
   { path: '/rules', label: 'Regras e políticas', short: 'Regras', icon: <SlidersOutlined /> },
 ];
 
@@ -66,7 +64,6 @@ export default function CommandCenterApp() {
           {current === '/orders' && <Orders />}
           {current === '/alerts' && <Alerts />}
           {current === '/analytics' && <Analytics />}
-          {current === '/automations' && <Automations />}
           {current === '/rules' && <Rules />}
         </main>
         {phone && nav}

@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.9.0
+version: 0.9.1
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -446,6 +446,17 @@ tables:
     hooks:
       - "create unique index if not exists participants_channel_external_uq on {schema}.participants (channel_id, external_id) where deleted_at is null"
       - "create unique index if not exists participants_source_key_uq on {schema}.participants (source_key) where source_key is not null and deleted_at is null"
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists participants_display_name_trgm on {schema}.participants using gin (display_name %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists participants_handle_trgm on {schema}.participants using gin (handle %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.participants: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"

@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.5
+version: 0.5.6
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -450,6 +450,17 @@ tables:
       active: { type: boolean, default: true }
     hooks:
       - "create unique index if not exists suppliers_tax_id_uq on {schema}.suppliers (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists suppliers_name_trgm on {schema}.suppliers using gin (name %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists suppliers_trade_name_trgm on {schema}.suppliers using gin ((coalesce(trade_name, '''')) %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.suppliers: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('ops-admin') or has_group('viewer')"
       insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
@@ -515,6 +526,17 @@ tables:
           on conflict (sku) where deleted_at is null do nothing;
           return true;
         end; $ei$;
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists items_name_trgm on {schema}.items using gin (name %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists items_sku_trgm on {schema}.items using gin (sku %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.items: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer') or has_group('production')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
@@ -608,6 +630,16 @@ tables:
         $$;
         drop trigger if exists trg_trg_purchase_draft_status on {schema}.purchase_drafts;
         create trigger trg_trg_purchase_draft_status before update of status on {schema}.purchase_drafts for each row execute function {schema}.trg_purchase_draft_status();
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists purchase_drafts_number_trgm on {schema}.purchase_drafts using gin (number %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.purchase_drafts: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('finance') or has_group('viewer')"
       insert: "has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"

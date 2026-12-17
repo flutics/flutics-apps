@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.10.0
+version: 0.10.1
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -561,6 +561,16 @@ tables:
       status: { type: enum, values: [active, archived], default: active }
     hooks:
       - "create unique index if not exists price_lists_name_uq on {schema}.price_lists (lower(name)) where deleted_at is null"
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists price_lists_name_trgm on {schema}.price_lists using gin (name %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.price_lists: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
@@ -637,6 +647,18 @@ tables:
         create trigger trg_account_exact_dup before insert or update on {schema}.accounts for each row execute function {schema}.trg_account_exact_dup();
       - "update {schema}.settings set sample_at = (select created_at from {schema}.accounts where legal_name = 'Hotel Serra Azul Ltda' and deleted_at is null limit 1) where sample_at is null and demo_mode and deleted_at is null"
       - "create unique index if not exists accounts_tax_uq on {schema}.accounts (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists accounts_legal_name_trgm on {schema}.accounts using gin (legal_name %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists accounts_trade_name_trgm on {schema}.accounts using gin ((coalesce(trade_name, '''')) %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists accounts_tax_id_trgm on {schema}.accounts using gin ((coalesce(tax_id, '''')) %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.accounts: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -690,6 +712,17 @@ tables:
       - "create unique index if not exists contacts_instagram_uq on {schema}.contacts (instagram_handle) where instagram_handle is not null and deleted_at is null"
       - "create unique index if not exists contacts_facebook_uq on {schema}.contacts (facebook_id) where facebook_id is not null and deleted_at is null"
       - "create unique index if not exists contacts_source_key_uq on {schema}.contacts (source_key) where source_key is not null and deleted_at is null"
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists contacts_full_name_trgm on {schema}.contacts using gin (full_name %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists contacts_email_trgm on {schema}.contacts using gin ((coalesce(email, '''')) %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.contacts: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -980,6 +1013,17 @@ tables:
           end loop;
           return true;
         end; $sc$;
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists products_name_trgm on {schema}.products using gin (name %I.gin_trgm_ops)', ns);
+          execute format('create index if not exists products_code_trgm on {schema}.products using gin (code %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.products: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
@@ -1084,6 +1128,16 @@ tables:
         end; $$;
         drop trigger if exists trg_quote_sent on {schema}.quotes;
         create trigger trg_quote_sent after update of status on {schema}.quotes for each row execute function {schema}.trg_quote_sent();
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists quotes_number_trgm on {schema}.quotes using gin (number %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.quotes: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
@@ -1308,6 +1362,16 @@ tables:
           end if;
           return true;
         end; $$;
+      - |
+        do $trgm$
+        declare ns text;
+        begin
+          select n.nspname into ns from pg_extension x join pg_namespace n on n.oid = x.extnamespace where x.extname = 'pg_trgm';
+          if ns is null then return; end if;
+          execute format('create index if not exists sales_orders_number_trgm on {schema}.sales_orders using gin (number %I.gin_trgm_ops)', ns);
+        exception when insufficient_privilege then
+          raise warning 'pg_trgm indexes skipped on {schema}.sales_orders: %', sqlerrm;
+        end $trgm$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')"
       insert: "has_group('sales') or has_group('sales-manager')"
