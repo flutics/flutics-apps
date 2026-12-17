@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.10.2
+version: 0.11.0
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -626,6 +626,7 @@ tables:
       allow_duplicate: { type: boolean, default: false }
       price_list_id: { type: ref, table: price_lists, on_delete: "set null" }
       payment_term_id: { type: ref, table: payment_terms, on_delete: "set null" }
+      external_ref: { type: text, max_length: 200 }
     indexes: [[segment, status], [owner]]
     hooks:
       - |
@@ -647,6 +648,7 @@ tables:
         create trigger trg_account_exact_dup before insert or update on {schema}.accounts for each row execute function {schema}.trg_account_exact_dup();
       - "update {schema}.settings set sample_at = (select created_at from {schema}.accounts where legal_name = 'Hotel Serra Azul Ltda' and deleted_at is null limit 1) where sample_at is null and demo_mode and deleted_at is null"
       - "create unique index if not exists accounts_tax_uq on {schema}.accounts (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
+      - "create unique index if not exists accounts_external_ref_uq on {schema}.accounts (external_ref) where external_ref is not null and deleted_at is null"
       - |
         do $trgm$
         declare ns text;
@@ -691,6 +693,7 @@ tables:
       marketing_opt_in: { type: boolean, default: false }
       source_key: { type: text, max_length: 200 }
       allow_duplicate: { type: boolean, default: false }
+      external_ref: { type: text, max_length: 200 }
     indexes: [[email], [owner]]
     hooks:
       - |
@@ -712,6 +715,7 @@ tables:
       - "create unique index if not exists contacts_instagram_uq on {schema}.contacts (instagram_handle) where instagram_handle is not null and deleted_at is null"
       - "create unique index if not exists contacts_facebook_uq on {schema}.contacts (facebook_id) where facebook_id is not null and deleted_at is null"
       - "create unique index if not exists contacts_source_key_uq on {schema}.contacts (source_key) where source_key is not null and deleted_at is null"
+      - "create unique index if not exists contacts_external_ref_uq on {schema}.contacts (external_ref) where external_ref is not null and deleted_at is null"
       - |
         do $trgm$
         declare ns text;
@@ -910,9 +914,11 @@ tables:
       status: { type: enum, values: [draft, active, discontinued], default: active }
       image_file: { type: text, max_length: 400 }
       category_id: { type: ref, table: product_categories, on_delete: "set null" }
+      external_ref: { type: text, max_length: 200 }
     indexes: [[family, status]]
     hooks:
       - "update {schema}.products set stocked = (inventory_item_id is not null) where stocked is null"
+      - "create unique index if not exists products_external_ref_uq on {schema}.products (external_ref) where external_ref is not null and deleted_at is null"
       - |
         -- Sales prices sit on top of one Inventory item per product. The item owns SKU, name and unit, so this
         -- mirror is refreshed here and by sync_catalog. Rows written by migrations or SQL keep whatever they have;
@@ -2249,6 +2255,7 @@ tables:
             -- Identity from other channels moves over so later Inbox events for the dropped contact find the kept one.
             facebook_id = coalesce(facebook_id, d.facebook_id),
             source_key = coalesce(source_key, d.source_key),
+            external_ref = coalesce(external_ref, d.external_ref),
             marketing_opt_in = marketing_opt_in or d.marketing_opt_in
           where id = p_keep;
           update {schema}.activities set contact_id = p_keep where contact_id = p_drop and deleted_at is null;
@@ -2291,7 +2298,8 @@ tables:
             tax_id_type = case when p_fields ? 'tax_id' then (case when p_fields->>'tax_id' is not distinct from d.tax_id then d.tax_id_type else k.tax_id_type end) else tax_id_type end,
             segment = case when p_fields ? 'segment' and p_fields->>'segment' is not null then p_fields->>'segment' else segment end,
             status = case when p_fields ? 'status' and p_fields->>'status' is not null then p_fields->>'status' else status end,
-            payment_terms = case when p_fields ? 'payment_terms' then p_fields->>'payment_terms' else payment_terms end
+            payment_terms = case when p_fields ? 'payment_terms' then p_fields->>'payment_terms' else payment_terms end,
+            external_ref = coalesce(external_ref, d.external_ref)
           where id = p_keep;
           update {schema}.activities set account_id = p_keep where account_id = p_drop and deleted_at is null;
           update {schema}.opportunities set account_id = p_keep where account_id = p_drop and deleted_at is null;
@@ -2350,6 +2358,195 @@ tables:
           from {schema}.quotes where id = p_quote;
           return true;
         end; $rq$;
+      - |
+        -- External-ref upserts for integrations: match by external_ref or a fallback key, adopt ref on legacy rows.
+        create or replace function {schema}.sales_upsert_account(
+          p_id text, p_external_ref text, p_legal_name text, p_trade_name text, p_tax_id text, p_segment text, p_status text,
+          p_payment_terms text, p_notes text, p_line1 text, p_line2 text, p_city text, p_region text, p_postal_code text, p_country text, p_allow_duplicate text
+        ) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ua$
+        declare v_id uuid; v_ref text := nullif(trim(p_external_ref), ''); v_tax text := nullif(trim(p_tax_id), '');
+          v_type text; v_seg text := nullif(trim(p_segment), ''); v_stat text := nullif(trim(p_status), ''); v_dup boolean := coalesce(p_allow_duplicate, '') = 'true';
+          v_addr uuid; v_has_addr boolean;
+        begin
+          if nullif(trim(p_legal_name), '') is null then return false; end if;
+          if v_ref is null and v_tax is null then return false; end if;
+          if v_seg is not null and v_seg <> all (array['architect','distributor','contractor','retail','end_customer','wholesale','food_service','services','industry','public_sector','other']) then return false; end if;
+          if v_stat is not null and v_stat <> all (array['prospect','active','inactive']) then return false; end if;
+          v_id := null;
+          if v_ref is not null then
+            select a.id into v_id from {schema}.accounts a where a.deleted_at is null and a.external_ref = v_ref limit 1;
+          end if;
+          if v_id is null and v_tax is not null then
+            if length({schema}.sales_digits(v_tax)) >= 11 then
+              select a.id into v_id from {schema}.accounts a where a.deleted_at is null and (v_ref is null or a.external_ref is null)
+                and {schema}.sales_digits(a.tax_id) = {schema}.sales_digits(v_tax) order by a.created_at, a.id limit 1;
+            else
+              select a.id into v_id from {schema}.accounts a where a.deleted_at is null and (v_ref is null or a.external_ref is null) and a.tax_id = v_tax order by a.created_at, a.id limit 1;
+            end if;
+          end if;
+          if v_id is not null then
+            perform 1 from {schema}.accounts where id = v_id for update;
+            if v_ref is not null and exists (select 1 from {schema}.accounts a where a.id = v_id and a.external_ref is not null and a.external_ref <> v_ref) then return false; end if;
+            v_type := null;
+            if v_tax is not null then v_type := case length({schema}.sales_digits(v_tax)) when 14 then 'cnpj' when 11 then 'cpf' end; end if;
+            update {schema}.accounts set
+              legal_name = trim(p_legal_name),
+              trade_name = coalesce(nullif(trim(p_trade_name), ''), trade_name),
+              tax_id = coalesce(v_tax, tax_id),
+              tax_id_type = coalesce(v_type, tax_id_type),
+              segment = coalesce(v_seg, segment),
+              status = coalesce(v_stat, status),
+              payment_terms = coalesce(nullif(trim(p_payment_terms), ''), payment_terms),
+              notes = coalesce(nullif(trim(p_notes), ''), notes),
+              external_ref = coalesce(external_ref, v_ref),
+              allow_duplicate = v_dup
+            where id = v_id;
+          else
+            v_type := 'none';
+            if v_tax is not null then v_type := coalesce(case length({schema}.sales_digits(v_tax)) when 14 then 'cnpj' when 11 then 'cpf' end, 'other'); end if;
+              insert into {schema}.accounts (id, legal_name, trade_name, tax_id, tax_id_type, segment, status, payment_terms, notes, external_ref, allow_duplicate, owner)
+              values (
+                coalesce(nullif(trim(p_id), '')::uuid, gen_random_uuid()),
+                trim(p_legal_name), nullif(trim(p_trade_name), ''), v_tax, v_type,
+                coalesce(v_seg, 'other'), coalesce(v_stat, 'prospect'),
+                nullif(trim(p_payment_terms), ''), nullif(trim(p_notes), ''), v_ref, v_dup, flutics_rt.current_user_id()
+              ) returning id into v_id;
+
+          end if;
+          v_has_addr := coalesce(nullif(trim(p_line1), ''), nullif(trim(p_line2), ''), nullif(trim(p_city), ''), nullif(trim(p_region), ''), nullif(trim(p_postal_code), '')) is not null;
+          if v_has_addr then
+            select a.id into v_addr from {schema}.addresses a where a.account_id = v_id and a.is_default and a.deleted_at is null order by a.id limit 1;
+            if v_addr is not null then
+              update {schema}.addresses set
+                line1 = coalesce(nullif(trim(p_line1), ''), line1),
+                line2 = coalesce(nullif(trim(p_line2), ''), line2),
+                city = coalesce(nullif(trim(p_city), ''), city),
+                region = coalesce(nullif(trim(p_region), ''), region),
+                postal_code = coalesce(nullif(trim(p_postal_code), ''), postal_code),
+                country = coalesce(nullif(trim(p_country), ''), country)
+              where id = v_addr;
+            else
+              insert into {schema}.addresses (account_id, kind, line1, line2, city, region, postal_code, country, is_default)
+              values (v_id, 'shipping', nullif(trim(p_line1), ''), nullif(trim(p_line2), ''), nullif(trim(p_city), ''), nullif(trim(p_region), ''), nullif(trim(p_postal_code), ''), coalesce(nullif(trim(p_country), ''), 'BR'), true);
+            end if;
+          end if;
+          return true;
+        end; $ua$;
+        create or replace function {schema}.sales_upsert_contact(
+          p_id text, p_external_ref text, p_full_name text, p_email text, p_phone text, p_whatsapp text, p_job_title text,
+          p_account_id text, p_account_external_ref text, p_role text, p_allow_duplicate text
+        ) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $uc$
+        declare v_id uuid; v_ref text := nullif(trim(p_external_ref), ''); v_email text := nullif(trim(p_email), '');
+          v_acc uuid; v_role text; v_dup boolean := coalesce(p_allow_duplicate, '') = 'true';
+        begin
+          if nullif(trim(p_full_name), '') is null then return false; end if;
+          if v_ref is null and v_email is null then return false; end if;
+          if nullif(trim(p_role), '') is not null and trim(p_role) <> all (array['buyer','architect','finance','site','other']) then return false; end if;
+          v_id := null;
+          if v_ref is not null then
+            select c.id into v_id from {schema}.contacts c where c.deleted_at is null and c.external_ref = v_ref limit 1;
+          end if;
+          if v_id is null and v_email is not null then
+            select c.id into v_id from {schema}.contacts c where c.deleted_at is null and (v_ref is null or c.external_ref is null)
+              and lower(trim(c.email)) = lower(v_email) order by c.created_at, c.id limit 1;
+          end if;
+          if v_id is not null then
+            perform 1 from {schema}.contacts where id = v_id for update;
+            if v_ref is not null and exists (select 1 from {schema}.contacts c where c.id = v_id and c.external_ref is not null and c.external_ref <> v_ref) then return false; end if;
+            update {schema}.contacts set
+              full_name = trim(p_full_name),
+              email = coalesce(v_email, email),
+              phone = coalesce(nullif(trim(p_phone), ''), phone),
+              whatsapp = coalesce(nullif(trim(p_whatsapp), ''), whatsapp),
+              job_title = coalesce(nullif(trim(p_job_title), ''), job_title),
+              external_ref = coalesce(external_ref, v_ref),
+              allow_duplicate = v_dup
+            where id = v_id;
+          else
+              insert into {schema}.contacts (id, full_name, email, phone, whatsapp, job_title, external_ref, allow_duplicate, owner)
+              values (
+                coalesce(nullif(trim(p_id), '')::uuid, gen_random_uuid()),
+                trim(p_full_name), v_email, nullif(trim(p_phone), ''), nullif(trim(p_whatsapp), ''), nullif(trim(p_job_title), ''),
+                v_ref, v_dup, flutics_rt.current_user_id()
+              ) returning id into v_id;
+
+          end if;
+          v_acc := null;
+          if nullif(trim(p_account_id), '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+            v_acc := trim(p_account_id)::uuid;
+          elsif nullif(trim(p_account_external_ref), '') is not null then
+            select a.id into v_acc from {schema}.accounts a where a.deleted_at is null and a.external_ref = trim(p_account_external_ref) limit 1;
+          end if;
+          v_acc := (select a.id from {schema}.accounts a where a.id = v_acc and a.deleted_at is null);
+          if coalesce(nullif(trim(p_account_id), ''), nullif(trim(p_account_external_ref), '')) is not null and v_acc is null then return false; end if;
+          if v_acc is not null then
+            v_role := coalesce(nullif(trim(p_role), ''), 'other');
+            if not exists (select 1 from {schema}.account_contacts where account_id = v_acc and contact_id = v_id and deleted_at is null) then
+              insert into {schema}.account_contacts (account_id, contact_id, role, is_primary)
+              values (v_acc, v_id, v_role, not exists (select 1 from {schema}.account_contacts where account_id = v_acc and is_primary and deleted_at is null));
+            end if;
+          end if;
+          return true;
+        end; $uc$;
+        create or replace function {schema}.sales_upsert_product(
+          p_id text, p_external_ref text, p_sku text, p_name text, p_family text, p_list_price_minor text, p_currency text, p_status text, p_uom text, p_inventory_item_id text
+        ) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $up$
+        declare v_id uuid; v_ref text := nullif(trim(p_external_ref), ''); v_sku text := nullif(trim(p_sku), '');
+          v_item uuid := nullif(trim(p_inventory_item_id), '')::uuid; v_price bigint; v_linked uuid;
+          v_stat text := nullif(trim(p_status), ''); v_old_item uuid;
+        begin
+          if v_sku is null or nullif(trim(p_name), '') is null then return false; end if;
+          if v_stat is not null and v_stat <> all (array['draft','active','discontinued']) then return false; end if;
+          if nullif(trim(p_list_price_minor), '') is not null and nullif(trim(p_list_price_minor), '') !~ '^[0-9]+$' then return false; end if;
+          v_id := null;
+          if v_ref is not null then
+            select p.id into v_id from {schema}.products p where p.deleted_at is null and p.external_ref = v_ref limit 1;
+          end if;
+          if v_id is null then
+            select p.id into v_id from {schema}.products p where p.deleted_at is null and (v_ref is null or p.external_ref is null) and p.code = v_sku order by p.id limit 1;
+          end if;
+          select inventory_item_id into v_old_item from {schema}.products where id = v_id;
+          v_item := coalesce(v_old_item, v_item);
+          if v_item is not null and exists (select 1 from {schema}.products p where p.deleted_at is null and p.inventory_item_id = v_item and p.id is distinct from v_id) then return false; end if;
+          if v_id is not null then
+            perform 1 from {schema}.products where id = v_id for update;
+            if v_ref is not null and exists (select 1 from {schema}.products p where p.id = v_id and p.external_ref is not null and p.external_ref <> v_ref) then return false; end if;
+            if nullif(trim(p_list_price_minor), '') is not null then v_price := trim(p_list_price_minor)::bigint; else v_price := null; end if;
+            if v_old_item is not null then
+              update {schema}.products set
+                family = coalesce(nullif(trim(p_family), ''), family),
+                list_price_minor = coalesce(v_price, list_price_minor),
+                currency = coalesce(nullif(trim(p_currency), ''), currency),
+                status = coalesce(v_stat, status),
+                external_ref = coalesce(external_ref, v_ref)
+              where id = v_id;
+            else
+              update {schema}.products set
+                code = v_sku,
+                name = trim(p_name),
+                family = coalesce(nullif(trim(p_family), ''), family),
+                list_price_minor = coalesce(v_price, list_price_minor),
+                currency = coalesce(nullif(trim(p_currency), ''), currency),
+                status = coalesce(v_stat, status),
+                uom = coalesce(nullif(trim(p_uom), ''), uom),
+                external_ref = coalesce(external_ref, v_ref),
+                inventory_item_id = coalesce(v_item, inventory_item_id)
+              where id = v_id;
+            end if;
+          else
+            if v_item is null then return false; end if;
+            if nullif(trim(p_list_price_minor), '') is not null then v_price := trim(p_list_price_minor)::bigint; else v_price := 0; end if;
+              insert into {schema}.products (id, code, name, family, list_price_minor, currency, status, uom, inventory_item_id, external_ref)
+              values (
+                coalesce(nullif(trim(p_id), '')::uuid, gen_random_uuid()),
+                v_sku, trim(p_name), nullif(trim(p_family), ''), v_price,
+                coalesce(nullif(trim(p_currency), ''), 'BRL'), coalesce(v_stat, 'active'), coalesce(nullif(trim(p_uom), ''), 'un'),
+                v_item, v_ref
+              ) returning id into v_id;
+
+          end if;
+          return true;
+        end; $up$;
       # Last hook of the last table, so every table, index and function exists when the demo seed runs.
       - "select {schema}.sales_seed_if_empty()"
     rls:
@@ -2909,6 +3106,20 @@ queries:
     args:
       product_id: { type: uuid, required: true, description: Id do produto. }
     rate_limit: 120/min
+
+  - id: external_ref_lookup
+    description: Id local de um registro importado, pela chave externa.
+    sql: |
+      select kind, external_ref, id from (
+        select 'account'::text as kind, external_ref, id from accounts where deleted_at is null
+        union all select 'contact', external_ref, id from contacts where deleted_at is null
+        union all select 'product', external_ref, id from products where deleted_at is null
+      ) r
+      where external_ref = :external_ref
+      order by kind, id
+    args:
+      external_ref: { type: text, required: true, max_length: 200, description: Chave externa. }
+    rate_limit: 600/min
 
   - id: accounts_list
     description: Lista empresas e contas comerciais.
@@ -4814,6 +5025,88 @@ actions:
         error: { code: IMPORT_FAILED, message: "Arquivo inválido. Envie de 1 a 1000 linhas." }
     rate_limit: 10/min
 
+  - id: upsert_account_v1
+    description: Cria ou atualiza empresa por external_ref ou documento (contrato v1 para integrações).
+    kind: transaction
+    require: sales
+    args:
+      id: { type: text, optional: true, default: "", description: "UUID usado só na criação; vazio gera um novo id." }
+      external_ref: { type: text, optional: true, default: "", max_length: 200, description: Chave externa. }
+      legal_name: { type: text, required: true, max_length: 240, description: Razão social ou nome. }
+      trade_name: { type: text, optional: true, default: "", max_length: 240, description: Nome fantasia. }
+      tax_id: { type: text, optional: true, default: "", max_length: 32, description: Documento fiscal (fallback de chave). }
+      segment: { type: text, optional: true, default: "", max_length: 32, description: Segmento; vazio mantém o atual. }
+      status: { type: text, optional: true, default: "", max_length: 16, description: "Status: prospect, active ou inactive; vazio mantém." }
+      payment_terms: { type: text, optional: true, default: "", max_length: 120, description: Condições de pagamento. }
+      notes: { type: text, optional: true, default: "", max_length: 4000, description: Observações. }
+      line1: { type: text, optional: true, default: "", max_length: 240, description: Logradouro do endereço padrão. }
+      line2: { type: text, optional: true, default: "", max_length: 240, description: Complemento. }
+      city: { type: text, optional: true, default: "", max_length: 120, description: Cidade. }
+      region: { type: text, optional: true, default: "", max_length: 64, description: Estado. }
+      postal_code: { type: text, optional: true, default: "", max_length: 16, description: CEP. }
+      country: { type: text, optional: true, default: "", max_length: 2, description: País. }
+      allow_duplicate: { type: text, optional: true, default: "", max_length: 8, description: "true permite criar com nome/documento já existente." }
+    assertions:
+      - id: upserted
+        sql: |
+          select sales_upsert_account(:id, :external_ref, :legal_name, :trade_name, :tax_id, :segment, :status, :payment_terms, :notes,
+            :line1, :line2, :city, :region, :postal_code, :country, :allow_duplicate)
+        error: { code: UPSERT_FAILED, message: "Informe external_ref ou documento, e confira segmento/status." }
+    rate_limit: 600/min
+
+  - id: upsert_contact_v1
+    description: Cria ou atualiza contato por external_ref ou e-mail (contrato v1 para integrações).
+    kind: transaction
+    require: sales
+    args:
+      id: { type: text, optional: true, default: "", description: "UUID usado só na criação." }
+      external_ref: { type: text, optional: true, default: "", max_length: 200, description: Chave externa. }
+      full_name: { type: text, required: true, max_length: 200, description: Nome completo. }
+      email: { type: text, optional: true, default: "", max_length: 320, description: E-mail (fallback de chave). }
+      phone: { type: text, optional: true, default: "", max_length: 40, description: Telefone. }
+      whatsapp: { type: text, optional: true, default: "", max_length: 40, description: WhatsApp. }
+      job_title: { type: text, optional: true, default: "", max_length: 120, description: Cargo. }
+      account_id: { type: text, optional: true, default: "", max_length: 36, description: Empresa existente. }
+      account_external_ref: { type: text, optional: true, default: "", max_length: 200, description: Empresa por external_ref. }
+      role: { type: text, optional: true, default: "", max_length: 16, description: Papel na empresa. }
+      allow_duplicate: { type: text, optional: true, default: "", max_length: 8, description: "true permite criar com e-mail já existente." }
+    assertions:
+      - id: upserted
+        sql: |
+          select sales_upsert_contact(:id, :external_ref, :full_name, :email, :phone, :whatsapp, :job_title,
+            :account_id, :account_external_ref, :role, :allow_duplicate)
+        error: { code: UPSERT_FAILED, message: "Informe external_ref ou e-mail; confira a empresa informada." }
+    rate_limit: 600/min
+
+  - id: upsert_product_v1
+    description: Cria ou atualiza produto por external_ref ou SKU (contrato v1 para integrações).
+    kind: transaction
+    require: sales-manager
+    args:
+      id: { type: text, optional: true, default: "", description: "UUID usado só na criação." }
+      external_ref: { type: text, optional: true, default: "", max_length: 200, description: Chave externa. }
+      sku: { type: text, required: true, max_length: 64, description: Código do produto (SKU). }
+      name: { type: text, required: true, max_length: 240, description: Nome. }
+      family: { type: text, optional: true, default: "", max_length: 64, description: Família. }
+      list_price_minor: { type: text, optional: true, default: "", description: "Preço de lista em centavos; vazio mantém ou zero na criação." }
+      currency: { type: text, optional: true, default: "", max_length: 3, description: Moeda. }
+      status: { type: text, optional: true, default: "", max_length: 16, description: "Status: draft, active ou discontinued." }
+      uom: { type: text, optional: true, default: "", max_length: 16, description: Unidade. }
+      inventory_item_id: { type: text, optional: true, default: "", max_length: 36, description: "Item do Estoque; vazio resolve pelo SKU em items_v1." }
+    assertions:
+      - id: upserted
+        sql: |
+          select sales_upsert_product(:id, :external_ref, :sku, :name, :family, :list_price_minor, :currency, :status, :uom,
+            coalesce(
+              (select i.id::text from items_v1 i where i.id::text = :inventory_item_id),
+              (select i.id::text from items_v1 i where i.sku = :sku order by i.id limit 1),
+              (select i.id::text from items_v1 i where lower(i.sku) = lower(:sku)
+                 and (select count(*) from items_v1 x where lower(x.sku) = lower(:sku)) = 1 order by i.id limit 1),
+              ''
+            ))
+        error: { code: UPSERT_FAILED, message: "Informe external_ref ou SKU; vincule um item do Estoque." }
+    rate_limit: 600/min
+
   - id: merge_contacts
     description: "Mescla dois contatos: o principal fica com os valores escolhidos, o outro é arquivado e seus vínculos passam para o principal."
     kind: transaction
@@ -5282,6 +5575,32 @@ exports:
   - name: create_contact_v1
     kind: action
     visibility: protected
+
+  - name: upsert_account_v1
+    kind: action
+    visibility: protected
+
+  - name: upsert_contact_v1
+    kind: action
+    visibility: protected
+
+  - name: upsert_product_v1
+    kind: action
+    visibility: protected
+
+  - name: external_refs_v1
+    description: Mapeamento kind, external_ref e id para integrações.
+    visibility: protected
+    sql: |
+      select 'account'::text as kind, external_ref, id from accounts where deleted_at is null and external_ref is not null
+      union all
+      select 'contact', external_ref, id from contacts where deleted_at is null and external_ref is not null
+      union all
+      select 'product', external_ref, id from products where deleted_at is null and external_ref is not null
+    columns:
+      kind: text
+      external_ref: text
+      id: uuid
 
   - name: create_opportunity_v1
     kind: action
