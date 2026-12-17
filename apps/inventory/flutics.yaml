@@ -2728,7 +2728,7 @@ exports:
   - name: items_v1
     description: Itens de estoque para apps consumidores.
     visibility: protected
-    share_with: [app:sales, app:billing, app:command-center]
+    share_with: [app:sales, app:billing]
     sql: |
       select id, sku, name, kind, uom, category, min_qty, reorder_qty, std_cost_minor, active, preferred_supplier_id, updated_at
       from items where deleted_at is null
@@ -2801,7 +2801,7 @@ exports:
   - name: reservations_v1
     description: Reservas ativas exportáveis.
     visibility: protected
-    share_with: [app:sales, app:billing, app:command-center]
+    share_with: [app:sales, app:billing]
     sql: |
       select id, sales_order_id, sales_order_line_id, order_number, item_id, location_id, qty, status, revision, source_key, updated_at
       from reservations where deleted_at is null
@@ -2871,6 +2871,29 @@ exports:
       shipped_qty: number
       shipped_at: timestamp
       updated_at: timestamp
+
+  - name: funnel_items_v1
+    description: Código e nome dos itens, para os alertas de falta do Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select id, sku, name, uom from items where deleted_at is null
+    columns:
+      id: uuid
+      sku: text
+      name: text
+      uom: text
+
+  - name: funnel_reservations_v1
+    description: Quantidades reservadas ou consumidas por linha de pedido, para o Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select sales_order_line_id, item_id, qty from reservations where deleted_at is null and status in ('active', 'consumed')
+    columns:
+      sales_order_line_id: uuid
+      item_id: uuid
+      qty: number
 
   - name: reserve_for_order_v1
     kind: action

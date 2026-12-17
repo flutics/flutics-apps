@@ -5560,7 +5560,6 @@ exports:
   - name: opportunities_v1
     description: Oportunidades do pipeline.
     visibility: protected
-    share_with: [app:command-center]
     sql: |
       select id, title, account_id, contact_id, stage, value_minor, currency, expected_close, probability, source, owner, stage_changed_at, updated_at
       from opportunities where deleted_at is null
@@ -5590,6 +5589,17 @@ exports:
       status: text
       est_value_minor: bigint
 
+  - name: funnel_opportunities_v1
+    description: Estágio e valor das oportunidades, para o funil do Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select id, stage, value_minor from opportunities where deleted_at is null
+    columns:
+      id: uuid
+      stage: text
+      value_minor: bigint
+
   - name: funnel_requirements_v1
     description: Necessidades de material ainda em aberto por linha de pedido, para o funil do Centro de comando.
     visibility: protected
@@ -5600,7 +5610,7 @@ exports:
       from order_line_requirements r
       join sales_orders o on o.id = r.order_id and o.deleted_at is null and o.status not in ('draft', 'cancelled')
       join sales_order_lines l on l.id = r.order_line_id and l.deleted_at is null and l.cancelled is not true
-      where r.deleted_at is null
+      where r.deleted_at is null and l.qty > coalesce(l.delivered_qty, 0)
     columns:
       order_id: uuid
       order_number: text
