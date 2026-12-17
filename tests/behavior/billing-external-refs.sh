@@ -58,6 +58,13 @@ PW=$(ref pay-writeoff)
 act billing upsert_payment_v1 "{\"external_ref\":\"$PW\",\"invoice_external_ref\":\"$INVW\",\"amount_minor\":50000,\"method\":\"transfer\",\"paid_at\":\"2020-01-15T12:00:00Z\"}" >/dev/null
 expect "write-off stays paid after payment import" "$(st_inv "$INVW")" "paid"
 expect "write-off still no open installments" "$(open_i)" "0"
+wid=$(ids "$INVW")
+o=$(act billing record_payment "{\"invoice_id\":\"$wid\",\"amount_minor\":30000}" 2>&1)
+expect "write-off refuses manual payment" "$([[ $o == *PAYMENT_FAILED* || $o == *pagamento* ]] && echo refused)" "refused"
+o=$(act billing issue_credit_note "{\"invoice_id\":\"$wid\",\"amount_minor\":30000,\"reason\":\"x\"}" 2>&1)
+expect "write-off refuses credit note" "$([[ $o == *CREDIT_FAILED* || $o == *crédito* ]] && echo refused)" "refused"
+act billing upsert_invoice_v1 "{\"external_ref\":\"$INVW\",\"client_external_ref\":\"$CL\",\"total_minor\":80000,\"dolibarr_status\":2,\"close_code\":\"BANK\"}" >/dev/null
+expect "write-off note not duplicated" "$(qry billing invoice_detail "{\"invoice_id\":\"$wid\"}" | jq -r '.notes' | grep -c close_code)" "1"
 
 INVAB=$(ref inv-abandon)
 act billing upsert_invoice_v1 "{\"external_ref\":\"$INVAB\",\"client_external_ref\":\"$CL\",\"total_minor\":10000,\"dolibarr_status\":3}" >/dev/null

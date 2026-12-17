@@ -330,12 +330,12 @@ tables:
         declare v_pay uuid; v_inv record;
         begin
           -- The row lock serialises concurrent payments, so the balance check below holds.
-          select total_minor, status into v_inv from {schema}.invoices where id = p_invoice_id and deleted_at is null for update;
+          select total_minor, status, closed_at into v_inv from {schema}.invoices where id = p_invoice_id and deleted_at is null for update;
           if p_client_ref is not null then
             select id into v_pay from {schema}.payments where client_ref = p_client_ref and deleted_at is null limit 1;
             if v_pay is not null then return v_pay; end if;
           end if;
-          if v_inv.status is null or v_inv.status in ('draft', 'void') then
+          if v_inv.status is null or v_inv.status in ('draft', 'void') or v_inv.closed_at is not null then
             raise exception 'Esta fatura não aceita pagamentos.';
           end if;
           if p_amount_minor <= 0 or p_amount_minor > v_inv.total_minor - {schema}.billing_net_paid(p_invoice_id) then
@@ -746,6 +746,7 @@ tables:
               update {schema}.clients set external_ref = p_external_ref,
                 legal_name = coalesce(nullif(legal_name, ''), p_legal_name),
                 trade_name = coalesce(nullif(trade_name, ''), nullif(p_trade_name, '')),
+                tax_id_type = case when coalesce(tax_id, '') = '' and p_tax_id <> '' then coalesce(nullif(p_tax_id_type, ''), tax_id_type) else tax_id_type end,
                 tax_id = coalesce(nullif(tax_id, ''), nullif(p_tax_id, '')),
                 country = coalesce(nullif(country, ''), nullif(p_country, ''), country),
                 currency = coalesce(nullif(currency, ''), nullif(p_currency, ''), currency),
@@ -870,7 +871,7 @@ tables:
           if v_client is null then
             select id into v_client from {schema}.clients where external_ref = nullif(p_client_external_ref, '') and deleted_at is null;
           end if;
-          if v_client is null then raise exception 'Cliente não encontrado (informe client_id ou client_external_ref).'; end if;
+          if not exists (select 1 from {schema}.clients where id = v_client and deleted_at is null) then raise exception 'Cliente não encontrado (informe client_id ou client_external_ref).'; end if;
           if nullif(p_status, '') is not null and p_dolibarr_status >= 0 then
             raise exception 'Informe status ou dolibarr_status, não ambos.';
           end if;
@@ -922,7 +923,7 @@ tables:
               total_minor = p_total_minor,
               issued_at = coalesce(v_issued, issued_at),
               due_at = coalesce(v_due, due_at),
-              notes = left(concat_ws(E'\n', coalesce(nullif(p_notes, ''), notes), v_note), 4000),
+              notes = left(concat_ws(E'\n', coalesce(nullif(p_notes, ''), notes), case when position(v_note in coalesce(nullif(p_notes, ''), notes, '')) > 0 then null else v_note end), 4000),
               status = v_target,
               closed_at = case when v_target = 'paid' then coalesce(closed_at, v_closed) when v_target in ('draft', 'void') or v_reopen then null else closed_at end,
               voided_at = case when v_target = 'void' then coalesce(voided_at, now()) end,
@@ -1127,13 +1128,16 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $icn$
         declare v_inv record; v_id uuid; v_credited bigint;
         begin
-          select total_minor, status into v_inv from {schema}.invoices where id = p_invoice_id and deleted_at is null for update;
+          select total_minor, status, closed_at into v_inv from {schema}.invoices where id = p_invoice_id and deleted_at is null for update;
           if p_client_ref is not null then
             select id into v_id from {schema}.credit_notes where client_ref = p_client_ref and deleted_at is null limit 1;
             if v_id is not null then return v_id; end if;
           end if;
           if v_inv.status is null or v_inv.status not in ('issued', 'partial', 'paid') then
             raise exception 'Esta fatura não aceita notas de crédito.';
+          end if;
+          if v_inv.closed_at is not null and {schema}.billing_net_paid(p_invoice_id) < v_inv.total_minor then
+            raise exception 'Fatura baixada não aceita notas de crédito.';
           end if;
           if coalesce(trim(p_reason), '') = '' then raise exception 'Informe o motivo da nota de crédito.'; end if;
           select coalesce(sum(amount_minor), 0) into v_credited from {schema}.credit_notes where invoice_id = p_invoice_id and status = 'issued' and deleted_at is null;
@@ -1697,7 +1701,7 @@ queries:
     description: Faturas que aceitam nota de crédito, com pago, creditado e saldo.
     sql: |
       select i.id, i.number, i.status, i.total_minor, coalesce(c.trade_name, c.legal_name) as client_name,
-             billing_net_paid(i.id) as settled_minor,
+             case when i.closed_at is not null then greatest(i.total_minor, billing_net_paid(i.id)) else billing_net_paid(i.id) end as settled_minor,
              (select coalesce(sum(x.amount_minor), 0) from credit_notes x where x.invoice_id = i.id and x.status = 'issued' and x.deleted_at is null)::bigint as credited_minor
       from invoices i join clients c on c.id = i.client_id and c.deleted_at is null
       where i.deleted_at is null and i.status in ('issued', 'partial', 'paid')
@@ -1712,7 +1716,7 @@ queries:
     sql: |
       select n.id, n.number, n.status, n.reason, n.amount_minor, n.issued_on, n.invoice_id,
              i.number as invoice_number, i.total_minor, coalesce(c.trade_name, c.legal_name) as client_name,
-             billing_net_paid(i.id) as settled_minor
+             case when i.closed_at is not null then greatest(i.total_minor, billing_net_paid(i.id)) else billing_net_paid(i.id) end as settled_minor
       from credit_notes n
       join invoices i on i.id = n.invoice_id
       join clients c on c.id = i.client_id
