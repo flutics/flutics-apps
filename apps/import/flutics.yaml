@@ -1,0 +1,103 @@
+manifest: 1
+name: Importação
+slug: import
+version: 0.1.0
+description: Importa exportações CSV do Dolibarr para Vendas e Faturamento.
+category: Platform
+color: "#475569"
+toolchain: "2026.10"
+owners: [group:ops-admin]
+agent: all
+
+imports:
+  - sales.upsert_account_v1
+  - sales.upsert_contact_v1
+  - sales.upsert_product_v1
+  - sales.sales_external_refs_v1
+  - billing.upsert_client_v1
+  - billing.upsert_invoice_v1
+  - billing.upsert_payment_v1
+  - billing.billing_external_refs_v1
+  - inventory.ensure_item_v1
+
+tables:
+  import_runs:
+    columns:
+      source: { type: text, required: true, max_length: 64 }
+      status: { type: text, required: true, max_length: 16 }
+      summary_json: { type: json, required: true }
+      errors_json: { type: json, required: true }
+    indexes: [[source, status]]
+    rls:
+      select: "has_group('ops-admin')"
+      insert: "has_group('ops-admin')"
+      update: "has_group('ops-admin')"
+      delete: "false"
+
+queries:
+  - id: import_runs_recent
+    description: Histórico recente de importações.
+    sql: |
+      select id, source, status, summary_json, errors_json, created_at
+      from import_runs where deleted_at is null
+      order by created_at desc, id desc
+      limit coalesce(:limit, 20) offset coalesce(:offset, 0)
+    args:
+      limit: { type: int, optional: true, default: 20, min: 1, max: 100 }
+      offset: { type: int, optional: true, default: 0, min: 0 }
+    rate_limit: 60/min
+
+  - id: sales_refs_page
+    description: Página do mapa de external_ref de Vendas.
+    sql: |
+      select kind, external_ref, id::text as id from sales_external_refs_v1
+      order by external_ref, kind, id
+      limit coalesce(:limit, 500) offset coalesce(:offset, 0)
+    args:
+      limit: { type: int, optional: true, default: 500, min: 1, max: 500 }
+      offset: { type: int, optional: true, default: 0, min: 0 }
+    rate_limit: 120/min
+
+  - id: sales_ref_lookup
+    description: Registros de Vendas por external_ref.
+    sql: |
+      select kind, external_ref, id::text as id from sales_external_refs_v1
+      where external_ref = :external_ref
+      order by kind, id
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+    rate_limit: 600/min
+
+  - id: billing_ref_lookup
+    description: Registros de Faturamento por external_ref.
+    sql: |
+      select entity, external_ref, id from billing_external_refs_v1
+      where external_ref = :external_ref
+      order by entity, id
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+    rate_limit: 600/min
+
+  - id: billing_refs_page
+    description: Página do mapa de external_ref de Faturamento.
+    sql: |
+      select entity, external_ref, id from billing_external_refs_v1
+      order by external_ref, entity, id
+      limit coalesce(:limit, 500) offset coalesce(:offset, 0)
+    args:
+      limit: { type: int, optional: true, default: 500, min: 1, max: 500 }
+      offset: { type: int, optional: true, default: 0, min: 0 }
+    rate_limit: 120/min
+
+actions:
+  - id: record_import_run
+    description: Grava o resumo de uma importação concluída.
+    kind: insert_data
+    require: ops-admin
+    table: import_runs
+    args:
+      source: { description: Origem (ex. dolibarr). }
+      status: { description: completed ou failed. }
+      summary_json: { description: Resumo em JSON. }
+      errors_json: { description: Erros em JSON. }
+    rate_limit: 60/min
