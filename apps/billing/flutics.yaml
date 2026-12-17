@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.5
+version: 0.7.6
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -2495,18 +2495,36 @@ exports:
   - name: upsert_client_v1
     kind: action
     visibility: protected
+    share_with: [app:import]
 
   - name: upsert_invoice_v1
     kind: action
     visibility: protected
+    share_with: [app:import]
 
   - name: upsert_payment_v1
     kind: action
     visibility: protected
+    share_with: [app:import]
 
   - name: external_refs_v1
     description: Mapa entity/external_ref/id para resolver registros importados.
     visibility: protected
+    sql: |
+      select 'client' as entity, external_ref, id::text as id from clients where deleted_at is null and external_ref is not null
+      union all
+      select 'invoice', external_ref, id::text from invoices where deleted_at is null and external_ref is not null
+      union all
+      select 'payment', external_ref, id::text from payments where deleted_at is null and external_ref is not null
+    columns:
+      entity: text
+      external_ref: text
+      id: text
+
+  - name: billing_external_refs_v1
+    description: Mesmo mapa que external_refs_v1 (nome distinto para o app Importação).
+    visibility: protected
+    share_with: [app:import]
     sql: |
       select 'client' as entity, external_ref, id::text as id from clients where deleted_at is null and external_ref is not null
       union all
