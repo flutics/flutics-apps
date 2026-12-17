@@ -57,12 +57,6 @@ export const ALERT_SEVERITY: Record<string, { label: string; tone: Tone }> = {
   low_stock: { label: 'Abaixo do mínimo', tone: 'warning' },
 };
 
-export const ALERT_STATUS: Record<string, string> = {
-  open: 'Aberto',
-  acknowledged: 'Reconhecido',
-  resolved: 'Resolvido',
-};
-
 export const ALERT_EVENT_KIND: Record<string, { label: string; tone: Tone }> = {
   opened: { label: 'Alerta aberto', tone: 'warning' },
   retriggered: { label: 'Disparado novamente', tone: 'warning' },
