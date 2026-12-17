@@ -5,6 +5,8 @@ import {
   emptyRefBundle,
   errorsToCsv,
   mapInvoiceStatus,
+  mapPayMethod,
+  mapRole,
   parseCountry,
   parseCsv,
   parseDate,
@@ -37,6 +39,24 @@ describe('parseCsv', () => {
     });
     expect(plan.stats.customers.new).toBe(1);
     expect(plan.stats.customers.errors).toBe(0);
+  });
+
+  it('skips all-empty rows but keeps file line numbers', () => {
+    const p = parseCsv('id;nome\n1;A\n\n\n2;B\n');
+    expect(p.rows).toEqual([['1', 'A'], ['2', 'B']]);
+    expect(p.rowLines).toEqual([2, 5]);
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { customers: p },
+      refs: emptyRefBundle(),
+    });
+    expect(plan.rows.map((r) => r.line)).toEqual([2, 5]);
+  });
+
+  it('returns header-only with no body rows', () => {
+    const p = parseCsv('id;nome\n');
+    expect(p.rows).toEqual([]);
+    expect(p.rowLines).toEqual([]);
   });
 });
 
@@ -74,6 +94,23 @@ describe('parseMoneyToMinor', () => {
 
   it('rounds long Dolibarr fractional tails', () => {
     expect(parseMoneyToMinor('199.90000000')).toEqual({ ok: true, minor: 19990 });
+  });
+
+  it('rounds half up without floating point', () => {
+    expect(parseMoneyToMinor('1.14500000')).toEqual({ ok: true, minor: 115 });
+    expect(parseMoneyToMinor('0,145')).toEqual({ ok: true, minor: 15 });
+    expect(parseMoneyToMinor('2.28500000')).toEqual({ ok: true, minor: 229 });
+  });
+});
+
+describe('mapRole and mapPayMethod', () => {
+  it('returns empty string when input is empty or unmapped', () => {
+    expect(mapRole('')).toBe('');
+    expect(mapRole('desconhecido')).toBe('');
+    expect(mapRole('comprador')).toBe('buyer');
+    expect(mapPayMethod('')).toBe('');
+    expect(mapPayMethod('cheque')).toBe('');
+    expect(mapPayMethod('pix')).toBe('pix');
   });
 });
 
@@ -156,6 +193,47 @@ describe('buildPlan', () => {
     const row = plan.rows.find((r) => r.entity === 'customers');
     expect(row?.payload?.country).toBe('');
   });
+
+  it('rejects negative product price and long product name', () => {
+    const longName = 'n'.repeat(201);
+    const prod = parseCsv(`id;label;price\n1;Ok;-1,00\n2;${longName};10,00`);
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { products: prod },
+      refs: emptyRefBundle(),
+    });
+    expect(plan.stats.products.errors).toBe(2);
+    expect(plan.rows[0].messages.some((m) => /negativo/i.test(m.text))).toBe(true);
+    expect(plan.rows[1].messages.some((m) => /200/.test(m.text))).toBe(true);
+  });
+
+  it('rejects external_ref longer than 200 characters', () => {
+    const stable = `x${'0'.repeat(200)}`;
+    const raw = parseCsv(`id;nome\n${stable};Empresa`);
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { customers: raw },
+      refs: emptyRefBundle(),
+    });
+    expect(plan.stats.customers.errors).toBe(1);
+    expect(plan.rows[0].messages.some((m) => /external_ref/.test(m.text))).toBe(true);
+  });
+
+  it('sends empty role and payment method in payload when unmapped', () => {
+    const customers = parseCsv('id;nome\n1;Cliente');
+    const contacts = parseCsv('id;nome;email;socid\n1;C;c@t;1');
+    const inv = parseCsv('id;total;socid;status;date\n1;100,00;1;1;2020-01-01');
+    const pay = parseCsv('id;fk_facture;amount;mode;date\n1;1;100,00;desconhecido;2020-01-15');
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { customers, contacts, invoices: inv, payments: pay },
+      refs: emptyRefBundle(),
+    });
+    const contact = plan.rows.find((r) => r.entity === 'contacts');
+    const payment = plan.rows.find((r) => r.entity === 'payments');
+    expect(contact?.payload?.role).toBe('');
+    expect(payment?.payload?.method).toBe('');
+  });
 });
 
 describe('runImport', () => {
@@ -182,6 +260,21 @@ describe('runImport', () => {
     expect(calls[0]).toBe('sales.upsert_account_v1');
     expect(calls[1]).toBe('billing.upsert_client_v1');
     expect(res.failed).toBe(0);
+    expect(res.skipped).toBe(0);
+  });
+
+  it('includes preview errors in result as skipped', async () => {
+    const io: ImportIo = {
+      action: vi.fn(async () => ({ row_count: 0 })),
+      query: vi.fn(async () => ({ rows: [] })),
+    };
+    const bad = parseCsv('id;nome\n1;');
+    const plan = buildPlan({ preset: 'dolibarr', tables: { customers: bad }, refs: emptyRefBundle() });
+    const res = await runImport(plan, io, undefined, emptyRefBundle());
+    expect(res.skipped).toBe(1);
+    expect(res.errors).toHaveLength(1);
+    expect(res.errors[0].line).toBe(2);
+    expect(io.action).not.toHaveBeenCalled();
   });
 });
 

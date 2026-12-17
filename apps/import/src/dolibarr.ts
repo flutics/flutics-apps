@@ -8,6 +8,8 @@ export type EntityId = 'customers' | 'contacts' | 'products' | 'invoices' | 'pay
 export type CsvTable = {
   headers: string[];
   rows: string[][];
+  /** File line number (1-based) for each body row, aligned with `rows`. */
+  rowLines: number[];
   delimiter: ',' | ';';
 };
 
@@ -96,6 +98,7 @@ export type ImportResult = {
   created: number;
   updated: number;
   failed: number;
+  skipped: number;
   errors: Array<{ entity: EntityId; line: number; externalRef: string; text: string }>;
 };
 
@@ -322,15 +325,28 @@ function normHeader(h: string): string {
 
 export function parseCsv(text: string): CsvTable {
   const raw = stripBom(text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
-  if (!raw.trim()) return { headers: [], rows: [], delimiter: ',' };
+  if (!raw.trim()) return { headers: [], rows: [], rowLines: [], delimiter: ',' };
   const headerEnd = raw.indexOf('\n');
   const headerLine = headerEnd < 0 ? raw : raw.slice(0, headerEnd);
   const delimiter = detectDelimiterFromHeader(headerLine);
   const rows: string[][] = [];
+  const bodyLines: number[] = [];
+  let fileLine = 1;
   let row: string[] = [];
   let cell = '';
   let i = 0;
   let inQuotes = false;
+  const pushCompletedRow = () => {
+    const isHeader = rows.length === 0;
+    const nonEmpty = row.some((c) => c.trim() !== '');
+    if (isHeader) rows.push(row);
+    else if (nonEmpty) {
+      rows.push(row);
+      bodyLines.push(fileLine);
+    }
+    fileLine += 1;
+    row = [];
+  };
   while (i < raw.length) {
     const ch = raw[i];
     if (inQuotes) {
@@ -362,8 +378,7 @@ export function parseCsv(text: string): CsvTable {
     if (ch === '\n') {
       row.push(cell);
       cell = '';
-      if (row.some((c) => c.trim() !== '') || rows.length) rows.push(row);
-      row = [];
+      pushCompletedRow();
       i += 1;
       continue;
     }
@@ -371,14 +386,15 @@ export function parseCsv(text: string): CsvTable {
     i += 1;
   }
   row.push(cell);
-  if (row.some((c) => c.trim() !== '') || rows.length) rows.push(row);
+  if (row.length > 1 || row[0]?.trim() !== '' || rows.length === 0) pushCompletedRow();
   const headers = rows.length ? rows[0].map((h) => h.trim()) : [];
   const body = rows.slice(1);
-  return { headers, rows: body, delimiter };
+  return { headers, rows: body, rowLines: bodyLines, delimiter };
 }
 
 function pickColumn(headers: string[], aliases: string[], override: string | undefined): string | null {
-  if (override) {
+  if (override !== undefined) {
+    if (override === '') return null;
     const o = headers.find((h) => h === override);
     return o ?? null;
   }
@@ -443,14 +459,24 @@ function validYmd(y: number, m: number, d: number): boolean {
   return d <= last;
 }
 
+function roundFracHalfUp(fracDigits: string): { cents: string; carry: bigint } {
+  const frac = fracDigits || '';
+  if (frac.length <= 2) return { cents: frac.padEnd(2, '0').slice(0, 2), carry: 0n };
+  const third = frac[2];
+  let two = frac.slice(0, 2);
+  if (third >= '5') {
+    const n = BigInt(two) + 1n;
+    if (n >= 100n) return { cents: '00', carry: 1n };
+    two = n.toString().padStart(2, '0');
+  }
+  return { cents: two, carry: 0n };
+}
+
 function moneyToMinorUnits(intPart: string, fracDigits: string, neg: boolean): { ok: true; minor: number } | { ok: false; reason: string } {
   if (!/^\d*$/.test(intPart) || !/^\d*$/.test(fracDigits)) return { ok: false, reason: 'Valor inválido' };
-  const whole = intPart || '0';
-  const rounded =
-    fracDigits.length <= 2
-      ? fracDigits.padEnd(2, '0').slice(0, 2)
-      : String(Math.round(Number(`0.${fracDigits}`) * 100)).padStart(2, '0');
-  const minor = BigInt(whole) * 100n + BigInt(rounded);
+  const { cents, carry } = roundFracHalfUp(fracDigits);
+  const whole = (BigInt(intPart || '0') + carry).toString();
+  const minor = BigInt(whole) * 100n + BigInt(cents);
   const n = Number(minor);
   if (!Number.isSafeInteger(n)) return { ok: false, reason: 'Valor grande demais' };
   return { ok: true, minor: neg ? -n : n };
@@ -586,24 +612,25 @@ export function parseCountry(raw: string): { code: string; warning?: string } {
   return { code: '', warning: `País ignorado: ${raw}` };
 }
 
-function mapRole(raw: string): string {
+export function mapRole(raw: string): string {
   const t = raw.trim().toLowerCase();
-  if (!t) return 'other';
+  if (!t) return '';
   if (t.includes('compra') || t.includes('buyer')) return 'buyer';
   if (t.includes('finan')) return 'finance';
   if (t.includes('obra') || t.includes('site')) return 'site';
   if (t.includes('arquit')) return 'architect';
-  return 'other';
+  return '';
 }
 
-function mapPayMethod(raw: string): string {
+export function mapPayMethod(raw: string): string {
   const t = raw.trim().toLowerCase();
+  if (!t) return '';
   if (t.includes('pix')) return 'pix';
   if (t.includes('boleto')) return 'boleto';
   if (t.includes('card') || t.includes('cartao') || t.includes('cartão')) return 'card';
   if (t.includes('cash') || t.includes('dinheiro') || t.includes('especie')) return 'cash';
   if (t.includes('transf') || t.includes('bank') || t.includes('deposito')) return 'transfer';
-  return 'other';
+  return '';
 }
 
 function taxIdType(tax: string): string {
@@ -703,7 +730,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
     columnMap[entity] = map;
 
     table.rows.forEach((line, idx) => {
-      const lineNo = idx + 2;
+      const lineNo = table.rowLines[idx] ?? idx + 2;
       const messages: RowMessage[] = [];
       const fields: Record<string, string> = {};
       for (const f of ENTITY_FIELDS[entity]) fields[f] = rowValue(table, map, f, line);
@@ -725,6 +752,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
         messages.push({ level: 'error', text: 'Chave estável ausente (id, código ou nome)' });
       }
       let externalRef = stable ? makeExternalRef(entity, stable) : '';
+      if (externalRef.length > 200) messages.push({ level: 'error', text: 'external_ref longo demais (máx. 200)' });
       if (stable && seenKeys[entity].has(stable)) {
         messages.push({ level: 'error', text: 'Chave duplicada no arquivo' });
       }
@@ -815,10 +843,11 @@ export function buildPlan(input: BuildInput): ImportPlan {
         if (!sku) messages.push({ level: 'error', text: 'SKU obrigatório' });
         if (!name) messages.push({ level: 'error', text: 'Nome obrigatório' });
         if (sku.length > 64) messages.push({ level: 'error', text: 'SKU longo demais' });
-        if (name.length > 240) messages.push({ level: 'error', text: 'Nome longo demais' });
+        if (name.length > 200) messages.push({ level: 'error', text: 'Nome longo demais (máx. 200)' });
         if (fields.uom.length > 16) messages.push({ level: 'error', text: 'Unidade longa demais (máx. 16)' });
         const price = parseMoneyToMinor(fields.price);
         if (fields.price && !price.ok) messages.push({ level: 'error', text: price.reason });
+        else if (price.ok && price.minor < 0) messages.push({ level: 'error', text: 'Preço negativo' });
         payload = {
           external_ref: externalRef,
           sku,
@@ -1013,7 +1042,13 @@ export async function runImport(
   refsIn?: RefBundle,
 ): Promise<ImportResult> {
   const refs = refsIn ?? (await loadAllRefs(io));
-  const result: ImportResult = { created: 0, updated: 0, failed: 0, errors: [] };
+  const result: ImportResult = { created: 0, updated: 0, failed: 0, skipped: 0, errors: [] };
+  for (const row of plan.rows) {
+    if (row.classification !== 'error') continue;
+    result.skipped += 1;
+    const text = row.messages.filter((m) => m.level === 'error').map((m) => m.text).join('; ') || 'Linha rejeitada na prévia';
+    result.errors.push({ entity: row.entity, line: row.line, externalRef: row.externalRef, text });
+  }
   const okRows = plan.rows.filter((r) => r.classification !== 'error' && r.payload);
   const total = okRows.length;
   let done = 0;
@@ -1082,7 +1117,7 @@ export async function runImport(
             phone: String(p.phone ?? ''),
             job_title: String(p.job_title ?? ''),
             account_external_ref: String(p.account_external_ref ?? ''),
-            role: String(p.role ?? 'other'),
+            role: String(p.role ?? ''),
           }),
         );
         if (!had) result.created += 1;
@@ -1145,7 +1180,7 @@ export async function runImport(
             external_ref: String(p.external_ref),
             invoice_external_ref: String(p.invoice_external_ref),
             amount_minor: Number(p.amount_minor),
-            method: String(p.method ?? 'transfer'),
+            method: String(p.method ?? ''),
             paid_at: String(p.paid_at ?? ''),
           }),
         );

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -81,9 +81,10 @@ export default function ImportApp() {
   });
   const [overrides, setOverrides] = useState<ColumnOverrides>({});
   const [refs, setRefs] = useState<RefBundle | null>(null);
-  const [refsGeneration, setRefsGeneration] = useState(0);
+  const refsGeneration = useRef(0);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
+  const [historyWarning, setHistoryWarning] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -110,12 +111,13 @@ export default function ImportApp() {
 
   const invalidatePreview = useCallback(() => {
     setRefs(null);
-    setRefsGeneration((g) => g + 1);
+    refsGeneration.current += 1;
     setResult(null);
     setPlanError(null);
   }, []);
 
   useEffect(() => {
+    setOverrides({});
     invalidatePreview();
   }, [csvText, preset, invalidatePreview]);
 
@@ -123,13 +125,13 @@ export default function ImportApp() {
     setPreviewLoading(true);
     setPlanError(null);
     setResult(null);
-    const gen = refsGeneration;
+    const gen = refsGeneration.current;
     try {
       const loaded = await fetchAllRefs({
         action: (id, args) => action(id, args),
         query: (id, args) => query(id, args),
       });
-      if (gen !== refsGeneration) return;
+      if (gen !== refsGeneration.current) return;
       setRefs(loaded);
     } catch (e) {
       setRefs(null);
@@ -137,7 +139,7 @@ export default function ImportApp() {
     } finally {
       setPreviewLoading(false);
     }
-  }, [refsGeneration]);
+  }, []);
 
   const doImport = useCallback(async () => {
     if (!plan) return;
@@ -159,19 +161,32 @@ export default function ImportApp() {
         importRefs,
       );
       setResult(res);
-      await action('record_import_run', {
-        source: preset === 'dolibarr' ? 'dolibarr' : 'generic',
-        status: res.failed ? 'failed' : 'completed',
-        summary_json: { created: res.created, updated: res.updated, failed: res.failed },
-        errors_json: res.errors,
-      });
-      history.refetch();
+      try {
+        const runStatus = res.failed || res.skipped ? 'failed' : 'completed';
+        await action('record_import_run', {
+          source: preset === 'dolibarr' ? 'dolibarr' : 'generic',
+          status: runStatus,
+          summary_json: { created: res.created, updated: res.updated, failed: res.failed, skipped: res.skipped },
+          errors_json: res.errors,
+        });
+        setHistoryWarning(null);
+        history.refetch();
+      } catch {
+        setHistoryWarning('A importação terminou, mas o histórico não foi gravado.');
+      }
+      if (hasInput) {
+        const loaded = await fetchAllRefs({
+          action: (id, args) => action(id, args),
+          query: (id, args) => query(id, args),
+        });
+        setRefs(loaded);
+      }
     } catch (e) {
       setPlanError((e as Error).message ?? 'Falha na importação.');
     } finally {
       setRunning(false);
     }
-  }, [plan, preset, history, refs]);
+  }, [plan, preset, history, refs, hasInput]);
 
   const commit = useCallback(() => {
     if (!plan) return;
@@ -215,6 +230,7 @@ export default function ImportApp() {
               <Select
                 style={{ width: '100%', maxWidth: 320 }}
                 value={preset}
+                disabled={running || previewLoading}
                 onChange={setPreset}
                 options={[
                   { value: 'dolibarr', label: 'Dolibarr (CSV)' },
@@ -228,6 +244,7 @@ export default function ImportApp() {
                 <Input.TextArea
                   rows={3}
                   value={csvText[entity]}
+                  disabled={running || previewLoading}
                   onChange={(e) => updateCsv(entity, e.target.value)}
                   placeholder="Cole o CSV ou use o botão abaixo"
                 />
@@ -235,6 +252,7 @@ export default function ImportApp() {
                   icon={<UploadOutlined />}
                   size="small"
                   style={{ marginTop: 6 }}
+                  disabled={running || previewLoading}
                   onClick={() => {
                     const input = document.createElement('input');
                     input.type = 'file';
@@ -251,7 +269,12 @@ export default function ImportApp() {
                 </Button>
               </div>
             ))}
-            <Button type="primary" disabled={!hasInput || previewLoading} loading={previewLoading} onClick={runPreview}>
+            <Button
+              type="primary"
+              disabled={!hasInput || previewLoading || running}
+              loading={previewLoading}
+              onClick={runPreview}
+            >
               Simular importação
             </Button>
             {planStale && (
@@ -262,6 +285,9 @@ export default function ImportApp() {
 
         {planError && (
           <Alert type="error" showIcon message={planError} className="imp-card" closable onClose={() => setPlanError(null)} />
+        )}
+        {historyWarning && (
+          <Alert type="warning" showIcon message={historyWarning} className="imp-card" closable onClose={() => setHistoryWarning(null)} />
         )}
 
         {previewLoading && (
@@ -315,12 +341,17 @@ export default function ImportApp() {
                         <Select
                           style={{ width: '100%' }}
                           allowClear
+                          disabled={running}
                           placeholder="Coluna do CSV"
-                          value={overrides[entity]?.[field] ?? map[field] ?? undefined}
+                          value={
+                            overrides[entity]?.[field] !== undefined
+                              ? overrides[entity]![field] || undefined
+                              : (map[field] ?? undefined)
+                          }
                           onChange={(v) =>
                             setOverrides((o) => ({
                               ...o,
-                              [entity]: { ...o[entity], [field]: v ?? undefined },
+                              [entity]: { ...o[entity], [field]: v ?? '' },
                             }))
                           }
                           options={headers.map((h) => ({ value: h, label: h }))}
@@ -394,7 +425,8 @@ export default function ImportApp() {
         {result && (
           <Card size="small" className="imp-card" title="Resultado">
             <p>
-              Criados: {result.created} · Atualizados: {result.updated} · Falhas: {result.failed}
+              Criados: {result.created} · Atualizados: {result.updated} · Ignorados na prévia: {result.skipped} · Falhas na
+              gravação: {result.failed}
             </p>
             {result.errors.length > 0 && (
               <Button size="small" onClick={downloadErrors}>
@@ -425,8 +457,10 @@ export default function ImportApp() {
                 {
                   title: 'Resumo',
                   dataIndex: 'summary_json',
-                  render: (v: { created?: number; updated?: number; failed?: number }) =>
-                    v ? `${v.created ?? 0} novos, ${v.updated ?? 0} atualizados, ${v.failed ?? 0} falhas` : '—',
+                  render: (v: { created?: number; updated?: number; failed?: number; skipped?: number }) =>
+                    v
+                      ? `${v.created ?? 0} novos, ${v.updated ?? 0} atualizados, ${v.skipped ?? 0} ignorados, ${v.failed ?? 0} falhas`
+                      : '—',
                 },
               ]}
             />
