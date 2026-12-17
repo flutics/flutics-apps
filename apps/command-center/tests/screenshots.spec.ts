@@ -69,6 +69,13 @@ test('overview says when the read fails or nothing is readable', async ({ page }
   await expect(page.getByRole('button', { name: 'Atualizar' })).toBeVisible();
 });
 
+test('stations say when the read fails or access is missing', async ({ page }) => {
+  await page.goto(`${base}?state=error#/stations`);
+  await expect(page.getByText('Não foi possível carregar as estações.')).toBeVisible();
+  await page.goto(`${base}?state=locked#/stations`);
+  await expect(page.getByRole('list', { name: 'Estações do funil' }).getByText('Sem acesso')).toHaveCount(8);
+});
+
 test('tabs navigate', async ({ page }) => {
   await open(page, 1440, 900, 'light', 'overview');
   await page.getByRole('link', { name: /Regras e políticas/ }).click();

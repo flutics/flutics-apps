@@ -22,7 +22,7 @@ imports:
   - sales.orders_v1
   - sales.funnel_leads_v1
   - sales.funnel_opportunities_v1
-  - sales.funnel_requirements_v1
+  - sales.funnel_requirements_v2
   - inbox.funnel_threads_v1
   - billing.funnel_invoiced_v1
   - inventory.funnel_items_v1
@@ -228,22 +228,18 @@ queries:
       select 'production', g.orders_ok and g.production_ok,
              case when g.orders_ok and g.production_ok then (select count(distinct o.id)::int from orders_v1 o join order_progress_v1 p on p.order_number = o.number where o.status not in ('draft', 'cancelled', 'closed') and p.total > 0 and coalesce(p.done, 0) < p.total) end,
              case when g.orders_ok and g.production_ok then (select coalesce(sum(o.total_minor), 0)::bigint from orders_v1 o join order_progress_v1 p on p.order_number = o.number where o.status not in ('draft', 'cancelled', 'closed') and p.total > 0 and coalesce(p.done, 0) < p.total) end,
-             null::int, null::int, (g.production_ok and g.req_ok and g.res_ok and g.items_ok) from g
+             null::int, null::int, (g.orders_ok and g.production_ok and g.req_ok and g.res_ok and g.items_ok) from g
       union all
       select 'shipping', g.orders_ok and g.shipping_ok,
-             case when g.orders_ok and g.shipping_ok then (select count(distinct o.id)::int from orders_v1 o where o.status not in ('cancelled', 'draft') and exists (
+             case when g.orders_ok and g.shipping_ok then (select count(distinct o.id)::int from orders_v1 o where o.status not in ('cancelled', 'draft', 'delivered', 'closed') and exists (
                select 1 from order_shipments_v1 s where s.order_number = o.number and s.stage <> 'cancelada' and not s.delivered)) end,
-             case when g.orders_ok and g.shipping_ok then (select coalesce(sum(o.total_minor), 0)::bigint from orders_v1 o where o.status not in ('cancelled', 'draft') and exists (
+             case when g.orders_ok and g.shipping_ok then (select coalesce(sum(o.total_minor), 0)::bigint from orders_v1 o where o.status not in ('cancelled', 'draft', 'delivered', 'closed') and exists (
                select 1 from order_shipments_v1 s where s.order_number = o.number and s.stage <> 'cancelada' and not s.delivered)) end,
              null::int, null::int, false from g
       union all
-      select 'delivered', g.orders_ok and g.shipping_ok,
-             case when g.orders_ok and g.shipping_ok then (select count(distinct o.id)::int from orders_v1 o where o.status not in ('cancelled', 'draft') and exists (
-               select 1 from order_shipments_v1 s where s.order_number = o.number and s.stage <> 'cancelada')
-               and not exists (select 1 from order_shipments_v1 s where s.order_number = o.number and s.stage <> 'cancelada' and not s.delivered)) end,
-             case when g.orders_ok and g.shipping_ok then (select coalesce(sum(o.total_minor), 0)::bigint from orders_v1 o where o.status not in ('cancelled', 'draft') and exists (
-               select 1 from order_shipments_v1 s where s.order_number = o.number and s.stage <> 'cancelada')
-               and not exists (select 1 from order_shipments_v1 s where s.order_number = o.number and s.stage <> 'cancelada' and not s.delivered)) end,
+      select 'delivered', g.orders_ok,
+             case when g.orders_ok then (select count(*)::int from orders_v1 where status in ('delivered', 'closed')) end,
+             case when g.orders_ok then (select coalesce(sum(total_minor), 0)::bigint from orders_v1 where status in ('delivered', 'closed')) end,
              null::int, null::int, false from g
     rate_limit: 60/min
 
@@ -251,12 +247,13 @@ queries:
     description: Peças em falta nos pedidos em produção. Só responde quando alerts_visible do funil de estações permitir.
     sql: |
       with g as (
-        select (has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')) as production_ok,
+        select (has_group('sales') or has_group('sales-manager') or has_group('finance') or has_group('viewer')) as orders_ok,
+               (has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')) as production_ok,
                (has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer')) as req_ok,
                (has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('production')) as res_ok,
                (has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('production')) as items_ok
       ),
-      vis as (select production_ok and req_ok and res_ok and items_ok as alerts_ok from g),
+      vis as (select orders_ok and production_ok and req_ok and res_ok and items_ok as alerts_ok from g),
       prod_orders as (
         select o.id, o.number, o.customer
         from orders_v1 o
@@ -265,8 +262,8 @@ queries:
         where v.alerts_ok and o.status not in ('draft', 'cancelled', 'closed')
       ),
       open_req as (
-        select r.order_id, r.order_line_id, r.item_id, sum(r.qty_open) as qty_open
-        from funnel_requirements_v1 r
+        select r.order_id, r.order_line_id, r.item_id, sum(r.qty_open) as qty_open, sum(r.qty_required) as qty_required
+        from funnel_requirements_v2 r
         join prod_orders po on po.id = r.order_id
         group by r.order_id, r.order_line_id, r.item_id
       ),
@@ -274,11 +271,11 @@ queries:
         select sales_order_line_id, item_id, sum(qty) as qty from funnel_reservations_v1 group by sales_order_line_id, item_id
       ),
       shorts as (
-        select r.order_id, r.item_id, sum(greatest(r.qty_open - coalesce(rv.qty, 0), 0)) as short_qty
+        select r.order_id, r.item_id, sum(least(r.qty_open, greatest(r.qty_required - coalesce(rv.qty, 0), 0))) as short_qty
         from open_req r
         left join reserved rv on rv.sales_order_line_id = r.order_line_id and rv.item_id = r.item_id
         group by r.order_id, r.item_id
-        having sum(greatest(r.qty_open - coalesce(rv.qty, 0), 0)) > 0
+        having sum(least(r.qty_open, greatest(r.qty_required - coalesce(rv.qty, 0), 0))) > 0
       )
       select po.id as order_id, po.number as order_number, po.customer, s.item_id, i.sku, i.name as item_name, i.uom, s.short_qty
       from shorts s
