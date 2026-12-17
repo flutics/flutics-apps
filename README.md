@@ -58,7 +58,7 @@ Bump `version` in each app's `flutics.yaml` on every publish. Use `flutics publi
 
 ### Marketplace
 
-To submit apps to the public Flutics marketplace (admin review, not a workspace publish), use [`scripts/publish-marketplace.mjs`](scripts/publish-marketplace.mjs). It discovers packages under `apps/`, skips versions already in the catalog, and runs `flutics publish --marketplace` for the rest.
+To submit apps to the public Flutics marketplace (admin review, not a workspace publish), use [`scripts/publish-marketplace.mjs`](scripts/publish-marketplace.mjs). It discovers packages under `apps/`, skips versions already in the catalog, and runs `flutics publish --marketplace` for the rest. Apps that import other apps are published with `--unlisted` so only standalone apps appear in the public catalog; bundle manifests under `bundles/` are published afterward as listed products. Bump the bundle `version` in `flutics-bundle.yaml` whenever any included app version changes.
 
 ```bash
 export FLUTICS_PUBLISHER_TOKEN=flmp_…   # publisher token from the login origin
