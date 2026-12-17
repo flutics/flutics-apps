@@ -48,7 +48,24 @@ const RULES = [{ id: '1', scope: 'central', name: 'Produção', subsystem: 'prod
   { id: '2', scope: 'app', name: 'Alerta de estoque', subsystem: null, app: 'Estoque', description: 'Ruptura abre um alerta.', warn: null, crit: null, version: 1, enabled: true },
   { id: '3', scope: 'policy', name: 'Cancelamento de pedido', subsystem: null, app: null, description: 'Libera reservas.', warn: null, crit: null, version: 1, enabled: true }];
 
-export function useQuery(id?: string) {
+const STATIONS = [
+  { station: 'leads', visible: true, count: 12, value_minor: '450000', leads_count: null, threads_count: null, alerts_visible: false },
+  { station: 'contact', visible: true, count: 8, value_minor: '320000', leads_count: 3, threads_count: 5, alerts_visible: false },
+  { station: 'negotiation', visible: true, count: 4, value_minor: '890000', leads_count: null, threads_count: null, alerts_visible: false },
+  { station: 'sold', visible: true, count: 6, value_minor: '1200000', leads_count: null, threads_count: null, alerts_visible: false },
+  { station: 'billing', visible: true, count: 2, value_minor: '410000', leads_count: null, threads_count: null, alerts_visible: false },
+  { station: 'production', visible: true, count: 9, value_minor: '2300000', leads_count: null, threads_count: null, alerts_visible: true },
+  { station: 'shipping', visible: true, count: 3, value_minor: '650000', leads_count: null, threads_count: null, alerts_visible: false },
+  { station: 'delivered', visible: true, count: 15, value_minor: '5400000', leads_count: null, threads_count: null, alerts_visible: false },
+];
+const LOCKED_STATIONS = STATIONS.map((s) => ({ ...s, visible: false, count: null, value_minor: null, leads_count: null, threads_count: null, alerts_visible: false }));
+const MISSING = [
+  { order_id: 'o1', order_number: 'PV-200', customer: 'Loja Norte', item_id: 'i1', sku: 'MT-10', item_name: 'Módulo A', uom: 'un', short_qty: 4 },
+  { order_id: 'o2', order_number: 'PV-201', customer: 'Indústria Beta', item_id: 'i2', sku: 'BX-2', item_name: 'Caixa', uom: 'un', short_qty: 1 },
+];
+
+export function useQuery(id?: string, _args?: Record<string, unknown>, opts?: { enabled?: boolean }) {
+  if (opts?.enabled === false) return { data: { rows: [] }, rows: [], loading: false, error: null, refetch: async () => null };
   if (id === 'rules') return { data: { rows: RULES }, rows: RULES, loading: false, error: null, refetch: async () => null };
   if (id === 'can_edit_rules') return { data: { rows: [{ admin: true }] }, rows: [{ admin: true }], loading: false, error: null, refetch: async () => null };
   const state = new URLSearchParams(window.location.search).get('state');
@@ -57,6 +74,16 @@ export function useQuery(id?: string) {
     if (state === 'error') return err;
     if (state === 'locked') return { data: { rows: [] }, rows: [], loading: false, error: null, refetch: async () => null };
     return { data: { rows: ORDER_PIPELINE }, rows: ORDER_PIPELINE, loading: false, error: null, refetch: async () => null };
+  }
+  if (id === 'station_volume') {
+    if (state === 'error') return err;
+    const rows = state === 'locked' ? LOCKED_STATIONS : STATIONS;
+    return { data: { rows }, rows, loading: false, error: null, refetch: async () => null };
+  }
+  if (id === 'missing_pieces_alerts') {
+    if (state === 'error') return err;
+    if (state === 'locked') return { data: { rows: [] }, rows: [], loading: false, error: null, refetch: async () => null };
+    return { data: { rows: MISSING }, rows: MISSING, loading: false, error: null, refetch: async () => null };
   }
   if (state === 'error') return err;
   if (state === 'locked') {
