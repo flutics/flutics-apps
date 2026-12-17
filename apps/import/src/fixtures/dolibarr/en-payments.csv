@@ -1,0 +1,6 @@
+Company Id,Company name,Invoice id,Invoice ref.,Total (inc. tax),Paid completely,Invoice status,Payment id,Payment ref.,Payment amount,Payment amount distributed on invoice,Date of payment,Payment method (label),
+10{S},Empresa Alfa {S},301{S},INV-{S}-OPEN,220.00000000,0,1,,,,,,
+10{S},Empresa Alfa {S},302{S},INV-{S}-PAID,550.00000000,Yes,2,500{S},PY-{S}-FULL,550.00000000,550.00000000,2024-01-20,VIR
+10{S},Empresa Alfa {S},301{S},INV-{S}-OPEN,220.00000000,0,1,501{S},PY-{S}-PART,150.00000000,150.00000000,2024-01-21,CB
+10{S},Empresa Alfa {S},303{S},INV-{S}-VOID,50.00000000,0,3,502{S},PY-{S}-SPLIT,30.00000000,30.00000000,2024-01-22,Transfer
+10{S},Empresa Alfa {S},304{S},INV-{S}-SPLIT-B,70.00000000,0,1,502{S},PY-{S}-SPLIT,40.00000000,40.00000000,2024-01-22,Transfer

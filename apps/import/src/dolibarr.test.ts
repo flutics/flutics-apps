@@ -1,6 +1,9 @@
+/// <reference types="vite/client" />
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildColumnMap,
   buildPlan,
+  decodeCsv,
   detectDelimiterFromHeader,
   emptyRefBundle,
   errorsToCsv,
@@ -14,6 +17,39 @@ import {
   runImport,
   type ImportIo,
 } from './dolibarr';
+
+const fixtureRaw = import.meta.glob<string>('./fixtures/dolibarr/*.csv', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+
+function loadFixture(name: string, suffix: string): string {
+  const numeric = suffix.replace(/\D/g, '') || '99';
+  const raw = fixtureRaw[`./fixtures/dolibarr/${name}`];
+  if (!raw) throw new Error(`missing fixture ${name}`);
+  return raw.replace(/\{S\}/g, suffix).replace(/\{N\}/g, numeric);
+}
+
+function tablesEn(suffix: string) {
+  return {
+    customers: parseCsv(loadFixture('en-customers.csv', suffix)),
+    contacts: parseCsv(loadFixture('en-contacts.csv', suffix)),
+    products: parseCsv(loadFixture('en-products.csv', suffix)),
+    invoices: parseCsv(loadFixture('en-invoices.csv', suffix)),
+    payments: parseCsv(loadFixture('en-payments.csv', suffix)),
+  };
+}
+
+function tablesPt(suffix: string) {
+  return {
+    customers: parseCsv(loadFixture('pt-customers.csv', suffix)),
+    contacts: parseCsv(loadFixture('pt-contacts.csv', suffix)),
+    products: parseCsv(loadFixture('pt-products.csv', suffix)),
+    invoices: parseCsv(loadFixture('pt-invoices.csv', suffix)),
+    payments: parseCsv(loadFixture('pt-payments.csv', suffix)),
+  };
+}
 
 describe('parseCsv', () => {
   it('detects semicolon and strips BOM', () => {
@@ -109,7 +145,11 @@ describe('mapRole and mapPayMethod', () => {
     expect(mapRole('desconhecido')).toBe('');
     expect(mapRole('comprador')).toBe('buyer');
     expect(mapPayMethod('')).toBe('');
-    expect(mapPayMethod('cheque')).toBe('');
+    expect(mapPayMethod('cheque')).toBe('other');
+    expect(mapPayMethod('CHQ')).toBe('other');
+    expect(mapPayMethod('VIR')).toBe('transfer');
+    expect(mapPayMethod('CB')).toBe('card');
+    expect(mapPayMethod('LIQ')).toBe('cash');
     expect(mapPayMethod('pix')).toBe('pix');
   });
 });
@@ -139,6 +179,17 @@ describe('parseCountry', () => {
     const r = parseCountry('United States');
     expect(r.code).toBe('');
     expect(r.warning).toMatch(/ignorado/i);
+  });
+});
+
+describe('buildColumnMap legacy Date header', () => {
+  it('maps Dolibarr Id;Ref;...;Date to issue_date and paid_date', () => {
+    const invHeaders = ['Id', 'Ref', 'Total TTC', 'Socid', 'Status', 'Paye', 'Date'];
+    const invMap = buildColumnMap('dolibarr', 'invoices', invHeaders);
+    expect(invMap.issue_date).toBe('Date');
+    const payHeaders = ['Id', 'Ref', 'Amount', 'Fk_facture', 'Date'];
+    const payMap = buildColumnMap('dolibarr', 'payments', payHeaders);
+    expect(payMap.paid_date).toBe('Date');
   });
 });
 
@@ -219,6 +270,55 @@ describe('buildPlan', () => {
     expect(plan.rows[0].messages.some((m) => /external_ref/.test(m.text))).toBe(true);
   });
 
+  it('keeps explicit full name when generic CSV maps name apart from first/last', () => {
+    const customers = parseCsv('id,name\n1,Acme');
+    const contacts = parseCsv('id,name,first_name,last_name,email\n9,Dr. Jane Doe,Jane,Doe,j@x.test');
+    const plan = buildPlan({
+      preset: 'generic',
+      tables: { customers, contacts },
+      refs: emptyRefBundle(),
+    });
+    const row = plan.rows.find((r) => r.entity === 'contacts');
+    expect(row?.payload?.full_name).toBe('Dr. Jane Doe');
+    const dolPlan = buildPlan({
+      preset: 'dolibarr',
+      tables: { contacts: parseCsv('Contact Id,Last name,First name,EMail\n1,Last,First,a@b.test') },
+      refs: emptyRefBundle(),
+    });
+    expect(dolPlan.rows[0].payload?.full_name).toBe('First Last');
+  });
+
+  it('composes payment stable key from ref when id missing on distributed amount rows', () => {
+    const customers = parseCsv('id;nome\n1;Cliente');
+    const inv = parseCsv('id;total;socid;status;date\n99;100,00;1;1;2020-01-01');
+    const pay = parseCsv(
+      'Payment ref.;Invoice ref.;Payment amount distributed on invoice;Date of payment\nPY-REF;INV-99;50,00;2020-01-15',
+    );
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { customers, invoices: inv, payments: pay },
+      refs: emptyRefBundle(),
+    });
+    const row = plan.rows.find((r) => r.entity === 'payments');
+    expect(row?.externalRef).toBe('dolibarr:payment:PY-REF:INV-99');
+  });
+
+  it('does not skip payment rows when amount column is unmapped', () => {
+    const pay = parseCsv('foo,bar,baz\njunk,,,\n');
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { payments: pay },
+      refs: emptyRefBundle(),
+    });
+    expect(plan.rows.filter((r) => r.entity === 'payments')).toHaveLength(1);
+    expect(plan.stats.payments.errors).toBeGreaterThanOrEqual(1);
+  });
+
+  it('maps Dolibarr Closing date header to close_date', () => {
+    const map = buildColumnMap('dolibarr', 'invoices', ['Invoice ref.', 'Closing date', 'Total inc. tax']);
+    expect(map.close_date).toBe('Closing date');
+  });
+
   it('sends empty role and payment method in payload when unmapped', () => {
     const customers = parseCsv('id;nome\n1;Cliente');
     const contacts = parseCsv('id;nome;email;socid\n1;C;c@t;1');
@@ -282,5 +382,95 @@ describe('errorsToCsv', () => {
   it('neutralizes formula injection', () => {
     const csv = errorsToCsv([{ entity: 'customers', line: 2, externalRef: 'x', text: '=1+1' }]);
     expect(csv).toContain("'=1+1");
+  });
+});
+
+describe('decodeCsv', () => {
+  it('decodes UTF-8 and falls back to windows-1252 for latin1', () => {
+    const utf8 = new TextEncoder().encode('ação');
+    expect(decodeCsv(utf8.buffer)).toBe('ação');
+    const latin1 = new Uint8Array([0xe7, 0xe3, 0x6f]);
+    expect(decodeCsv(latin1.buffer)).toBe('ção');
+  });
+});
+
+describe('Dolibarr export fixtures (EN)', () => {
+  const S = 'fxen';
+
+  it('maps real Export-tool headers and drops trailing empty header', () => {
+    const t = tablesEn(S);
+    expect(t.customers.headers[t.customers.headers.length - 1]).toBe('');
+    const map = buildColumnMap('dolibarr', 'customers', t.customers.headers);
+    expect(map.code).toBe('Customer Code');
+    expect(map.country).toBe('Country code');
+    expect(map.tax_id).toBe('Professional ID 1');
+    const contactMap = buildColumnMap('dolibarr', 'contacts', t.contacts.headers);
+    expect(contactMap.id).toBe('Contact Id');
+    expect(contactMap.name).toBeNull();
+    expect(contactMap.account_id).toBe('Company Id');
+    expect(contactMap.phone).toBe('Phone');
+    expect(contactMap.job_title).toBe('Job position');
+    const productMap = buildColumnMap('dolibarr', 'products', t.products.headers);
+    expect(productMap.sku).toBe('Ref.');
+    expect(productMap.name).toBe('Label');
+    expect(productMap.price).toBe('Unit price (excl.)');
+    const payMap = buildColumnMap('dolibarr', 'payments', t.payments.headers);
+    expect(payMap.amount).toBe('Payment amount distributed on invoice');
+    expect(payMap.paid_date).toBe('Date of payment');
+    expect(payMap.method).toBe('Payment method (label)');
+  });
+
+  it('builds plan with duplicates, skips and errors', () => {
+    const plan = buildPlan({ preset: 'dolibarr', tables: tablesEn(S), refs: emptyRefBundle() });
+    expect(plan.stats.customers.new).toBe(3);
+    expect(plan.stats.customers.errors).toBe(1);
+    expect(plan.stats.products.new).toBe(1);
+    expect(plan.stats.products.errors).toBe(1);
+    expect(plan.stats.invoices.new).toBe(5);
+    expect(plan.stats.invoices.errors).toBe(3);
+    const invRows = plan.rows.filter((r) => r.entity === 'invoices' && r.classification !== 'error');
+    expect(invRows).toHaveLength(5);
+    expect(plan.stats.payments.new).toBe(4);
+    const contact = plan.rows.find((r) => r.entity === 'contacts');
+    expect(contact?.payload?.full_name).toBe('First Last');
+    const gama = plan.rows.find((r) => r.entity === 'customers' && r.externalRef.endsWith(`:12${S}`));
+    expect(gama?.payload?.line1).toBe('Rua C literal');
+    const prod = plan.rows.find((r) => r.entity === 'products' && r.classification === 'new');
+    expect(prod?.payload?.list_price_minor).toBe('123456');
+    const split = plan.rows.filter((r) => r.entity === 'payments' && String(r.externalRef).includes(`502${S}:`));
+    expect(split).toHaveLength(2);
+    expect(plan.rows.some((r) => r.messages.some((m) => /duplicada/i.test(m.text)))).toBe(true);
+  });
+});
+
+describe('Dolibarr export fixtures (PT-BR)', () => {
+  const S = 'fxpt';
+
+  it('parses semicolon, BR money and dates', () => {
+    const t = tablesPt(S);
+    expect(t.customers.delimiter).toBe(';');
+    const contactMap = buildColumnMap('dolibarr', 'contacts', t.contacts.headers);
+    expect(contactMap.id).toBe('ID do contato');
+    expect(contactMap.account_id).toBe('ID da empresa');
+    expect(contactMap.phone).toBe('Phone');
+    expect(contactMap.job_title).toBe('Cargo');
+    const productMap = buildColumnMap('dolibarr', 'products', t.products.headers);
+    expect(productMap.sku).toBe('Ref.');
+    expect(productMap.name).toBe('Label');
+    expect(productMap.price).toBe('Preço Unit. (liq.)');
+    const payMap = buildColumnMap('dolibarr', 'payments', t.payments.headers);
+    expect(payMap.amount).toBe('Valor do pagamento distribuído na fatura');
+    expect(payMap.paid_date).toBe('Date of payment');
+    expect(payMap.method).toBe('Forma de pagamento (etiqueta)');
+    const plan = buildPlan({ preset: 'dolibarr', tables: t, refs: emptyRefBundle() });
+    expect(plan.stats.customers.new).toBe(2);
+    expect(plan.stats.products.new).toBe(1);
+    const prod = plan.rows.find((r) => r.entity === 'products');
+    expect(prod?.payload?.list_price_minor).toBe('123456');
+    const inv = plan.rows.find((r) => r.entity === 'invoices' && r.externalRef.endsWith(`:302${S}`));
+    expect(inv?.payload?.total_minor).toBe(55000);
+    expect(inv?.payload?.issued_at).toMatch(/^2024-01-12/);
+    const pay = plan.rows.find((r) => r.entity === 'payments');
+    expect(pay?.payload?.method).toBe('transfer');
   });
 });

@@ -1,0 +1,2 @@
+ID da empresa;Company name;ID fatura;Ref. fatura;Total;Paid completely;Status da fatura;ID pagamento;Ref. do pagamento;Valor Pagamento;Valor do pagamento distribuído na fatura;Date of payment;Forma de pagamento (etiqueta);
+10{S};Empresa Alfa {S};302{S};INV-{S}-PAID;550,00;1;2;500{S};PY-{S}-FULL;550,00;550,00;20/01/2024;Transferência

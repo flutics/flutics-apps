@@ -1,0 +1,2 @@
+ID do contato;Sobrenome;Primeiro nome;Cargo;EMail;Phone;Mobile;ID da empresa;Company name;
+100{S};Last;First;Analista;contato.um{S}@example.test;1133334444;11988887777;10{S};Ignorado Na Companhia;
