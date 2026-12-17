@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.8
+version: 0.5.9
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -2871,6 +2871,29 @@ exports:
       shipped_qty: number
       shipped_at: timestamp
       updated_at: timestamp
+
+  - name: funnel_items_v1
+    description: Código e nome dos itens, para os alertas de falta do Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select id, sku, name, uom from items where deleted_at is null
+    columns:
+      id: uuid
+      sku: text
+      name: text
+      uom: text
+
+  - name: funnel_reservations_v1
+    description: Quantidades reservadas ou consumidas por linha de pedido, para o Centro de comando.
+    visibility: protected
+    share_with: [app:command-center]
+    sql: |
+      select sales_order_line_id, item_id, qty from reservations where deleted_at is null and status in ('active', 'consumed')
+    columns:
+      sales_order_line_id: uuid
+      item_id: uuid
+      qty: number
 
   - name: reserve_for_order_v1
     kind: action
