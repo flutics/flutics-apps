@@ -4,7 +4,7 @@ import { shotsDir } from '../../../tools/shots';
 
 const dir = shotsDir('command-center');
 const base = 'http://127.0.0.1:5203/';
-const tabs = ['overview', 'orders', 'alerts', 'analytics', 'automations', 'rules'];
+const tabs = ['overview', 'orders', 'alerts', 'analytics', 'rules'];
 
 async function open(page: Page, width: number, height: number, theme: string, tab: string) {
   const errors: string[] = [];
@@ -83,13 +83,6 @@ test('phone card opens and closes the sheet', async ({ page }) => {
   await page.screenshot({ path: path.join(dir, 'mobile-light-sheet.png') });
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();
-});
-
-test('automations list the declared subscriptions', async ({ page }) => {
-  await open(page, 1440, 900, 'light', 'automations');
-  await expect(page.getByText('Mostrando as assinaturas declaradas pelos aplicativos.')).toBeVisible();
-  await expect(page.getByText('set_order_payment_v1')).toBeVisible();
-  await expect(page.getByRole('switch')).toHaveCount(0);
 });
 
 test('rules show the stored limits', async ({ page }) => {

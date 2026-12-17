@@ -9,7 +9,7 @@ verticais e unidades faciais) with twelve months of seasonal history, only throu
 node scripts/demo-company/run.mjs --workspace <slug> [--clear-sample] [--record plan.json] [--stop-after N]
 node scripts/demo-company/check.mjs --workspace <slug>
 node scripts/demo-company/counts.mjs --workspace <slug>
-node --test scripts/demo-company/record.test.mjs
+npx vitest run scripts/demo-company/record.test.mjs
 ```
 
 `--stop-after N` is a test hook: it exits after N successful actions (code 75) so the next run
