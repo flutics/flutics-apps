@@ -27,8 +27,7 @@ test('customer CSV import flow', async ({ page }) => {
   const fc = await chooser;
   await fc.setFiles(csvPath);
   await page.getByRole('button', { name: 'Analisar arquivos' }).click();
-  const novosSummary = page.locator('button, div').filter({ hasText: 'Novos' }).filter({ hasText: 'a criar' }).first();
-  await expect(novosSummary).toContainText('2');
+  await expect(page.getByText(/Novos\s*2/).first()).toBeVisible();
 
   await page.getByRole('button', { name: 'Importar registros válidos' }).click();
   await page.getByRole('button', { name: 'Importar', exact: true }).click();

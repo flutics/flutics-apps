@@ -1,4 +1,4 @@
-import { Form, Input, InputNumber, Select, Space } from 'antd';
+import { Form, InputNumber, Select } from 'antd';
 import { tabular } from '../flutics-ui';
 
 export type GateValues = { production_gate: string; production_gate_pct: number; shipping_gate: string };
@@ -32,10 +32,7 @@ export function GateFields({ allowEmpty = false }: { allowEmpty?: boolean }) {
         {({ getFieldValue }) =>
           getFieldValue('production_gate') === 'percent' && (
             <Form.Item name="production_gate_pct" label="Percentual pago" rules={[{ required: true, message: 'Informe o percentual' }]}>
-              <Space.Compact block style={tabular}>
-                <InputNumber min={1} max={100} precision={0} style={{ width: '100%' }} />
-                <Input style={{ width: 42, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value="%" />
-              </Space.Compact>
+              <InputNumber min={1} max={100} precision={0} suffix="%" style={tabular} />
             </Form.Item>
           )
         }

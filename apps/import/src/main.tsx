@@ -630,7 +630,7 @@ function ImportAppBody() {
                   <StatTile label="Falhas na gravação" value={result.failed} tone={result.failed ? 'danger' : undefined} />
                 </StatGrid>
                 <Space style={{ marginTop: 12 }} wrap>
-                  <Button icon={<ReloadOutlined />} onClick={startNewImport}>
+                  <Button icon={<ReloadOutlined />} disabled={running} onClick={startNewImport}>
                     Nova importação
                   </Button>
                   {result.errors.length > 0 && (

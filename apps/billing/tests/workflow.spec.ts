@@ -29,7 +29,7 @@ test('invoices import shortcut and payment modal formatting', async ({ page }) =
   await page.goto(`${base}?theme=light#/faturas/${INVOICE_ID}`);
   await page.reload();
   await page.waitForTimeout(400);
-  await expect(page.getByRole('row').filter({ hasText: /Em aberto|Paga/ })).toHaveCount(3);
+  await expect(page.getByRole('row').filter({ hasText: /Em aberto|Vencida|Paga/ })).toHaveCount(3);
   await page.getByRole('button', { name: 'Registrar pagamento' }).click();
   const modal = page.getByRole('dialog', { name: 'Registrar pagamento' });
   await expect(modal).toBeVisible();

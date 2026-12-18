@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, Col, Form, Input, InputNumber, Row, Select, Space, theme } from 'antd';
+import { Button, Col, Form, Input, InputNumber, Row, Select, theme } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, ControlOutlined, NumberOutlined, SwapOutlined } from '@ant-design/icons';
 import { Link, useAppRoute, useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel, Pill, Sku, tabular, toneColors } from '../components/ui';
@@ -213,12 +213,7 @@ export function MovePage() {
                       },
                     ]}
                   >
-                    <Space.Compact block style={{ width: '100%' }}>
-                      <InputNumber size="large" style={{ width: '100%' }} decimalSeparator="," />
-                      {item?.uom ? (
-                        <Input size="large" style={{ width: 56, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value={item.uom} />
-                      ) : null}
-                    </Space.Compact>
+                    <InputNumber size="large" style={{ width: '100%' }} suffix={item?.uom || undefined} decimalSeparator="," />
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={14}>
