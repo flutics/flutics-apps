@@ -135,7 +135,7 @@ export function toOverview(rows: HealthRow[], now = Date.now(), rules: Rule[] = 
 
 export type Overview = ReturnType<typeof toOverview>;
 
-export interface AlertRow { key: string; status: Status; text: string; area: string; since: string }
+export interface AlertRow { key: string; slug: Slug; status: Status; text: string; area: string; since: string }
 
 /** One alert per rule that fires in an area: overdue is critical, due within three days is a warning, within the stored limits. */
 export function alertRows(subsystems: Subsystem[]): AlertRow[] {
@@ -145,8 +145,8 @@ export function alertRows(subsystems: Subsystem[]): AlertRow[] {
     const out: AlertRow[] = [];
     // Estoque counts stock alerts, not dates: stockouts are critical, low stock is a warning.
     const stock = s.slug === 'inventory';
-    if (s.fires.crit) out.push({ key: `${s.slug}-overdue`, status: 'critical', text: stock ? `${c.overdue} com falta ou ruptura` : `${c.overdue} em atraso`, area: s.label, since: updatedText(s) });
-    if (s.fires.warn) out.push({ key: `${s.slug}-soon`, status: 'warning', text: stock ? `${c.dueSoon} com estoque baixo` : `${c.dueSoon} vencem em até 3 dias`, area: s.label, since: updatedText(s) });
+    if (s.fires.crit) out.push({ key: `${s.slug}-overdue`, slug: s.slug, status: 'critical', text: stock ? `${c.overdue} com falta ou ruptura` : `${c.overdue} em atraso`, area: s.label, since: updatedText(s) });
+    if (s.fires.warn) out.push({ key: `${s.slug}-soon`, slug: s.slug, status: 'warning', text: stock ? `${c.dueSoon} com estoque baixo` : `${c.dueSoon} vencem em até 3 dias`, area: s.label, since: updatedText(s) });
     return out;
   });
 }

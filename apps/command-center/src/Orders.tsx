@@ -5,6 +5,7 @@ import { brl } from './format';
 import { STAGES, type StageKey } from './flow-data';
 import { toOrder, type Order, type PipelineRow } from './pipeline';
 import { parseProcess } from './process';
+import { appHref } from './appLink';
 import { StatusGlyph } from './status';
 
 const NODE_W = 128, NODE_H = 46, LANE_H = 92, PAD_L = 118, PAD_T = 18, COL_W = 134;
@@ -65,11 +66,13 @@ export function Orders() {
   const q = useQuery<PipelineRow>('order_pipeline', { limit: 200 });
   const orders = useMemo(() => q.rows.map((r) => toOrder(r)), [q.rows]);
   const [sel, setSel] = useState<string | null>(null);
+  const [orderId, setOrderId] = useState<string | null>(null);
   const p = useMemo(() => parseProcess(), []);
   const nodeOf = (k: StageKey) => STAGES.find((s) => s.key === k)!.node;
   const counts = useMemo(() => orders.reduce<Record<string, number>>((a, o) => ({ ...a, [nodeOf(o.stage)]: (a[nodeOf(o.stage)] ?? 0) + 1 }), {}), [orders]);
   const total = orders.reduce((a, o) => a + o.value, 0);
   const shown = sel ? orders.filter((o) => nodeOf(o.stage) === sel) : orders;
+  const picked = orderId ? shown.find((o) => o.id === orderId) : undefined;
   const stuck = orders.filter((o) => o.stuck).length;
 
   if (q.loading && !orders.length) return <Skeleton active />;
@@ -101,8 +104,20 @@ export function Orders() {
       </section>
 
       <section className="cc-frame" aria-label="Pedidos">
-        <div className="cc-fhead"><h2>{sel ? `Pedidos em ${STAGES.find((s) => s.node === sel)?.label.toLowerCase() ?? 'etapa'}` : 'Todos os pedidos'}</h2>{sel && <Button size="small" onClick={() => setSel(null)}>Limpar filtro</Button>}</div>
+        <div className="cc-fhead">
+          <h2>{sel ? `Pedidos em ${STAGES.find((s) => s.node === sel)?.label.toLowerCase() ?? 'etapa'}` : 'Todos os pedidos'}</h2>
+          <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
+            {picked && (
+              <Button type="primary" href={appHref('sales', `/pedidos/${picked.id}`)} target="_blank" rel="noopener noreferrer">
+                Abrir pedido
+              </Button>
+            )}
+            {sel && <Button size="small" onClick={() => setSel(null)}>Limpar filtro</Button>}
+          </span>
+        </div>
         <Table<Order> size="middle" pagination={false} rowKey="id" dataSource={shown} scroll={{ x: 640 }} locale={{ emptyText: sel ? 'Nenhum pedido nesta etapa.' : 'Nenhum pedido confirmado, ou sem acesso a Vendas.' }}
+          rowClassName={(r) => (r.id === orderId ? 'cc-rowon' : '')}
+          onRow={(r) => ({ tabIndex: 0, 'aria-selected': r.id === orderId, onClick: () => setOrderId((id) => (id === r.id ? null : r.id)), onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOrderId((id) => (id === r.id ? null : r.id)); } } })}
           columns={[
             { title: 'Pedido', dataIndex: 'number', render: (v, o) => <span><b>{v}</b><br /><span className="cc-note">{o.customer}</span></span> },
             { title: 'Valor', dataIndex: 'value', align: 'right', render: (v) => brl(v) },

@@ -228,7 +228,7 @@ export function ready() {
   return Promise.resolve();
 }
 export const getShellOrigin = () => '';
-export const shellHref = (path = '/') => `#${path}`;
+export const shellHref = (path = '/') => `/apps/sales${path === '/' ? '' : path}`;
 export async function recordHref(_app: string, _type: string, id: string | number) {
   return `#/${id}`;
 }

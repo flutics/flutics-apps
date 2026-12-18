@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Popconfirm, Table, Timeline, Typography, theme } from 'antd';
 import { CheckOutlined, DeleteOutlined, EditOutlined, MailOutlined, RightOutlined } from '@ant-design/icons';
 import { DownloadPdf, Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
-import { useRefetchOnChange, useRun } from '../flutics-ui';
+import { openApp, useRefetchOnChange, useRun } from '../flutics-ui';
 import { reserveOrder, shortQtyByLine, waitForReservation } from '../domain/reservation';
 import { LinesTable, type DocLine } from '../components/LinesTable';
 import { OrderPaymentPanel } from '../components/OrderPaymentPanel';
@@ -42,6 +42,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const reservation = String(row.reservation_state);
   const draft = status === 'draft';
   const canSend = !draft && status !== 'cancelled';
+  const canBill = ['confirmed', 'in_fulfillment', 'shipped', 'delivered'].includes(status);
   const open = !['delivered', 'closed', 'cancelled'].includes(status);
   const stages = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
   const short = availability.rows.some((r) => Number(r.short_qty) > 0);
@@ -90,6 +91,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         }
         extra={
           <>
+            {canBill && (
+              <Button onClick={() => openApp('billing', `/pedidos/${orderId}/faturar`)}>Faturar</Button>
+            )}
             {canSend && <DownloadPdf document="order" record={orderId}>Baixar PDF</DownloadPdf>}
             {canSend && (
               <Button icon={<MailOutlined />} loading={busy === 'email'} disabled={!!busy || !to} title={to ? `Enviar para ${to}` : 'Nenhum contato com e-mail neste pedido'} onClick={sendEmail}>

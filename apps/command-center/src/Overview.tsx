@@ -3,6 +3,7 @@ import { Alert, Button, Drawer, Segmented, Skeleton } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { useRules } from './ruleset';
 import { alertText, defaultSelection, describe, stateText, toOverview, updatedText, worstFirst, type HealthRow, type Overview as Data, type Slug, type Subsystem } from './data';
+import { appHref, subsystemToAppSlug } from './appLink';
 import { Orbit } from './Orbit';
 import { StatusText } from './status';
 
@@ -34,6 +35,15 @@ function Detail({ item }: { item: Subsystem }) {
             <div className={item.counts.overdue ? 'cc-hot' : undefined}><dt>Críticos ou atrasados</dt><dd>{item.counts.overdue}</dd></div>
             <div className={item.counts.dueSoon ? 'cc-soon' : undefined}><dt>Pedem atenção</dt><dd>{item.counts.dueSoon}</dd></div>
           </dl>
+          <Button
+            type="primary"
+            href={appHref(subsystemToAppSlug(item.slug))}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ marginTop: 16 }}
+          >
+            Abrir {item.app}
+          </Button>
         </>
       )}
     </div>

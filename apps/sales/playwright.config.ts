@@ -7,7 +7,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   timeout: 120_000,
   testDir: './tests',
-  testMatch: ['screenshots.spec.ts', 'placeholder.spec.ts', 'crm-screens.spec.ts'],
+  testMatch: ['screenshots.spec.ts', 'placeholder.spec.ts', 'crm-screens.spec.ts', 'smoke.spec.ts'],
   fullyParallel: false,
   workers: 1,
   use: { viewport: { width: 1440, height: 900 } },

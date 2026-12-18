@@ -27,7 +27,7 @@ export function flowCss(t: GlobalToken) {
 .cc-evdot { fill: #F4B740; stroke: #0C2019; stroke-width: 2; }
 .cc-evlabel { fill: #D3E5DB; font-size: 12px; paint-order: stroke; stroke: #17372A; stroke-width: 4px; }
 .cc-task { cursor: pointer; outline: none; } .cc-task rect { fill: #24523F; stroke: rgba(234,243,238,0.4); stroke-width: 1.5; transition: fill 150ms; }
-.cc-task:hover rect { fill: #2D664F; } .cc-task:focus-visible rect { stroke: #fff; stroke-width: 3; } .cc-task.cc-sel rect { fill: #3A7D61; stroke: #fff; stroke-width: 2.5; }
+.cc-task:hover rect { fill: #2D664F; } .cc-task:focus-visible rect { stroke: #fff; stroke-width: 3; } .cc-rowon > td { background: rgba(45,102,79,.14) !important; } .cc-task.cc-sel rect { fill: #3A7D61; stroke: #fff; stroke-width: 2.5; }
 .cc-tasktext { fill: #fff; font-size: 14px; font-weight: 600; pointer-events: none; }
 .cc-badge { fill: #EAF3EE; } .cc-badgetext { fill: #0C2019; font-size: 13px; font-weight: 700; pointer-events: none; }
 .cc-gate { fill: #17372A; stroke: #BEDECF; stroke-width: 2; } .cc-start { fill: none; stroke: #BEDECF; stroke-width: 2.5; } .cc-end { fill: #EAF3EE; stroke: #BEDECF; stroke-width: 4; }

@@ -43,6 +43,7 @@ const ORDER_PIPELINE = [
 
 export const action = async () => ({});
 export const toast = () => undefined;
+export const shellHref = (path = '/') => `/apps/command-center${path === '/' ? '' : path}`;
 
 const RULES = [{ id: '1', scope: 'central', name: 'Produção', subsystem: 'production', app: null, description: 'Ordens atrasadas são críticas.', warn: 1, crit: 1, version: 1, enabled: true },
   { id: '2', scope: 'app', name: 'Alerta de estoque', subsystem: null, app: 'Estoque', description: 'Ruptura abre um alerta.', warn: null, crit: null, version: 1, enabled: true },
