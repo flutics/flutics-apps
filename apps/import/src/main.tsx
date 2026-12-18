@@ -91,10 +91,11 @@ function mappingPanelLabel(entity: EntityId, map: Record<FieldId, string | null>
 }
 
 const search = () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
-const uiState = () => search().get('state');
-const wantPrefill = () => search().get('prefill') !== '0';
-const wantAnalyze = () => search().get('analyze') === '1';
-const demoResult = () => search().get('result') === '1';
+const testHarness = () => search().get('prefill') === '1';
+const uiState = () => (testHarness() ? search().get('state') : null);
+const wantPrefill = () => testHarness();
+const wantAnalyze = () => testHarness() && search().get('analyze') === '1';
+const demoResult = () => testHarness() && search().get('result') === '1';
 
 async function readFileText(file: File): Promise<string> {
   return decodeCsv(await file.arrayBuffer());
@@ -247,7 +248,7 @@ export default function ImportApp() {
   const invalidatePreview = useCallback(() => {
     setRefs(null);
     refsGeneration.current += 1;
-    setResult(null);
+    if (!demoResult()) setResult(null);
     if (!forcedError) setPlanError(null);
   }, [forcedError]);
 
@@ -265,7 +266,7 @@ export default function ImportApp() {
     if (forcedError) return;
     setPreviewLoading(true);
     setPlanError(null);
-    setResult(null);
+    if (!demoResult()) setResult(null);
     const gen = refsGeneration.current;
     try {
       const loaded = await fetchAllRefs({

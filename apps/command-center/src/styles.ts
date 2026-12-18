@@ -170,6 +170,7 @@ export function css(t: GlobalToken) {
 .cc-shortqty { font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 1023px) {
   .cc-stations { grid-template-columns: minmax(0, 1fr); }
+  .cc-stationphase-tail .cc-stations { grid-template-columns: minmax(0, 1fr); }
 }
 
 @keyframes cc-spin { to { transform: rotate(360deg); } }

@@ -41,7 +41,7 @@ for (const width of [320, 768, 1024, 1280]) {
   for (const tab of ['overview', 'stations']) {
     test(`${tab} fits ${width}px`, async ({ page }) => {
       const errors = await open(page, width, 900, 'light', tab);
-      if (width <= 390) await assertNoHorizontalOverflow(page);
+      await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: path.join(dir, `width-${width}-${tab}.png`), fullPage: width >= 768 });
       expect(errors).toEqual([]);
     });

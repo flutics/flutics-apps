@@ -52,6 +52,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const emails = useQuery<EmailRow>('invoice_emails_list', { invoice_id: invoiceId });
   useRefetchOnChange(detail, lines, installments, payments, settings, emails);
   const [paying, setPaying] = useState(false);
+  const [modal, modalCtx] = Modal.useModal();
   const { run, runTask, busy } = useRun();
   const inv = detail.rows[0];
 
@@ -144,7 +145,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             disabled: paid > 0 || !!inv.order_cancelled_at || busy === 'void_invoice',
             onClick: () => {
               if (paid > 0 || inv.order_cancelled_at) return;
-              Modal.confirm({
+              modal.confirm({
                 title: 'Anular esta fatura?',
                 content: inv.order_cancelled_at
                   ? 'O pedido foi cancelado e esta fatura ainda tem valores ou entrega. Ajuste por nota de crédito em vez de anular.'
@@ -164,6 +165,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
 
   return (
     <>
+      {modalCtx}
       <PageHeader
         back={{ to: '/faturas', label: 'Faturas' }}
         title={inv.number}
