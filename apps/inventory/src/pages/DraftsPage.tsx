@@ -208,7 +208,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
         onChange={(n) => setEdits((e) => ({ ...e, [key]: n }))}
         onBlur={() => commitQty(l)}
         onPressEnter={() => commitQty(l)}
-        addonAfter={String(l.uom ?? '') || undefined}
+        suffix={String(l.uom ?? '') || undefined}
         style={{ width: 120 }}
         aria-label={`Quantidade de ${String(l.sku)}`}
       />
@@ -372,7 +372,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
       >
         <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 12 }}>
           <Form.Item name="qty" label="Quantidade recebida" rules={[{ required: true, message: 'Informe a quantidade' }, { type: 'number', min: 0.0001, message: 'Deve ser maior que zero' }]}>
-            <InputNumber style={{ width: '100%' }} addonAfter={receiving?.uom ? String(receiving.uom) : undefined} />
+            <InputNumber style={{ width: '100%' }} suffix={receiving?.uom ? String(receiving.uom) : undefined} />
           </Form.Item>
           <Form.Item name="location_id" label="Local de destino" rules={[{ required: true, message: 'Escolha o local' }]}>
             <Select options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />

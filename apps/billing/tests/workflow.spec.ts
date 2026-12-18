@@ -1,0 +1,44 @@
+import { expect, test } from '@playwright/test';
+import { attachPageHealth, assertNoHorizontalOverflow, assertPageRendered } from '../../../tools/screenshot-page';
+import { INVOICE_ID } from './fixtures/sampleData';
+
+const base = 'http://127.0.0.1:5200/';
+
+function attachWorkflowHealth(page: import('@playwright/test').Page) {
+  const errors = attachPageHealth(page);
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') errors.push(msg.text());
+  });
+  return errors;
+}
+
+async function load(page: import('@playwright/test').Page, width: number, hash: string) {
+  const errors = attachWorkflowHealth(page);
+  await page.setViewportSize({ width, height: 844 });
+  await page.goto(`${base}?theme=light${hash}`);
+  await page.waitForTimeout(500);
+  await assertPageRendered(page, errors);
+  return errors;
+}
+
+test('invoices import shortcut and payment modal formatting', async ({ page }) => {
+  const errors = await load(page, 1440, '#/faturas');
+  await page.getByRole('button', { name: 'Gerar do pedido' }).click();
+  await expect(page).toHaveURL(/#\/importar/);
+
+  await page.goto(`${base}?theme=light#/faturas/${INVOICE_ID}`);
+  await page.reload();
+  await page.waitForTimeout(400);
+  await expect(page.getByRole('row').filter({ hasText: /Em aberto|Vencida|Paga/ })).toHaveCount(3);
+  await page.getByRole('button', { name: 'Registrar pagamento' }).click();
+  const modal = page.getByRole('dialog', { name: 'Registrar pagamento' });
+  await expect(modal).toBeVisible();
+  await modal.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(modal).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('invoice detail fits mobile viewport', async ({ page }) => {
+  await load(page, 390, `#/faturas/${INVOICE_ID}`);
+  await assertNoHorizontalOverflow(page);
+});

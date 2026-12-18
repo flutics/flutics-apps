@@ -32,7 +32,7 @@ export function GateFields({ allowEmpty = false }: { allowEmpty?: boolean }) {
         {({ getFieldValue }) =>
           getFieldValue('production_gate') === 'percent' && (
             <Form.Item name="production_gate_pct" label="Percentual pago" rules={[{ required: true, message: 'Informe o percentual' }]}>
-              <InputNumber min={1} max={100} precision={0} addonAfter="%" style={tabular} />
+              <InputNumber min={1} max={100} precision={0} suffix="%" style={tabular} />
             </Form.Item>
           )
         }

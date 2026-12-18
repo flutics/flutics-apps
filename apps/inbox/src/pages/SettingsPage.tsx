@@ -29,10 +29,10 @@ export function SettingsPage() {
         <Panel title="Prazo de resposta" style={{ marginBottom: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', columnGap: 16 }}>
             <Form.Item label="Primeira resposta em até" name="first_response_sla_min" rules={[{ required: true }]} extra="Vale para as próximas conversas.">
-              <InputNumber min={1} max={10080} precision={0} addonAfter="min" style={{ width: '100%' }} />
+              <InputNumber min={1} max={10080} precision={0} suffix="min" style={{ width: '100%' }} />
             </Form.Item>
             <Form.Item label="Alertar ao atingir" name="warning_at_pct" rules={[{ required: true }]}>
-              <InputNumber min={1} max={99} precision={0} addonAfter="%" style={{ width: '100%' }} />
+              <InputNumber min={1} max={99} precision={0} suffix="%" style={{ width: '100%' }} />
             </Form.Item>
           </div>
           <Form.Item label="Horário de atendimento (informativo)" name="business_hours" style={{ marginBottom: 0 }}>

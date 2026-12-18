@@ -32,7 +32,7 @@ function CategoriesModal({ open, onClose }: { open: boolean; onClose: () => void
     }
   };
   return (
-    <Modal open={open} title="Categorias de produto" onCancel={onClose} footer={null} destroyOnClose>
+    <Modal open={open} title="Categorias de produto" onCancel={onClose} footer={null} destroyOnHidden>
       <Space.Compact style={{ width: '100%', marginBottom: 16 }}>
         <Input placeholder="Nome da nova categoria" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} onPressEnter={() => name.trim() && save(undefined, name)} />
         <Button type="primary" loading={busy} disabled={!name.trim()} onClick={() => save(undefined, name)}>

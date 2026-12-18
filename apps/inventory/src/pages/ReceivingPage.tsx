@@ -46,7 +46,7 @@ export function ReceivingPage() {
       <PageHeader eyebrow="Compras" title="Recebimento" extra={
         <Form layout="inline">
           <Form.Item label="Tolerância de excedente">
-            <InputNumber aria-label="Tolerância de excedente" min={0} max={100} value={tolerance} onChange={(v) => setTolerance(Number(v ?? 0))} addonAfter="%" style={{ width: 130 }} />
+            <InputNumber aria-label="Tolerância de excedente" min={0} max={100} value={tolerance} onChange={(v) => setTolerance(Number(v ?? 0))} suffix="%" style={{ width: 130 }} />
           </Form.Item>
           <Button disabled={tolerance === saved || busy === 'save_settings'} onClick={() => run('save_settings', { receipt_tolerance_pct: tolerance }, { success: 'Tolerância salva', refetch: [settings] })}>Salvar</Button>
         </Form>
@@ -76,12 +76,12 @@ export function ReceivingPage() {
         confirmLoading={busy === 'receive_draft_line'}
         onOk={confirm}
         onCancel={() => setTarget(null)}
-        destroyOnClose
+        destroyOnHidden
       >
         {target && (
           <Form layout="vertical" style={{ marginTop: 16 }}>
             <Form.Item label="Quantidade recebida" extra={`Pedido ${formatQty(target.ordered, target.uom)} · já recebido ${formatQty(target.received, target.uom)}`}>
-              <InputNumber min={0.0001} value={qty} onChange={(v) => setQty(v)} style={{ width: '100%' }} addonAfter={target.uom} autoFocus />
+              <InputNumber min={0.0001} value={qty} onChange={(v) => setQty(v)} style={{ width: '100%' }} suffix={target.uom} autoFocus />
             </Form.Item>
             <Form.Item label="Local de destino">
               <Select value={locationId} onChange={setLocationId} options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />

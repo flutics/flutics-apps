@@ -264,7 +264,7 @@ export function OpportunityForm({ open, onClose, record, accountId, contactId }:
         <Select options={PIPELINE_STAGES.map((s) => ({ value: s, label: PIPELINE_STAGE_LABEL[s], disabled: s === 'lost' }))} />
       </Form.Item>
       <Form.Item name="probability" label="Probabilidade">
-        <InputNumber min={0} max={100} precision={0} addonAfter="%" style={{ width: '100%' }} />
+        <InputNumber min={0} max={100} precision={0} suffix="%" style={{ width: '100%' }} />
       </Form.Item>
       <Form.Item name="expected_close" label="Fechamento previsto">
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
@@ -472,7 +472,7 @@ export function AccountImport({ open, onClose }: { open: boolean; onClose: () =>
       okButtonProps={{ disabled: !rows.length, loading: busy }}
       onOk={run}
       width={640}
-      destroyOnClose
+      destroyOnHidden
     >
       <p>
         Colunas aceitas: <b>nome</b> ou <b>razão social</b> (obrigatória), nome fantasia, cnpj, cpf, condições de pagamento. Até {IMPORT_LIMIT} linhas por vez.

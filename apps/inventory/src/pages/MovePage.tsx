@@ -213,7 +213,7 @@ export function MovePage() {
                       },
                     ]}
                   >
-                    <InputNumber size="large" style={{ width: '100%' }} addonAfter={item?.uom || undefined} decimalSeparator="," />
+                    <InputNumber size="large" style={{ width: '100%' }} suffix={item?.uom || undefined} decimalSeparator="," />
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={14}>
