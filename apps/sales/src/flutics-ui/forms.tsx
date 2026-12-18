@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Drawer, Form, InputNumber, type FormInstance, type InputNumberProps } from 'antd';
 import { action, getShellOrigin, query, recordHref, shellHref, config, toast } from '@flutics/sdk';
 import { useBreakpoint } from './hooks/useBreakpoint';
-import { friendlyError, fromMinor, toMinor } from './format';
+import { formatMoneyInput, friendlyError, fromMinor, parseMoneyInput, toMinor } from './format';
 
 /** Fired after any successful action so every mounted query can reload. */
 export const CHANGED_EVENT = 'flutics:changed';
@@ -142,11 +142,13 @@ export function MoneyInput({
   currency = 'BRL',
   ...rest
 }: Omit<InputNumberProps<number>, 'value' | 'onChange'> & { value?: number | null; onChange?: (minor: number | null) => void; currency?: string }) {
+  const precision = fromMinor(1, currency) === 1 ? 0 : 2;
   return (
     <InputNumber<number>
       min={0}
-      precision={fromMinor(1, currency) === 1 ? 0 : 2}
-      decimalSeparator=","
+      precision={precision}
+      formatter={(v, { userTyping, input }) => formatMoneyInput(v ?? '', precision, userTyping, input)}
+      parser={(d) => parseMoneyInput(d) as unknown as number}
       prefix={currency === 'BRL' ? 'R$' : currency}
       inputMode="decimal"
       style={{ width: '100%' }}

@@ -33,6 +33,7 @@ test('invoices import shortcut and payment modal formatting', async ({ page }) =
   await page.getByRole('button', { name: 'Registrar pagamento' }).click();
   const modal = page.getByRole('dialog', { name: 'Registrar pagamento' });
   await expect(modal).toBeVisible();
+  await expect(modal.getByRole('spinbutton', { name: 'Valor recebido' })).toHaveValue('23.120,00');
   await modal.getByRole('button', { name: 'Cancelar' }).click();
   await expect(modal).toBeHidden();
   expect(errors).toEqual([]);
