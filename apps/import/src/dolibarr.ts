@@ -526,6 +526,7 @@ function parseIsoOffset(tail: string | undefined): number | null | 'bad' {
   if (tail === 'Z') return 0;
   const om = /^([+-])(\d{2}):?(\d{2})$/.exec(tail);
   if (!om) return 'bad';
+  if (+om[2] > 14 || +om[3] > 59) return 'bad';
   const sign = om[1] === '+' ? 1 : -1;
   return sign * (parseInt(om[2], 10) * 60 + parseInt(om[3], 10));
 }
@@ -541,7 +542,7 @@ export function parseDate(raw: string | undefined): { ok: true; iso: string } | 
   const s = (raw ?? '').trim();
   if (!s) return { ok: false, reason: 'Data vazia' };
   const isoDay =
-    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(s);
+    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(s);
   if (isoDay) {
     const y = +isoDay[1];
     const m = +isoDay[2];
@@ -550,6 +551,7 @@ export function parseDate(raw: string | undefined): { ok: true; iso: string } | 
     const hh = +(isoDay[4] ?? 0);
     const mm = +(isoDay[5] ?? 0);
     const ss = +(isoDay[6] ?? 0);
+    if (y < 1000 || hh > 23 || mm > 59 || ss > 59) return { ok: false, reason: 'Data inválida' };
     const off = parseIsoOffset(isoDay[7]);
     if (off === 'bad') return { ok: false, reason: 'Formato de data não reconhecido' };
     return { ok: true, iso: isoUtcFromParts(y, m, d, hh, mm, ss, off) };

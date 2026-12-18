@@ -571,3 +571,11 @@ describe('Dolibarr export fixtures (PT-BR)', () => {
     expect(pay?.payload?.method).toBe('transfer');
   });
 });
+describe('parseDate hardening', () => {
+  it('rejects out-of-range times/offsets and accepts fractional seconds', () => {
+    for (const bad of ['2024-03-15T25:00:00+00:00', '2024-03-15T10:00:00+24:00', '2024-03-15T10:00:00+03:60', '2024-03-15T10:60:00Z', '0050-01-01']) {
+      expect(parseDate(bad).ok, bad).toBe(false);
+    }
+    expect(parseDate('2024-03-15T10:00:00.123Z')).toEqual({ ok: true, iso: '2024-03-15T10:00:00Z' });
+  });
+});
