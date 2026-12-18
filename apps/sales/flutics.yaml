@@ -5596,27 +5596,41 @@ exports:
     sql: |
       select l.id, l.status, l.est_value_minor,
         coalesce(
-          em.id,
-          pm.id,
-          case when nullif(lower(trim(l.email)), '') is not null then md5('e:' || lower(trim(l.email)))::uuid end,
-          case when nullif(sales_digits(l.phone), '') is not null then md5('p:' || sales_digits(l.phone))::uuid end,
+          cem.id,
+          case when nullif(lower(trim(l.email)), '') is null then cpm.id end,
+          lem.earliest_id,
+          case when nullif(lower(trim(l.email)), '') is null then lpm.earliest_id end,
           l.id
         ) as person_key
       from leads l
-      left join lateral (
-        select c.id from contacts c
-        where c.deleted_at is null
-          and nullif(lower(trim(l.email)), '') is not null
-          and lower(trim(c.email)) = lower(trim(l.email))
-        order by c.created_at, c.id limit 1
-      ) em on true
-      left join lateral (
-        select c.id from contacts c
-        where c.deleted_at is null
-          and nullif(sales_digits(l.phone), '') is not null
-          and sales_digits(l.phone) in (nullif(sales_digits(c.phone), ''), nullif(sales_digits(c.whatsapp), ''))
-        order by c.created_at, c.id limit 1
-      ) pm on true
+      left join (
+        select distinct on (lower(trim(email))) id, lower(trim(email)) as email_norm
+        from contacts
+        where deleted_at is null and nullif(lower(trim(email)), '') is not null
+        order by lower(trim(email)), created_at, id
+      ) cem on nullif(lower(trim(l.email)), '') is not null and lower(trim(l.email)) = cem.email_norm
+      left join (
+        select distinct on (phone_key) id, phone_key
+        from (
+          select id, created_at, sales_phone_key(phone) as phone_key from contacts where deleted_at is null
+          union all
+          select id, created_at, sales_phone_key(whatsapp) from contacts where deleted_at is null
+        ) cphones
+        where phone_key is not null
+        order by phone_key, created_at, id
+      ) cpm on sales_phone_key(l.phone) = cpm.phone_key
+      left join (
+        select distinct on (lower(trim(email))) id as earliest_id, lower(trim(email)) as email_norm
+        from leads
+        where deleted_at is null and nullif(lower(trim(email)), '') is not null
+        order by lower(trim(email)), created_at, id
+      ) lem on nullif(lower(trim(l.email)), '') is not null and lower(trim(l.email)) = lem.email_norm
+      left join (
+        select distinct on (sales_phone_key(phone)) id as earliest_id, sales_phone_key(phone) as phone_key
+        from leads
+        where deleted_at is null and sales_phone_key(phone) is not null
+        order by sales_phone_key(phone), created_at, id
+      ) lpm on sales_phone_key(l.phone) = lpm.phone_key
       where l.deleted_at is null
     columns:
       id: uuid

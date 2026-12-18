@@ -1220,8 +1220,9 @@ exports:
     visibility: protected
     share_with: [app:command-center]
     sql: |
-      select c.id, c.status, coalesce(c.sales_contact_id, c.participant_id) as person_key
+      select c.id, c.status, coalesce(c.sales_contact_id, p.sales_contact_id, c.participant_id) as person_key
       from conversations c
+      left join participants p on p.id = c.participant_id and p.deleted_at is null
       where c.deleted_at is null and c.status in ('open', 'pending')
     columns:
       id: uuid
