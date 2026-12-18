@@ -14,6 +14,7 @@ import {
   parseCsv,
   parseDate,
   parseMoneyToMinor,
+  refBundleFromRows,
   runImport,
   type ImportIo,
 } from './dolibarr';
@@ -48,6 +49,14 @@ function tablesPt(suffix: string) {
     products: parseCsv(loadFixture('pt-products.csv', suffix)),
     invoices: parseCsv(loadFixture('pt-invoices.csv', suffix)),
     payments: parseCsv(loadFixture('pt-payments.csv', suffix)),
+  };
+}
+
+function tablesEdge(suffix: string) {
+  return {
+    customers: parseCsv(loadFixture('edge-customers.csv', suffix)),
+    products: parseCsv(loadFixture('edge-products.csv', suffix)),
+    invoices: parseCsv(loadFixture('edge-invoices.csv', suffix)),
   };
 }
 
@@ -110,9 +119,15 @@ describe('detectDelimiterFromHeader', () => {
 
 describe('parseDate', () => {
   it('accepts ISO and BR dates', () => {
-    expect(parseDate('2024-03-15').ok).toBe(true);
+    expect(parseDate('2024-03-15')).toEqual({ ok: true, iso: '2024-03-15T00:00:00Z' });
     expect(parseDate('15/03/2024').ok).toBe(true);
     expect(parseDate('32/01/2024').ok).toBe(false);
+  });
+
+  it('converts trailing timezone offsets to UTC', () => {
+    expect(parseDate('2024-12-31T10:00:00+03:00')).toEqual({ ok: true, iso: '2024-12-31T07:00:00Z' });
+    expect(parseDate('2024-06-01T12:00:00-0500')).toEqual({ ok: true, iso: '2024-06-01T17:00:00Z' });
+    expect(parseDate('2024-01-01T00:00:00Z')).toEqual({ ok: true, iso: '2024-01-01T00:00:00Z' });
   });
 });
 
@@ -136,6 +151,17 @@ describe('parseMoneyToMinor', () => {
     expect(parseMoneyToMinor('1.14500000')).toEqual({ ok: true, minor: 115 });
     expect(parseMoneyToMinor('0,145')).toEqual({ ok: true, minor: 15 });
     expect(parseMoneyToMinor('2.28500000')).toEqual({ ok: true, minor: 229 });
+  });
+
+  it('accepts signed and parenthetical amounts', () => {
+    expect(parseMoneyToMinor('R$ -10,5')).toEqual({ ok: true, minor: -1050 });
+    expect(parseMoneyToMinor('(10,00)')).toEqual({ ok: true, minor: -1000 });
+  });
+
+  it('rejects garbage that only looked valid after digit stripping', () => {
+    for (const bad of ['1e3', '--5', '5-', '10,-']) {
+      expect(parseMoneyToMinor(bad)).toEqual({ ok: false, reason: 'Valor inválido' });
+    }
   });
 });
 
@@ -443,6 +469,77 @@ describe('Dolibarr export fixtures (EN)', () => {
   });
 });
 
+describe('Dolibarr edge fixtures', () => {
+  const S = 'edge';
+
+  it('classifies duplicate keys and tolerates empty optional cells', () => {
+    const plan = buildPlan({ preset: 'dolibarr', tables: tablesEdge(S), refs: emptyRefBundle() });
+    expect(plan.stats.customers.new).toBe(2);
+    expect(plan.stats.customers.errors).toBe(1);
+    expect(plan.rows.filter((r) => r.entity === 'customers')).toHaveLength(3);
+    const norte = plan.rows.find((r) => r.entity === 'customers' && r.externalRef.endsWith(':50' + S));
+    expect(norte?.payload?.city).toBe('');
+    expect(norte?.payload?.phone).toBe('');
+    expect(plan.rows.some((r) => r.messages.some((m) => /duplicada/i.test(m.text)))).toBe(true);
+    const prodReal = plan.rows.find((r) => r.entity === 'products' && r.externalRef.endsWith(':601' + S));
+    expect(prodReal?.payload?.list_price_minor).toBe('9990');
+    expect(buildColumnMap('dolibarr', 'invoices', tablesEdge(S).invoices.headers).due_date).toBeNull();
+  });
+
+  it('decodes latin1 export bytes for accented customer names in plan', () => {
+    const ascii = new TextEncoder().encode('Id;Nome;Codigo de Cliente\n99;');
+    const nameLatin1 = new Uint8Array([
+      0x41, 0x63, 0x65, 0x6e, 0x74, 0x75, 0x61, 0xe7, 0xe3, 0x6f, 0x20, 0x4c, 0x74, 0x64, 0x61,
+    ]);
+    const tail = new TextEncoder().encode(';LT-X\n');
+    const latin1 = new Uint8Array(ascii.length + nameLatin1.length + tail.length);
+    latin1.set(ascii, 0);
+    latin1.set(nameLatin1, ascii.length);
+    latin1.set(tail, ascii.length + nameLatin1.length);
+    const table = parseCsv(decodeCsv(latin1.buffer));
+    const plan = buildPlan({ preset: 'dolibarr', tables: { customers: table }, refs: emptyRefBundle() });
+    expect(plan.stats.customers.new).toBe(1);
+    expect(plan.rows[0].payload?.legal_name).toBe('Acentuação Ltda');
+  });
+
+  it('re-import is idempotent (second run updates, does not create)', async () => {
+    const salesRows: Record<string, unknown>[] = [];
+    const billingRows: Record<string, unknown>[] = [];
+    const io: ImportIo = {
+      action: vi.fn(async (id, args) => {
+        const ref = String(args.external_ref ?? '');
+        if (id === 'sales.upsert_account_v1') {
+          salesRows.push({ kind: 'account', external_ref: ref, id: `sa-${ref}` });
+        } else if (id === 'billing.upsert_client_v1') {
+          billingRows.push({ entity: 'client', external_ref: ref, id: `bc-${ref}` });
+        }
+        return { row_count: 1 };
+      }),
+      query: vi.fn(async (id, args) => {
+        if (id === 'sales_ref_lookup') {
+          const ref = String(args?.external_ref ?? '');
+          const hit = salesRows.find((r) => r.external_ref === ref);
+          return hit ? { rows: [{ kind: 'account', id: hit.id, external_ref: ref }] } : { rows: [] };
+        }
+        return { rows: [] };
+      }),
+    };
+    const tables = { customers: tablesEdge(S).customers };
+    const plan1 = buildPlan({ preset: 'dolibarr', tables, refs: emptyRefBundle() });
+    const res1 = await runImport(plan1, io, undefined, emptyRefBundle());
+    expect(res1.created).toBeGreaterThan(0);
+    expect(res1.updated).toBe(0);
+    const refs = refBundleFromRows(salesRows, billingRows);
+    const plan2 = buildPlan({ preset: 'dolibarr', tables, refs });
+    expect(plan2.stats.customers.new).toBe(0);
+    expect(plan2.stats.customers.existing).toBe(2);
+    const res2 = await runImport(plan2, io, undefined, refs);
+    expect(res2.created).toBe(0);
+    expect(res2.updated).toBeGreaterThan(0);
+    expect(new Set(salesRows.map((r) => r.external_ref)).size).toBe(2);
+  });
+});
+
 describe('Dolibarr export fixtures (PT-BR)', () => {
   const S = 'fxpt';
 
@@ -472,5 +569,13 @@ describe('Dolibarr export fixtures (PT-BR)', () => {
     expect(inv?.payload?.issued_at).toMatch(/^2024-01-12/);
     const pay = plan.rows.find((r) => r.entity === 'payments');
     expect(pay?.payload?.method).toBe('transfer');
+  });
+});
+describe('parseDate hardening', () => {
+  it('rejects out-of-range times/offsets and accepts fractional seconds', () => {
+    for (const bad of ['2024-03-15T25:00:00+00:00', '2024-03-15T10:00:00+24:00', '2024-03-15T10:00:00+03:60', '2024-03-15T10:60:00Z', '0050-01-01']) {
+      expect(parseDate(bad).ok, bad).toBe(false);
+    }
+    expect(parseDate('2024-03-15T10:00:00.123Z')).toEqual({ ok: true, iso: '2024-03-15T10:00:00Z' });
   });
 });
