@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Button, DatePicker, Form, Input, Popconfirm, Segmented, Table } from 'antd';
+import { Button, DatePicker, Form, Input, Popconfirm, Segmented, Table, theme } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { CheckOutlined, CloseOutlined, PlusOutlined } from '@ant-design/icons';
 import { action, toast, useQuery } from '@flutics/sdk';
@@ -28,6 +28,7 @@ function situation(b: Bill, now: string): { label: string; tone: 'success' | 'da
 }
 
 export function PayablesPage() {
+  const { token } = theme.useToken();
   const result = useQuery<Bill>('bills_list');
   useRefetchOnChange(result);
   // Inventory cannot call Billing, so Billing opens the payables of new purchase receipts when the page opens.
@@ -95,7 +96,7 @@ export function PayablesPage() {
           { label: 'Pago em 30 dias', value: formatMinor(sum(paidRecent)), emphasize: 'success' },
         ]}
       />
-      <div style={{ margin: '16px 0' }}>
+      <div className="billing-hscroll" style={{ margin: '16px 0' }}>
         <Segmented
           aria-label="Filtrar contas"
           value={filter}
@@ -118,7 +119,7 @@ export function PayablesPage() {
           locale={{ emptyText: <EmptyState title="Nenhuma conta aqui" description="Contas lançadas aparecem neste filtro conforme o vencimento." /> }}
           columns={[
             { title: 'Fornecedor', dataIndex: 'supplier' },
-            { title: 'Documento', dataIndex: 'document', render: (d: string, r) => (<><div>{d}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.category}</div></>) },
+            { title: 'Documento', dataIndex: 'document', render: (d: string, r) => (<><div>{d}</div><div style={{ fontSize: 12, color: token.colorTextSecondary }}>{r.category}</div></>) },
             { title: 'Emissão', dataIndex: 'issued_on', render: (d: string | null) => (d ? formatDatePt(String(d).slice(0, 10)) : '–') },
             { title: 'Vencimento', dataIndex: 'due', render: (d: string) => formatDatePt(d) },
             { title: 'Situação', key: 'st', render: (_: unknown, r) => { const s = situation(r, now); return <><Pill tone={s.tone}>{s.label}</Pill>{r.receipt_reversed && <div style={{ fontSize: 12, marginTop: 4 }}>Recebimento estornado: recupere o valor com o fornecedor</div>}</>; } },
@@ -127,7 +128,7 @@ export function PayablesPage() {
               title: 'Ação',
               key: 'act',
               align: 'right',
-              render: (_: unknown, r) => (r.paid_on ? <span style={{ fontSize: 12, opacity: 0.65 }}>Paga em {formatDatePt(r.paid_on)}</span> : (
+              render: (_: unknown, r) => (r.paid_on ? <span style={{ fontSize: 12, color: token.colorTextSecondary }}>Paga em {formatDatePt(r.paid_on)}</span> : (
                 <span style={{ whiteSpace: 'nowrap' }}>
                   <Popconfirm title={`Registrar pagamento de ${formatMinor(r.amount_minor)} a ${r.supplier}?`} okText="Registrar" cancelText="Voltar" onConfirm={() => pay(r.id)}><Button size="small" icon={<CheckOutlined />} aria-label={`Registrar pagamento de ${r.supplier}`} loading={paying === r.id}>Registrar pagamento</Button></Popconfirm>{' '}
                   <Popconfirm title={`Cancelar a conta de ${r.supplier}?`} description="Use para uma conta lançada por engano." okText="Cancelar conta" cancelText="Voltar" onConfirm={() => cancel(r.id)}><Button size="small" type="text" danger icon={<CloseOutlined />} aria-label={`Cancelar conta de ${r.supplier}`} disabled={paying === r.id} /></Popconfirm>

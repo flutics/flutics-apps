@@ -29,13 +29,15 @@ export function Alerts() {
     <Loading q={q}>
       <section className="cc-frame" aria-label="Alertas">
         <div className="cc-fhead"><h2>Alertas</h2><span className="cc-note">{rows.length ? `${rows.length} em aberto` : 'Nenhum alerta em aberto'}</span></div>
-        <Table<AlertRow> size="middle" pagination={false} rowKey="key" dataSource={rows} scroll={{ x: 560 }} locale={{ emptyText: overview.summary.known > 0 ? `Tudo em dia nas ${overview.summary.known} áreas lidas.` : 'Sem leitura das áreas.' }}
-          columns={[
-            { title: 'Severidade', dataIndex: 'status', render: (s: Status) => <StatusText status={s} /> },
-            { title: 'Alerta', dataIndex: 'text' },
-            { title: 'Subsistema', dataIndex: 'area' },
-            { title: 'Atualização', dataIndex: 'since', render: (v: string) => <span className="cc-note">{v}</span> },
-          ]} />
+        <div className="cc-tablescroll cc-tablescroll--alerts" tabIndex={0} aria-label="Tabela de alertas; deslize horizontalmente para ver todas as colunas">
+          <Table<AlertRow> size="middle" pagination={false} rowKey="key" dataSource={rows} locale={{ emptyText: overview.summary.known > 0 ? `Tudo em dia nas ${overview.summary.known} áreas lidas.` : 'Sem leitura das áreas.' }}
+            columns={[
+              { title: 'Severidade', dataIndex: 'status', render: (s: Status) => <StatusText status={s} /> },
+              { title: 'Alerta', dataIndex: 'text' },
+              { title: 'Subsistema', dataIndex: 'area' },
+              { title: 'Atualização', dataIndex: 'since', render: (v: string) => <span className="cc-note">{v}</span> },
+            ]} />
+        </div>
       </section>
     </Loading>
   );

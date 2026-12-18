@@ -1,12 +1,13 @@
 import path from 'node:path';
 import { test, type Page } from '@playwright/test';
+import { assertNoHorizontalOverflow } from '../../../tools/screenshot-page';
 import { QUOTE_DECLINED_ID, QUOTE_EXPIRED_ID } from './fixtures/sampleData';
 import { shotsDir } from '../../../tools/shots';
 
 // Screens for the CRM audit follow-up (C7 to C11). Clock frozen so "hoje" and expiry are stable.
 const dir = shotsDir('crm');
 const NOW = new Date('2026-11-26T15:00:00-03:00');
-const url = (hash: string, theme = 'light') => `http://127.0.0.1:5199/?theme=${theme}${hash}`;
+const url = (hash: string, theme = 'light') => `http://127.0.0.1:5202/?theme=${theme}${hash}`;
 
 async function open(page: Page, hash: string, size = { width: 1440, height: 900 }, theme = 'light') {
   await page.clock.setFixedTime(NOW);
@@ -20,6 +21,7 @@ async function open(page: Page, hash: string, size = { width: 1440, height: 900 
 // Grow the viewport to the page height so sticky shell parts render where they sit.
 async function shot(page: Page, name: string) {
   const { width, height } = page.viewportSize()!;
+  if (width <= 390) await assertNoHorizontalOverflow(page);
   const full = await page.evaluate(() => document.documentElement.scrollHeight);
   if (full > height) await page.setViewportSize({ width, height: full });
   await page.waitForTimeout(200);
@@ -32,7 +34,7 @@ const mobile = { width: 390, height: 844 };
 const CONTACTS_CSV = [
   'Nome completo;E-mail;Telefone;Cargo;Empresa',
   'Ana Exemplo;ana.exemplo@example.com;(54) 99111-0001;Compradora;Loja Luz & Forma',
-  'Clara Amostra;clara.amostra@example.com;(54) 99700-1001;Compradora;',
+  'Contato Amostras;amostras@example.com;(54) 99700-1001;Compradora;',
   ';sem-nome@example.com;;;',
   'Davi Modelo;davi.modelo@example.com;(51) 99222-0002;Arquiteto;',
   'Davi Modelo;davi.modelo@example.com;;;',
@@ -107,8 +109,8 @@ test('quotes expiry', async ({ page }) => {
 test('duplicate warning in forms', async ({ page }) => {
   await open(page, '#/contatos');
   await page.getByRole('button', { name: 'Novo contato' }).first().click();
-  await page.getByLabel('Nome completo').fill('Clara Amostra');
-  await page.getByLabel('E-mail').fill('clara.amostra@example.com');
+  await page.getByLabel('Nome completo').fill('Contato Amostras');
+  await page.getByLabel('E-mail').fill('amostras@example.com');
   await page.waitForTimeout(400);
   await shot(page, 'form-contato-duplicado');
   await open(page, '#/empresas');

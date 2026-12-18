@@ -82,7 +82,7 @@ export function toast() {}
 export const config = { app: 'billing', app_id: 'billing', name: 'Flutics', version: '0.1.0', toolchain: '2026.10' };
 
 export function useUser() {
-  return { id: '1', name: 'Marina Tavares', email: 'marina@example.com' };
+  return { id: '1', name: 'Equipe financeiro', email: 'financeiro@lumina.test' };
 }
 
 export function Link({
@@ -117,4 +117,27 @@ export async function query<T = unknown>(_id: string, _args?: Record<string, unk
 }
 export async function action(_id?: string, _args?: Record<string, unknown>) {
   return { columns: [], rows: [], row_count: 0, ms: 1 };
+}
+
+export const files = { save: async () => {}, open: async () => {} };
+export const saveFile = files.save;
+export const openFile = files.open;
+export function ready() {
+  return Promise.resolve();
+}
+export function getUser() {
+  return { id: '1', name: 'Equipe financeiro', email: 'financeiro@lumina.test' };
+}
+export function useTheme(): 'light' | 'dark' {
+  return (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') ?? 'light';
+}
+export async function recordHref(_app: string, _type: string, id: string | number) {
+  return `#/${id}`;
+}
+export function DownloadPdf({ children, ...rest }: { document: string; record?: string; children?: ReactNode }) {
+  return (
+    <button type="button" {...rest}>
+      {children}
+    </button>
+  );
 }

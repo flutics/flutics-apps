@@ -3,7 +3,7 @@ import { Button, Checkbox, Form, Input, Switch, Typography, theme } from 'antd';
 import { PlusOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { action, toast, useQuery } from '@flutics/sdk';
 import type { InboxCannedReplyRow } from '../flutics-ui';
-import { FormDrawer, PageHeader, Pill, blankToNull, notifyChanged, queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { FormDrawer, PageHeader, Pill, StatGrid, StatTile, blankToNull, notifyChanged, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { ChannelIcon } from '../components/ChannelIcon';
 import { DataTable } from '../components/DataTable';
 import { CHANNEL_LABEL } from '../utils/labels';
@@ -28,6 +28,7 @@ export function CannedRepliesPage() {
   if (fallback) return fallback;
   const record = editing?.record;
   const create = { label: 'Nova resposta', onClick: () => setEditing({}) };
+  const activeCount = list.rows.filter((r) => r.active).length;
 
   return (
     <>
@@ -40,6 +41,11 @@ export function CannedRepliesPage() {
           </Button>
         }
       />
+      <StatGrid>
+        <StatTile label="Ativas" value={activeCount} tone={activeCount ? 'success' : undefined} hint="disponíveis no composer" />
+        <StatTile label="Inativas" value={list.rows.length - activeCount} hint="arquivadas" />
+        <StatTile label="Total" value={list.rows.length} />
+      </StatGrid>
       <DataTable
         rows={list.rows}
         onOpen={(r) => setEditing({ record: r })}

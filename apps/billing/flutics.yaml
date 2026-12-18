@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.7
+version: 0.7.8
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -393,7 +393,7 @@ tables:
         values ('main', 'BRL', 'pt-BR', 'America/Sao_Paulo', 'BR', 'CNPJ', 'Lumina Bronze Iluminação Ltda', 'Lumina Bronze')
         on conflict (singleton) where deleted_at is null do update set legal_name = excluded.legal_name, trade_name = excluded.trade_name;
         insert into {schema}.clients (id, legal_name, trade_name, tax_id, tax_id_type, country, currency, status, payment_terms, sales_account_id, email, phone) values
-          ('9c010000-0000-4000-8000-000000000001', 'Hotel Serra Azul Ltda', 'Hotel Serra Azul', '12.345.678/0001-90', 'cnpj', 'BR', 'BRL', 'active', '30/60/90', 'a0010000-0000-4000-8000-000000000001', 'renata.siqueira@example.com', '+55 45 98888-2100'),
+          ('9c010000-0000-4000-8000-000000000001', 'Hotel Serra Azul Ltda', 'Hotel Serra Azul', '12.345.678/0001-90', 'cnpj', 'BR', 'BRL', 'active', '30/60/90', 'a0010000-0000-4000-8000-000000000001', 'compras@example.com', '+55 45 98888-2100'),
           ('9c010000-0000-4000-8000-000000000002', 'Distribuidora Lumen Sul Ltda', 'Lumen Sul', '98.765.432/0001-10', 'cnpj', 'BR', 'BRL', 'active', '28DDL', 'a0010000-0000-4000-8000-000000000002', 'fabio.teixeira@example.com', '+55 51 97777-3300'),
           ('9c010000-0000-4000-8000-000000000003', 'Studio Arquitetura Vereda', 'Studio Vereda', '23.456.789/0001-01', 'cnpj', 'BR', 'BRL', 'active', 'à vista', 'a0010000-0000-4000-8000-000000000003', 'marcelo.penteado@example.com', '+55 11 97777-3301'),
           ('9c010000-0000-4000-8000-000000000004', 'Loja Aurora Decoração Ltda', 'Loja Aurora', '34.567.890/0001-12', 'cnpj', 'BR', 'BRL', 'active', '28DDL', 'a0010000-0000-4000-8000-000000000004', 'camila.duarte@example.com', '+55 41 96666-4400'),

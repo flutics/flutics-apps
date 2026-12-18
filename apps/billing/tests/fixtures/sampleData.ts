@@ -98,6 +98,7 @@ export const SAMPLE = {
       currency: 'BRL',
       total_minor: 6936000,
       issued_at: '2026-11-13T10:00:00Z',
+      client_id: CLIENT_ID,
       client_name: 'Hotel Serra Azul',
       client_country: 'BR',
       tax_id: '12.345.678/0001-90',

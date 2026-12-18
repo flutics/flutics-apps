@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { test, type Page } from '@playwright/test';
+import { attachPageHealth, assertNoHorizontalOverflow, assertPageRendered } from '../../../tools/screenshot-page';
 import { CONVERSATION_ID, NOW } from './fixtures/sampleData';
 import { shotsDir } from '../../../tools/shots';
 
@@ -32,10 +33,12 @@ async function fullShot(page: Page, file: string) {
 }
 
 async function open(page: Page, size: { width: number; height: number }, theme: string, state: string, hash: string) {
+  const errors = attachPageHealth(page);
   await page.clock.setFixedTime(new Date(NOW));
   await page.setViewportSize(size);
   await page.goto(`http://127.0.0.1:5310/?theme=${theme}${state === 'populated' ? '' : `&state=${state}`}${hash}`);
   await page.waitForTimeout(500);
+  await assertPageRendered(page, errors);
 }
 
 for (const state of STATES) {
@@ -44,6 +47,7 @@ for (const state of STATES) {
       for (const { name, hash } of views) {
         test(`${state} ${device} ${theme} ${name}`, async ({ page }) => {
           await open(page, size, theme, state, hash);
+          if (device === 'mobile') await assertNoHorizontalOverflow(page);
           await fullShot(page, path.join(dir, state, `${device}-${theme}-${name}.png`));
         });
       }
@@ -56,6 +60,7 @@ for (const state of STATES) {
         await button.click();
         await page.waitForTimeout(500);
       }
+      await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: path.join(dir, state, `mobile-${theme}-contato.png`) });
     });
   }

@@ -133,25 +133,44 @@ export function css(t: GlobalToken) {
 .cc-sheet { --cc-healthy: ${status.healthy}; --cc-warning: ${status.warning}; --cc-critical: ${status.critical}; --cc-unknown: ${status.unknown}; --cc-glyph-ink: ${status.ink}; font-variant-numeric: tabular-nums; }
 .cc-sheet .ant-drawer-close { min-width: 44px; min-height: 44px; }
 
-.cc-stations { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.cc-stationphases { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.cc-stationphase { min-width: 0; }
+.cc-stationphasetitle { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: ${t.colorTextSecondary}; }
+.cc-stationphase-tail { padding-top: 4px; border-top: 1px dashed ${t.colorBorderSecondary}; }
+.cc-stations { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.cc-stationphase-tail .cc-stations { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
+.cc-station-delivered .cc-stationbody { background: ${t.colorBgContainer}; border-style: dashed; }
 .cc-station { min-width: 0; }
-.cc-stationbody { display: flex; flex-direction: column; gap: 4px; padding: 12px 10px; border: 1px solid ${t.colorBorderSecondary}; border-radius: 8px; background: ${t.colorFillAlter}; min-height: 100%; }
+.cc-stationbody { display: flex; flex-direction: column; gap: 6px; padding: 12px 10px; border: 1px solid ${t.colorBorderSecondary}; border-radius: 8px; background: ${t.colorFillAlter}; min-height: 100%; }
+.cc-stationrow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
+.cc-stationrow-label { align-items: flex-start; }
 .cc-stationlabel { font-size: 12px; font-weight: 600; line-height: 1.25; color: ${t.colorTextSecondary}; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
-.cc-stationtag { font-size: 11px; font-weight: 600; color: ${t.colorText}; }
-.cc-station.cc-bottleneck .cc-stationbody { border-color: ${t.colorWarning}; }
-.cc-station strong { font-size: 26px; font-weight: 650; line-height: 1.1; }
-.cc-stationdetail { font-size: 11px; color: ${t.colorTextSecondary}; line-height: 1.3; }
-.cc-stationshort { font-size: 12px; font-weight: 600; line-height: 1.3; color: ${t.colorWarningText}; }
-.cc-stationbar { display: block; height: 4px; border-radius: 2px; background: ${t.colorFillQuaternary}; margin-top: 4px; position: relative; overflow: hidden; }
+.cc-stationtag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; color: ${t.colorWarningText}; }
+.cc-stationnote { font-size: 11px; color: ${t.colorTextTertiary}; white-space: nowrap; }
+.cc-stationmetric { font-size: 11px; color: ${t.colorTextTertiary}; }
+.cc-stationcount { font-size: 26px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.cc-stationvalue { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: ${t.colorText}; }
+.cc-station.cc-bottleneck .cc-stationbody { border-color: ${t.colorWarning}; box-shadow: inset 0 0 0 1px color-mix(in srgb, ${t.colorWarning} 35%, transparent); }
+.cc-stationdetail { margin: 0; font-size: 11px; color: ${t.colorTextSecondary}; line-height: 1.35; }
+.cc-shortpill { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 6px 10px; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; cursor: pointer; color: ${t.colorWarningText};
+  background: color-mix(in srgb, ${t.colorWarning} 16%, ${t.colorBgContainer}); border: 1px solid color-mix(in srgb, ${t.colorWarning} 45%, ${t.colorBorder}); border-radius: 999px; }
+.cc-shortpill:hover { background: color-mix(in srgb, ${t.colorWarning} 24%, ${t.colorBgContainer}); }
+.cc-stationbar { display: block; height: 4px; border-radius: 2px; background: ${t.colorFillQuaternary}; margin-top: 2px; position: relative; overflow: hidden; }
 .cc-stationbar::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--cc-pct, 0); background: ${t.colorPrimary}; border-radius: 2px; }
+.cc-shortages:focus { outline: none; }
+.cc-shortages:focus-visible { outline: 2px solid ${t.colorPrimary}; outline-offset: 4px; }
 .cc-shortlist { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
-.cc-shortlist > li { border: 1px solid ${t.colorBorderSecondary}; border-radius: 8px; padding: 12px 14px; }
-.cc-shorthead { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-bottom: 6px; }
-.cc-shortlist ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.cc-shortlist > li { border: 1px solid ${t.colorBorderSecondary}; border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.cc-shorthead { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; margin-bottom: 8px; }
+.cc-shortmeta { margin-left: auto; font-size: 12px; color: ${t.colorTextSecondary}; }
+.cc-shortitems { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.cc-shortitems li { display: grid; grid-template-columns: minmax(3.5rem, auto) minmax(0, 1fr) auto; gap: 8px 10px; align-items: baseline; font-size: 13px; }
+.cc-shortsku { font-family: ${t.fontFamilyCode}; font-size: 12px; color: ${t.colorTextSecondary}; }
+.cc-shortname { min-width: 0; overflow-wrap: anywhere; }
+.cc-shortqty { font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 1023px) {
   .cc-stations { grid-template-columns: minmax(0, 1fr); }
-  .cc-stationbody { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
-  .cc-stationbar { flex: 1 1 100%; }
+  .cc-stationphase-tail .cc-stations { grid-template-columns: minmax(0, 1fr); }
 }
 
 @keyframes cc-spin { to { transform: rotate(360deg); } }

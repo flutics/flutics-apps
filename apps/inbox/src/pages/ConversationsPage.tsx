@@ -3,7 +3,7 @@ import { Button, Drawer, Dropdown, Form, Input, Select, Skeleton, Tag, theme } f
 import { CheckOutlined, ClockCircleOutlined, CommentOutlined, IdcardOutlined, MessageOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons';
 import { navigateApp, useQuery, useUser } from '@flutics/sdk';
 import type { InboxCannedReplyRow, InboxConversationRow, InboxMessageRow } from '../flutics-ui';
-import { Avatar, EmptyState, ErrorState, FormDrawer, PageHeader, Panel, Pill, useBreakpoint, useOptions, useRefetchOnChange, useRun } from '../flutics-ui';
+import { Avatar, EmptyState, ErrorState, FormDrawer, PageHeader, PageSkeleton, Panel, Pill, StatGrid, StatTile, useBreakpoint, useOptions, useRefetchOnChange, useRun } from '../flutics-ui';
 import { Composer } from '../components/Composer';
 import { ContactDetails } from '../components/ContactDetails';
 import { ChannelIcon } from '../components/ChannelIcon';
@@ -386,7 +386,26 @@ function ContactPane({ id }: { id: string }) {
 export function ConversationsPage({ conversationId }: { conversationId?: string }) {
   const mobile = useBreakpoint(767);
   const wide = !useBreakpoint(1199);
+  const queueKpi = useQuery<InboxConversationRow>('conversations_queue', { closed: false });
+  const unanswered = queueKpi.rows.filter((c) => c.first_unanswered_at).length;
+  const unassigned = queueKpi.rows.filter((c) => !c.assignee).length;
+  const breached = queueKpi.rows.filter((c) => c.sla_state === 'breached').length;
   const [contactOpen, setContactOpen] = useState(false);
+  const kpiStrip =
+    !conversationId && !queueKpi.error ? (
+      queueKpi.loading && !queueKpi.rows.length ? (
+        <div style={{ marginBottom: 16 }}>
+          <PageSkeleton />
+        </div>
+      ) : (
+        <StatGrid>
+          <StatTile label="Na fila" value={queueKpi.rows.length} hint="conversas abertas" />
+          <StatTile label="Sem resposta" value={unanswered} tone={unanswered ? 'warning' : undefined} hint="aguardam retorno" />
+          <StatTile label="Não atribuídas" value={unassigned} tone={unassigned ? 'primary' : undefined} hint="sem responsável" />
+          <StatTile label="SLA estourado" value={breached} tone={breached ? 'danger' : undefined} hint="primeira resposta" />
+        </StatGrid>
+      )
+    ) : null;
   const sheet = conversationId && (
     <Drawer
       title="Contato"
@@ -410,7 +429,8 @@ export function ConversationsPage({ conversationId }: { conversationId?: string 
       </>
     ) : (
       <>
-        <PageHeader title="Conversas" />
+        <PageHeader title="Conversas" subtitle="DMs e comentários dos canais conectados, com SLA e janela de 24 h." />
+        {kpiStrip}
         <Queue />
       </>
     );
@@ -418,8 +438,9 @@ export function ConversationsPage({ conversationId }: { conversationId?: string 
 
   return (
     <>
-      <PageHeader title="Conversas" />
-      <div style={{ display: 'grid', gridTemplateColumns: wide ? '340px minmax(0, 1fr) 280px' : '320px minmax(0, 1fr)', gap: 16, alignItems: 'start' }}>
+      <PageHeader title="Conversas" subtitle="DMs e comentários dos canais conectados, com SLA e janela de 24 h." />
+      {kpiStrip}
+      <div style={{ display: 'grid', gridTemplateColumns: wide ? '340px minmax(0, 1fr) 280px' : '320px minmax(0, 1fr)', gap: 16, alignItems: 'start', minWidth: 0 }}>
         <Queue selectedId={conversationId} />
         {conversationId ? (
           <Thread id={conversationId} mobile={false} onContact={wide ? undefined : () => setContactOpen(true)} />

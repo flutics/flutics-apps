@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Alert, Button, Popconfirm, Table, Typography } from 'antd';
-import { DollarOutlined, MailOutlined, PrinterOutlined } from '@ant-design/icons';
+import { Alert, Button, Dropdown, Modal, Table, Typography } from 'antd';
+import type { MenuProps } from 'antd';
+import { DollarOutlined, MailOutlined, MoreOutlined, PrinterOutlined } from '@ant-design/icons';
 import { DownloadPdf, Link, action, navigateApp, useQuery } from '@flutics/sdk';
 import { InlineField, notifyChanged, openApp, openRecordTab, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
 import { EmailLog, type EmailRow } from '../components/EmailLog';
@@ -51,6 +52,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const emails = useQuery<EmailRow>('invoice_emails_list', { invoice_id: invoiceId });
   useRefetchOnChange(detail, lines, installments, payments, settings, emails);
   const [paying, setPaying] = useState(false);
+  const [modal, modalCtx] = Modal.useModal();
   const { run, runTask, busy } = useRun();
   const inv = detail.rows[0];
 
@@ -119,8 +121,51 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
     notifyChanged();
   };
 
+  const moreItems: MenuProps['items'] = [
+    { key: 'html', icon: <PrinterOutlined />, label: 'Baixar fatura', onClick: () => saveInvoiceHtml(company, doc) },
+    ...(canSend ? [{ key: 'pdf', label: 'Baixar PDF' }] : []),
+    ...(canSend
+      ? [
+          {
+            key: 'email',
+            icon: <MailOutlined />,
+            label: 'Enviar por e-mail',
+            disabled: !!busy || !to,
+            onClick: sendEmail,
+          },
+        ]
+      : []),
+    ...(carneRows.length > 0 ? [{ key: 'carne', icon: <PrinterOutlined />, label: 'Carnê', onClick: () => saveCarneHtml(company, doc, carneRows) }] : []),
+    ...(inv.status !== 'void'
+      ? [
+          {
+            key: 'void',
+            danger: true,
+            label: 'Anular fatura',
+            disabled: paid > 0 || !!inv.order_cancelled_at || busy === 'void_invoice',
+            onClick: () => {
+              if (paid > 0 || inv.order_cancelled_at) return;
+              modal.confirm({
+                title: 'Anular esta fatura?',
+                content: inv.order_cancelled_at
+                  ? 'O pedido foi cancelado e esta fatura ainda tem valores ou entrega. Ajuste por nota de crédito em vez de anular.'
+                  : paid > 0
+                    ? 'Estorne os pagamentos antes de anular.'
+                    : 'As quantidades voltam a ficar disponíveis no pedido.',
+                okText: 'Anular fatura',
+                cancelText: 'Voltar',
+                okButtonProps: { danger: true },
+                onOk: () => run('void_invoice', { invoice_id: inv.id }, 'Fatura anulada'),
+              });
+            },
+          },
+        ]
+      : []),
+  ];
+
   return (
     <>
+      {modalCtx}
       <PageHeader
         back={{ to: '/faturas', label: 'Faturas' }}
         title={inv.number}
@@ -132,46 +177,29 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
         }
         extra={
           <>
-            <Button icon={<PrinterOutlined />} onClick={() => saveInvoiceHtml(company, doc)}>
-              Baixar fatura
-            </Button>
-            {canSend && <DownloadPdf document="invoice" record={inv.id}>Baixar PDF</DownloadPdf>}
-            {canSend && (
-              <Button icon={<MailOutlined />} loading={busy === 'email'} disabled={!!busy || !to} title={to ? `Enviar para ${to}` : 'O cliente não tem e-mail cadastrado'} onClick={sendEmail}>
-                Enviar por e-mail
+            <Dropdown
+              menu={{
+                items: moreItems.map((it) =>
+                  it?.key === 'pdf'
+                    ? {
+                        ...it,
+                        label: (
+                          <DownloadPdf document="invoice" record={inv.id}>
+                            Baixar PDF
+                          </DownloadPdf>
+                        ),
+                      }
+                    : it,
+                ),
+              }}
+              trigger={['click']}
+            >
+              <Button icon={<MoreOutlined />}>Mais ações</Button>
+            </Dropdown>
+            {open && (
+              <Button type="primary" icon={<DollarOutlined />} onClick={() => setPaying(true)} disabled={payments.loading || !!payments.error}>
+                Registrar pagamento
               </Button>
-            )}
-            {carneRows.length > 0 && (
-              <Button icon={<PrinterOutlined />} onClick={() => saveCarneHtml(company, doc, carneRows)}>
-                Carnê
-              </Button>
-            )}
-            {inv.status !== 'void' && (
-              <>
-                <Popconfirm
-                title="Anular esta fatura?"
-                description={
-                  inv.order_cancelled_at
-                    ? 'O pedido foi cancelado e esta fatura ainda tem valores ou entrega. Ajuste por nota de crédito em vez de anular.'
-                    : paid > 0
-                      ? 'Estorne os pagamentos antes de anular.'
-                      : 'As quantidades voltam a ficar disponíveis no pedido.'
-                }
-                okText="Anular fatura"
-                cancelText="Voltar"
-                okButtonProps={{ danger: true, disabled: paid > 0 || !!inv.order_cancelled_at }}
-                onConfirm={() => run('void_invoice', { invoice_id: inv.id }, 'Fatura anulada')}
-              >
-                <Button danger loading={busy === 'void_invoice'}>
-                  Anular fatura
-                </Button>
-              </Popconfirm>
-              {open && (
-                <Button type="primary" icon={<DollarOutlined />} onClick={() => setPaying(true)} disabled={payments.loading || !!payments.error}>
-                  Registrar pagamento
-                </Button>
-              )}
-              </>
             )}
           </>
         }
@@ -204,12 +232,15 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           </StatGrid>
           {open && brazil && pixCode && (
             <Field label={generatedPix ? 'Pix copia e cola (chave da empresa)' : 'Pix copia e cola'}>
-              <Typography.Text copyable code style={{ fontSize: 12, wordBreak: 'break-all' }}>
-                {pixCode}
-              </Typography.Text>
+              <div className="billing-break">
+                <Typography.Text copyable code style={{ fontSize: 12 }}>
+                  {pixCode}
+                </Typography.Text>
+              </div>
             </Field>
           )}
           <Field label="Linha digitável do boleto">
+            <div className="billing-break" style={{ maxWidth: '100%' }}>
             <InlineField
               kind="text"
               label="Linha digitável do boleto"
@@ -218,6 +249,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
               onSave={saveBoleto}
               placeholder="Cole a linha digitável do boleto"
             />
+            </div>
           </Field>
         </Panel>
         {emails.rows.length > 0 && (

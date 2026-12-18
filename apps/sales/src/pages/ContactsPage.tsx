@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Input, Space, Table, Typography, theme } from 'antd';
 import { DownloadOutlined, MergeCellsOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useQuery } from '@flutics/sdk';
@@ -6,6 +6,7 @@ import { EntityAvatar } from '../components/EntityAvatar';
 import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
 import { useDebounced, useRefetchOnChange } from '../flutics-ui';
 import { ContactForm } from '../components/crmForms';
+import { MetricStrip } from '../components/MetricStrip';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { exportCsv } from '../utils/exportCsv';
 
@@ -31,6 +32,13 @@ export function ContactsPage() {
   useRefetchOnChange(list);
   const rows = list.rows;
 
+  const kpis = useMemo(() => {
+    const withEmail = rows.filter((r) => r.email).length;
+    const linked = rows.filter((r) => (r.companies_count ?? 0) > 0).length;
+    const withWhats = rows.filter((r) => r.whatsapp || r.phone).length;
+    return { total: rows.length, withEmail, linked, withWhats };
+  }, [rows]);
+
   const fallback = queryFallback(list, 'Contatos');
   if (fallback) return fallback;
 
@@ -38,6 +46,7 @@ export function ContactsPage() {
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
         title="Contatos"
+        subtitle="Pessoas ligadas às empresas do funil e dos pedidos."
         extra={
           <>
             <Button
@@ -65,6 +74,16 @@ export function ContactsPage() {
             </Button>
           </>
         }
+      />
+
+      <MetricStrip
+        compact={mobile}
+        items={[
+          { label: 'Contatos', value: kpis.total },
+          { label: 'Com e-mail', value: kpis.withEmail },
+          { label: 'Com telefone', value: kpis.withWhats },
+          { label: 'Vinculados a empresa', value: kpis.linked },
+        ]}
       />
 
       <Input

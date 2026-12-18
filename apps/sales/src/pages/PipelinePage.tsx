@@ -7,6 +7,7 @@ import { OpportunityForm } from '../components/crmForms';
 import { exportCsv } from '../utils/exportCsv';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
 import { MetricStrip } from '../components/MetricStrip';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { EmptyState, PageHeader, Panel, queryFallback } from '../components/ui';
 import { EntityAvatar } from '../components/EntityAvatar';
 import type { SalesPipelineOppRow } from '../flutics-ui';
@@ -26,6 +27,7 @@ const VIEW_TABS = [
 
 export function PipelinePage({ view }: { view: 'board' | 'list' }) {
   const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
   const pipeline = useQuery<OppRow>('pipeline', {});
   const { run, busy } = useRun();
   useRefetchOnChange(pipeline);
@@ -77,6 +79,7 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
         title="Pipeline"
+        subtitle="Oportunidades por etapa, valor ponderado e conversão do mês."
         extra={
           <>
             <Button icon={<DownloadOutlined />} onClick={onExport} disabled={!visible.length}>
@@ -90,6 +93,7 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
       />
 
       <MetricStrip
+        compact={mobile}
         items={[
           { label: 'Pipeline aberto', value: formatMinor(metrics.openValue) },
           { label: 'Ponderado', value: formatMinor(Math.round(metrics.weighted)) },
@@ -111,12 +115,13 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
       ) : view === 'list' ? (
         <StageList byStage={byStage} onOpen={(record) => setEditing({ record })} />
       ) : (
-      <Row gutter={[12, 12]} style={{ overflowX: 'auto', flexWrap: 'nowrap' }}>
+      <div style={{ width: '100%', maxWidth: '100%', overflowX: 'auto', minWidth: 0 }}>
+      <Row gutter={[12, 12]} wrap={false} style={{ width: 'max-content', minWidth: '100%' }}>
           {BOARD_STAGES.map((stage) => {
             const cards = byStage.get(stage) ?? [];
             const columnTotal = cards.reduce((s, c) => s + Number(c.value_minor ?? 0), 0);
             return (
-              <Col key={stage} flex="0 0 252px">
+              <Col key={stage} flex={mobile ? '0 0 min(248px, calc(100vw - 48px))' : '0 0 252px'}>
                 <Typography.Text strong style={{ display: 'block', marginBottom: 8 }}>
                   {PIPELINE_STAGE_LABEL[stage]}
                   <Badge count={cards.length} style={{ marginLeft: 8 }} showZero color={stage === 'won' ? token.colorSuccess : token.colorPrimary} />
@@ -159,11 +164,11 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
                           Fechamento: {formatDatePt(o.expected_close)}
                         </Typography.Text>
                       )}
-                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 }}>
+                      <div style={{ display: 'flex', alignItems: mobile ? 'stretch' : 'center', justifyContent: 'space-between', flexDirection: mobile ? 'column' : 'row', gap: mobile ? 8 : 0, marginTop: 10 }}>
                         {o.owner_name ? <span title={`Responsável: ${o.owner_name}`}><EntityAvatar label={o.owner_name} id={o.owner_name} size={26} /></span> : <span />}
                         <Select
                           size="small"
-                          style={{ width: 130 }}
+                          style={{ width: mobile ? '100%' : 130 }}
                           value={o.stage}
                           aria-label={`Etapa de ${o.title}`}
                           loading={busy === o.id}
@@ -179,6 +184,7 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
             );
           })}
         </Row>
+      </div>
       )}
       <OpportunityForm open={!!editing} record={editing?.record} onClose={() => setEditing(null)} />
       <FormDrawer<{ lost_reason: string }>

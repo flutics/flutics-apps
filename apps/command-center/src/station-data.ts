@@ -1,6 +1,12 @@
 export const STATION_ORDER = ['leads', 'contact', 'negotiation', 'sold', 'billing', 'production', 'shipping', 'delivered'] as const;
 export type StationKey = (typeof STATION_ORDER)[number];
 
+export const STATION_PHASES: { title: string; keys: StationKey[]; tail?: boolean }[] = [
+  { title: 'Comercial', keys: ['leads', 'contact', 'negotiation'] },
+  { title: 'Pedido', keys: ['sold', 'billing'] },
+  { title: 'Operação', keys: ['production', 'shipping', 'delivered'], tail: true },
+];
+
 export type StationRow = {
   station: StationKey;
   visible: boolean;
@@ -76,10 +82,13 @@ export function bottleneckKey(stations: Station[]): StationKey | null {
 export function contactDetail(s: Station): string | null {
   if (s.key !== 'contact' || !s.visible) return null;
   const parts: string[] = [];
+  if (s.count != null) parts.push(`${s.count} pessoa${s.count === 1 ? '' : 's'}`);
   if (s.leadsCount != null) parts.push(`${s.leadsCount} lead${s.leadsCount === 1 ? '' : 's'}`);
   if (s.threadsCount != null) parts.push(`${s.threadsCount} conversa${s.threadsCount === 1 ? '' : 's'}`);
   if (!parts.length) return null;
-  return parts.length < 2 ? `${parts[0]} · parcial` : parts.join(' · ');
+  const partial = s.leadsCount == null || s.threadsCount == null;
+  if (parts.length < 2 || partial) return `${parts.join(' · ')} · parcial`;
+  return parts.join(' · ');
 }
 
 /** Bar scale. Entregue accumulates for ever, so it would flatten every live queue. */

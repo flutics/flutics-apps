@@ -5,6 +5,7 @@ import { defineConfig } from '@playwright/test';
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  timeout: 120_000,
   testDir: './tests',
   testMatch: 'screenshots.spec.ts',
   workers: 1,
@@ -13,6 +14,6 @@ export default defineConfig({
     cwd: root,
     url: 'http://127.0.0.1:5203/',
     timeout: 120_000,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
   },
 });

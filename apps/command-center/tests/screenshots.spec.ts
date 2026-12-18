@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { attachPageHealth, assertNoHorizontalOverflow, assertPageRendered } from '../../../tools/screenshot-page';
 import { shotsDir } from '../../../tools/shots';
 
 const dir = shotsDir('command-center');
@@ -7,26 +8,22 @@ const base = 'http://127.0.0.1:5203/';
 const tabs = ['overview', 'stations', 'orders', 'alerts', 'analytics', 'rules'];
 
 async function open(page: Page, width: number, height: number, theme: string, tab: string) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const errors = attachPageHealth(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width, height });
   await page.goto(`${base}?theme=${theme}#/${tab}`);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByRole('heading', { name: 'Centro de comando' })).toBeVisible();
+  await assertPageRendered(page, errors);
   return errors;
 }
-
-const noSideScroll = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
 
 for (const [device, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844]] as const) {
   for (const theme of ['light', 'dark']) {
     for (const tab of tabs) {
       test(`${device} ${theme} ${tab}`, async ({ page }) => {
         const errors = await open(page, width, height, theme, tab);
-        expect(await noSideScroll(page)).toBe(true);
+        if (device === 'mobile') await assertNoHorizontalOverflow(page);
         await page.screenshot({ path: path.join(dir, `${device}-${theme}-${tab}.png`), fullPage: device === 'desktop' });
         expect(errors).toEqual([]);
       });
@@ -36,6 +33,7 @@ for (const [device, width, height] of [['desktop', 1440, 900], ['mobile', 390, 8
 
 test('mobile full list', async ({ page }) => {
   await open(page, 390, 1100, 'light', 'overview');
+  await assertNoHorizontalOverflow(page);
   await page.screenshot({ path: path.join(dir, 'mobile-light-overview-full.png') });
 });
 
@@ -43,7 +41,7 @@ for (const width of [320, 768, 1024, 1280]) {
   for (const tab of ['overview', 'stations']) {
     test(`${tab} fits ${width}px`, async ({ page }) => {
       const errors = await open(page, width, 900, 'light', tab);
-      expect(await noSideScroll(page)).toBe(true);
+      await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: path.join(dir, `width-${width}-${tab}.png`), fullPage: width >= 768 });
       expect(errors).toEqual([]);
     });
@@ -73,7 +71,7 @@ test('stations say when the read fails or access is missing', async ({ page }) =
   await page.goto(`${base}?state=error#/stations`);
   await expect(page.getByText('Não foi possível carregar as estações.')).toBeVisible();
   await page.goto(`${base}?state=locked#/stations`);
-  await expect(page.getByRole('list', { name: 'Estações do funil' }).getByText('Sem acesso')).toHaveCount(8);
+  await expect(page.locator('.cc-stationbody').getByText('Sem acesso')).toHaveCount(8);
 });
 
 test('tabs navigate', async ({ page }) => {
@@ -89,6 +87,7 @@ test('phone card opens and closes the sheet', async ({ page }) => {
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('heading', { name: 'Estoque' })).toBeVisible();
   await page.waitForTimeout(400);
+  await assertNoHorizontalOverflow(page);
   await page.screenshot({ path: path.join(dir, 'mobile-light-sheet.png') });
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();

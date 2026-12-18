@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, theme } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../flutics-ui';
 import { QuoteForm } from '../components/orderForms';
+import { MetricStrip } from '../components/MetricStrip';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback, tabular } from '../components/ui';
 import { daysExpired } from '../domain/quoteExpiry';
 import { formatMinor } from '../utils/formatMoney';
@@ -15,6 +17,7 @@ const shownStatus = (r: QuoteRow) => (r.expired ? 'expired' : r.status);
 
 export function QuotesPage() {
   const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
   const [status, setStatus] = useState<string>();
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
@@ -23,6 +26,14 @@ export function QuotesPage() {
   useRefetchOnChange(list);
   const term = q.trim().toLowerCase();
   const rows = list.rows.filter((r) => (!status || !['sent', 'expired'].includes(status) || shownStatus(r) === status) && (!term || `${r.number} ${r.account_name}`.toLowerCase().includes(term)));
+  const kpis = useMemo(() => {
+    const all = list.rows;
+    const draft = all.filter((r) => r.status === 'draft').length;
+    const sent = all.filter((r) => r.status === 'sent' && !r.expired).length;
+    const expired = all.filter((r) => r.expired).length;
+    const openValue = all.filter((r) => !['declined', 'revised'].includes(r.status)).reduce((s, r) => s + Number(r.total_minor), 0);
+    return { draft, sent, expired, openValue, currency: all[0]?.currency ?? 'BRL' };
+  }, [list.rows]);
 
   const fallback = queryFallback(list, 'Orçamentos');
   if (fallback) return fallback;
@@ -31,14 +42,24 @@ export function QuotesPage() {
     <>
       <PageHeader
         title="Orçamentos"
+        subtitle="Propostas enviadas ao cliente, validade e conversão em pedido."
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
             Novo orçamento
           </Button>
         }
       />
-      <Space wrap style={{ marginBottom: 16 }}>
-        <Input allowClear placeholder="Buscar número ou cliente" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
+      <MetricStrip
+        compact={mobile}
+        items={[
+          { label: 'Rascunhos', value: kpis.draft },
+          { label: 'Enviados', value: kpis.sent },
+          { label: 'Vencidos', value: kpis.expired, emphasize: kpis.expired ? 'warning' : 'default' },
+          { label: 'Valor em aberto', value: formatMinor(kpis.openValue, kpis.currency) },
+        ]}
+      />
+      <Space wrap style={{ marginBottom: 16, width: '100%' }}>
+        <Input allowClear placeholder="Buscar número ou cliente" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: mobile ? '100%' : 280 }} />
         <Select allowClear placeholder="Status: todos" aria-label="Status" style={{ width: 180 }} value={status} onChange={setStatus} options={options(QUOTE_STATUS_LABEL)} />
       </Space>
       <Panel padded={false} style={{ overflow: 'hidden' }}>

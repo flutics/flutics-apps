@@ -1,36 +1,61 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { Alert, Button, Skeleton } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import { brl } from './format';
 import {
-  bottleneckKey, contactDetail, groupMissingPieces, mapStations, barScale,
+  STATION_PHASES, bottleneckKey, contactDetail, groupMissingPieces, mapStations, barScale,
   type MissingPieceRow, type Station, type StationRow,
 } from './station-data';
 
-function StationCard({ station, barMax, bottleneck, shortages }: { station: Station; barMax: number; bottleneck: boolean; shortages: number }) {
+function StationCard({
+  station,
+  barMax,
+  bottleneck,
+  shortageBtn,
+}: {
+  station: Station;
+  barMax: number;
+  bottleneck: boolean;
+  shortageBtn?: { count: number; onClick: () => void };
+}) {
   const detail = contactDetail(station);
   const pct = station.count && barMax > 0 ? Math.min(100, Math.max(4, Math.round((station.count / barMax) * 100))) : 0;
+  const delivered = station.key === 'delivered';
 
   return (
-    <li className={bottleneck ? 'cc-station cc-bottleneck' : 'cc-station'}>
-      <div className="cc-stationbody">
-        <span className="cc-stationlabel">
-          {station.label}
-          {bottleneck && <span className="cc-stationtag">Maior fila</span>}
-        </span>
+    <li className={`cc-station${bottleneck ? ' cc-bottleneck' : ''}${delivered ? ' cc-station-delivered' : ''}`}>
+      <article className="cc-stationbody">
+        <div className="cc-stationrow cc-stationrow-label">
+          <span className="cc-stationlabel">
+            {station.label}
+            {bottleneck && <span className="cc-stationtag">Maior fila</span>}
+          </span>
+          {delivered && <span className="cc-stationnote">Total acumulado</span>}
+        </div>
         {!station.visible ? (
           <span className="cc-note">Sem acesso</span>
         ) : (
           <>
-            <strong>{station.count ?? '—'}</strong>
-            {station.valueMinor != null && <span className="cc-note">{brl(station.valueMinor, true)}</span>}
-            {detail && <span className="cc-stationdetail">{detail}</span>}
-            {shortages > 0 && <span className="cc-stationshort"><WarningOutlined aria-hidden="true" /> {shortages} pedido{shortages === 1 ? '' : 's'} com peças em falta</span>}
-            <span className="cc-stationbar" role="presentation" style={{ ['--cc-pct' as string]: `${pct}%` }} />
+            <div className="cc-stationrow">
+              <span className="cc-stationmetric">Na fila</span>
+              <strong className="cc-stationcount">{station.count ?? '—'}</strong>
+            </div>
+            <div className="cc-stationrow">
+              <span className="cc-stationmetric">Valor</span>
+              <span className="cc-stationvalue">{station.valueMinor != null ? brl(station.valueMinor, true) : '—'}</span>
+            </div>
+            {detail && <p className="cc-stationdetail">{detail}</p>}
+            {shortageBtn && shortageBtn.count > 0 && (
+              <button type="button" className="cc-shortpill" onClick={shortageBtn.onClick}>
+                <WarningOutlined aria-hidden="true" />
+                {shortageBtn.count} pedido{shortageBtn.count === 1 ? '' : 's'} com peças em falta
+              </button>
+            )}
+            {!delivered && <span className="cc-stationbar" role="presentation" style={{ ['--cc-pct' as string]: `${pct}%` }} />}
           </>
         )}
-      </div>
+      </article>
     </li>
   );
 }
@@ -45,8 +70,15 @@ export function Stations() {
   const bottleneck = bottleneckKey(stations);
   const barMax = barScale(stations);
   const partialFunnel = stations.some((s) => !s.visible);
+  const shortagesRef = useRef<HTMLElement>(null);
+  const focusShortages = () => {
+    shortagesRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    shortagesRef.current?.focus();
+  };
 
   if (vol.loading && !stations.some((s) => s.visible)) return <Skeleton active />;
+
+  const byKey = new Map(stations.map((s) => [s.key, s]));
 
   return (
     <div className="cc-stack">
@@ -59,15 +91,38 @@ export function Stations() {
             <h2>Volume por estação</h2>
             {partialFunnel && <span className="cc-note">parcial</span>}
           </div>
-          <ol className="cc-stations" aria-label="Estações do funil">
-            {stations.map((s) => (
-              <StationCard key={s.key} station={s} barMax={barMax} bottleneck={bottleneck === s.key} shortages={s.key === 'production' && !alerts.error ? shortageOrders.length : 0} />
+          <p className="cc-note">Filas independentes por fase — não é conversão entre etapas.</p>
+          <div className="cc-stationphases">
+            {STATION_PHASES.map((phase) => (
+              <section key={phase.title} className={phase.tail ? 'cc-stationphase cc-stationphase-tail' : 'cc-stationphase'} aria-label={phase.title}>
+                <h3 className="cc-stationphasetitle">{phase.title}</h3>
+                <ol className="cc-stations" aria-label={`Estações: ${phase.title}`}>
+                  {phase.keys.map((key) => {
+                    const s = byKey.get(key)!;
+                    return (
+                      <StationCard
+                        key={key}
+                        station={s}
+                        barMax={barMax}
+                        bottleneck={bottleneck === key}
+                        shortageBtn={key === 'production' && !alerts.error ? { count: shortageOrders.length, onClick: focusShortages } : undefined}
+                      />
+                    );
+                  })}
+                </ol>
+              </section>
             ))}
-          </ol>
+          </div>
         </section>
       )}
       {!vol.error && (
-        <section className="cc-frame" aria-label="Peças em falta">
+        <section
+          ref={shortagesRef}
+          tabIndex={-1}
+          className="cc-frame cc-shortages"
+          id="cc-shortages"
+          aria-label="Peças em falta"
+        >
           <h2>Peças em falta</h2>
           {!alertsOn ? (
             <p className="cc-note">Sem acesso</p>
@@ -82,10 +137,20 @@ export function Stations() {
               <ol className="cc-shortlist">
                 {shortageOrders.map((o) => (
                   <li key={o.orderId}>
-                    <div className="cc-shorthead"><b>{o.orderNumber}</b> <span className="cc-note">{o.customer}</span></div>
-                    <ul>
+                    <div className="cc-shorthead">
+                      <b>{o.orderNumber}</b>
+                      <span className="cc-note">{o.customer}</span>
+                      <span className="cc-shortmeta">{o.items.length} {o.items.length === 1 ? 'item' : 'itens'}</span>
+                    </div>
+                    <ul className="cc-shortitems">
                       {o.items.map((it) => (
-                        <li key={`${o.orderId}-${it.sku}`}>{it.sku} · {it.itemName}: <b>{it.shortQty}</b> {it.uom}</li>
+                        <li key={`${o.orderId}-${it.sku}`}>
+                          <span className="cc-shortsku">{it.sku}</span>
+                          <span className="cc-shortname">{it.itemName}</span>
+                          <span className="cc-shortqty">
+                            <b>{it.shortQty}</b> {it.uom}
+                          </span>
+                        </li>
                       ))}
                     </ul>
                   </li>

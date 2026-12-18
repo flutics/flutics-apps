@@ -1,11 +1,13 @@
-import { useState } from 'react';
-import { Button, Input, Select, Space } from 'antd';
+import { useMemo, useState } from 'react';
+import { Button, Input, Select } from 'antd';
 import { PlusOutlined, ShoppingOutlined } from '@ant-design/icons';
 import { navigateApp, useQuery } from '@flutics/sdk';
 import { queryFallback, useDebounced, useRefetchOnChange } from '../flutics-ui';
 import { InvoiceForm } from '../components/forms';
 import { InvoiceTable, type InvoiceRow } from '../components/InvoiceTable';
+import { MetricStrip } from '../components/MetricStrip';
 import { EmptyState, PageHeader, Panel } from '../components/ui';
+import { formatMinor } from '../utils/formatMoney';
 import { invoiceStatusOptions } from '../utils/labels';
 
 export function InvoicesPage() {
@@ -16,6 +18,14 @@ export function InvoicesPage() {
   const list = useQuery<InvoiceRow>('invoices_list', { status, q: term || undefined, limit: 200 });
   useRefetchOnChange(list);
 
+  const currency = list.rows[0]?.currency ?? 'BRL';
+  const metrics = useMemo(() => {
+    const open = list.rows.filter((r) => ['issued', 'partial', 'draft'].includes(r.status));
+    const totalMinor = list.rows.reduce((s, r) => s + Number(r.total_minor), 0);
+    const overdue = list.rows.filter((r) => Number(r.overdue_minor) > 0).length;
+    return { count: list.rows.length, open: open.length, totalMinor, overdue };
+  }, [list.rows]);
+
   const fallback = queryFallback(list, 'Faturas');
   if (fallback) return fallback;
 
@@ -23,6 +33,7 @@ export function InvoicesPage() {
     <>
       <PageHeader
         title="Faturas"
+        subtitle="Emitidas, parciais e em rascunho."
         extra={
           <>
             <Button icon={<ShoppingOutlined />} onClick={() => navigateApp('/importar')}>
@@ -34,10 +45,18 @@ export function InvoicesPage() {
           </>
         }
       />
-      <Space wrap style={{ marginBottom: 16 }}>
-        <Input allowClear placeholder="Buscar número, cliente ou pedido" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 300 }} />
-        <Select allowClear placeholder="Status: todos" aria-label="Status" style={{ width: 180 }} value={status} onChange={setStatus} options={invoiceStatusOptions} />
-      </Space>
+      <MetricStrip
+        items={[
+          { label: 'Faturas na lista', value: String(metrics.count) },
+          { label: 'Em aberto / rascunho', value: String(metrics.open) },
+          { label: 'Total faturado', value: formatMinor(metrics.totalMinor, currency) },
+          { label: 'Com parcela vencida', value: String(metrics.overdue), emphasize: metrics.overdue ? 'danger' : 'default' },
+        ]}
+      />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, margin: '16px 0', alignItems: 'center' }}>
+        <Input allowClear placeholder="Buscar número, cliente ou pedido" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 200px', minWidth: 0, maxWidth: 360 }} />
+        <Select allowClear placeholder="Status: todos" aria-label="Status" style={{ flex: '0 1 180px', minWidth: 140 }} value={status} onChange={setStatus} options={invoiceStatusOptions} />
+      </div>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {!list.rows.length && !list.loading && !term && !status ? (
           <EmptyState title="Nenhuma fatura" description="Emita uma fatura avulsa ou a partir de um pedido de Vendas." action={{ label: 'Nova fatura', onClick: () => setCreating(true) }} />

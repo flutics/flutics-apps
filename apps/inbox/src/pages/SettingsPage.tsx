@@ -16,7 +16,7 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Ajustes" />
+      <PageHeader title="Ajustes" subtitle="SLA da primeira resposta, horário comercial e atribuição automática." />
       <Form
         layout="vertical"
         initialValues={row}

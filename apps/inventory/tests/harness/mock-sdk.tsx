@@ -54,7 +54,7 @@ export async function query<T = unknown>(id: string) {
 
 export function toast() {}
 export function getUser() {
-  return { id: 'u1', name: 'Carla Nunes', email: 'carla@example.com' };
+  return { id: 'u1', name: 'Compras', email: 'compras@example.com' };
 }
 export function useUser() {
   return getUser();
@@ -97,6 +97,13 @@ export const getShellOrigin = () => '';
 export const shellHref = (path = '/') => `#${path}`;
 
 // Used by the shared @flutics/ui forms module; the harness never opens other apps.
-export async function recordHref() {
-  return '#/';
+export async function recordHref(_app: string, _type: string, id: string | number) {
+  return `#/${id}`;
+}
+export function DownloadPdf({ children, ...rest }: { document: string; record?: string; children?: ReactNode }) {
+  return (
+    <button type="button" {...rest}>
+      {children}
+    </button>
+  );
 }

@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.9
+version: 0.5.10
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -254,7 +254,7 @@ tables:
           ('5a010000-0000-4000-8000-000000000002', 'Fundição Vale do Bronze', 'FVB', 'Metais não ferrosos', 'São Leopoldo', 'compras@example.com', '45 dias', 21, 80000, 'BRL', 5, 'active'),
           ('5a010000-0000-4000-8000-000000000003', 'Eletro Lâmpadas Sul', 'EL Sul', 'LED e drivers', 'Curitiba', 'vendas@example.com', '28 ddl', 14, 60000, 'BRL', 4, 'active');
         insert into {schema}.supplier_contacts (supplier_id, full_name, email, role, is_primary, receives_drafts) values
-          ('5a010000-0000-4000-8000-000000000001', 'Marina Kostka', 'marina@example.com', 'sales', true, true),
+          ('5a010000-0000-4000-8000-000000000001', 'Contato Comercial', 'comercial@example.com', 'sales', true, true),
           ('5a010000-0000-4000-8000-000000000002', 'Ricardo Paiva', 'ricardo@example.com', 'sales', true, true),
           ('5a010000-0000-4000-8000-000000000003', 'Fernanda Lima', 'fernanda@example.com', 'logistics', true, true);
         insert into {schema}.items (id, sku, name, kind, uom, category, min_qty, reorder_qty, preferred_supplier_id) values

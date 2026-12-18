@@ -69,7 +69,7 @@ export function toast() {}
 export const config = { app: 'inbox', app_id: 'inbox', name: 'Inbox', version: '0.1.0', toolchain: '2026.10' };
 
 export function useUser() {
-  return { id: '1', name: 'Marina Tavares', email: 'marina@lumina-bronze.example.com' };
+  return { id: '1', name: 'Atendente Lumina', email: 'atendimento@lumina-bronze.example.com' };
 }
 
 export function Link({ to = '/', children, style, className, onClick }: { to?: string; children: ReactNode; style?: CSSProperties; className?: string; onClick?: (e: MouseEvent) => void }) {
@@ -111,4 +111,19 @@ export async function query<T = unknown>(_id: string, _args?: Record<string, unk
 }
 export async function action(_id?: string, _args?: Record<string, unknown>) {
   return { columns: [], rows: [], row_count: 0, ms: 1 };
+}
+export const files = { save: async () => {}, open: async () => {} };
+export const saveFile = files.save;
+export const openFile = files.open;
+export function ready() {
+  return Promise.resolve();
+}
+export function getUser() {
+  return { id: '1', name: 'Atendente Lumina', email: 'atendimento@lumina-bronze.example.com' };
+}
+export function useTheme(): 'light' | 'dark' {
+  return (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') ?? 'light';
+}
+export async function recordHref(_app: string, _type: string, id: string | number) {
+  return `#/${id}`;
 }

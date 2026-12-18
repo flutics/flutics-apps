@@ -180,7 +180,7 @@ export function Metric({ label, metric }: { label?: string; metric: string }) {
 }
 export function toast() {}
 export function getUser() {
-  return { id: 'u1', name: 'Marina Tavares', email: 'marina@lumina-bronze.example.com' };
+  return { id: 'u1', name: 'Equipe Comercial A', email: 'equipe@lumina-bronze.example.com' };
 }
 export function useUser() {
   return getUser();
@@ -229,3 +229,13 @@ export function ready() {
 }
 export const getShellOrigin = () => '';
 export const shellHref = (path = '/') => `#${path}`;
+export async function recordHref(_app: string, _type: string, id: string | number) {
+  return `#/${id}`;
+}
+export function DownloadPdf({ children, ...rest }: { document: string; record?: string; children?: ReactNode }) {
+  return (
+    <button type="button" {...rest}>
+      {children}
+    </button>
+  );
+}

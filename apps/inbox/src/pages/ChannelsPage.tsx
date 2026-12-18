@@ -3,7 +3,7 @@ import { Alert, Button, Form, Input, Select, theme } from 'antd';
 import { ApiOutlined, PlusOutlined } from '@ant-design/icons';
 import { action, toast, useQuery } from '@flutics/sdk';
 import type { InboxChannelRow } from '../flutics-ui';
-import { FormDrawer, PageHeader, Pill, blankToNull, notifyChanged, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
+import { FormDrawer, PageHeader, Pill, StatGrid, StatTile, blankToNull, notifyChanged, queryFallback, useBreakpoint, useRefetchOnChange, useRun } from '../flutics-ui';
 import { ChannelIcon } from '../components/ChannelIcon';
 import { DataTable } from '../components/DataTable';
 import { CHANNEL_LABEL, CHANNEL_STATUS } from '../utils/labels';
@@ -19,9 +19,12 @@ export function ChannelsPage() {
   useRefetchOnChange(list);
   const [editing, setEditing] = useState<{ record?: InboxChannelRow } | null>(null);
   const { run, busy } = useRun();
+  const narrow = useBreakpoint(480);
   const fallback = queryFallback(list, 'Canais');
   if (fallback) return fallback;
   const broken = list.rows.filter((c) => c.status === 'error');
+  const active = list.rows.filter((c) => c.status === 'active').length;
+  const paused = list.rows.filter((c) => c.status === 'paused').length;
   const record = editing?.record;
   const add = { label: 'Adicionar canal', onClick: () => setEditing({}) };
 
@@ -36,21 +39,40 @@ export function ChannelsPage() {
           </Button>
         }
       />
-      {broken.map((c) => (
-        <Alert
-          key={c.id}
-          type="error"
-          showIcon
-          style={{ marginBottom: 16 }}
-          message={`${CHANNEL_LABEL[c.kind]} ${c.name} parou de receber mensagens`}
-          description={`Último evento ${c.last_event_at ? relTime(c.last_event_at) : 'desconhecido'}. Corrija o token na Meta e marque o canal como ativo.`}
-          action={
-            <Button size="small" loading={busy === c.id} onClick={() => run('reconnect_channel', { channel_id: c.id }, 'Canal marcado como ativo', c.id)}>
-              Marcar como ativo
-            </Button>
-          }
-        />
-      ))}
+      <StatGrid>
+        <StatTile label="Ativos" value={active} tone={active ? 'success' : undefined} hint="recebendo eventos" />
+        <StatTile label="Pausados" value={paused} hint="reconexão manual" />
+        <StatTile label="Com erro" value={broken.length} tone={broken.length ? 'danger' : undefined} hint="verifique tokens" />
+        <StatTile label="Total" value={list.rows.length} />
+      </StatGrid>
+      {broken.map((c) => {
+        const markActive = (
+          <Button size="small" loading={busy === c.id} onClick={() => run('reconnect_channel', { channel_id: c.id }, 'Canal marcado como ativo', c.id)}>
+            Marcar como ativo
+          </Button>
+        );
+        const detail = `Último evento ${c.last_event_at ? relTime(c.last_event_at) : 'desconhecido'}. Corrija o token na Meta e marque o canal como ativo.`;
+        return (
+          <Alert
+            key={c.id}
+            type="error"
+            showIcon
+            style={{ marginBottom: 16 }}
+            message={`${CHANNEL_LABEL[c.kind]} ${c.name} parou de receber mensagens`}
+            description={
+              narrow ? (
+                <>
+                  {detail}
+                  <div style={{ marginTop: 12 }}>{markActive}</div>
+                </>
+              ) : (
+                detail
+              )
+            }
+            action={narrow ? undefined : markActive}
+          />
+        );
+      })}
       <DataTable
         rows={list.rows}
         onOpen={(r) => setEditing({ record: r })}
