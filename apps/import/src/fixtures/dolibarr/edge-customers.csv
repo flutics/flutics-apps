@@ -1,0 +1,5 @@
+Id;Name;Nome alternativo;Código de Cliente;Endereço;CEP;Município;Estado/Província;Country;Código do país;Phone;E-mail;ID profissional 1;
+50{S};Norte Varejo {S};;NV-{S};;;;;;BR;;;doc50{N};
+50{S};Norte Varejo {S};;NV-{S};;;;;;BR;;;doc50{N};
+51{S};Sul Comercio {S};;SC-{S};Rua Um;04000-000;Campinas;SP;Brazil;BR;11988887777;sul{S}@example.test;doc51{N};
+51{S};Sul Comercio Alterado {S};;SC-{S};Rua Dois;04000-000;Campinas;SP;Brazil;BR;;sul{S}@example.test;doc51{N};

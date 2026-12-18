@@ -521,19 +521,38 @@ export function buildColumnMap(
   return out;
 }
 
+function parseIsoOffset(tail: string | undefined): number | null | 'bad' {
+  if (tail === undefined || tail === '') return null;
+  if (tail === 'Z') return 0;
+  const om = /^([+-])(\d{2}):?(\d{2})$/.exec(tail);
+  if (!om) return 'bad';
+  const sign = om[1] === '+' ? 1 : -1;
+  return sign * (parseInt(om[2], 10) * 60 + parseInt(om[3], 10));
+}
+
+function isoUtcFromParts(y: number, m: number, d: number, hh: number, mm: number, ss: number, offsetMin: number | null): string {
+  if (offsetMin === null) return `${pad(y)}-${pad(m)}-${pad(d)}T${pad(hh)}:${pad(mm)}:${pad(ss)}Z`;
+  const utcMs = Date.UTC(y, m - 1, d, hh, mm, ss) - offsetMin * 60_000;
+  const u = new Date(utcMs);
+  return `${pad(u.getUTCFullYear())}-${pad(u.getUTCMonth() + 1)}-${pad(u.getUTCDate())}T${pad(u.getUTCHours())}:${pad(u.getUTCMinutes())}:${pad(u.getUTCSeconds())}Z`;
+}
+
 export function parseDate(raw: string | undefined): { ok: true; iso: string } | { ok: false; reason: string } {
   const s = (raw ?? '').trim();
   if (!s) return { ok: false, reason: 'Data vazia' };
-  const isoDay = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  const isoDay =
+    /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(s);
   if (isoDay) {
     const y = +isoDay[1];
     const m = +isoDay[2];
     const d = +isoDay[3];
     if (!validYmd(y, m, d)) return { ok: false, reason: 'Data inválida' };
-    const hh = isoDay[4] ?? '00';
-    const mm = isoDay[5] ?? '00';
-    const ss = isoDay[6] ?? '00';
-    return { ok: true, iso: `${pad(y)}-${pad(m)}-${pad(d)}T${hh}:${mm}:${ss}Z` };
+    const hh = +(isoDay[4] ?? 0);
+    const mm = +(isoDay[5] ?? 0);
+    const ss = +(isoDay[6] ?? 0);
+    const off = parseIsoOffset(isoDay[7]);
+    if (off === 'bad') return { ok: false, reason: 'Formato de data não reconhecido' };
+    return { ok: true, iso: isoUtcFromParts(y, m, d, hh, mm, ss, off) };
   }
   const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
   if (br) {
@@ -582,15 +601,43 @@ function moneyToMinorUnits(intPart: string, fracDigits: string, neg: boolean): {
   return { ok: true, minor: neg ? -n : n };
 }
 
+function stripMoneyDecorations(s: string): string {
+  return s
+    .replace(/\u00a0/g, '')
+    .replace(/\s/g, '')
+    .replace(/r\$/gi, '')
+    .replace(/[€£$]/g, '');
+}
+
+function shapeMoneyBody(s: string): { ok: true; neg: boolean; body: string } | { ok: false } {
+  let body = s;
+  let neg = false;
+  if (body.startsWith('(')) {
+    if (!body.endsWith(')') || body.length < 2) return { ok: false };
+    body = body.slice(1, -1);
+    neg = true;
+  }
+  if (body.startsWith('-')) {
+    body = body.slice(1);
+    neg = true;
+    if (body.startsWith('-')) return { ok: false };
+  }
+  if (/[-()]/.test(body)) return { ok: false };
+  if (!/^[\d.,]+$/.test(body)) return { ok: false };
+  if (/^[.,]|[.,]$/.test(body)) return { ok: false };
+  if (!/\d/.test(body)) return { ok: false };
+  return { ok: true, neg, body };
+}
+
 function parseSingleSeparatorAmount(s: string, sep: ',' | '.'): { ok: true; minor: number } | { ok: false; reason: string } {
   const parts = s.split(sep);
-  if (parts.length === 1) return moneyToMinorUnits(parts[0].replace(/[^0-9]/g, ''), '', false);
+  if (parts.length === 1) return moneyToMinorUnits(parts[0], '', false);
   if (parts.length > 2) {
-    const joined = parts.join('').replace(/[^0-9]/g, '');
+    const joined = parts.join('');
     return moneyToMinorUnits(joined, '', false);
   }
-  const before = parts[0].replace(/[^0-9]/g, '');
-  const after = parts[1].replace(/[^0-9]/g, '');
+  const before = parts[0];
+  const after = parts[1];
   if (after.length === 3 && /^\d{1,3}$/.test(before) && before !== '0' && before !== '000') {
     return moneyToMinorUnits(before + after, '', false);
   }
@@ -598,27 +645,27 @@ function parseSingleSeparatorAmount(s: string, sep: ',' | '.'): { ok: true; mino
 }
 
 export function parseMoneyToMinor(raw: string | undefined): { ok: true; minor: number } | { ok: false; reason: string } {
-  let s = (raw ?? '').trim();
-  if (!s) return { ok: false, reason: 'Valor vazio' };
-  s = s.replace(/[R$€£\s]/gi, '');
-  if (!s || !/[0-9]/.test(s)) return { ok: false, reason: 'Valor inválido' };
-  const neg = s.startsWith('-') || s.startsWith('(');
-  s = s.replace(/[()]/g, '').replace(/^-/, '');
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return { ok: false, reason: 'Valor vazio' };
+  const stripped = stripMoneyDecorations(trimmed);
+  if (!stripped) return { ok: false, reason: 'Valor inválido' };
+  const shaped = shapeMoneyBody(stripped);
+  if (!shaped.ok) return { ok: false, reason: 'Valor inválido' };
+  let s = shaped.body;
+  const neg = shaped.neg;
   const hasComma = s.includes(',');
   const hasDot = s.includes('.');
   if (hasComma && hasDot) {
     const lastComma = s.lastIndexOf(',');
     const lastDot = s.lastIndexOf('.');
     if (lastComma > lastDot) {
-      const intPart = s.slice(0, lastComma).replace(/[.,]/g, '').replace(/[^0-9]/g, '');
-      const frac = s.slice(lastComma + 1).replace(/[^0-9]/g, '');
-      const r = moneyToMinorUnits(intPart, frac, neg);
-      return r;
+      const intPart = s.slice(0, lastComma).replace(/[.,]/g, '');
+      const frac = s.slice(lastComma + 1);
+      return moneyToMinorUnits(intPart, frac, neg);
     }
-    const intPart = s.slice(0, lastDot).replace(/[.,]/g, '').replace(/[^0-9]/g, '');
-    const frac = s.slice(lastDot + 1).replace(/[^0-9]/g, '');
-    const r = moneyToMinorUnits(intPart, frac, neg);
-    return r;
+    const intPart = s.slice(0, lastDot).replace(/[.,]/g, '');
+    const frac = s.slice(lastDot + 1);
+    return moneyToMinorUnits(intPart, frac, neg);
   }
   if (hasComma) {
     const r = parseSingleSeparatorAmount(s, ',');
@@ -630,9 +677,7 @@ export function parseMoneyToMinor(raw: string | undefined): { ok: true; minor: n
     if (!r.ok) return r;
     return { ok: true, minor: neg ? -r.minor : r.minor };
   }
-  const intPart = s.replace(/[^0-9]/g, '');
-  const r = moneyToMinorUnits(intPart, '', neg);
-  return r;
+  return moneyToMinorUnits(s, '', neg);
 }
 
 function rowValue(table: CsvTable, map: Record<FieldId, string | null>, field: FieldId, line: string[]): string {
