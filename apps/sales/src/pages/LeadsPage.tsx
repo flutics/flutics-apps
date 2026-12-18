@@ -4,7 +4,7 @@ import { PlusOutlined, RocketOutlined } from '@ant-design/icons';
 import { action, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
-import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
+import { EmptyState, PageHeader, Panel, Pill, queryFallback } from '../components/ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { SOURCE_LABEL, options } from '../utils/labels';
 import { STATUS_LABEL, STATUS_TONE, type Lead, type LeadStatus } from './leadsMeta';
@@ -45,6 +45,9 @@ export function LeadsPage() {
   const converted = leads.filter((l) => l.status === 'converted').length;
   const closed = leads.filter((l) => l.status === 'converted' || l.status === 'discarded').length;
   const rows = [...(filter === 'active' ? active : leads.filter((l) => l.status === filter))].sort((a, b) => b.score - a.score);
+
+  const fallback = queryFallback(result, 'Leads');
+  if (fallback) return fallback;
 
   return (
     <>

@@ -43,3 +43,24 @@ test('invoice detail fits mobile viewport', async ({ page }) => {
   await load(page, 390, `#/faturas/${INVOICE_ID}`);
   await assertNoHorizontalOverflow(page);
 });
+
+test('error state retry on list routes', async ({ page }) => {
+  for (const hash of ['#/faturas', '#/clientes'] as const) {
+    const errors = attachWorkflowHealth(page);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${base}?state=error&theme=light${hash}`);
+    await page.waitForTimeout(400);
+    await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    await assertPageRendered(page, errors);
+    expect(errors).toEqual([]);
+  }
+});
+
+test('empty workspace CTA on invoices', async ({ page }) => {
+  await load(page, 1440, '#/faturas');
+  await page.goto(`${base}?state=empty&theme=light#/faturas`);
+  await page.waitForTimeout(400);
+  await expect(page.getByText('Nenhuma fatura')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Nova fatura' }).first()).toBeVisible();
+});

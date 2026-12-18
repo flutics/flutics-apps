@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Col, Form, Input, Modal, Rate, Row, Segmented, Select, Table, Tabs, theme } from 'antd';
 import { GlobalOutlined, MailOutlined, PhoneOutlined, PlusOutlined, SearchOutlined, ShopOutlined, StarFilled } from '@ant-design/icons';
 import { Link, navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
-import { Avatar, EmptyState, Field, PageHeader, PageSkeleton, Panel, Pill, RowCard, Sku, StatGrid, StatTile, tabular } from '../components/ui';
+import { Avatar, EmptyState, Field, PageHeader, Panel, Pill, RowCard, Sku, StatGrid, StatTile, queryFallback, tabular } from '../components/ui';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { saveField, useRun } from '../hooks/useRun';
 import { InlineField } from '../flutics-ui';
@@ -29,7 +29,14 @@ function SupplierList() {
   const [form] = Form.useForm();
   const { run, busy } = useRun();
 
-  if (list.loading && !list.data) return <PageSkeleton />;
+  const filtered = filter !== 'all' || Boolean(q);
+  const clearFilters = () => {
+    setFilter('all');
+    setTerm('');
+  };
+
+  const fallback = queryFallback(list, 'Fornecedores');
+  if (fallback) return fallback;
 
   const create = async () => {
     const v = await form.validateFields();
@@ -81,9 +88,9 @@ function SupplierList() {
         {list.rows.length === 0 ? (
           <EmptyState
             icon={<ShopOutlined />}
-            title={q || filter !== 'all' ? 'Nenhum fornecedor encontrado' : 'Nenhum fornecedor cadastrado'}
-            description={q || filter !== 'all' ? 'Ajuste a busca ou o filtro.' : 'Cadastre fornecedores e vincule itens para gerar minutas automáticas.'}
-            action={q || filter !== 'all' ? undefined : { label: 'Novo fornecedor', onClick: () => setCreating(true) }}
+            title={filtered ? 'Nenhum fornecedor encontrado' : 'Nenhum fornecedor cadastrado'}
+            description={filtered ? 'Ajuste a busca ou os filtros.' : 'Cadastre fornecedores e vincule itens para gerar minutas automáticas.'}
+            action={filtered ? { label: 'Limpar filtros', onClick: clearFilters } : { label: 'Novo fornecedor', onClick: () => setCreating(true) }}
           />
         ) : mobile ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
@@ -186,7 +193,8 @@ function SupplierDetail({ id }: { id: string }) {
   const [linking, setLinking] = useState(false);
   const d = detail.rows[0];
 
-  if (!d && detail.loading) return <PageSkeleton />;
+  const fallback = queryFallback(detail, 'Fornecedor');
+  if (fallback) return fallback;
   if (!d)
     return (
       <Panel>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Form, InputNumber, Modal, Progress, Select, Table, theme } from 'antd';
 import { BuildOutlined, CheckCircleOutlined, ExportOutlined, ToolOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, PageSkeleton, Panel, Pill, RowCard, Sku, StatGrid, StatTile, tabular, toneColors } from '../components/ui';
+import { EmptyState, PageHeader, Panel, Pill, RowCard, Sku, StatGrid, StatTile, queryFallback, tabular, toneColors } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { formatQty, relativeTime } from '../utils/labels';
@@ -30,7 +30,8 @@ export function AssemblyPage() {
   const [mode, setMode] = useState<Mode | null>(null);
   const [form] = Form.useForm();
 
-  if (queue.loading && !queue.data) return <PageSkeleton />;
+  const fallback = queryFallback(queue, 'Montagem');
+  if (fallback) return fallback;
 
   const rows = queue.rows;
   const lines = rows.filter((r) => r.sales_order_line_id);

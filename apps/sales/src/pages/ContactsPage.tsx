@@ -39,6 +39,9 @@ export function ContactsPage() {
     return { total: rows.length, withEmail, linked, withWhats };
   }, [rows]);
 
+  const filtered = Boolean(term);
+  const clearFilters = () => setQ('');
+
   const fallback = queryFallback(list, 'Contatos');
   if (fallback) return fallback;
 
@@ -96,7 +99,11 @@ export function ContactsPage() {
 
       {!rows.length && !list.loading ? (
         <Panel>
-          <EmptyState title="Nenhum contato" description="Adicione um contato ou ajuste a busca." action={{ label: 'Novo contato', onClick: () => setCreating(true) }} />
+          {filtered ? (
+            <EmptyState title="Nenhum contato encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+          ) : (
+            <EmptyState title="Nenhum contato" description="Adicione um contato ou importe um CSV." action={{ label: 'Novo contato', onClick: () => setCreating(true) }} />
+          )}
         </Panel>
       ) : (
         <Table<ContactRow>

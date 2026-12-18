@@ -1,6 +1,6 @@
 import { Table, theme } from 'antd';
 import { useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, PageSkeleton, Panel, Pill, Sku, StatGrid, StatTile, tabular } from '../components/ui';
+import { EmptyState, PageHeader, Panel, Pill, Sku, StatGrid, StatTile, queryFallback, tabular } from '../components/ui';
 import { InlineField } from '../flutics-ui';
 import { saveField, useRefetchOnChange } from '../hooks/useRun';
 import { formatQty } from '../utils/labels';
@@ -16,7 +16,8 @@ export function ReorderPage() {
   useRefetchOnChange(list);
   useRefetchOnChange(alerts);
 
-  if (list.loading && !list.data) return <PageSkeleton />;
+  const fallback = queryFallback(list, 'Mínimos e alertas');
+  if (fallback) return fallback;
 
   const items: Item[] = list.rows.map((r) => ({ id: String(r.id), sku: String(r.sku), name: String(r.name), uom: String(r.uom), available: num(r.available), min_qty: num(r.min_qty), reorder_qty: num(r.reorder_qty) }));
   const open: Alert_[] = alerts.rows.filter((a) => a.status !== 'resolved').map((a) => ({ id: String(a.id), sku: String(a.sku), item_name: String(a.item_name), status: String(a.status), available_now: num(a.available_now), min_qty: num(a.min_qty) }));

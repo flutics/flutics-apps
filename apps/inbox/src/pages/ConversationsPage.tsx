@@ -104,6 +104,12 @@ function Queue({ selectedId }: { selectedId?: string }) {
     .filter((c) => !term || `${c.participant_name} ${c.participant_handle ?? ''} ${c.preview ?? ''}`.toLowerCase().includes(term))
     .sort(byUrgency);
   const count = (f: Filter) => queue.rows.filter(match[f]).length;
+  const filtered = Boolean(term || channel || filter !== 'Todas');
+  const clearFilters = () => {
+    setSearch('');
+    setChannel(undefined);
+    setFilter('Todas');
+  };
 
   return (
     <Panel padded={false} style={{ minHeight: PANE_HEIGHT, overflow: 'hidden' }}>
@@ -132,8 +138,9 @@ function Queue({ selectedId }: { selectedId?: string }) {
       ) : (
         <EmptyState
           icon={<MessageOutlined />}
-          title={queue.rows.length ? 'Nada neste filtro' : 'Nenhuma conversa'}
-          description={queue.rows.length ? 'Troque o filtro, o canal ou a busca.' : 'DMs e comentários dos canais conectados aparecem aqui.'}
+          title={filtered ? 'Nenhuma conversa encontrada' : 'Nenhuma conversa'}
+          description={filtered ? 'Ajuste a busca ou os filtros.' : 'DMs e comentários dos canais conectados aparecem aqui.'}
+          action={filtered ? { label: 'Limpar filtros', onClick: clearFilters } : undefined}
         />
       )}
     </Panel>

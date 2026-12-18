@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Button, Col, Row, Segmented, Select, Switch, theme } from 'antd';
 import { CheckCircleOutlined, CheckOutlined, LinkOutlined, LockOutlined, MailOutlined, ShopOutlined } from '@ant-design/icons';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
-import { EmptyState, Meter, PageHeader, PageSkeleton, Panel, Pill, Sku, StatGrid, StatTile, tabular, toneColors } from '../components/ui';
+import { EmptyState, Meter, PageHeader, Panel, Pill, Sku, StatGrid, StatTile, queryFallback, tabular, toneColors } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { ALERT_EVENT_KIND, ALERT_SEVERITY, formatQty, relativeTime } from '../utils/labels';
@@ -56,7 +56,8 @@ export function AlertsPage() {
   const live = list.rows.filter((a) => a.status !== 'resolved');
   const draftId = (n: string | null) => drafts.rows.find((d) => d.number === n)?.id;
 
-  if (list.loading && !list.data) return <PageSkeleton />;
+  const fallback = queryFallback(list, 'Alertas de estoque');
+  if (fallback) return fallback;
 
   return (
     <>

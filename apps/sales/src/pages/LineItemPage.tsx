@@ -9,7 +9,7 @@ import { Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { FormDrawer, blankToNull, notifyChanged, useRefetchOnChange } from '../flutics-ui';
 import { EntityAvatar } from '../components/EntityAvatar';
 import { LineTimeline } from '../components/LineTimeline';
-import { PageHeader } from '../components/ui';
+import { PageHeader, queryFallback } from '../components/ui';
 import { StageChip } from '../components/StageChip';
 import { assemblyUnitsInProgress } from '../domain/assemblyProgress';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -97,7 +97,8 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
   const row = status.rows[0];
   const confirmEvt = events.rows.find((e) => e.kind === 'confirmed');
 
-  if (!row && status.loading) return <Typography.Text>Carregando…</Typography.Text>;
+  const fallback = queryFallback(status, 'Item do pedido');
+  if (fallback) return fallback;
   if (!row) return <Typography.Text type="danger">Item não encontrado</Typography.Text>;
 
   const currency = row.currency ?? 'BRL';

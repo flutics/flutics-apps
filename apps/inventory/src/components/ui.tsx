@@ -1,6 +1,9 @@
+import { queryFallback as baseQueryFallback } from '../flutics-ui';
+
 export {
   Avatar,
   EmptyState,
+  ErrorState,
   Field,
   Meter,
   PageHeader,
@@ -17,3 +20,9 @@ export {
   toneColors,
   type Tone,
 } from '../flutics-ui';
+
+type FallbackQuery = Parameters<typeof baseQueryFallback>[0] & { data?: unknown };
+
+/** Skeleton only before the first response, so refetching with a new search term keeps the page (and input focus) mounted. */
+export const queryFallback = (q: FallbackQuery, title: Parameters<typeof baseQueryFallback>[1]) =>
+  baseQueryFallback({ ...q, loading: q.loading && !q.data }, title);

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tooltip, theme } from 'antd';
 import { CheckOutlined, DownloadOutlined, FilePdfOutlined, FileTextOutlined, InboxOutlined, LockOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useAppRoute, useQuery } from '@flutics/sdk';
-import { EmptyState, Field, PageHeader, PageSkeleton, Panel, Pill, RowCard, Sku, tabular } from '../components/ui';
+import { EmptyState, Field, PageHeader, Panel, Pill, RowCard, Sku, queryFallback, tabular } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { saveCsv } from '../utils/csv';
@@ -31,7 +31,8 @@ export function DraftsPage() {
   const rows = list.rows.filter((d) => scope === 'all' || OPEN.includes(String(d.status)));
   const selected = draftId ?? (mobile ? undefined : String(rows[0]?.id ?? list.rows[0]?.id ?? ''));
 
-  if (list.loading && !list.data) return <PageSkeleton />;
+  const fallback = queryFallback(list, 'Minutas de compra');
+  if (fallback) return fallback;
 
   const generate = () =>
     run('generate_purchase_drafts', { scope: 'low_stock', client_ref: crypto.randomUUID() }, { success: 'Minutas de reposição geradas', refetch: [list] });
@@ -122,7 +123,8 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
   const [form] = Form.useForm();
   const d = detail.rows[0];
 
-  if (!d && detail.loading) return <Panel><PageSkeleton /></Panel>;
+  const fallback = queryFallback(detail, 'Minuta');
+  if (fallback) return fallback;
   if (!d)
     return (
       <Panel>

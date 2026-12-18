@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Col, Form, Input, InputNumber, Row, Select, theme } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, ControlOutlined, NumberOutlined, SwapOutlined } from '@ant-design/icons';
 import { Link, useAppRoute, useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, Panel, Pill, Sku, tabular, toneColors } from '../components/ui';
+import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular, toneColors } from '../components/ui';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { MOVEMENT_KIND, SITUATION, formatQty, relativeTime } from '../utils/labels';
@@ -59,6 +59,9 @@ export function MovePage() {
     setPicked(hit);
     form.setFieldValue('item_id', id);
   };
+
+  const fallback = queryFallback(locations, 'Movimentar');
+  if (fallback) return fallback;
 
   const onFinish = async (v: Record<string, unknown>) => {
     const res = await run(

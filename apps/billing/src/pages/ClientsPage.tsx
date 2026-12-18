@@ -20,6 +20,9 @@ export function ClientsPage() {
   const activeCount = useMemo(() => list.rows.filter((r) => r.status === 'active').length, [list.rows]);
   const fromSales = useMemo(() => list.rows.filter((r) => r.sales_account_id).length, [list.rows]);
 
+  const filtered = Boolean(term);
+  const clearFilters = () => setQ('');
+
   const fallback = queryFallback(list, 'Clientes');
   if (fallback) return fallback;
 
@@ -44,7 +47,11 @@ export function ClientsPage() {
       <Input allowClear placeholder="Buscar cliente" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 200px', minWidth: 0, maxWidth: 360, margin: '16px 0' }} />
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {!list.rows.length && !list.loading ? (
-          <EmptyState title="Nenhum cliente" description="Cadastre um cliente ou importe uma empresa de Vendas." action={{ label: 'Novo cliente', onClick: () => setCreating(true) }} />
+          filtered ? (
+            <EmptyState title="Nenhum cliente encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+          ) : (
+            <EmptyState title="Nenhum cliente" description="Cadastre um cliente ou importe uma empresa de Vendas." action={{ label: 'Novo cliente', onClick: () => setCreating(true) }} />
+          )
         ) : (
           <Table<ClientRow>
             rowKey="id"

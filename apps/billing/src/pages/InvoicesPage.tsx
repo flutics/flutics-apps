@@ -26,6 +26,12 @@ export function InvoicesPage() {
     return { count: list.rows.length, open: open.length, totalMinor, overdue };
   }, [list.rows]);
 
+  const filtered = Boolean(term || status);
+  const clearFilters = () => {
+    setQ('');
+    setStatus(undefined);
+  };
+
   const fallback = queryFallback(list, 'Faturas');
   if (fallback) return fallback;
 
@@ -58,8 +64,12 @@ export function InvoicesPage() {
         <Select allowClear placeholder="Status: todos" aria-label="Status" style={{ flex: '0 1 180px', minWidth: 140 }} value={status} onChange={setStatus} options={invoiceStatusOptions} />
       </div>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
-        {!list.rows.length && !list.loading && !term && !status ? (
-          <EmptyState title="Nenhuma fatura" description="Emita uma fatura avulsa ou a partir de um pedido de Vendas." action={{ label: 'Nova fatura', onClick: () => setCreating(true) }} />
+        {!list.rows.length && !list.loading ? (
+          filtered ? (
+            <EmptyState title="Nenhuma fatura encontrada" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+          ) : (
+            <EmptyState title="Nenhuma fatura" description="Emita uma fatura avulsa ou a partir de um pedido de Vendas." action={{ label: 'Nova fatura', onClick: () => setCreating(true) }} />
+          )
         ) : (
           <InvoiceTable rows={list.rows} loading={list.loading} />
         )}

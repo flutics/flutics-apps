@@ -61,6 +61,13 @@ export function AccountsPage() {
     return { total: all.length, active, prospect, pipeline };
   }, [list.rows]);
 
+  const filtered = Boolean(term || segment || tab !== 'all');
+  const clearFilters = () => {
+    setTab('all');
+    setSegment(undefined);
+    setQ('');
+  };
+
   const fallback = queryFallback(list, 'Empresas');
   if (fallback) return fallback;
 
@@ -140,7 +147,11 @@ export function AccountsPage() {
 
       {!rows.length && !list.loading ? (
         <Panel>
-          <EmptyState title="Nenhuma empresa" description="Cadastre uma empresa ou importe um CSV." action={{ label: 'Nova empresa', onClick: () => setCreating(true) }} />
+          {filtered ? (
+            <EmptyState title="Nenhuma empresa encontrada" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+          ) : (
+            <EmptyState title="Nenhuma empresa" description="Cadastre uma empresa ou importe um CSV." action={{ label: 'Nova empresa', onClick: () => setCreating(true) }} />
+          )}
         </Panel>
       ) : (
         <Table<AccountRow>
