@@ -63,11 +63,12 @@ export function LeadsPage() {
           { label: 'Taxa de conversão', value: `${closed ? Math.round((converted / closed) * 100) : 0}%`, emphasize: 'success' },
         ]}
       />
-      <div style={{ margin: '16px 0' }}>
+      <div style={{ margin: '16px 0', overflowX: 'auto' }}>
         <Segmented
           aria-label="Filtrar leads"
           value={filter}
           onChange={(v) => setFilter(v as Filter)}
+          style={{ display: 'inline-flex', flexShrink: 0 }}
           options={[
             { value: 'active', label: `Ativos · ${active.length}` },
             { value: 'new', label: 'Novos' },

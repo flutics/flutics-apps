@@ -18,24 +18,22 @@ const emphasizeColor = (token: ReturnType<typeof theme.useToken>['token'], e?: M
 export function MetricStrip({ items }: { items: MetricItem[] }) {
   const { token } = theme.useToken();
   const cell: CSSProperties = {
-    flex: '1 1 120px',
-    minWidth: 120,
     padding: `${token.paddingSM}px ${token.paddingMD}px`,
-    borderRight: `1px solid ${token.colorBorderSecondary}`,
+    border: `1px solid ${token.colorBorderSecondary}`,
+    borderRadius: token.borderRadius,
+    minWidth: 0,
   };
   return (
     <div
       style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        border: `1px solid ${token.colorBorderSecondary}`,
-        borderRadius: token.borderRadiusLG,
-        background: token.colorBgContainer,
-        overflow: 'hidden',
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(160px, 50%), 1fr))',
+        gap: 10,
+        marginBottom: 4,
       }}
     >
-      {items.map((item, i) => (
-        <div key={item.label} style={{ ...cell, borderRight: i === items.length - 1 ? 'none' : cell.borderRight }}>
+      {items.map((item) => (
+        <div key={item.label} style={cell}>
           <div style={{ fontSize: 12, color: token.colorTextSecondary, marginBottom: 4 }}>{item.label}</div>
           <div
             style={{
@@ -44,6 +42,7 @@ export function MetricStrip({ items }: { items: MetricItem[] }) {
               fontWeight: 600,
               color: emphasizeColor(token, item.emphasize),
               lineHeight: 1.2,
+              overflowWrap: 'anywhere',
             }}
           >
             {item.value}

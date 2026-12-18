@@ -6,6 +6,7 @@ import { STAGES } from './flow-data';
 import { brl } from './format';
 import { toOrder, type PipelineRow } from './pipeline';
 import { useRules } from './ruleset';
+import { appHref, subsystemToAppSlug } from './appLink';
 import { StatusGlyph, StatusText } from './status';
 
 function useAreas() {
@@ -36,6 +37,14 @@ export function Alerts() {
               { title: 'Alerta', dataIndex: 'text' },
               { title: 'Subsistema', dataIndex: 'area' },
               { title: 'Atualização', dataIndex: 'since', render: (v: string) => <span className="cc-note">{v}</span> },
+              {
+                title: '',
+                key: 'open',
+                width: 72,
+                render: (_, r) => (
+                  <a href={appHref(subsystemToAppSlug(r.slug))} target="_blank" rel="noopener noreferrer">Abrir</a>
+                ),
+              },
             ]} />
         </div>
       </section>
