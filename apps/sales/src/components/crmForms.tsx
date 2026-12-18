@@ -1,6 +1,6 @@
 import { PaymentTermSelect } from './paymentTerms';
 import { useMemo, useRef, useState } from 'react';
-import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Select, Switch, Table, Upload } from 'antd';
+import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Upload } from 'antd';
 import { DeleteOutlined, UploadOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, navigateApp, query, toast } from '@flutics/sdk';
@@ -264,7 +264,10 @@ export function OpportunityForm({ open, onClose, record, accountId, contactId }:
         <Select options={PIPELINE_STAGES.map((s) => ({ value: s, label: PIPELINE_STAGE_LABEL[s], disabled: s === 'lost' }))} />
       </Form.Item>
       <Form.Item name="probability" label="Probabilidade">
-        <InputNumber min={0} max={100} precision={0} addonAfter="%" style={{ width: '100%' }} />
+        <Space.Compact block style={{ width: '100%' }}>
+          <InputNumber min={0} max={100} precision={0} style={{ width: '100%' }} />
+          <Input style={{ width: 42, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value="%" />
+        </Space.Compact>
       </Form.Item>
       <Form.Item name="expected_close" label="Fechamento previsto">
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
@@ -472,7 +475,7 @@ export function AccountImport({ open, onClose }: { open: boolean; onClose: () =>
       okButtonProps={{ disabled: !rows.length, loading: busy }}
       onOk={run}
       width={640}
-      destroyOnClose
+      destroyOnHidden
     >
       <p>
         Colunas aceitas: <b>nome</b> ou <b>razão social</b> (obrigatória), nome fantasia, cnpj, cpf, condições de pagamento. Até {IMPORT_LIMIT} linhas por vez.

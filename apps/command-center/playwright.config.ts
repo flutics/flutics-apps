@@ -7,7 +7,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   timeout: 120_000,
   testDir: './tests',
-  testMatch: ['screenshots.spec.ts', 'smoke.spec.ts'],
+  testMatch: ['screenshots.spec.ts', 'smoke.spec.ts', 'workflow.spec.ts'],
   workers: 1,
   webServer: {
     command: 'npx vite --config tests/vite.harness.config.ts --host 127.0.0.1',

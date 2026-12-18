@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Form, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tooltip, theme } from 'antd';
+import { Alert, Button, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Space, Table, Tooltip, theme } from 'antd';
 import { CheckOutlined, DownloadOutlined, FilePdfOutlined, FileTextOutlined, InboxOutlined, LockOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useAppRoute, useQuery } from '@flutics/sdk';
 import { EmptyState, Field, PageHeader, PageSkeleton, Panel, Pill, RowCard, Sku, tabular } from '../components/ui';
@@ -201,17 +201,19 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
     return (
       <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
       {lock}
-      <InputNumber
-        size="small"
-        min={0.0001}
-        value={edits[key] ?? Number(l.qty)}
-        onChange={(n) => setEdits((e) => ({ ...e, [key]: n }))}
-        onBlur={() => commitQty(l)}
-        onPressEnter={() => commitQty(l)}
-        addonAfter={String(l.uom ?? '') || undefined}
-        style={{ width: 120 }}
-        aria-label={`Quantidade de ${String(l.sku)}`}
-      />
+      <Space.Compact>
+        <InputNumber
+          size="small"
+          min={0.0001}
+          value={edits[key] ?? Number(l.qty)}
+          onChange={(n) => setEdits((e) => ({ ...e, [key]: n }))}
+          onBlur={() => commitQty(l)}
+          onPressEnter={() => commitQty(l)}
+          style={{ width: 72 }}
+          aria-label={`Quantidade de ${String(l.sku)}`}
+        />
+        {l.uom ? <Input size="small" style={{ width: 48, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value={String(l.uom)} /> : null}
+      </Space.Compact>
       </span>
     );
   };
@@ -372,7 +374,12 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
       >
         <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 12 }}>
           <Form.Item name="qty" label="Quantidade recebida" rules={[{ required: true, message: 'Informe a quantidade' }, { type: 'number', min: 0.0001, message: 'Deve ser maior que zero' }]}>
-            <InputNumber style={{ width: '100%' }} addonAfter={receiving?.uom ? String(receiving.uom) : undefined} />
+            <Space.Compact block style={{ width: '100%' }}>
+              <InputNumber style={{ width: '100%' }} />
+              {receiving?.uom ? (
+                <Input style={{ width: 56, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value={String(receiving.uom)} />
+              ) : null}
+            </Space.Compact>
           </Form.Item>
           <Form.Item name="location_id" label="Local de destino" rules={[{ required: true, message: 'Escolha o local' }]}>
             <Select options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />

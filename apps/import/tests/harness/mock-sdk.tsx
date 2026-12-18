@@ -31,15 +31,16 @@ export function useQuery<T = unknown>(id: string, _args?: Record<string, unknown
 
 export async function query(id: string, _args?: Record<string, unknown>) {
   failIfError();
-  if (id === 'sales_refs_page' || id === 'billing_refs_page' || id === 'sales_ref_lookup' || id === 'billing_ref_lookup') {
-    return table([]);
-  }
+  if (id === 'sales_refs_page' || id === 'billing_refs_page') return table([]);
+  if (id === 'sales_ref_lookup') return table([{ kind: 'account', id: 'acc-harness-1' }]);
+  if (id === 'billing_ref_lookup') return table([]);
   return table([]);
 }
 
-export async function action() {
+export async function action(id: string) {
   failIfError();
-  return table([]);
+  if (id === 'record_import_run') return table([]);
+  return table([{ ok: true }]);
 }
 
 export async function saveFile() {}

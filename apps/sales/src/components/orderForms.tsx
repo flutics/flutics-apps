@@ -1,4 +1,4 @@
-import { DatePicker, Form, Input, InputNumber, Select, Switch } from 'antd';
+import { DatePicker, Form, Input, InputNumber, Select, Space, Switch } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, navigateApp, query, toast } from '@flutics/sdk';
 import { FormDrawer, MoneyInput, blankToNull, notifyChanged, tabular, useOptions } from '../flutics-ui';
@@ -210,7 +210,10 @@ export function LineForm({
         <MoneyInput />
       </Form.Item>
       <Form.Item name="discount_pct" label="Desconto">
-        <InputNumber min={0} max={100} precision={2} decimalSeparator="," addonAfter="%" style={{ width: '100%' }} />
+        <Space.Compact block style={{ width: '100%' }}>
+          <InputNumber min={0} max={100} precision={2} decimalSeparator="," style={{ width: '100%' }} />
+          <Input style={{ width: 42, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value="%" />
+        </Space.Compact>
       </Form.Item>
       <div style={{ ...tabular, display: 'flex', justifyContent: 'space-between', fontWeight: 600, fontSize: 15 }}>
         <span>Total do item</span>
@@ -294,7 +297,10 @@ export function ProductForm({ open, onClose, record }: { open: boolean; onClose:
         }
       </Form.Item>
       <Form.Item name="lead_time_days" label="Prazo de produção">
-        <InputNumber min={0} precision={0} addonAfter="dias" style={{ width: '100%' }} />
+        <Space.Compact block style={{ width: '100%' }}>
+          <InputNumber min={0} precision={0} style={{ width: '100%' }} />
+          <Input style={{ width: 56, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value="dias" />
+        </Space.Compact>
       </Form.Item>
       <Form.Item name="status" label="Situação">
         <Select options={options(PRODUCT_STATUS_LABEL)} />
@@ -332,7 +338,10 @@ export function BomForm({ open, onClose, productId, revision }: { open: boolean;
         <InputNumber min={0.0001} decimalSeparator="," style={{ width: '100%' }} />
       </Form.Item>
       <Form.Item name="scrap_pct" label="Perda esperada">
-        <InputNumber min={0} max={100} decimalSeparator="," addonAfter="%" style={{ width: '100%' }} />
+        <Space.Compact block style={{ width: '100%' }}>
+          <InputNumber min={0} max={100} decimalSeparator="," style={{ width: '100%' }} />
+          <Input style={{ width: 42, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value="%" />
+        </Space.Compact>
       </Form.Item>
       <Form.Item name="notes" label="Notas">
         <Input maxLength={400} />

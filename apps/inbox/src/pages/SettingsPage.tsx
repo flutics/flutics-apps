@@ -1,4 +1,4 @@
-import { Button, Form, Input, InputNumber } from 'antd';
+import { Button, Form, Input, InputNumber, Space } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { PageHeader, Panel, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
 import type { InboxSettingsRow } from '../flutics-ui';
@@ -29,10 +29,16 @@ export function SettingsPage() {
         <Panel title="Prazo de resposta" style={{ marginBottom: 16 }}>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', columnGap: 16 }}>
             <Form.Item label="Primeira resposta em até" name="first_response_sla_min" rules={[{ required: true }]} extra="Vale para as próximas conversas.">
-              <InputNumber min={1} max={10080} precision={0} addonAfter="min" style={{ width: '100%' }} />
+              <Space.Compact block style={{ width: '100%' }}>
+                <InputNumber min={1} max={10080} precision={0} style={{ width: '100%' }} />
+                <Input style={{ width: 48, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value="min" />
+              </Space.Compact>
             </Form.Item>
             <Form.Item label="Alertar ao atingir" name="warning_at_pct" rules={[{ required: true }]}>
-              <InputNumber min={1} max={99} precision={0} addonAfter="%" style={{ width: '100%' }} />
+              <Space.Compact block style={{ width: '100%' }}>
+                <InputNumber min={1} max={99} precision={0} style={{ width: '100%' }} />
+                <Input style={{ width: 42, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value="%" />
+              </Space.Compact>
             </Form.Item>
           </div>
           <Form.Item label="Horário de atendimento (informativo)" name="business_hours" style={{ marginBottom: 0 }}>

@@ -14,7 +14,7 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
   }, [open]);
 
   return (
-    <Modal open={open} onCancel={onClose} footer={null} title="Buscar" destroyOnClose width={520}>
+    <Modal open={open} onCancel={onClose} footer={null} title="Buscar" destroyOnHidden width={520}>
       <Input
         autoFocus
         prefix={<SearchOutlined />}

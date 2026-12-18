@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   Alert,
+  App,
   Button,
   Col,
   Collapse,
   ConfigProvider,
   Input,
-  Modal,
   Progress,
   Row,
   Select,
@@ -164,6 +164,11 @@ function EntityZone({
         onDrop={onDrop}
         onDragOver={(e) => e.preventDefault()}
         onClick={disabled ? undefined : pickFile}
+        onKeyDown={(e) => {
+          if (disabled || (e.key !== 'Enter' && e.key !== ' ')) return;
+          e.preventDefault();
+          pickFile();
+        }}
         style={{
           border: `1px dashed ${token.colorBorder}`,
           borderRadius: 10,
@@ -187,7 +192,7 @@ function EntityZone({
         ) : (
           <>
             <InboxOutlined style={{ fontSize: 22, color: token.colorTextTertiary }} />
-            <div style={{ fontSize: 13, color: token.colorTextSecondary }}>Arraste um .csv ou clique para colar</div>
+            <div style={{ fontSize: 13, color: token.colorTextSecondary }}>Arraste um .csv ou clique para escolher o arquivo</div>
           </>
         )}
       </div>
@@ -203,7 +208,8 @@ function EntityZone({
   );
 }
 
-export default function ImportApp() {
+function ImportAppBody() {
+  const { modal } = App.useApp();
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);
   const forcedLoading = uiState() === 'loading';
@@ -338,7 +344,7 @@ export default function ImportApp() {
 
   const commit = useCallback(() => {
     if (!plan) return;
-    Modal.confirm({
+    modal.confirm({
       title: 'Importar agora?',
       content: 'Os registros válidos serão gravados em Vendas, Faturamento e Estoque.',
       okText: 'Importar',
@@ -347,7 +353,18 @@ export default function ImportApp() {
         void doImport();
       },
     });
-  }, [plan, doImport]);
+  }, [plan, doImport, modal]);
+
+  const startNewImport = useCallback(() => {
+    setCsvText(emptyCsv());
+    setOverrides({});
+    setRefs(null);
+    setResult(null);
+    setPlanError(null);
+    setHistoryWarning(null);
+    setRunning(false);
+    setProgress(0);
+  }, []);
 
   const downloadErrors = useCallback(async () => {
     if (!result?.errors.length) return;
@@ -372,7 +389,7 @@ export default function ImportApp() {
 
   if (forcedLoading && !plan) {
     return (
-      <ConfigProvider locale={ptBR}>
+      <>
         <style>{fluticsShellCss(token, 'imp-root')}</style>
         <div className="imp-root inv-root" style={fluticsPageMainStyle(mobile)}>
           <PageHeader title="Importação" subtitle="Três passos: arquivos, análise com contagens por entidade e gravação com resumo." />
@@ -381,12 +398,12 @@ export default function ImportApp() {
             <PageSkeleton />
           </Panel>
         </div>
-      </ConfigProvider>
+      </>
     );
   }
 
   return (
-    <ConfigProvider locale={ptBR}>
+    <>
       <style>{fluticsShellCss(token, 'imp-root')}</style>
       <div className="imp-root inv-root" style={fluticsPageMainStyle(mobile)}>
         <PageHeader
@@ -612,11 +629,16 @@ export default function ImportApp() {
                   <StatTile label="Ignorados na prévia" value={result.skipped} />
                   <StatTile label="Falhas na gravação" value={result.failed} tone={result.failed ? 'danger' : undefined} />
                 </StatGrid>
-                {result.errors.length > 0 && (
-                  <Button icon={<DownloadOutlined />} style={{ marginTop: 12 }} onClick={downloadErrors}>
-                    Baixar CSV de erros
+                <Space style={{ marginTop: 12 }} wrap>
+                  <Button icon={<ReloadOutlined />} onClick={startNewImport}>
+                    Nova importação
                   </Button>
-                )}
+                  {result.errors.length > 0 && (
+                    <Button icon={<DownloadOutlined />} onClick={downloadErrors}>
+                      Baixar CSV de erros
+                    </Button>
+                  )}
+                </Space>
               </>
             )}
           </Panel>
@@ -666,6 +688,16 @@ export default function ImportApp() {
           )}
         </Panel>
       </div>
+    </>
+  );
+}
+
+export default function ImportApp() {
+  return (
+    <ConfigProvider locale={ptBR}>
+      <App>
+        <ImportAppBody />
+      </App>
     </ConfigProvider>
   );
 }

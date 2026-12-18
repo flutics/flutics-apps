@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Button, Form, InputNumber, Modal, Select, Table } from 'antd';
+import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { PageHeader, PageSkeleton, Panel, Pill, Sku, tabular } from '../components/ui';
 import { useRefetchOnChange, useRun } from '../hooks/useRun';
@@ -46,7 +46,10 @@ export function ReceivingPage() {
       <PageHeader eyebrow="Compras" title="Recebimento" extra={
         <Form layout="inline">
           <Form.Item label="Tolerância de excedente">
-            <InputNumber aria-label="Tolerância de excedente" min={0} max={100} value={tolerance} onChange={(v) => setTolerance(Number(v ?? 0))} addonAfter="%" style={{ width: 130 }} />
+            <Space.Compact>
+              <InputNumber aria-label="Tolerância de excedente" min={0} max={100} value={tolerance} onChange={(v) => setTolerance(Number(v ?? 0))} style={{ width: 92 }} />
+              <Input style={{ width: 38, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value="%" />
+            </Space.Compact>
           </Form.Item>
           <Button disabled={tolerance === saved || busy === 'save_settings'} onClick={() => run('save_settings', { receipt_tolerance_pct: tolerance }, { success: 'Tolerância salva', refetch: [settings] })}>Salvar</Button>
         </Form>
@@ -76,12 +79,15 @@ export function ReceivingPage() {
         confirmLoading={busy === 'receive_draft_line'}
         onOk={confirm}
         onCancel={() => setTarget(null)}
-        destroyOnClose
+        destroyOnHidden
       >
         {target && (
           <Form layout="vertical" style={{ marginTop: 16 }}>
             <Form.Item label="Quantidade recebida" extra={`Pedido ${formatQty(target.ordered, target.uom)} · já recebido ${formatQty(target.received, target.uom)}`}>
-              <InputNumber min={0.0001} value={qty} onChange={(v) => setQty(v)} style={{ width: '100%' }} addonAfter={target.uom} autoFocus />
+              <Space.Compact block style={{ width: '100%' }}>
+                <InputNumber min={0.0001} value={qty} onChange={(v) => setQty(v)} style={{ width: '100%' }} autoFocus />
+                <Input style={{ width: 56, pointerEvents: 'none', textAlign: 'center' }} disabled tabIndex={-1} value={target.uom} />
+              </Space.Compact>
             </Form.Item>
             <Form.Item label="Local de destino">
               <Select value={locationId} onChange={setLocationId} options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />
