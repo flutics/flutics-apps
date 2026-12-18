@@ -17,5 +17,5 @@ export default defineConfig({
       'react-dom': path.join(repoRoot, 'node_modules/react-dom'),
     },
   },
-  server: { port: 5199, strictPort: true, fs: { allow: [repoRoot] } },
+  server: { port: 5202, strictPort: true, fs: { allow: [repoRoot] } },
 });

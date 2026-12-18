@@ -40,7 +40,7 @@ async function fullShot(page: Page, file: string) {
 async function open(page: Page, size: { width: number; height: number }, theme: string, state: string, hash: string) {
   await page.clock.setFixedTime(NOW);
   await page.setViewportSize(size);
-  await page.goto(`http://127.0.0.1:5199/?theme=${theme}${state === 'populated' ? '' : `&state=${state}`}${hash}`);
+  await page.goto(`http://127.0.0.1:5202/?theme=${theme}${state === 'populated' ? '' : `&state=${state}`}${hash}`);
   await page.waitForTimeout(600);
 }
 

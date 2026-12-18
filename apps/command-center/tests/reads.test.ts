@@ -48,8 +48,8 @@ describe('access guards match the exporters', () => {
   const stationGuard = (alias: string) => [...groups(stationBlock().match(new RegExp(`(has_group[^\\n]+) as ${alias}`))![1]!)].sort();
 
   const stationGuards: [string, () => string[]][] = [
-    ['leads_ok', () => readers('funnel_leads_v1')],
-    ['threads_ok', () => readers('funnel_threads_v1')],
+    ['leads_ok', () => readers('funnel_leads_v2')],
+    ['threads_ok', () => readers('funnel_threads_v2')],
     ['opps_ok', () => readers('funnel_opportunities_v1')],
     ['orders_ok', () => readers('orders_v1')],
     ['invoices_ok', () => readers('funnel_invoiced_v1')],
@@ -92,6 +92,17 @@ describe('access guards match the exporters', () => {
   it('shows alerts only when every read behind them is allowed', () => {
     expect(stationBlock()).toContain('(g.orders_ok and g.production_ok and g.req_ok and g.res_ok and g.items_ok) from g');
     expect(alertsBlock()).toContain('orders_ok and production_ok and req_ok and res_ok and items_ok as alerts_ok');
+  });
+
+  it('deduplicates Em contato by person_key across leads and threads', () => {
+    expect(stationBlock()).toContain('funnel_leads_v2');
+    expect(stationBlock()).toContain('funnel_threads_v2');
+    expect(stationBlock()).toContain('count(distinct u.person_key)');
+  });
+
+  it('skips delivered orders in production counts and missing-piece alerts', () => {
+    expect(stationBlock()).toContain("o.status not in ('draft', 'cancelled', 'closed', 'delivered')");
+    expect(alertsBlock()).toContain("o.status not in ('draft', 'cancelled', 'closed', 'delivered')");
   });
 });
 

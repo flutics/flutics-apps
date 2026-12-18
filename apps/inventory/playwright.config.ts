@@ -5,6 +5,7 @@ import { defineConfig } from '@playwright/test';
 const root = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
+  timeout: 120_000,
   testDir: './tests',
   testMatch: 'screenshots.spec.ts',
   fullyParallel: false,
@@ -13,8 +14,8 @@ export default defineConfig({
   webServer: {
     command: 'npx vite --config tests/vite.harness.config.ts --host 127.0.0.1',
     cwd: root,
-    url: 'http://127.0.0.1:5199/',
+    url: 'http://127.0.0.1:5201/',
     timeout: 120_000,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
   },
 });

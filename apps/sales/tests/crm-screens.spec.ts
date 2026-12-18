@@ -6,7 +6,7 @@ import { shotsDir } from '../../../tools/shots';
 // Screens for the CRM audit follow-up (C7 to C11). Clock frozen so "hoje" and expiry are stable.
 const dir = shotsDir('crm');
 const NOW = new Date('2026-11-26T15:00:00-03:00');
-const url = (hash: string, theme = 'light') => `http://127.0.0.1:5199/?theme=${theme}${hash}`;
+const url = (hash: string, theme = 'light') => `http://127.0.0.1:5202/?theme=${theme}${hash}`;
 
 async function open(page: Page, hash: string, size = { width: 1440, height: 900 }, theme = 'light') {
   await page.clock.setFixedTime(NOW);

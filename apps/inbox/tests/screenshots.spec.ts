@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { test, type Page } from '@playwright/test';
+import { attachPageHealth, assertPageRendered } from '../../../tools/screenshot-page';
 import { CONVERSATION_ID, NOW } from './fixtures/sampleData';
 import { shotsDir } from '../../../tools/shots';
 
@@ -32,10 +33,12 @@ async function fullShot(page: Page, file: string) {
 }
 
 async function open(page: Page, size: { width: number; height: number }, theme: string, state: string, hash: string) {
+  const errors = attachPageHealth(page);
   await page.clock.setFixedTime(new Date(NOW));
   await page.setViewportSize(size);
   await page.goto(`http://127.0.0.1:5310/?theme=${theme}${state === 'populated' ? '' : `&state=${state}`}${hash}`);
   await page.waitForTimeout(500);
+  await assertPageRendered(page, errors);
 }
 
 for (const state of STATES) {

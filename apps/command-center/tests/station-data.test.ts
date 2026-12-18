@@ -36,8 +36,8 @@ describe('stations funnel', () => {
 
   it('formats contact breakdown and groups shortages by order', () => {
     const contact = mapStations([row('contact', { leads_count: 3, threads_count: 5, count: 8 })]).find((s) => s.key === 'contact')!;
-    expect(contactDetail(contact)).toBe('3 leads · 5 conversas');
-    expect(contactDetail({ ...contact, leadsCount: null })).toBe('5 conversas · parcial');
+    expect(contactDetail(contact)).toBe('8 pessoas · 3 leads · 5 conversas');
+    expect(contactDetail({ ...contact, leadsCount: null })).toBe('8 pessoas · 5 conversas · parcial');
     const grouped = groupMissingPieces([
       { order_id: 'b', order_number: 'PV-2', customer: 'Beta', item_id: '1', sku: 'A-1', item_name: 'Parafuso', uom: 'un', short_qty: 2 },
       { order_id: 'a', order_number: 'PV-1', customer: 'Alfa', item_id: '2', sku: 'B-2', item_name: 'Porca', uom: 'un', short_qty: 1 },

@@ -1,7 +1,7 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.7.0
+version: 0.8.0
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"
@@ -20,10 +20,10 @@ imports:
   - people.people_health_v1
   - legal.legal_health_v1
   - sales.orders_v1
-  - sales.funnel_leads_v1
+  - sales.funnel_leads_v2
   - sales.funnel_opportunities_v1
   - sales.funnel_requirements_v2
-  - inbox.funnel_threads_v1
+  - inbox.funnel_threads_v2
   - billing.funnel_invoiced_v1
   - inventory.funnel_items_v1
   - inventory.funnel_reservations_v1
@@ -196,18 +196,21 @@ queries:
                has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('production') as items_ok
       )
       select 'leads' as station, g.leads_ok as visible,
-             case when g.leads_ok then (select count(*)::int from funnel_leads_v1 where status = 'new') end as count,
-             case when g.leads_ok then (select coalesce(sum(est_value_minor), 0)::bigint from funnel_leads_v1 where status = 'new') end as value_minor,
+             case when g.leads_ok then (select count(*)::int from funnel_leads_v2 where status = 'new') end as count,
+             case when g.leads_ok then (select coalesce(sum(est_value_minor), 0)::bigint from funnel_leads_v2 where status = 'new') end as value_minor,
              null::int as leads_count, null::int as threads_count, false as alerts_visible from g
       union all
       select 'contact', g.leads_ok or g.threads_ok,
-             case when g.leads_ok or g.threads_ok then
-               (case when g.leads_ok then (select count(*)::int from funnel_leads_v1 where status in ('contacted', 'qualified')) else 0 end)
-               + (case when g.threads_ok then (select count(*)::int from funnel_threads_v1) else 0 end)
-             end,
-             case when g.leads_ok then (select coalesce(sum(est_value_minor), 0)::bigint from funnel_leads_v1 where status in ('contacted', 'qualified')) end,
-             case when g.leads_ok or g.threads_ok then case when g.leads_ok then (select count(*)::int from funnel_leads_v1 where status in ('contacted', 'qualified')) end end,
-             case when g.leads_ok or g.threads_ok then case when g.threads_ok then (select count(*)::int from funnel_threads_v1) end end,
+             case when g.leads_ok or g.threads_ok then (
+               select count(distinct u.person_key)::int from (
+                 select l.person_key from funnel_leads_v2 l, g where g.leads_ok and l.status in ('contacted', 'qualified')
+                 union all
+                 select t.person_key from funnel_threads_v2 t, g where g.threads_ok and t.status in ('open', 'pending')
+               ) u
+             ) end,
+             case when g.leads_ok then (select coalesce(sum(est_value_minor), 0)::bigint from funnel_leads_v2 where status in ('contacted', 'qualified')) end,
+             case when g.leads_ok then (select count(*)::int from funnel_leads_v2 where status in ('contacted', 'qualified')) end,
+             case when g.threads_ok then (select count(*)::int from funnel_threads_v2 where status in ('open', 'pending')) end,
              false from g
       union all
       select 'negotiation', g.opps_ok,
@@ -226,8 +229,8 @@ queries:
              null::int, null::int, false from g
       union all
       select 'production', g.orders_ok and g.production_ok,
-             case when g.orders_ok and g.production_ok then (select count(distinct o.id)::int from orders_v1 o join order_progress_v1 p on p.order_number = o.number where o.status not in ('draft', 'cancelled', 'closed') and p.total > 0 and coalesce(p.done, 0) < p.total) end,
-             case when g.orders_ok and g.production_ok then (select coalesce(sum(o.total_minor), 0)::bigint from orders_v1 o join order_progress_v1 p on p.order_number = o.number where o.status not in ('draft', 'cancelled', 'closed') and p.total > 0 and coalesce(p.done, 0) < p.total) end,
+             case when g.orders_ok and g.production_ok then (select count(distinct o.id)::int from orders_v1 o join order_progress_v1 p on p.order_number = o.number where o.status not in ('draft', 'cancelled', 'closed', 'delivered') and p.total > 0 and coalesce(p.done, 0) < p.total) end,
+             case when g.orders_ok and g.production_ok then (select coalesce(sum(o.total_minor), 0)::bigint from orders_v1 o join order_progress_v1 p on p.order_number = o.number where o.status not in ('draft', 'cancelled', 'closed', 'delivered') and p.total > 0 and coalesce(p.done, 0) < p.total) end,
              null::int, null::int, (g.orders_ok and g.production_ok and g.req_ok and g.res_ok and g.items_ok) from g
       union all
       select 'shipping', g.orders_ok and g.shipping_ok,
@@ -259,7 +262,7 @@ queries:
         from orders_v1 o
         join order_progress_v1 p on p.order_number = o.number and p.total > 0 and coalesce(p.done, 0) < p.total
         cross join vis v
-        where v.alerts_ok and o.status not in ('draft', 'cancelled', 'closed')
+        where v.alerts_ok and o.status not in ('draft', 'cancelled', 'closed', 'delivered')
       ),
       open_req as (
         select r.order_id, r.order_line_id, r.item_id, sum(r.qty_open) as qty_open, sum(r.qty_required) as qty_required

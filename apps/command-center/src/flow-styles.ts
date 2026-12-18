@@ -7,7 +7,7 @@ export function flowCss(t: GlobalToken) {
 .cc-fhead.cc-light { width: 100%; color: #A9C4B8; } .cc-fhead.cc-light h2 { color: #EAF3EE; } .cc-fhead.cc-light span { font-size: 13px; }
 .cc-mono { font-family: ${t.fontFamilyCode}; font-size: 12.5px; word-break: break-all; }
 .cc-funnel { display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.cc-funnel li { flex-basis: 0; min-width: 0; }
+.cc-funnel li { flex: 1 1 0; min-width: 4.5rem; }
 .cc-funnel button { width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px 14px; font: inherit; text-align: left; cursor: pointer; color: ${t.colorText};
   background: ${t.colorFillQuaternary}; border: 1px solid ${t.colorBorderSecondary}; border-radius: 8px; transition: background 150ms; }
 .cc-funnel button:hover { background: ${t.colorFillTertiary}; }

@@ -84,7 +84,7 @@ export function Orders() {
             const list = orders.filter((o) => o.stage === s.key);
             const v = list.reduce((a, o) => a + o.value, 0);
             return (
-              <li key={s.key} style={{ flexGrow: Math.max(1, v) }} className={sel === s.node ? 'cc-on' : ''}>
+              <li key={s.key} className={sel === s.node ? 'cc-on' : ''}>
                 <button onClick={() => setSel(sel === s.node ? null : s.node)} aria-pressed={sel === s.node}>
                   <span>{s.label}</span><b>{list.length}</b><small>{brl(v, true)}</small>
                 </button>

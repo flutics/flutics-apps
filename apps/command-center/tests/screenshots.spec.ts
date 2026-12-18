@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { attachPageHealth, assertPageRendered } from '../../../tools/screenshot-page';
 import { shotsDir } from '../../../tools/shots';
 
 const dir = shotsDir('command-center');
@@ -7,14 +8,13 @@ const base = 'http://127.0.0.1:5203/';
 const tabs = ['overview', 'stations', 'orders', 'alerts', 'analytics', 'rules'];
 
 async function open(page: Page, width: number, height: number, theme: string, tab: string) {
-  const errors: string[] = [];
-  page.on('pageerror', (e) => errors.push(e.message));
-  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const errors = attachPageHealth(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width, height });
   await page.goto(`${base}?theme=${theme}#/${tab}`);
   await page.evaluate(() => document.fonts.ready);
   await expect(page.getByRole('heading', { name: 'Centro de comando' })).toBeVisible();
+  await assertPageRendered(page, errors);
   return errors;
 }
 
@@ -73,7 +73,7 @@ test('stations say when the read fails or access is missing', async ({ page }) =
   await page.goto(`${base}?state=error#/stations`);
   await expect(page.getByText('Não foi possível carregar as estações.')).toBeVisible();
   await page.goto(`${base}?state=locked#/stations`);
-  await expect(page.getByRole('list', { name: 'Estações do funil' }).getByText('Sem acesso')).toHaveCount(8);
+  await expect(page.locator('.cc-stationbody').getByText('Sem acesso')).toHaveCount(8);
 });
 
 test('tabs navigate', async ({ page }) => {
