@@ -29,4 +29,14 @@ describe('parseMoneyInput', () => {
     expect(parseMoneyInput('1.234')).toBe('1234');
     expect(parseMoneyInput('')).toBe('');
   });
+
+  it('reads the last separator as decimal when both are present', () => {
+    expect(parseMoneyInput('1,234.56')).toBe('1234.56');
+    expect(parseMoneyInput('1.234,56')).toBe('1234.56');
+  });
+
+  it('treats every dot as grouping at precision 0 (JPY/CLP)', () => {
+    expect(parseMoneyInput('1.23', 0)).toBe('123');
+    expect(parseMoneyInput('1.234', 0)).toBe('1234');
+  });
 });

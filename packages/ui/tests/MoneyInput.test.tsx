@@ -19,4 +19,21 @@ describe('MoneyInput', () => {
     rerender(<MoneyInput aria-label="Valor" value={null} onChange={onChange} />);
     expect((screen.getByLabelText('Valor') as HTMLInputElement).value).toBe('');
   });
+
+  it('keeps in-progress text when the parent re-renders', () => {
+    const { rerender } = render(<MoneyInput aria-label="Valor" value={2312000} onChange={vi.fn()} />);
+    const input = screen.getByLabelText('Valor') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '13,' } });
+    rerender(<MoneyInput aria-label="Valor" value={2312000} onChange={vi.fn()} />);
+    expect(input.value).toBe('13,');
+  });
+
+  it('edits zero-decimal currencies without losing digits', () => {
+    const onChange = vi.fn();
+    render(<MoneyInput aria-label="Valor" currency="JPY" value={1234} onChange={onChange} />);
+    const input = screen.getByLabelText('Valor') as HTMLInputElement;
+    expect(input.value).toBe('1.234');
+    fireEvent.change(input, { target: { value: '1.23' } });
+    expect(onChange).toHaveBeenLastCalledWith(123);
+  });
 });

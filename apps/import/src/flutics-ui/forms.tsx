@@ -143,12 +143,15 @@ export function MoneyInput({
   ...rest
 }: Omit<InputNumberProps<number>, 'value' | 'onChange'> & { value?: number | null; onChange?: (minor: number | null) => void; currency?: string }) {
   const precision = fromMinor(1, currency) === 1 ? 0 : 2;
+  // Stable identities: rc-input-number reformats the focused input whenever formatter changes.
+  const formatter = useCallback<NonNullable<InputNumberProps<number>['formatter']>>((v, { userTyping, input }) => formatMoneyInput(v ?? '', precision, userTyping, input), [precision]);
+  const parser = useCallback((d: string | undefined) => parseMoneyInput(d, precision) as unknown as number, [precision]);
   return (
     <InputNumber<number>
       min={0}
       precision={precision}
-      formatter={(v, { userTyping, input }) => formatMoneyInput(v ?? '', precision, userTyping, input)}
-      parser={(d) => parseMoneyInput(d) as unknown as number}
+      formatter={formatter}
+      parser={parser}
       prefix={currency === 'BRL' ? 'R$' : currency}
       inputMode="decimal"
       style={{ width: '100%' }}

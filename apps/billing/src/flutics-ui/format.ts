@@ -15,12 +15,19 @@ export function formatMoneyInput(value: string | number, precision: number, user
   return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: precision, maximumFractionDigits: precision }).format(n);
 }
 
-/** Inverse of formatMoneyInput: numeric string with '.' decimal for antd parser. */
-export function parseMoneyInput(display: string | undefined): string {
-  let s = (display ?? '').replace(/[^\d,.\-]/g, '');
+/**
+ * Inverse of formatMoneyInput: numeric string with '.' decimal for antd's parser.
+ * Dots are grouping when precision is 0, when a ',' is present, or when they match `1.234`;
+ * with both separators the last one is the decimal point (`1,234.56` and `1.234,56` both work).
+ */
+export function parseMoneyInput(display: string | undefined, precision = 2): string {
+  const s = (display ?? '').replace(/[^\d,.\-]/g, '');
   if (s === '' || s === '-') return s;
-  if (s.includes(',')) return s.replace(/\./g, '').replace(',', '.');
-  if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) return s.replace(/\./g, '');
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+  if (lastDot > lastComma && lastComma >= 0) return s.replace(/,/g, '');
+  if (lastComma >= 0) return s.replace(/\./g, '').replace(',', '.');
+  if (precision === 0 || /^-?\d{1,3}(\.\d{3})+$/.test(s)) return s.replace(/\./g, '');
   return s;
 }
 
