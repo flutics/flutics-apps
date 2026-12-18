@@ -1,0 +1,10 @@
+{
+  "name": "@flutics-apps/import",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --config ../../vitest.config.ts ../../apps/import/src/dolibarr.test.ts",
+    "test:screenshots": "playwright test -c playwright.config.ts"
+  }
+}

@@ -8,6 +8,7 @@ import { ActivityKind } from '../components/ActivityKind';
 import { ActivityCalendar, type CalendarView } from '../components/ActivityCalendar';
 import { ActivityEditDrawer, type EditableActivity } from '../components/ActivityEditDrawer';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
+import { MetricStrip } from '../components/MetricStrip';
 import { useActivityColumns } from '../components/relatedColumns';
 import { EmptyState, PageHeader, Panel, RowCard, queryFallback } from '../components/ui';
 import { inActivityTab, isOverdue, type ActivityTab } from '../domain/activities';
@@ -98,6 +99,7 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
         title="Atividades"
+        subtitle="Ligações, visitas, e-mails e tarefas do time comercial."
         extra={
           <>
             <Segmented
@@ -111,6 +113,17 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
           </>
         }
       />
+      {view === 'list' && (
+        <MetricStrip
+          compact={mobile}
+          items={[
+            { label: 'Abertas', value: counts.open },
+            { label: 'Hoje', value: counts.today },
+            { label: 'Atrasadas', value: counts.overdue, emphasize: counts.overdue ? 'danger' : 'default' },
+            { label: 'Concluídas', value: counts.done },
+          ]}
+        />
+      )}
       <RemindersPanel />
       {view !== 'list' ? (
         <ActivityCalendar rows={query.rows} view={view} onOpen={setEditing} />

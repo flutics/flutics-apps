@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { test } from '@playwright/test';
-import { attachPageHealth, assertPageRendered } from '../../../tools/screenshot-page';
+import { attachPageHealth, assertNoHorizontalOverflow, assertPageRendered } from '../../../tools/screenshot-page';
 import { shotsDir } from '../../../tools/shots';
 
 // SHOT_SET=before|after picks the output folder under ~/screenshots/inventory/.
@@ -33,6 +33,7 @@ for (const { device, width, height, fullPage } of devices) {
         await page.goto(`${base}?theme=${theme}${hash}`);
         await page.waitForTimeout(400);
         await assertPageRendered(page, errors);
+        if (device === 'mobile') await assertNoHorizontalOverflow(page);
         await page.screenshot({ path: path.join(dir, `${device}-${theme}-${name}.png`), fullPage });
       });
     }
@@ -47,6 +48,7 @@ for (const { device, width, height, fullPage } of devices) {
       await page.keyboard.type('DV');
       await page.waitForTimeout(400);
       await assertPageRendered(page, errors);
+      if (device === 'mobile') await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: path.join(dir, `${device}-${theme}-busca.png`), fullPage });
     });
   }

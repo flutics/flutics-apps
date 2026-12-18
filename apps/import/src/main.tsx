@@ -1,25 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import {
   Alert,
   Button,
-  Card,
   Col,
+  Collapse,
   ConfigProvider,
-  Empty,
   Input,
   Modal,
   Progress,
   Row,
   Select,
   Space,
-  Spin,
-  Statistic,
+  Steps,
   Table,
-  Tag,
-  theme,
   Typography,
+  theme,
 } from 'antd';
-import { UploadOutlined } from '@ant-design/icons';
+import { CloudUploadOutlined, DownloadOutlined, FileTextOutlined, InboxOutlined, ReloadOutlined } from '@ant-design/icons';
 import { action, query, saveFile, useQuery, type FluticsError } from '@flutics/sdk';
 import { ptBR } from './locale';
 import {
@@ -38,6 +35,20 @@ import {
   type PresetId,
   type RefBundle,
 } from './dolibarr';
+import { demoCsvBundle } from './demoSeed';
+import {
+  EmptyState,
+  PageHeader,
+  PageSkeleton,
+  Panel,
+  Pill,
+  StatGrid,
+  StatTile,
+  fluticsPageMainStyle,
+  fluticsShellCss,
+  tabular,
+  useBreakpoint,
+} from './flutics-ui';
 
 const ENTITY_LABEL: Record<EntityId, string> = {
   customers: 'Clientes',
@@ -54,41 +65,164 @@ const RUN_STATUS_LABEL: Record<string, string> = {
   failed: 'Com falhas',
 };
 
+const CLASS_LABEL: Record<string, { label: string; tone: 'success' | 'primary' | 'danger' }> = {
+  new: { label: 'Novo', tone: 'success' },
+  existing: { label: 'Existente', tone: 'primary' },
+  error: { label: 'Erro', tone: 'danger' },
+};
+
 const MESSAGE_PREVIEW_LIMIT = 80;
 
-const css = (t: ReturnType<typeof theme.useToken>['token']) => `
-.imp-root{max-width:960px;margin:0 auto;padding:12px 16px 32px;font-family:system-ui,sans-serif;color:${t.colorText}}
-.imp-title{margin:0 0 4px;font-size:1.35rem;font-weight:600}
-.imp-sub{color:${t.colorTextSecondary};margin:0 0 16px;font-size:0.9rem}
-.imp-card{margin-bottom:12px}
-.imp-row-label{font-size:0.85rem;color:${t.colorTextSecondary};margin-bottom:4px}
-.imp-msg{font-size:0.8rem;margin:2px 0}
-@media (max-width:390px){.imp-root{padding:8px 10px 24px}}
-`;
+/** Fields that must map to a CSV column for a clean import (summary labels only). */
+const MAPPING_KEY_FIELDS: Partial<Record<EntityId, FieldId[]>> = {
+  customers: ['name'],
+  contacts: ['name'],
+  products: ['sku', 'name'],
+  invoices: ['total'],
+  payments: ['amount'],
+};
+
+function mappingPanelLabel(entity: EntityId, map: Record<FieldId, string | null>): string {
+  const fields = Object.keys(map) as FieldId[];
+  const autoMapped = fields.filter((f) => map[f]).length;
+  const keys = MAPPING_KEY_FIELDS[entity] ?? [];
+  const unmappedRequired = keys.filter((f) => !map[f]).length;
+  return `${ENTITY_LABEL[entity]} · ${autoMapped} auto-mapeada${autoMapped === 1 ? '' : 's'} · ${unmappedRequired} obrigatória${unmappedRequired === 1 ? '' : 's'} sem coluna`;
+}
+
+const search = () => new URLSearchParams(typeof window !== 'undefined' ? window.location.search : '');
+const uiState = () => search().get('state');
+const wantPrefill = () => search().get('prefill') !== '0';
+const wantAnalyze = () => search().get('analyze') === '1';
+const demoResult = () => search().get('result') === '1';
 
 async function readFileText(file: File): Promise<string> {
   return decodeCsv(await file.arrayBuffer());
 }
 
+function emptyCsv(): Record<EntityId, string> {
+  return { customers: '', contacts: '', products: '', invoices: '', payments: '' };
+}
+
+function initialCsv(): Record<EntityId, string> {
+  if (typeof window === 'undefined' || uiState() === 'empty' || !wantPrefill()) return emptyCsv();
+  return demoCsvBundle('shot');
+}
+
+function EntityZone({
+  entity,
+  value,
+  disabled,
+  onChange,
+}: {
+  entity: EntityId;
+  value: string;
+  disabled: boolean;
+  onChange: (v: string) => void;
+}) {
+  const { token } = theme.useToken();
+  const rows = value.trim() ? Math.max(0, parseCsv(value).rows.length) : 0;
+  const invalid = value.trim().length > 0 && rows === 0;
+
+  const pickFile = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.csv,text/csv';
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      void readFileText(file).then(onChange);
+    };
+    input.click();
+  };
+
+  const onDrop = (e: DragEvent) => {
+    e.preventDefault();
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    void readFileText(file).then(onChange);
+  };
+
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
+        <Typography.Text strong>{ENTITY_LABEL[entity]}</Typography.Text>
+        {value.trim() ? (
+          <Typography.Text type={invalid ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
+            {invalid ? 'CSV inválido' : `${rows} linha${rows === 1 ? '' : 's'}`}
+          </Typography.Text>
+        ) : (
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Opcional
+          </Typography.Text>
+        )}
+      </div>
+      <div
+        role="button"
+        tabIndex={disabled ? -1 : 0}
+        onDrop={onDrop}
+        onDragOver={(e) => e.preventDefault()}
+        onClick={disabled ? undefined : pickFile}
+        style={{
+          border: `1px dashed ${token.colorBorder}`,
+          borderRadius: 10,
+          padding: '14px 12px',
+          textAlign: 'center',
+          cursor: disabled ? 'not-allowed' : 'pointer',
+          background: token.colorFillAlter,
+          opacity: disabled ? 0.6 : 1,
+          maxWidth: '100%',
+          overflow: 'hidden',
+        }}
+      >
+        {value.trim() ? (
+          <Typography.Paragraph
+            ellipsis={{ rows: 3 }}
+            style={{ margin: 0, fontSize: 12, fontFamily: 'ui-monospace, Menlo, monospace', color: token.colorTextSecondary }}
+          >
+            {value.trim().slice(0, 400)}
+            {value.length > 400 ? '…' : ''}
+          </Typography.Paragraph>
+        ) : (
+          <>
+            <InboxOutlined style={{ fontSize: 22, color: token.colorTextTertiary }} />
+            <div style={{ fontSize: 13, color: token.colorTextSecondary }}>Arraste um .csv ou clique para colar</div>
+          </>
+        )}
+      </div>
+      <Input.TextArea
+        rows={2}
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Ou cole o conteúdo CSV aqui"
+        style={{ marginTop: 8, maxWidth: '100%' }}
+      />
+    </div>
+  );
+}
+
 export default function ImportApp() {
   const { token } = theme.useToken();
+  const mobile = useBreakpoint(767);
+  const forcedLoading = uiState() === 'loading';
+  const forcedError = uiState() === 'error';
+
   const [preset, setPreset] = useState<PresetId>('dolibarr');
-  const [csvText, setCsvText] = useState<Record<EntityId, string>>({
-    customers: '',
-    contacts: '',
-    products: '',
-    invoices: '',
-    payments: '',
-  });
+  const [csvText, setCsvText] = useState<Record<EntityId, string>>(initialCsv);
   const [overrides, setOverrides] = useState<ColumnOverrides>({});
   const [refs, setRefs] = useState<RefBundle | null>(null);
   const refsGeneration = useRef(0);
   const [previewLoading, setPreviewLoading] = useState(false);
-  const [planError, setPlanError] = useState<string | null>(null);
+  const [planError, setPlanError] = useState<string | null>(forcedError ? 'Não foi possível analisar os arquivos. Tente novamente.' : null);
   const [historyWarning, setHistoryWarning] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [result, setResult] = useState<ImportResult | null>(null);
+  const [result, setResult] = useState<ImportResult | null>(
+    demoResult()
+      ? { created: 12, updated: 3, failed: 1, skipped: 2, errors: [{ entity: 'invoices', line: 14, externalRef: 'INV-shot-14', text: 'Cliente não encontrado' }] }
+      : null,
+  );
   const history = useQuery<{ id: string; source: string; status: string; summary_json: unknown; created_at: string }>(
     'import_runs_recent',
     { limit: 15 },
@@ -114,15 +248,21 @@ export default function ImportApp() {
     setRefs(null);
     refsGeneration.current += 1;
     setResult(null);
-    setPlanError(null);
-  }, []);
+    if (!forcedError) setPlanError(null);
+  }, [forcedError]);
 
+  const skipCsvReset = useRef(true);
   useEffect(() => {
     setOverrides({});
+    if (skipCsvReset.current) {
+      skipCsvReset.current = false;
+      return;
+    }
     invalidatePreview();
   }, [csvText, preset, invalidatePreview]);
 
   const runPreview = useCallback(async () => {
+    if (forcedError) return;
     setPreviewLoading(true);
     setPlanError(null);
     setResult(null);
@@ -140,7 +280,13 @@ export default function ImportApp() {
     } finally {
       setPreviewLoading(false);
     }
-  }, []);
+  }, [forcedError]);
+
+  useEffect(() => {
+    if (!wantAnalyze() || !hasInput || forcedError) return;
+    const id = window.setTimeout(() => void runPreview(), 0);
+    return () => window.clearTimeout(id);
+  }, [hasInput, runPreview, forcedError]);
 
   const doImport = useCallback(async () => {
     if (!plan) return;
@@ -217,20 +363,74 @@ export default function ImportApp() {
   };
 
   const planStale = hasInput && !refs && !previewLoading && !planError;
+  const step = running || result ? 2 : plan && refs ? 1 : 0;
+  const totalNew = plan ? ENTITIES.reduce((n, e) => n + (plan.stats[e]?.new ?? 0), 0) : 0;
+  const totalUpd = plan ? ENTITIES.reduce((n, e) => n + (plan.stats[e]?.existing ?? 0), 0) : 0;
+  const totalErr = plan ? ENTITIES.reduce((n, e) => n + (plan.stats[e]?.errors ?? 0), 0) : 0;
+  const totalWarn = plan ? ENTITIES.reduce((n, e) => n + (plan.stats[e]?.warnings ?? 0), 0) : 0;
+
+  if (forcedLoading && !plan) {
+    return (
+      <ConfigProvider locale={ptBR}>
+        <style>{fluticsShellCss(token, 'imp-root')}</style>
+        <div className="imp-root inv-root" style={fluticsPageMainStyle(mobile)}>
+          <PageHeader title="Importação" subtitle="Três passos: arquivos, análise com contagens por entidade e gravação com resumo." />
+          <Panel title="2 · Análise">
+            <Typography.Text>Carregando análise dos arquivos…</Typography.Text>
+            <PageSkeleton />
+          </Panel>
+        </div>
+      </ConfigProvider>
+    );
+  }
 
   return (
     <ConfigProvider locale={ptBR}>
-      <style>{css(token)}</style>
-      <div className="imp-root">
-        <h1 className="imp-title">Importação</h1>
-        <p className="imp-sub">CSV do Dolibarr ou colunas genéricas para clientes, contatos, produtos, faturas e pagamentos.</p>
+      <style>{fluticsShellCss(token, 'imp-root')}</style>
+      <div className="imp-root inv-root" style={fluticsPageMainStyle(mobile)}>
+        <PageHeader
+          title="Importação"
+          subtitle="Três passos: arquivos, análise com contagens por entidade e gravação com resumo."
+          extra={
+            step === 1 && plan ? (
+              <Button
+                type="primary"
+                icon={<CloudUploadOutlined />}
+                disabled={running || !refs || !plan.rows.some((r) => r.classification !== 'error')}
+                onClick={commit}
+              >
+                Importar
+              </Button>
+            ) : undefined
+          }
+        />
 
-        <Card size="small" className="imp-card" title="Origem">
+        <Steps
+          size="small"
+          current={step}
+          style={{ marginBottom: 20, maxWidth: '100%' }}
+          items={[
+            { title: 'Origem', description: mobile ? undefined : 'Arquivos CSV' },
+            { title: 'Análise', description: mobile ? undefined : 'Prévia e mapeamento' },
+            { title: 'Importar', description: mobile ? undefined : 'Progresso e resultado' },
+          ]}
+        />
+
+        {planError && (
+          <Alert type="error" showIcon message={planError} style={{ marginBottom: 16 }} closable onClose={() => setPlanError(null)} />
+        )}
+        {historyWarning && (
+          <Alert type="warning" showIcon message={historyWarning} style={{ marginBottom: 16 }} closable onClose={() => setHistoryWarning(null)} />
+        )}
+
+        <Panel title="1 · Origem e arquivos" style={{ marginBottom: 16 }}>
           <Space direction="vertical" style={{ width: '100%' }} size="middle">
-            <div>
-              <div className="imp-row-label">Preset de colunas</div>
+            <div style={{ maxWidth: 360, minWidth: 0 }}>
+              <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 4, fontSize: 13 }}>
+                Preset de colunas
+              </Typography.Text>
               <Select
-                style={{ width: '100%', maxWidth: 320 }}
+                style={{ width: '100%' }}
                 value={preset}
                 disabled={running || previewLoading}
                 onChange={setPreset}
@@ -240,213 +440,204 @@ export default function ImportApp() {
                 ]}
               />
             </div>
-            {ENTITIES.map((entity) => (
-              <div key={entity}>
-                <div className="imp-row-label">{ENTITY_LABEL[entity]}</div>
-                <Input.TextArea
-                  rows={3}
-                  value={csvText[entity]}
-                  disabled={running || previewLoading}
-                  onChange={(e) => updateCsv(entity, e.target.value)}
-                  placeholder="Cole o CSV ou use o botão abaixo"
-                />
-                <Button
-                  icon={<UploadOutlined />}
-                  size="small"
-                  style={{ marginTop: 6 }}
-                  disabled={running || previewLoading}
-                  onClick={() => {
-                    const input = document.createElement('input');
-                    input.type = 'file';
-                    input.accept = '.csv,text/csv';
-                    input.onchange = () => {
-                      const file = input.files?.[0];
-                      if (!file) return;
-                      void readFileText(file).then((text) => updateCsv(entity, text));
-                    };
-                    input.click();
-                  }}
-                >
-                  Arquivo
-                </Button>
-              </div>
-            ))}
-            <Button
-              type="primary"
-              disabled={!hasInput || previewLoading || running}
-              loading={previewLoading}
-              onClick={runPreview}
-            >
-              Simular importação
-            </Button>
-            {planStale && (
-              <Typography.Text type="secondary">Dados alterados — simule de novo antes de importar.</Typography.Text>
-            )}
-          </Space>
-        </Card>
-
-        {planError && (
-          <Alert type="error" showIcon message={planError} className="imp-card" closable onClose={() => setPlanError(null)} />
-        )}
-        {historyWarning && (
-          <Alert type="warning" showIcon message={historyWarning} className="imp-card" closable onClose={() => setHistoryWarning(null)} />
-        )}
-
-        {previewLoading && (
-          <div className="imp-card" style={{ textAlign: 'center', padding: 24 }}>
-            <Spin />
-          </div>
-        )}
-
-        {plan && !previewLoading && (
-          <Card size="small" className="imp-card" title="Prévia (nada foi gravado)">
-            <Row gutter={[8, 8]}>
-              {ENTITIES.map((entity) => {
-                const s = plan.stats[entity];
-                if (!s.new && !s.existing && !s.errors && !s.warnings) return null;
-                return (
-                  <Col xs={12} sm={8} key={entity}>
-                    <Card size="small">
-                      <Typography.Text strong>{ENTITY_LABEL[entity]}</Typography.Text>
-                      <Row gutter={4} style={{ marginTop: 8 }}>
-                        <Col span={12}>
-                          <Statistic title="Novos" value={s.new} valueStyle={{ fontSize: 16 }} />
-                        </Col>
-                        <Col span={12}>
-                          <Statistic title="Atualizar" value={s.existing} valueStyle={{ fontSize: 16 }} />
-                        </Col>
-                        <Col span={12}>
-                          <Statistic title="Avisos" value={s.warnings} valueStyle={{ fontSize: 14 }} />
-                        </Col>
-                        <Col span={12}>
-                          <Statistic title="Erros" value={s.errors} valueStyle={{ fontSize: 14 }} />
-                        </Col>
-                      </Row>
-                    </Card>
-                  </Col>
-                );
-              })}
+            <Row gutter={[12, 16]}>
+              {ENTITIES.map((entity) => (
+                <Col xs={24} md={12} key={entity}>
+                  <EntityZone entity={entity} value={csvText[entity]} disabled={running || previewLoading} onChange={(v) => updateCsv(entity, v)} />
+                </Col>
+              ))}
             </Row>
+            <Space wrap>
+              <Button type="primary" disabled={!hasInput || previewLoading || running || forcedError} loading={previewLoading} onClick={runPreview}>
+                Analisar arquivos
+              </Button>
+              {planStale && <Typography.Text type="secondary">Dados alterados — analise de novo antes de importar.</Typography.Text>}
+            </Space>
+          </Space>
+        </Panel>
 
-            {ENTITIES.map((entity) => {
-              const map = plan.columnMap[entity];
-              if (!map) return null;
-              const headers = tables[entity]?.headers ?? [];
-              const fields = Object.keys(map) as FieldId[];
-              return (
-                <div key={entity} style={{ marginTop: 12 }}>
-                  <Typography.Text type="secondary">Mapeamento — {ENTITY_LABEL[entity]}</Typography.Text>
-                  <Row gutter={[8, 8]} style={{ marginTop: 6 }}>
-                    {fields.map((field) => (
-                      <Col xs={24} sm={12} key={field}>
-                        <div className="imp-row-label">{FIELD_LABEL[field]}</div>
-                        <Select
-                          style={{ width: '100%' }}
-                          allowClear
-                          disabled={running}
-                          placeholder="Coluna do CSV"
-                          value={
-                            overrides[entity]?.[field] !== undefined
-                              ? overrides[entity]![field] || undefined
-                              : (map[field] ?? undefined)
-                          }
-                          onChange={(v) =>
-                            setOverrides((o) => ({
-                              ...o,
-                              [entity]: { ...o[entity], [field]: v ?? '' },
-                            }))
-                          }
-                          options={headers.filter((h) => h !== '').map((h) => ({ value: h, label: h }))}
-                        />
-                      </Col>
-                    ))}
-                  </Row>
-                </div>
-              );
-            })}
-
-            {rowPreview.length > 0 && (
+        {(previewLoading || plan) && (
+          <Panel title="2 · Análise" style={{ marginBottom: 16 }}>
+            {previewLoading ? (
+              <PageSkeleton />
+            ) : plan ? (
               <>
-                <Table
-                  style={{ marginTop: 16 }}
-                  size="small"
-                  pagination={{ pageSize: 8 }}
-                  rowKey={(r) => `${r.entity}-${r.line}`}
-                  dataSource={rowPreview}
-                  columns={[
-                    { title: 'Entidade', dataIndex: 'entity', render: (v: EntityId) => ENTITY_LABEL[v] },
-                    { title: 'Linha', dataIndex: 'line', width: 64 },
-                    {
-                      title: 'Situação',
-                      dataIndex: 'classification',
-                      render: (v: string) => (
-                        <Tag color={v === 'error' ? 'error' : v === 'existing' ? 'blue' : 'green'}>
-                          {v === 'error' ? 'Erro' : v === 'existing' ? 'Existente' : 'Novo'}
-                        </Tag>
-                      ),
-                    },
-                    {
-                      title: 'Mensagens',
-                      dataIndex: 'messages',
-                      render: (msgs: { level: string; text: string }[]) =>
-                        msgs.map((m, i) => (
-                          <div key={i} className="imp-msg" style={{ color: m.level === 'error' ? token.colorError : token.colorWarning }}>
-                            {m.text}
+                <StatGrid>
+                  <StatTile label="Novos" value={totalNew} tone={totalNew ? 'success' : undefined} hint="a criar" />
+                  <StatTile label="Atualizar" value={totalUpd} tone={totalUpd ? 'primary' : undefined} hint="já no workspace" />
+                  <StatTile label="Avisos" value={totalWarn} tone={totalWarn ? 'warning' : undefined} hint="revisar antes" />
+                  <StatTile label="Erros" value={totalErr} tone={totalErr ? 'danger' : undefined} hint="bloqueiam gravação" />
+                </StatGrid>
+                <Row gutter={[12, 12]} style={{ marginTop: 16 }}>
+                  {ENTITIES.map((entity) => {
+                    const s = plan.stats[entity];
+                    if (!s.new && !s.existing && !s.errors && !s.warnings) return null;
+                    return (
+                      <Col xs={12} sm={8} md={8} lg={4} key={entity}>
+                        <div style={{ border: `1px solid ${token.colorBorderSecondary}`, borderRadius: 10, padding: '10px 12px', minWidth: 0 }}>
+                          <Typography.Text strong style={{ fontSize: 13 }}>
+                            {ENTITY_LABEL[entity]}
+                          </Typography.Text>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4, marginTop: 8, fontSize: 12 }}>
+                            <span>
+                              Novos <b style={tabular}>{s.new}</b>
+                            </span>
+                            <span>
+                              Atual. <b style={tabular}>{s.existing}</b>
+                            </span>
+                            <span>
+                              Avisos <b style={tabular}>{s.warnings}</b>
+                            </span>
+                            <span>
+                              Erros <b style={tabular}>{s.errors}</b>
+                            </span>
                           </div>
-                        )),
-                    },
-                  ]}
+                        </div>
+                      </Col>
+                    );
+                  })}
+                </Row>
+
+                <Collapse
+                  style={{ marginTop: 16 }}
+                  items={ENTITIES.flatMap((entity) => {
+                    const map = plan.columnMap[entity];
+                    if (!map) return [];
+                    const headers = tables[entity]?.headers ?? [];
+                    const fields = Object.keys(map) as FieldId[];
+                    return [
+                      {
+                        key: entity,
+                        label: mappingPanelLabel(entity, map),
+                        children: (
+                          <Row gutter={[8, 8]}>
+                            {fields.map((field) => (
+                              <Col xs={24} sm={12} key={field}>
+                                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                                  {FIELD_LABEL[field]}
+                                </Typography.Text>
+                                <Select
+                                  style={{ width: '100%' }}
+                                  allowClear
+                                  disabled={running}
+                                  placeholder="Coluna do CSV"
+                                  value={
+                                    overrides[entity]?.[field] !== undefined
+                                      ? overrides[entity]![field] || undefined
+                                      : (map[field] ?? undefined)
+                                  }
+                                  onChange={(v) =>
+                                    setOverrides((o) => ({
+                                      ...o,
+                                      [entity]: { ...o[entity], [field]: v ?? '' },
+                                    }))
+                                  }
+                                  options={headers.filter((h) => h !== '').map((h) => ({ value: h, label: h }))}
+                                />
+                              </Col>
+                            ))}
+                          </Row>
+                        ),
+                      },
+                    ];
+                  })}
                 />
-                {hiddenMessages > 0 && (
-                  <Typography.Text type="secondary">… e mais {hiddenMessages} linha(s) com mensagens.</Typography.Text>
+
+                {rowPreview.length > 0 && (
+                  <>
+                    <Table
+                      style={{ marginTop: 16 }}
+                      size="small"
+                      pagination={{ pageSize: 8 }}
+                      scroll={{ x: 'max-content' }}
+                      rowKey={(r) => `${r.entity}-${r.line}`}
+                      dataSource={rowPreview}
+                      columns={[
+                        { title: 'Entidade', dataIndex: 'entity', render: (v: EntityId) => ENTITY_LABEL[v] },
+                        { title: 'Linha', dataIndex: 'line', width: 64, align: 'right' as const },
+                        {
+                          title: 'Situação',
+                          dataIndex: 'classification',
+                          render: (v: string) => {
+                            const c = CLASS_LABEL[v] ?? { label: v, tone: 'neutral' as const };
+                            return <Pill tone={c.tone}>{c.label}</Pill>;
+                          },
+                        },
+                        {
+                          title: 'Mensagens',
+                          dataIndex: 'messages',
+                          render: (msgs: { level: string; text: string }[]) =>
+                            msgs.map((m, i) => (
+                              <RowMsg key={i} level={m.level} text={m.text} err={token.colorError} warn={token.colorWarning} />
+                            )),
+                        },
+                      ]}
+                    />
+                    {hiddenMessages > 0 && (
+                      <Typography.Text type="secondary">… e mais {hiddenMessages} linha(s) com mensagens.</Typography.Text>
+                    )}
+                  </>
+                )}
+
+                <Space style={{ marginTop: 16 }} wrap>
+                  <Button type="primary" disabled={running || !refs || !plan.rows.some((r) => r.classification !== 'error')} onClick={commit}>
+                    Importar registros válidos
+                  </Button>
+                  <Button icon={<ReloadOutlined />} onClick={runPreview} disabled={running}>
+                    Atualizar análise
+                  </Button>
+                </Space>
+              </>
+            ) : null}
+          </Panel>
+        )}
+
+        {!plan && !previewLoading && !hasInput && (
+          <EmptyState
+            icon={<FileTextOutlined />}
+            title="Nenhum arquivo ainda"
+            description="Adicione ao menos um CSV de clientes, produtos ou faturas para começar a análise."
+          />
+        )}
+
+        {(running || result) && (
+          <Panel title="3 · Importação" style={{ marginBottom: 16 }}>
+            {running && <Progress percent={progress} status="active" style={{ marginBottom: 12 }} />}
+            {result && (
+              <>
+                <StatGrid>
+                  <StatTile label="Criados" value={result.created} tone="success" />
+                  <StatTile label="Atualizados" value={result.updated} tone="primary" />
+                  <StatTile label="Ignorados na prévia" value={result.skipped} />
+                  <StatTile label="Falhas na gravação" value={result.failed} tone={result.failed ? 'danger' : undefined} />
+                </StatGrid>
+                {result.errors.length > 0 && (
+                  <Button icon={<DownloadOutlined />} style={{ marginTop: 12 }} onClick={downloadErrors}>
+                    Baixar CSV de erros
+                  </Button>
                 )}
               </>
             )}
-
-            <Space style={{ marginTop: 16 }} wrap>
-              <Button
-                type="primary"
-                disabled={running || !refs || !plan.rows.some((r) => r.classification !== 'error')}
-                onClick={commit}
-              >
-                Importar
-              </Button>
-              <Button onClick={runPreview} disabled={running}>
-                Atualizar prévia
-              </Button>
-            </Space>
-          </Card>
+          </Panel>
         )}
 
-        {running && (
-          <Card size="small" className="imp-card">
-            <Progress percent={progress} status="active" />
-          </Card>
-        )}
-
-        {result && (
-          <Card size="small" className="imp-card" title="Resultado">
-            <p>
-              Criados: {result.created} · Atualizados: {result.updated} · Ignorados na prévia: {result.skipped} · Falhas na
-              gravação: {result.failed}
-            </p>
-            {result.errors.length > 0 && (
-              <Button size="small" onClick={downloadErrors}>
-                Baixar CSV de erros
-              </Button>
-            )}
-          </Card>
-        )}
-
-        <Card size="small" className="imp-card" title="Histórico">
-          {history.loading && <Spin />}
-          {history.error && <Alert type="error" message={history.error.message} />}
-          {!history.loading && !history.rows.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} />}
-          {history.rows.length > 0 && (
+        <Panel title="Histórico recente" padded={false} style={{ overflow: 'hidden' }}>
+          {history.loading ? (
+            <div style={{ padding: 16 }}>
+              <PageSkeleton />
+            </div>
+          ) : history.error ? (
+            <div style={{ padding: 16 }}>
+              <Alert type="error" showIcon message={history.error.message} />
+            </div>
+          ) : !history.rows.length ? (
+            <EmptyState title="Nenhuma importação registrada" description="Após concluir uma importação, o resumo aparece aqui." />
+          ) : (
             <Table
               size="small"
               pagination={false}
               rowKey="id"
+              scroll={{ x: 'max-content' }}
               dataSource={history.rows}
               columns={[
                 { title: 'Quando', dataIndex: 'created_at', render: (v: string) => new Date(v).toLocaleString('pt-BR') },
@@ -454,21 +645,30 @@ export default function ImportApp() {
                 {
                   title: 'Status',
                   dataIndex: 'status',
-                  render: (v: string) => RUN_STATUS_LABEL[v] ?? v,
+                  render: (v: string) => <Pill tone={v === 'completed' ? 'success' : 'danger'}>{RUN_STATUS_LABEL[v] ?? v}</Pill>,
                 },
                 {
                   title: 'Resumo',
                   dataIndex: 'summary_json',
+                  align: 'right' as const,
                   render: (v: { created?: number; updated?: number; failed?: number; skipped?: number }) =>
-                    v
-                      ? `${v.created ?? 0} novos, ${v.updated ?? 0} atualizados, ${v.skipped ?? 0} ignorados, ${v.failed ?? 0} falhas`
-                      : '—',
+                    v ? (
+                      <span style={tabular}>
+                        {v.created ?? 0} novos · {v.updated ?? 0} atual. · {v.skipped ?? 0} ignor. · {v.failed ?? 0} falhas
+                      </span>
+                    ) : (
+                      '—'
+                    ),
                 },
               ]}
             />
           )}
-        </Card>
+        </Panel>
       </div>
     </ConfigProvider>
   );
+}
+
+function RowMsg({ level, text, err, warn }: { level: string; text: string; err: string; warn: string }) {
+  return <div style={{ color: level === 'error' ? err : warn, fontSize: 12, margin: '2px 0' }}>{text}</div>;
 }

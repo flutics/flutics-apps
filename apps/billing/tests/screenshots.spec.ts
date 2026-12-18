@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { test } from '@playwright/test';
-import { attachPageHealth, assertPageRendered } from '../../../tools/screenshot-page';
+import { attachPageHealth, assertNoHorizontalOverflow, assertPageRendered } from '../../../tools/screenshot-page';
 import { CLIENT_ID, INVOICE_ID } from './fixtures/sampleData';
 import { shotsDir } from '../../../tools/shots';
 
@@ -58,6 +58,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto(`${base}?theme=${theme}${hash}`);
       await page.waitForTimeout(700);
       await assertPageRendered(page, errors);
+      await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: path.join(dir, `mobile-${theme}-${name}.png`), fullPage: true });
     });
   }

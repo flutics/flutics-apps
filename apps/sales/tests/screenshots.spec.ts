@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { test, type Page } from '@playwright/test';
-import { attachPageHealth, assertPageRendered } from '../../../tools/screenshot-page';
+import { attachPageHealth, assertNoHorizontalOverflow, assertPageRendered } from '../../../tools/screenshot-page';
 import { ACCOUNT_ID, CONTACT_ID, LINE1_ID, ORDER_ID } from './fixtures/sampleData';
 import { shotsDir } from '../../../tools/shots';
 
@@ -13,6 +13,7 @@ async function shot(page: Page, file: string, width: number, height: number, url
   await page.goto(url);
   await page.waitForTimeout(700);
   await assertPageRendered(page, errors);
+  if (width <= 390) await assertNoHorizontalOverflow(page);
   await page.screenshot({ path: file, fullPage: width >= 768 });
 }
 
@@ -77,6 +78,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.keyboard.type('Hotel');
     await page.waitForTimeout(500);
     await assertPageRendered(page, errors);
+    await assertNoHorizontalOverflow(page);
     await page.screenshot({ path: path.join(dir, `mobile-${theme}-busca.png`) });
   });
 

@@ -13,6 +13,7 @@ import {
   isDarkToken,
 } from '../flutics-ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
+import { billingLayoutCss } from '../billing-layout.css';
 
 const standalone = typeof window !== 'undefined' && window.parent === window;
 
@@ -54,7 +55,10 @@ export function AppShell({ children }: { children: ReactNode }) {
         },
       }}
     >
-      <style>{fluticsShellCss(token, 'billing-root')}</style>
+      <style>
+        {fluticsShellCss(token, 'billing-root')}
+        {billingLayoutCss(token)}
+      </style>
       <div className="billing-root" style={{ display: 'flex', minHeight: '100vh', background: token.colorBgLayout }}>
         {!mobile && <Sidebar />}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>

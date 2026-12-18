@@ -7,6 +7,7 @@ import { AccountForm, AccountImport } from '../components/crmForms';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback } from '../components/ui';
 import { EntityAvatar } from '../components/EntityAvatar';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
+import { MetricStrip } from '../components/MetricStrip';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { ACCOUNT_STATUS_LABEL, SEGMENT_LABEL } from '../utils/labels';
@@ -52,6 +53,14 @@ export function AccountsPage() {
     return data;
   }, [list.rows, segment]);
 
+  const kpis = useMemo(() => {
+    const all = list.rows;
+    const active = all.filter((r) => r.status === 'active').length;
+    const prospect = all.filter((r) => r.status === 'prospect').length;
+    const pipeline = all.reduce((s, r) => s + Number(r.pipeline_open_minor ?? 0), 0);
+    return { total: all.length, active, prospect, pipeline };
+  }, [list.rows]);
+
   const fallback = queryFallback(list, 'Empresas');
   if (fallback) return fallback;
 
@@ -59,6 +68,7 @@ export function AccountsPage() {
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
         title="Empresas"
+        subtitle="Clientes, prospects e parceiros com pipeline e pedidos em aberto."
         extra={
           <>
             <Button
@@ -89,6 +99,16 @@ export function AccountsPage() {
             </Button>
           </>
         }
+      />
+
+      <MetricStrip
+        compact={mobile}
+        items={[
+          { label: 'Empresas', value: kpis.total },
+          { label: 'Clientes ativos', value: kpis.active, emphasize: 'success' },
+          { label: 'Prospects', value: kpis.prospect },
+          { label: 'Pipeline aberto', value: formatMinor(kpis.pipeline) },
+        ]}
       />
 
       <ListSegmentTabs

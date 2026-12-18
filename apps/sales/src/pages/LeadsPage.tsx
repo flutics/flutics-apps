@@ -55,6 +55,7 @@ export function LeadsPage() {
       />
       <NewLeadDrawer open={creating} onClose={() => setCreating(false)} />
       <MetricStrip
+        compact
         items={[
           { label: 'Leads ativos', value: String(active.length) },
           { label: 'Valor estimado', value: formatMinor(active.reduce((s, l) => s + Number(l.est_value_minor), 0)) },

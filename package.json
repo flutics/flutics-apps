@@ -15,6 +15,7 @@
     "test:billing:screenshots": "npm run test:screenshots --prefix apps/billing",
     "test:inbox": "npm test --prefix apps/inbox",
     "test:inbox:screenshots": "npm run test:screenshots --prefix apps/inbox",
+    "test:import:screenshots": "npm run test:screenshots --prefix apps/import",
     "test:command-center": "npm test --prefix apps/command-center",
     "test:command-center:screenshots": "npm run test:screenshots --prefix apps/command-center",
     "preview:app": "APP=${APP:-marketing} npx playwright test -c tools/app-preview/playwright.config.ts"

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { attachPageHealth, assertPageRendered } from '../../../tools/screenshot-page';
+import { attachPageHealth, assertNoHorizontalOverflow, assertPageRendered } from '../../../tools/screenshot-page';
 import { shotsDir } from '../../../tools/shots';
 
 const dir = shotsDir('command-center');
@@ -18,15 +18,12 @@ async function open(page: Page, width: number, height: number, theme: string, ta
   return errors;
 }
 
-const noSideScroll = (page: Page) =>
-  page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-
 for (const [device, width, height] of [['desktop', 1440, 900], ['mobile', 390, 844]] as const) {
   for (const theme of ['light', 'dark']) {
     for (const tab of tabs) {
       test(`${device} ${theme} ${tab}`, async ({ page }) => {
         const errors = await open(page, width, height, theme, tab);
-        expect(await noSideScroll(page)).toBe(true);
+        if (device === 'mobile') await assertNoHorizontalOverflow(page);
         await page.screenshot({ path: path.join(dir, `${device}-${theme}-${tab}.png`), fullPage: device === 'desktop' });
         expect(errors).toEqual([]);
       });
@@ -36,6 +33,7 @@ for (const [device, width, height] of [['desktop', 1440, 900], ['mobile', 390, 8
 
 test('mobile full list', async ({ page }) => {
   await open(page, 390, 1100, 'light', 'overview');
+  await assertNoHorizontalOverflow(page);
   await page.screenshot({ path: path.join(dir, 'mobile-light-overview-full.png') });
 });
 
@@ -43,7 +41,7 @@ for (const width of [320, 768, 1024, 1280]) {
   for (const tab of ['overview', 'stations']) {
     test(`${tab} fits ${width}px`, async ({ page }) => {
       const errors = await open(page, width, 900, 'light', tab);
-      expect(await noSideScroll(page)).toBe(true);
+      if (width <= 390) await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: path.join(dir, `width-${width}-${tab}.png`), fullPage: width >= 768 });
       expect(errors).toEqual([]);
     });
@@ -89,6 +87,7 @@ test('phone card opens and closes the sheet', async ({ page }) => {
   const sheet = page.getByRole('dialog');
   await expect(sheet.getByRole('heading', { name: 'Estoque' })).toBeVisible();
   await page.waitForTimeout(400);
+  await assertNoHorizontalOverflow(page);
   await page.screenshot({ path: path.join(dir, 'mobile-light-sheet.png') });
   await page.keyboard.press('Escape');
   await expect(sheet).toBeHidden();

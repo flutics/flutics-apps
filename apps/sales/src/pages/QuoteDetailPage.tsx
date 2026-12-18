@@ -9,11 +9,13 @@ import { ActivityForm } from '../components/crmForms';
 import { QuoteForm } from '../components/orderForms';
 import { daysExpired, todayIso } from '../domain/quoteExpiry';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback } from '../components/ui';
+import { useBreakpoint } from '../hooks/useBreakpoint';
 import { formatMinor } from '../utils/formatMoney';
 import { saveQuoteHtml } from '../utils/quoteDocument';
 import { LOST_REASON_LABEL, QUOTE_STATUS_LABEL, QUOTE_STATUS_TONE, formatDatePt, options } from '../utils/labels';
 
 export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
+  const mobile = useBreakpoint(767);
   const detail = useQuery<Record<string, unknown>>('quote_detail', { quote_id: quoteId });
   const lines = useQuery<DocLine>('quote_lines_list', { quote_id: quoteId });
   const settings = useQuery<{ quote_validity_days: number }>('get_settings');
@@ -148,11 +150,12 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
           </>
         }
       />
-      <div style={{ display: 'grid', gap: 16 }}>
+      <div style={{ display: 'grid', gap: 16, width: '100%', minWidth: 0, maxWidth: '100%' }}>
         {expired && (
           <Alert
             type="warning"
             showIcon
+            style={{ maxWidth: '100%' }}
             message={`Validade vencida em ${formatDatePt(validUntil)}, há ${daysExpired(validUntil!)} ${daysExpired(validUntil!) === 1 ? 'dia' : 'dias'}`}
             description="Os preços podem ter mudado. Renove a validade para o cliente poder aceitar."
           />
@@ -161,22 +164,25 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
           <Alert
             type="warning"
             showIcon
+            style={{ maxWidth: '100%' }}
             message="Orçamento recusado. E agora?"
-            description="O negócio continua aberto até alguém decidir. Combine um retorno com o cliente ou encerre o negócio com o motivo."
-            action={
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                <Button size="small" type="primary" onClick={() => setFollowUp(true)}>
-                  Agendar retorno
-                </Button>
-                {!!row.opportunity_id && (
-                  <Button size="small" danger onClick={() => setLosing(true)}>
-                    Marcar negócio como perdido
+            description={
+              <>
+                O negócio continua aberto até alguém decidir. Combine um retorno com o cliente ou encerre o negócio com o motivo.
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12, justifyContent: mobile ? 'flex-start' : 'flex-end' }}>
+                  <Button size="small" type="primary" onClick={() => setFollowUp(true)}>
+                    Agendar retorno
                   </Button>
-                )}
-                <Button size="small" type="text" onClick={() => setDismissed(true)}>
-                  Manter aberto
-                </Button>
-              </div>
+                  {!!row.opportunity_id && (
+                    <Button size="small" danger onClick={() => setLosing(true)}>
+                      Marcar negócio como perdido
+                    </Button>
+                  )}
+                  <Button size="small" type="text" onClick={() => setDismissed(true)}>
+                    Manter aberto
+                  </Button>
+                </div>
+              </>
             }
           />
         )}

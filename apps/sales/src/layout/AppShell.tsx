@@ -53,7 +53,11 @@ export function AppShell({ children }: { children: ReactNode }) {
         },
       }}
     >
-      <style>{fluticsShellCss(token, 'sales-root')}</style>
+      <style>{`${fluticsShellCss(token, 'sales-root')}
+.sales-root main .ant-space-vertical { max-width: 100%; }
+.sales-root main .ant-space-item { max-width: 100%; min-width: 0; }
+.sales-root .ant-alert { max-width: 100%; }
+`}</style>
       <div className="sales-root" style={{ display: 'flex', minHeight: '100vh', background: token.colorBgLayout }}>
         {!mobile && <Sidebar />}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>

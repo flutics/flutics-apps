@@ -54,7 +54,7 @@ export async function query<T = unknown>(id: string) {
 
 export function toast() {}
 export function getUser() {
-  return { id: 'u1', name: 'Carla Nunes', email: 'carla@example.com' };
+  return { id: 'u1', name: 'Compras', email: 'compras@example.com' };
 }
 export function useUser() {
   return getUser();

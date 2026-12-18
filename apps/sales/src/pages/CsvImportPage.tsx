@@ -124,7 +124,9 @@ export function CsvImportPage({ kind }: { kind: ImportKind }) {
       <Steps
         size="small"
         current={step}
+        direction={mobile ? 'vertical' : 'horizontal'}
         responsive={false}
+        style={{ maxWidth: '100%' }}
         items={[{ title: 'Arquivo' }, { title: 'Colunas' }, { title: 'Revisão' }, { title: 'Resultado' }]}
         labelPlacement={mobile ? 'vertical' : 'horizontal'}
       />

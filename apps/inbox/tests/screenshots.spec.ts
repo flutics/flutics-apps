@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { test, type Page } from '@playwright/test';
-import { attachPageHealth, assertPageRendered } from '../../../tools/screenshot-page';
+import { attachPageHealth, assertNoHorizontalOverflow, assertPageRendered } from '../../../tools/screenshot-page';
 import { CONVERSATION_ID, NOW } from './fixtures/sampleData';
 import { shotsDir } from '../../../tools/shots';
 
@@ -47,6 +47,7 @@ for (const state of STATES) {
       for (const { name, hash } of views) {
         test(`${state} ${device} ${theme} ${name}`, async ({ page }) => {
           await open(page, size, theme, state, hash);
+          if (device === 'mobile') await assertNoHorizontalOverflow(page);
           await fullShot(page, path.join(dir, state, `${device}-${theme}-${name}.png`));
         });
       }
@@ -59,6 +60,7 @@ for (const state of STATES) {
         await button.click();
         await page.waitForTimeout(500);
       }
+      await assertNoHorizontalOverflow(page);
       await page.screenshot({ path: path.join(dir, state, `mobile-${theme}-contato.png`) });
     });
   }

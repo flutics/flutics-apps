@@ -69,7 +69,7 @@ export function toast() {}
 export const config = { app: 'inbox', app_id: 'inbox', name: 'Inbox', version: '0.1.0', toolchain: '2026.10' };
 
 export function useUser() {
-  return { id: '1', name: 'Marina Tavares', email: 'marina@lumina-bronze.example.com' };
+  return { id: '1', name: 'Atendente Lumina', email: 'atendimento@lumina-bronze.example.com' };
 }
 
 export function Link({ to = '/', children, style, className, onClick }: { to?: string; children: ReactNode; style?: CSSProperties; className?: string; onClick?: (e: MouseEvent) => void }) {
@@ -119,7 +119,7 @@ export function ready() {
   return Promise.resolve();
 }
 export function getUser() {
-  return { id: '1', name: 'Marina Tavares', email: 'marina@lumina-bronze.example.com' };
+  return { id: '1', name: 'Atendente Lumina', email: 'atendimento@lumina-bronze.example.com' };
 }
 export function useTheme(): 'light' | 'dark' {
   return (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') ?? 'light';

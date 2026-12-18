@@ -22,7 +22,7 @@ export const accId = (n: number) => uid('a001', n);
 
 export type Contact = { n: number; name: string; email: string; phone: string; title: string; insta: string | null; links: [account: number, role: string, primary: boolean][] };
 export const contacts: Contact[] = [
-  { n: 1, name: 'Renata Siqueira', email: 'renata.siqueira@example.com', phone: '+55 45 98888-2100', title: 'Gerente de compras', insta: null, links: [[1, 'buyer', true]] },
+  { n: 1, name: 'Contato Compras', email: 'compras@example.com', phone: '+55 45 98888-2100', title: 'Gerente de compras', insta: null, links: [[1, 'buyer', true]] },
   { n: 2, name: 'Fábio Teixeira', email: 'fabio.teixeira@example.com', phone: '+55 51 97777-3300', title: 'Comprador', insta: null, links: [[2, 'buyer', true]] },
   { n: 3, name: 'Marcelo Penteado', email: 'marcelo.penteado@example.com', phone: '+55 11 97777-3301', title: 'Arquiteto sócio', insta: 'marcelopenteado.arq', links: [[3, 'architect', true]] },
   { n: 4, name: 'Camila Duarte', email: 'camila.duarte@example.com', phone: '+55 41 96666-4400', title: 'Proprietária', insta: 'loja.aurora', links: [[4, 'buyer', true]] },
@@ -78,7 +78,7 @@ itemBySku('KIT-DRV-20').onHand = 400;
 itemBySku('PL-LUN-30').onHand = 40; // finished for PV-0004 line 1, waiting for pickup
 
 export const suppliers = [
-  { n: 1, name: 'Vidraria Horizonte', trade: 'Horizonte Vidros', category: 'Vidros e difusores', city: 'Joinville', email: 'pedidos@example.com', terms: '30 dias boleto', lead: 28, min: 150000, rating: 4, contact: ['Marina Kostka', 'marina@example.com', 'sales'] },
+  { n: 1, name: 'Vidraria Horizonte', trade: 'Horizonte Vidros', category: 'Vidros e difusores', city: 'Joinville', email: 'pedidos@example.com', terms: '30 dias boleto', lead: 28, min: 150000, rating: 4, contact: ['Contato Comercial', 'comercial@example.com', 'sales'] },
   { n: 2, name: 'Fundição Vale do Bronze', trade: 'FVB', category: 'Metais não ferrosos', city: 'São Leopoldo', email: 'compras@example.com', terms: '45 dias', lead: 21, min: 80000, rating: 5, contact: ['Ricardo Paiva', 'ricardo@example.com', 'sales'] },
   { n: 3, name: 'Eletro Lâmpadas Sul', trade: 'EL Sul', category: 'LED e drivers', city: 'Curitiba', email: 'vendas@example.com', terms: '28 ddl', lead: 14, min: 60000, rating: 4, contact: ['Fernanda Lima', 'fernanda@example.com', 'logistics'] },
 ] as const;
@@ -135,7 +135,7 @@ export const leads: Lead[] = [
   { n: 12, company: 'Hotel Boutique Marés', contact: 'Isadora Pinheiro', role: 'Diretora', email: 'isadora.pinheiro@example.com', phone: '+55 47 91111-2007', day: -14, campaign: 3, source: 'web', status: 'contacted', interest: 'Reforma de 24 quartos', value: 9000000, score: 78, next: 'Enviar catálogo' },
   { n: 13, company: 'Clínica Equilibre', contact: 'Dr. André Salles', role: 'Sócio', email: 'andre.salles@example.com', phone: '+55 11 91111-2008', day: -3, campaign: 3, source: 'web', status: 'new', interest: 'Recepção e corredores', value: 1500000, score: 50, next: 'Primeiro contato' },
   // Sem campanha
-  { n: 14, company: 'Hotel Serra Azul Ltda', contact: 'Renata Siqueira', role: 'Gerente de compras', email: 'renata.siqueira@example.com', phone: '+55 45 98888-2100', day: -120, campaign: null, source: 'referral', status: 'converted', interest: 'Lobby e restaurante', value: 11400000, score: 92, next: 'Pedido fechado', converted: 1 },
+  { n: 14, company: 'Hotel Serra Azul Ltda', contact: 'Contato Compras', role: 'Gerente de compras', email: 'compras@example.com', phone: '+55 45 98888-2100', day: -120, campaign: null, source: 'referral', status: 'converted', interest: 'Lobby e restaurante', value: 11400000, score: 92, next: 'Pedido fechado', converted: 1 },
   { n: 15, company: 'Distribuidora Lumen Sul Ltda', contact: 'Fábio Teixeira', role: 'Comprador', email: 'fabio.teixeira@example.com', phone: '+55 51 97777-3300', day: -98, campaign: null, source: 'visit', status: 'converted', interest: 'Reposição de arandelas e spots', value: 22000000, score: 90, next: 'Pedido fechado', converted: 2 },
   { n: 16, company: 'Casa Brisa Interiores Ltda', contact: 'Bruno Hoffmann', role: 'Gerente de loja', email: 'bruno.hoffmann@example.com', phone: '+55 48 95555-5500', day: -42, campaign: null, source: 'trade_show', status: 'converted', interest: 'Plafons e arandelas para a loja', value: 9200000, score: 80, next: 'Pedido fechado', converted: 5 },
 ];

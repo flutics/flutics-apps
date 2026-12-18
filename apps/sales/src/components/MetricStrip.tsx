@@ -15,11 +15,12 @@ const emphasizeColor = (token: ReturnType<typeof theme.useToken>['token'], e?: M
   return token.colorText;
 };
 
-export function MetricStrip({ items }: { items: MetricItem[] }) {
+export function MetricStrip({ items, compact }: { items: MetricItem[]; compact?: boolean }) {
   const { token } = theme.useToken();
+  const minCell = compact ? 96 : 120;
   const cell: CSSProperties = {
-    flex: '1 1 120px',
-    minWidth: 120,
+    flex: `1 1 ${minCell}px`,
+    minWidth: minCell,
     padding: `${token.paddingSM}px ${token.paddingMD}px`,
     borderRight: `1px solid ${token.colorBorderSecondary}`,
   };

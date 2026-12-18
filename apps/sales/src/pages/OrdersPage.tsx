@@ -113,6 +113,7 @@ export function OrdersPage() {
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
         title="Pedidos"
+        subtitle="Pedidos confirmados, produção e entrega ligados ao estoque."
         extra={
           <>
             <Button icon={<DownloadOutlined />} onClick={onExport} disabled={!filteredRows.length}>
@@ -126,6 +127,7 @@ export function OrdersPage() {
       />
 
       <MetricStrip
+        compact={mobile}
         items={[
           { label: 'Pedidos abertos', value: kpis.openCount },
           { label: 'Valor em aberto', value: formatMinor(kpis.openValue, kpis.currency) },

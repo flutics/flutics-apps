@@ -82,7 +82,7 @@ export function toast() {}
 export const config = { app: 'billing', app_id: 'billing', name: 'Flutics', version: '0.1.0', toolchain: '2026.10' };
 
 export function useUser() {
-  return { id: '1', name: 'Marina Tavares', email: 'marina@example.com' };
+  return { id: '1', name: 'Equipe financeiro', email: 'financeiro@lumina.test' };
 }
 
 export function Link({
@@ -126,7 +126,7 @@ export function ready() {
   return Promise.resolve();
 }
 export function getUser() {
-  return { id: '1', name: 'Marina Tavares', email: 'marina@example.com' };
+  return { id: '1', name: 'Equipe financeiro', email: 'financeiro@lumina.test' };
 }
 export function useTheme(): 'light' | 'dark' {
   return (document.documentElement.getAttribute('data-theme') as 'light' | 'dark') ?? 'light';

@@ -14,7 +14,12 @@ export function flowCss(t: GlobalToken) {
 .cc-funnel li.cc-on button { border-color: ${t.colorPrimary}; box-shadow: inset 0 0 0 1px ${t.colorPrimary}; }
 .cc-funnel button span { font-size: 13px; color: ${t.colorTextSecondary}; } .cc-funnel button b { font-size: 28px; font-weight: 650; line-height: 1.1; } .cc-funnel button small { font-size: 12px; color: ${t.colorTextSecondary}; }
 .cc-processstage { align-items: stretch; padding: 20px; gap: 12px; }
-.cc-mapscroll { overflow-x: auto; border-radius: 8px; }
+.cc-mapscroll, .cc-tablescroll { overflow-x: auto; max-width: 100%; min-width: 0; border-radius: 8px; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; scrollbar-width: thin; scrollbar-color: ${t.colorBorder} ${t.colorFillQuaternary}; }
+.cc-tablescroll { padding-bottom: 4px; }
+.cc-tablescroll--alerts .ant-table { min-width: 36rem; }
+.cc-mapscroll::-webkit-scrollbar, .cc-tablescroll::-webkit-scrollbar { height: 8px; }
+.cc-mapscroll::-webkit-scrollbar-thumb, .cc-tablescroll::-webkit-scrollbar-thumb { background: ${t.colorBorder}; border-radius: 4px; }
+.cc-mapscroll::-webkit-scrollbar-track, .cc-tablescroll::-webkit-scrollbar-track { background: ${t.colorFillQuaternary}; border-radius: 4px; }
 .cc-map { display: block; width: 100%; height: auto; }
 .cc-lane { fill: rgba(234,243,238,0.045); } .cc-lane.cc-alt { fill: rgba(234,243,238,0.085); }
 .cc-lanename { fill: #A9C4B8; font-size: 15px; font-weight: 500; }
