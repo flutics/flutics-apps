@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Drawer, Form, InputNumber, type FormInstance, type InputNumberProps } from 'antd';
 import { action, getShellOrigin, query, recordHref, shellHref, config, toast } from '@flutics/sdk';
 import { useBreakpoint } from './hooks/useBreakpoint';
-import { friendlyError, fromMinor, toMinor } from './format';
+import { formatMoneyInput, friendlyError, fromMinor, parseMoneyInput, toMinor } from './format';
 
 /** Fired after any successful action so every mounted query can reload. */
 export const CHANGED_EVENT = 'flutics:changed';
@@ -142,11 +142,16 @@ export function MoneyInput({
   currency = 'BRL',
   ...rest
 }: Omit<InputNumberProps<number>, 'value' | 'onChange'> & { value?: number | null; onChange?: (minor: number | null) => void; currency?: string }) {
+  const precision = fromMinor(1, currency) === 1 ? 0 : 2;
+  // Stable identities: rc-input-number reformats the focused input whenever formatter changes.
+  const formatter = useCallback<NonNullable<InputNumberProps<number>['formatter']>>((v, { userTyping, input }) => formatMoneyInput(v ?? '', precision, userTyping, input), [precision]);
+  const parser = useCallback((d: string | undefined) => parseMoneyInput(d, precision) as unknown as number, [precision]);
   return (
     <InputNumber<number>
       min={0}
-      precision={fromMinor(1, currency) === 1 ? 0 : 2}
-      decimalSeparator=","
+      precision={precision}
+      formatter={formatter}
+      parser={parser}
       prefix={currency === 'BRL' ? 'R$' : currency}
       inputMode="decimal"
       style={{ width: '100%' }}

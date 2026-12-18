@@ -5,6 +5,32 @@ const exponent = (currency: string) => (['JPY', 'CLP'].includes(currency.toUpper
 export const toMinor = (major: number, currency = 'BRL') => Math.round(major * 10 ** exponent(currency));
 export const fromMinor = (minor: number, currency = 'BRL') => Number(minor) / 10 ** exponent(currency);
 
+/** pt-BR display for antd InputNumber formatter (major units); preserves raw `input` while typing. */
+export function formatMoneyInput(value: string | number, precision: number, userTyping: boolean, input: string): string {
+  if (userTyping) return input;
+  if (value === '' || value == null) return '';
+  if (value === '-') return '-';
+  const n = typeof value === 'number' ? value : Number(String(value).replace(',', '.'));
+  if (!Number.isFinite(n)) return String(value);
+  return new Intl.NumberFormat('pt-BR', { minimumFractionDigits: precision, maximumFractionDigits: precision }).format(n);
+}
+
+/**
+ * Inverse of formatMoneyInput: numeric string with '.' decimal for antd's parser.
+ * Dots are grouping when precision is 0, when a ',' is present, or when they match `1.234`;
+ * with both separators the last one is the decimal point (`1,234.56` and `1.234,56` both work).
+ */
+export function parseMoneyInput(display: string | undefined, precision = 2): string {
+  const s = (display ?? '').replace(/[^\d,.\-]/g, '');
+  if (s === '' || s === '-') return s;
+  const lastComma = s.lastIndexOf(',');
+  const lastDot = s.lastIndexOf('.');
+  if (lastDot > lastComma && lastComma >= 0) return s.replace(/,/g, '');
+  if (lastComma >= 0) return s.replace(/\./g, '').replace(',', '.');
+  if (precision === 0 || /^-?\d{1,3}(\.\d{3})+$/.test(s)) return s.replace(/\./g, '');
+  return s;
+}
+
 /** Trims form values and turns blanks into null so an edit can clear a field. */
 export function blankToNull<T extends Record<string, unknown>>(values: T): Record<string, unknown> {
   return Object.fromEntries(
