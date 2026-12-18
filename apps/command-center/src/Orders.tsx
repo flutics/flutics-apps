@@ -117,7 +117,7 @@ export function Orders() {
         </div>
         <Table<Order> size="middle" pagination={false} rowKey="id" dataSource={shown} scroll={{ x: 640 }} locale={{ emptyText: sel ? 'Nenhum pedido nesta etapa.' : 'Nenhum pedido confirmado, ou sem acesso a Vendas.' }}
           rowClassName={(r) => (r.id === orderId ? 'cc-rowon' : '')}
-          onRow={(r) => ({ onClick: () => setOrderId((id) => (id === r.id ? null : r.id)) })}
+          onRow={(r) => ({ tabIndex: 0, 'aria-selected': r.id === orderId, onClick: () => setOrderId((id) => (id === r.id ? null : r.id)), onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOrderId((id) => (id === r.id ? null : r.id)); } } })}
           columns={[
             { title: 'Pedido', dataIndex: 'number', render: (v, o) => <span><b>{v}</b><br /><span className="cc-note">{o.customer}</span></span> },
             { title: 'Valor', dataIndex: 'value', align: 'right', render: (v) => brl(v) },

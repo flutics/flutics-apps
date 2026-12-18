@@ -42,7 +42,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const reservation = String(row.reservation_state);
   const draft = status === 'draft';
   const canSend = !draft && status !== 'cancelled';
-  const canBill = ['confirmed', 'in_fulfillment', 'delivered'].includes(status);
+  const canBill = ['confirmed', 'in_fulfillment', 'shipped', 'delivered'].includes(status);
   const open = !['delivered', 'closed', 'cancelled'].includes(status);
   const stages = new Map(lineStatus.rows.map((r) => [r.line_id, r.stage]));
   const short = availability.rows.some((r) => Number(r.short_qty) > 0);
