@@ -1,12 +1,29 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.17
+version: 0.7.18
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
 toolchain: "2026.10"
 owners: [group:finance, group:ops-admin]
+groups:
+  - name: finance
+    description: Faturas e pagamentos
+  - name: ops-admin
+    description: Administração de operações
+  - name: sales-manager
+    description: Aprovações comerciais e gestão do pipeline
+  - name: finance-admin
+    description: Aprovações financeiras
+  - name: warehouse
+    description: Estoque e expedições
+  - name: sales
+    description: Equipe comercial
+  - name: purchasing-lead
+    description: Aprovações de compras
+  - name: purchasing
+    description: Rascunhos de compra e fornecedores
 agent: all
 
 imports:

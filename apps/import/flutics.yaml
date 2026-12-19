@@ -1,12 +1,15 @@
 manifest: 1
 name: Importação
 slug: import
-version: 0.1.10
+version: 0.1.11
 description: Importa exportações CSV do Dolibarr para Vendas e Faturamento.
 category: Platform
 color: "#475569"
 toolchain: "2026.10"
 owners: [group:ops-admin]
+groups:
+  - name: ops-admin
+    description: Administração de operações
 agent: all
 
 imports:

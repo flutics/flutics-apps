@@ -1,12 +1,27 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.3.4
+version: 0.3.5
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
 toolchain: "2026.10"
 owners: [group:shipping-manager, group:ops-admin]
+groups:
+  - name: ops-admin
+    description: Administração de operações
+  - name: shipping
+    description: Despacho e entregas
+  - name: shipping-manager
+    description: Aprovações de envio e transportadoras
+  - name: exec
+    description: Aprovações executivas
+  - name: sales-manager
+    description: Aprovações comerciais e gestão do pipeline
+  - name: sales
+    description: Equipe comercial
+  - name: finance
+    description: Faturas e pagamentos
 agent: all
 
 tables:

@@ -17,7 +17,7 @@ Each app is a Flutics package:
 
 ```
 apps/<slug>/
-  flutics.yaml    # manifest (tables, queries, actions; toolchain: "2026.10")
+  flutics.yaml    # manifest (tables, queries, actions; optional `groups:` name+description, ≤10; toolchain: "2026.10")
   src/main.tsx    # default-exported React UI (@flutics/sdk + antd)
   tests/          # optional app tests
 ```
@@ -100,6 +100,10 @@ git config core.hooksPath .githooks
 ```
 
 Open issues and pull requests against this repository. Keep manifests valid (`toolchain: "2026.10"`, semver `version`, quoted where YAML would coerce numbers).
+
+## Manifest fields
+
+Besides tables, queries, and actions, a manifest may declare `groups:` with `name` (slug, ≤64 characters) and `description` (≤200 characters), up to 10 entries. Built-in reserved roles (`admin`, `builder`, `member`, `owner`, `viewer`) must not appear in `groups`. Marketplace install creates any missing groups from the manifest without changing existing descriptions.
 
 ## License
 

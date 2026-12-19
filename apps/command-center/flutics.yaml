@@ -1,12 +1,33 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.8.3
+version: 0.8.4
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"
 toolchain: "2026.10"
 owners: [group:ops-admin]
+groups:
+  - name: ops-admin
+    description: Administração de operações
+  - name: sales-manager
+    description: Aprovações comerciais e gestão do pipeline
+  - name: finance
+    description: Faturas e pagamentos
+  - name: sales
+    description: Equipe comercial
+  - name: warehouse
+    description: Estoque e expedições
+  - name: purchasing
+    description: Rascunhos de compra e fornecedores
+  - name: exec
+    description: Aprovações executivas
+  - name: production
+    description: Chão de fábrica e ordens de produção
+  - name: purchasing-lead
+    description: Aprovações de compras
+  - name: shipping
+    description: Despacho e entregas
 agent: all
 
 imports:
