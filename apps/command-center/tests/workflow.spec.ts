@@ -30,3 +30,25 @@ test('overview area links target real apps', async ({ page }) => {
   }
   expect(errors).toEqual([]);
 });
+
+test('error state shows retry on overview and alerts at mobile width', async ({ page }) => {
+  for (const tab of ['overview', 'alerts']) {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`${base}?theme=light&state=error#/${tab}`);
+    await page.waitForTimeout(400);
+    await expect(page.getByRole('button', { name: 'Tentar de novo' })).toBeVisible();
+  }
+});
+
+test('alerts open links have distinguishing aria-labels', async ({ page }) => {
+  const errors = attachWorkflowHealth(page);
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.goto(`${base}?theme=light#/alerts`);
+  await page.waitForTimeout(500);
+  await assertPageRendered(page, errors);
+  const opens = page.getByRole('link', { name: /^Abrir / });
+  expect(await opens.count()).toBeGreaterThan(0);
+  const labels = await opens.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  expect(new Set(labels).size).toBe(labels.length);
+  expect(errors).toEqual([]);
+});

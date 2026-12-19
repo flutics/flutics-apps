@@ -22,6 +22,7 @@ import { ptBR } from './locale';
 import {
   buildPlan,
   errorsToCsv,
+  planErrors,
   fetchAllRefs,
   FIELD_LABEL,
   decodeCsv,
@@ -36,6 +37,7 @@ import {
   type RefBundle,
 } from './dolibarr';
 import { demoCsvBundle } from './demoSeed';
+import { templateCsv } from './templates';
 import {
   EmptyState,
   ErrorState,
@@ -115,16 +117,24 @@ function EntityZone({
   entity,
   value,
   disabled,
+  showTemplate,
   onChange,
 }: {
   entity: EntityId;
   value: string;
   disabled: boolean;
+  /** Templates use Dolibarr headers, so only offered for that preset. */
+  showTemplate: boolean;
   onChange: (v: string) => void;
 }) {
   const { token } = theme.useToken();
   const rows = value.trim() ? Math.max(0, parseCsv(value).rows.length) : 0;
   const invalid = value.trim().length > 0 && rows === 0;
+
+  const downloadTemplate = () => {
+    const bytes = new TextEncoder().encode(`\uFEFF${templateCsv(entity)}`);
+    void saveFile(bytes, { filename: `modelo-${entity}.csv`, contentType: 'text/csv;charset=utf-8' });
+  };
 
   const pickFile = () => {
     const input = document.createElement('input');
@@ -147,17 +157,24 @@ function EntityZone({
 
   return (
     <div style={{ minWidth: 0 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
         <Typography.Text strong>{ENTITY_LABEL[entity]}</Typography.Text>
-        {value.trim() ? (
-          <Typography.Text type={invalid ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
-            {invalid ? 'CSV inválido' : `${rows} linha${rows === 1 ? '' : 's'}`}
-          </Typography.Text>
-        ) : (
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            Opcional
-          </Typography.Text>
-        )}
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
+          {showTemplate && (
+            <Button type="link" size="small" icon={<DownloadOutlined />} style={{ padding: 0, height: 'auto' }} onClick={downloadTemplate}>
+              Baixar modelo CSV
+            </Button>
+          )}
+          {value.trim() ? (
+            <Typography.Text type={invalid ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
+              {invalid ? 'CSV inválido' : `${rows} linha${rows === 1 ? '' : 's'}`}
+            </Typography.Text>
+          ) : (
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Opcional
+            </Typography.Text>
+          )}
+        </div>
       </div>
       <div
         role="button"
@@ -367,11 +384,14 @@ function ImportAppBody() {
     setProgress(0);
   }, []);
 
-  const downloadErrors = useCallback(async () => {
-    if (!result?.errors.length) return;
-    const bytes = new TextEncoder().encode(`\uFEFF${errorsToCsv(result.errors)}`);
+  const exportErrorsCsv = useCallback(async () => {
+    const errors = result?.errors.length ? result.errors : plan ? planErrors(plan) : [];
+    if (!errors.length) return;
+    const bytes = new TextEncoder().encode(`\uFEFF${errorsToCsv(errors)}`);
     await saveFile(bytes, { filename: 'erros-importacao.csv', contentType: 'text/csv;charset=utf-8' });
-  }, [result]);
+  }, [result, plan]);
+
+  const previewErrorCount = plan ? planErrors(plan).length : 0;
 
   const messageRows = plan?.rows.filter((r) => r.messages.length > 0) ?? [];
   const rowPreview = messageRows.slice(0, MESSAGE_PREVIEW_LIMIT);
@@ -462,7 +482,7 @@ function ImportAppBody() {
             <Row gutter={[12, 16]}>
               {ENTITIES.map((entity) => (
                 <Col xs={24} md={12} key={entity}>
-                  <EntityZone entity={entity} value={csvText[entity]} disabled={running || previewLoading} onChange={(v) => updateCsv(entity, v)} />
+                  <EntityZone entity={entity} showTemplate={preset === 'dolibarr'} value={csvText[entity]} disabled={running || previewLoading} onChange={(v) => updateCsv(entity, v)} />
                 </Col>
               ))}
             </Row>
@@ -605,6 +625,11 @@ function ImportAppBody() {
                   <Button icon={<ReloadOutlined />} onClick={runPreview} disabled={running}>
                     Atualizar análise
                   </Button>
+                  {previewErrorCount > 0 && (
+                    <Button icon={<DownloadOutlined />} onClick={() => void exportErrorsCsv()}>
+                      Exportar erros (CSV)
+                    </Button>
+                  )}
                 </Space>
               </>
             ) : null}
@@ -635,8 +660,8 @@ function ImportAppBody() {
                     Nova importação
                   </Button>
                   {result.errors.length > 0 && (
-                    <Button icon={<DownloadOutlined />} onClick={downloadErrors}>
-                      Baixar CSV de erros
+                    <Button icon={<DownloadOutlined />} onClick={() => void exportErrorsCsv()}>
+                      Exportar erros (CSV)
                     </Button>
                   )}
                 </Space>

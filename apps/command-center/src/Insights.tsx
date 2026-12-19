@@ -42,7 +42,7 @@ export function Alerts() {
                 key: 'open',
                 width: 72,
                 render: (_, r) => (
-                  <a href={appHref(subsystemToAppSlug(r.slug))} target="_blank" rel="noopener noreferrer">Abrir</a>
+                  <a href={appHref(subsystemToAppSlug(r.slug))} target="_blank" rel="noopener noreferrer" aria-label={`Abrir ${r.area}: ${r.text}`}>Abrir</a>
                 ),
               },
             ]} />

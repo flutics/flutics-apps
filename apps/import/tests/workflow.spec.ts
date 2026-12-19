@@ -41,3 +41,30 @@ test('customer CSV import flow', async ({ page }) => {
   await (await chooser2).setFiles(csvPath);
   expect(errors).toEqual([]);
 });
+
+test('CSV template download buttons', async ({ page }) => {
+  const errors = attachWorkflowHealth(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}?theme=light`);
+  await page.waitForTimeout(400);
+  await assertPageRendered(page, errors);
+  await expect(page.getByRole('button', { name: 'Baixar modelo CSV' })).toHaveCount(5);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Baixar modelo CSV' }).first().click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/modelo-customers/);
+  expect(errors).toEqual([]);
+});
+
+test('invalid CSV shows export errors button after analysis', async ({ page }) => {
+  const errors = attachWorkflowHealth(page);
+  await page.setViewportSize({ width: 1440, height: 844 });
+  await page.goto(`${base}?theme=light`);
+  await page.waitForTimeout(400);
+
+  const badCsv = 'Id;Name;Nome alternativo;Código de Cliente;Endereço;CEP;Município;Estado/Província;Country;Código do país;Phone;E-mail;ID profissional 1;\n101;;;;;\n';
+  await page.getByPlaceholder(/cole o conteúdo/i).first().fill(badCsv);
+  await page.getByRole('button', { name: 'Analisar arquivos' }).click();
+  await expect(page.getByRole('button', { name: 'Exportar erros (CSV)' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
