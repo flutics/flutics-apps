@@ -5,6 +5,7 @@ export type QuoteHeaderForDuplicate = {
   contact_id?: string | null;
   payment_term_id?: string | null;
   notes?: string | null;
+  currency?: string | null;
 };
 
 export type QuoteLineForDuplicate = {
@@ -30,6 +31,7 @@ export function buildDuplicateQuotePayload(source: QuoteHeaderForDuplicate, newI
     contact_id: source.contact_id,
     payment_term_id: source.payment_term_id,
     notes: source.notes,
+    currency: source.currency,
     valid_until: dayjs().add(validityDays, 'day').format('YYYY-MM-DD'),
   });
 }

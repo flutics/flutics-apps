@@ -17,6 +17,10 @@ describe('duplicateQuote payloads', () => {
     });
   });
 
+  it('keeps the source currency', () => {
+    expect(buildDuplicateQuotePayload({ account_id: 'acc-1', currency: 'USD' }, 'n', 15).currency).toBe('USD');
+  });
+
   it('builds save_quote_line with numeric qty', () => {
     expect(
       buildDuplicateQuoteLinePayload(

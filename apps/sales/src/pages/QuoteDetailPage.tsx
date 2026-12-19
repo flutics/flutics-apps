@@ -68,6 +68,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
             contact_id: row.contact_id as string | null | undefined,
             payment_term_id: row.payment_term_id as string | null | undefined,
             notes: row.notes as string | null | undefined,
+            currency: row.currency as string | null | undefined,
           },
           newId,
           validityDays,

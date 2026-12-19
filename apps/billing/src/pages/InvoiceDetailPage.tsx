@@ -341,6 +341,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
       <InvoiceForm
         open={duplicating}
         onClose={() => setDuplicating(false)}
+        currency={inv.currency}
         initial={{
           client_id: inv.client_id,
           items: invoiceLinesToFormItems(lines.rows),

@@ -100,12 +100,15 @@ export function InvoiceForm({
   onClose,
   clientId,
   initial,
+  currency,
 }: {
   open: boolean;
   onClose: () => void;
   clientId?: string;
   /** Prefill for duplicate-from-invoice; omit for the default new-invoice drawer. */
   initial?: Partial<InvoiceValues>;
+  /** Currency of the invoice being duplicated; new invoices default to BRL server-side. */
+  currency?: string;
 }) {
   const [form] = Form.useForm<InvoiceValues>();
   const clients = useClientOptions(open);
@@ -129,7 +132,7 @@ export function InvoiceForm({
         const lines = v.items.map((i, n) => ({ ...blankToNull(i), line_no: n + 1 }));
         const sum = itemsTotal(v.items);
         if (sum <= 0) throw new Error('O total da fatura precisa ser maior que zero.');
-        await action('invoice_from_order', { client_id: v.client_id, lines, installments: schedule(sum, v.count, v.first_due.format('YYYY-MM-DD')), client_ref: clientRef });
+        await action('invoice_from_order', { client_id: v.client_id, lines, installments: schedule(sum, v.count, v.first_due.format('YYYY-MM-DD')), client_ref: clientRef, currency });
         done('Fatura emitida');
         navigateApp('/faturas');
       }}

@@ -234,7 +234,7 @@ export function StockPage() {
                   {Number(r.incoming_qty) > 0 && <span>+{formatQty(r.incoming_qty)} a receber</span>}
                 </div>
                 {r.situation !== 'ok' && (
-                  <Button size="small" type="primary" ghost icon={<ArrowDownOutlined />} style={{ marginTop: 10 }} onClick={(e) => restock(r.id, e)}>
+                  <Button size="small" type="primary" ghost icon={<ArrowDownOutlined />} style={{ marginTop: 10 }} onClick={(e) => restock(r.id, e)} onKeyDown={(e) => e.stopPropagation()}>
                     Repor estoque
                   </Button>
                 )}
