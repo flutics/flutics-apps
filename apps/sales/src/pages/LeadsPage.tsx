@@ -47,7 +47,7 @@ export function LeadsPage() {
   const converted = leads.filter((l) => l.status === 'converted').length;
   const closed = leads.filter((l) => l.status === 'converted' || l.status === 'discarded').length;
   const rows = [...(filter === 'active' ? active : leads.filter((l) => l.status === filter))].sort((a, b) => b.score - a.score);
-  const filtered = filter !== 'active';
+  const filtered = leads.length > 0; // some leads exist, just not in this segment
 
   const fallback = queryFallback(result, 'Leads');
   if (fallback) return fallback;
@@ -107,7 +107,7 @@ export function LeadsPage() {
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {!rows.length && !result.loading ? (
           filtered ? (
-            <EmptyState icon={<RocketOutlined />} title="Nenhum lead nesta situação" description="Escolha outra situação ou cadastre um lead." action={{ label: 'Ver ativos', onClick: () => setFilter('active') }} />
+            <EmptyState icon={<RocketOutlined />} title="Nenhum lead nesta situação" description="Escolha outra situação ou cadastre um lead." action={filter === 'active' ? { label: 'Novo lead', onClick: () => setCreating(true) } : { label: 'Ver ativos', onClick: () => setFilter('active') }} />
           ) : (
             <EmptyState
               icon={<RocketOutlined />}
