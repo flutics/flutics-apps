@@ -49,6 +49,7 @@ test('error state retry on list routes', async ({ page }) => {
     const errors = attachWorkflowHealth(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${base}?state=error&theme=light${hash}`);
+    await page.reload(); // hash-only navigation does not re-read the route in the harness
     await page.waitForTimeout(400);
     await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
     await assertNoHorizontalOverflow(page);
