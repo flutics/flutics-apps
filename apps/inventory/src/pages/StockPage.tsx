@@ -18,7 +18,7 @@ import { EmptyState, Meter, PageHeader, Panel, Pill, RowCard, Sku, StatGrid, Sta
 import { ItemFormModal } from '../components/ItemFormModal';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
-import { saveCsv } from '../utils/csv';
+import { exportCsv } from '../utils/exportCsv';
 import { ITEM_KIND, SITUATION, formatQty } from '../utils/labels';
 
 type KpiRow = { active_items: number; below_min: number; stockouts: number; alerts_open: number; drafts_open: number };
@@ -67,14 +67,13 @@ export function StockPage() {
   const n = (v: unknown) => (k ? Number(v ?? 0) : '—');
   const filtered = filter !== 'all' || q || locationId;
 
-  const exportCsv = async () => {
-    const rows = list.rows.map((r) => [r.sku, r.name, ITEM_KIND[r.kind] ?? r.kind, r.uom, r.on_hand, r.reserved, r.available, r.min_qty, r.incoming_qty, SITUATION[r.situation]?.label ?? r.situation]);
-    try {
-      await saveCsv('estoque.csv', ['SKU', 'Nome', 'Tipo', 'Unidade', 'Em estoque', 'Reservado', 'Disponível', 'Mínimo', 'A receber', 'Situação'], rows);
-      toast('CSV exportado');
-    } catch {
-      toast('Não foi possível exportar o CSV', 'error');
-    }
+  const onExportCsv = () => {
+    if (list.rows.length >= 200) toast('A lista tem o limite de 200 linhas. Refine a busca para exportar o restante.');
+    void exportCsv(
+      'estoque.csv',
+      ['SKU', 'Nome', 'Tipo', 'Unidade', 'Em estoque', 'Reservado', 'Disponível', 'Mínimo', 'A receber', 'Situação'],
+      list.rows.map((r) => [r.sku, r.name, ITEM_KIND[r.kind] ?? r.kind, r.uom, r.on_hand, r.reserved, r.available, r.min_qty, r.incoming_qty, SITUATION[r.situation]?.label ?? r.situation]),
+    );
   };
 
   const seed = () => run('seed_sample_data', {}, { success: 'Dados de exemplo carregados', refetch: [list, kpis, locations] });
@@ -119,7 +118,7 @@ export function StockPage() {
         extra={
           <>
             {!mobile && (
-              <Button icon={<DownloadOutlined />} onClick={exportCsv} disabled={!list.rows.length}>
+              <Button icon={<DownloadOutlined />} onClick={onExportCsv} disabled={!list.rows.length}>
                 Exportar CSV
               </Button>
             )}
@@ -136,7 +135,7 @@ export function StockPage() {
               trigger={['click']}
               menu={{
                 items: [
-                  ...(mobile ? [{ key: 'csv', icon: <DownloadOutlined />, label: 'Exportar CSV', onClick: exportCsv }] : []),
+                  ...(mobile ? [{ key: 'csv', icon: <DownloadOutlined />, label: 'Exportar CSV', onClick: onExportCsv }] : []),
                   ...(canSeed ? [
                     { key: 'seed', icon: <DatabaseOutlined />, label: 'Carregar dados de exemplo', onClick: seed },
                     { key: 'clear', icon: <DeleteOutlined />, label: 'Remover dados de exemplo', danger: true, onClick: clear },

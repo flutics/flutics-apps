@@ -9,7 +9,7 @@ export function SampleDataBar() {
   if (can.loading) return null;
   if (can.rows[0]?.admin !== true) return <span>Somente administradores carregam ou apagam dados de demonstração.</span>;
   return (
-    <Space size="small" wrap>
+    <Space className="no-print" size="small" wrap>
       <Button icon={<DatabaseOutlined />} loading={busy === 'seed_sample_data'} onClick={() => run('seed_sample_data', {}, 'Dados de exemplo carregados')}>
         Carregar dados de exemplo
       </Button>

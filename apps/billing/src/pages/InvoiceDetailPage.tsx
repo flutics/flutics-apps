@@ -177,6 +177,9 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
         }
         extra={
           <>
+            <Button data-testid="print-btn" icon={<PrinterOutlined />} onClick={() => window.print()}>
+              Imprimir / PDF
+            </Button>
             <Dropdown
               menu={{
                 items: moreItems.map((it) =>
@@ -206,6 +209,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
       />
       {inv.order_cancelled_at && inv.status !== 'void' && (
         <Alert
+          className="no-print"
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
@@ -253,9 +257,11 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           </Field>
         </Panel>
         {emails.rows.length > 0 && (
-          <Panel title="E-mails ao cliente" padded={false} style={{ overflow: 'hidden' }}>
-            <EmailLog rows={emails.rows} />
-          </Panel>
+          <div className="no-print" style={{ minWidth: 0 }}>
+            <Panel title="E-mails ao cliente" padded={false} style={{ overflow: 'hidden' }}>
+              <EmailLog rows={emails.rows} />
+            </Panel>
+          </div>
         )}
         <Panel title="Parcelas" padded={false} style={{ overflow: 'hidden' }}>
           <Table<Inst>
@@ -312,9 +318,18 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             ]}
           />
         </Panel>
-        <Panel title="Pagamentos" padded={false} style={{ overflow: 'hidden' }}>
-          <PaymentsTable rows={payments.rows} loading={payments.loading} />
-        </Panel>
+        <section className="print-only" style={{ minWidth: 0, marginTop: 8, textAlign: 'right', fontSize: 14 }}>
+          <div>Subtotal {money(Number(inv.subtotal_minor ?? inv.total_minor))}</div>
+          {Number(inv.discount_minor) > 0 && <div>Desconto −{money(Number(inv.discount_minor))}</div>}
+          {Number(inv.tax_minor) > 0 && <div>Impostos {money(Number(inv.tax_minor))}</div>}
+          <div style={{ fontWeight: 650, fontSize: 16 }}>Total {money(inv.total_minor)}</div>
+          <div>Saldo {money(inv.status === 'void' ? 0 : balance)}</div>
+        </section>
+        <div className="no-print" style={{ minWidth: 0 }}>
+          <Panel title="Pagamentos" padded={false} style={{ overflow: 'hidden' }}>
+            <PaymentsTable rows={payments.rows} loading={payments.loading} />
+          </Panel>
+        </div>
       </div>
       <PaymentForm open={paying} onClose={() => setPaying(false)} invoiceId={inv.id} currency={inv.currency} balance={balance} suggested={suggested} />
     </>

@@ -13,6 +13,7 @@ import {
   isDarkToken,
 } from '../flutics-ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
+import { salesPrintCss } from './printCss';
 
 const standalone = typeof window !== 'undefined' && window.parent === window;
 
@@ -53,7 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         },
       }}
     >
-      <style>{`${fluticsShellCss(token, 'sales-root')}
+      <style>{`${fluticsShellCss(token, 'sales-root')}${salesPrintCss('sales-root')}
 .sales-root main .ant-space-vertical { max-width: 100%; }
 .sales-root main .ant-space-item { max-width: 100%; min-width: 0; }
 .sales-root .ant-alert { max-width: 100%; }

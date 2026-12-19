@@ -221,7 +221,7 @@ export function Link({
   );
 }
 
-export const files = { save: async () => {}, open: async () => {} };
+export const files = { save: async (d: unknown) => { (window as unknown as { __csv?: string }).__csv = typeof d === 'string' ? d : new TextDecoder().decode(d as Uint8Array); }, open: async () => {} };
 export const saveFile = files.save;
 export const openFile = files.open;
 export function ready() {

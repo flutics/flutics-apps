@@ -88,7 +88,9 @@ export function Link({ to, children, style, onClick, className }: { to?: string;
 }
 
 export const files = {
-  save: async () => {},
+  save: async (d: unknown) => {
+    (window as unknown as { __csv?: string }).__csv = typeof d === 'string' ? d : new TextDecoder().decode(d as Uint8Array);
+  },
   open: async () => {},
 };
 export const saveFile = files.save;

@@ -5,7 +5,8 @@ import { Link, navigateApp, toast, useAppRoute, useQuery } from '@flutics/sdk';
 import { EmptyState, Field, PageHeader, Panel, Pill, RowCard, Sku, queryFallback, tabular } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
-import { saveCsv } from '../utils/csv';
+import { exportCsv } from '../utils/exportCsv';
+import { fromMinor } from '../flutics-ui';
 import { savePdf } from '../utils/pdf';
 import { DRAFT_ORIGIN, DRAFT_STATUS, LINE_REASON, formatDate, formatQty, isLateOrder, relativeTime } from '../utils/labels';
 import { formatMinor } from '../utils/money';
@@ -150,22 +151,16 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
     setEdits((e) => ({ ...e, [String(line.id)]: null }));
   };
 
-  const exportRows = () => {
-    const hdr = ['SKU', 'Item', 'Qtd', 'Un.', 'Preço unit.', 'Total'];
-    const rows = lines.rows.map((l) => [String(l.sku), String(l.item_name), formatQty(Number(l.qty)), String(l.uom ?? ''), money(l.unit_price_minor), money(l.line_total_minor)]);
-    return { hdr, rows };
-  };
-  const exportCsv = async () => {
-    const { hdr, rows } = exportRows();
-    try {
-      await saveCsv(`minuta-${String(d.number)}.csv`, hdr, rows);
-      toast('CSV exportado');
-    } catch {
-      toast('Não foi possível exportar o CSV', 'error');
-    }
+  const hdr = ['SKU', 'Item', 'Qtd', 'Un.', 'Preço unit.', 'Total'];
+  const csvRows = () =>
+    lines.rows.map((l) => [String(l.sku), String(l.item_name), Number(l.qty), String(l.uom ?? ''), fromMinor(Number(l.unit_price_minor), currency), fromMinor(Number(l.line_total_minor), currency)]);
+  const pdfRows = () =>
+    lines.rows.map((l) => [String(l.sku), String(l.item_name), formatQty(Number(l.qty)), String(l.uom ?? ''), money(l.unit_price_minor), money(l.line_total_minor)]);
+  const onExportCsv = () => {
+    void exportCsv(`minuta-${String(d.number)}.csv`, hdr, csvRows());
   };
   const exportPdf = async () => {
-    const { hdr, rows } = exportRows();
+    const rows = pdfRows();
     try {
       await savePdf(`minuta-${String(d.number)}.pdf`, `Minuta ${String(d.number)} - ${String(d.supplier ?? 'Sem fornecedor')} - Total ${money(d.total_minor)}`, hdr, rows);
       toast('PDF exportado');
@@ -233,7 +228,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
 
   const actions = (
     <>
-      <Button icon={<DownloadOutlined />} onClick={exportCsv} disabled={!lines.rows.length}>CSV</Button>
+      <Button icon={<DownloadOutlined />} onClick={onExportCsv} disabled={!lines.rows.length}>CSV</Button>
       <Button icon={<FilePdfOutlined />} onClick={exportPdf} disabled={!lines.rows.length}>PDF</Button>
       {CANCELLABLE.includes(status) && (
         <Popconfirm title="Cancelar esta minuta?" description="Ela deixa de contar como “a receber”." okText="Cancelar minuta" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={() => act('cancel_purchase_draft', 'Minuta cancelada')}>

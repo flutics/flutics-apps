@@ -14,6 +14,7 @@ import {
 } from '../flutics-ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { billingLayoutCss } from '../billing-layout.css';
+import { billingPrintCss } from './printCss';
 
 const standalone = typeof window !== 'undefined' && window.parent === window;
 
@@ -58,6 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <style>
         {fluticsShellCss(token, 'billing-root')}
         {billingLayoutCss(token)}
+        {billingPrintCss('billing-root')}
       </style>
       <div className="billing-root" style={{ display: 'flex', minHeight: '100vh', background: token.colorBgLayout }}>
         {!mobile && <Sidebar />}

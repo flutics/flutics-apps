@@ -86,6 +86,23 @@ test('quotes error state, filter reset and empty CTA', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('quotes CSV export has BOM and header', async ({ page }) => {
+  await load(page, 1440, '#/orcamentos');
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __csv?: string }).__csv)).toBeTruthy();
+  const body = (await page.evaluate(() => (window as unknown as { __csv?: string }).__csv)) as string;
+  expect(body.charCodeAt(0)).toBe(0xfeff);
+  expect(body).toContain('Número;Cliente');
+});
+
+test('quote detail print shows lines and hides sidebar', async ({ page }) => {
+  await load(page, 1440, `#/orcamentos/${QUOTE_ID}`);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.sales-root aside')).toBeHidden();
+  await expect(page.getByRole('columnheader', { name: 'Produto' })).toBeVisible();
+  await expect(page.getByTestId('print-btn')).toBeHidden();
+});
+
 test('accounts filter reset', async ({ page }) => {
   await load(page, 1440, '#/empresas');
   // ponytail: harness ignores server-side q on accounts_list; segment filter is client-side.

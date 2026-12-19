@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Button, Form, Input, InputNumber, Popconfirm, Segmented, Select, Table, theme } from 'antd';
-import { PlusOutlined, RocketOutlined } from '@ant-design/icons';
+import { DownloadOutlined, PlusOutlined, RocketOutlined } from '@ant-design/icons';
 import { action, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback } from '../components/ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { SOURCE_LABEL, options } from '../utils/labels';
+import { exportCsv } from '../utils/exportCsv';
+import { fromMinor } from '../flutics-ui';
 import { STATUS_LABEL, STATUS_TONE, type Lead, type LeadStatus } from './leadsMeta';
 
 type Filter = 'active' | LeadStatus;
@@ -54,7 +56,26 @@ export function LeadsPage() {
       <PageHeader
         title="Leads"
         subtitle="Contatos que ainda não são oportunidade. Qualifique e converta em empresa, contato e negócio."
-        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Novo lead</Button>}
+        extra={
+          <>
+            <Button
+              icon={<DownloadOutlined />}
+              disabled={!rows.length}
+              onClick={() =>
+                void exportCsv(
+                  'leads.csv',
+                  ['Empresa', 'Interesse', 'Origem', 'Situação', 'Nota', 'Valor estimado', 'Próximo passo'],
+                  rows.map((r) => [r.company, r.interest, SOURCE_LABEL[r.source] ?? r.source, STATUS_LABEL[r.status], r.score, fromMinor(r.est_value_minor), r.next_step]),
+                )
+              }
+            >
+              Exportar CSV
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+              Novo lead
+            </Button>
+          </>
+        }
       />
       <NewLeadDrawer open={creating} onClose={() => setCreating(false)} />
       <MetricStrip

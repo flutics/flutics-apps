@@ -1,14 +1,16 @@
 import { useMemo, useState } from 'react';
 import { Button, Input, Select } from 'antd';
-import { PlusOutlined, ShoppingOutlined } from '@ant-design/icons';
-import { navigateApp, useQuery } from '@flutics/sdk';
+import { DownloadOutlined, PlusOutlined, ShoppingOutlined } from '@ant-design/icons';
+import { navigateApp, toast, useQuery } from '@flutics/sdk';
 import { queryFallback, useDebounced, useRefetchOnChange } from '../flutics-ui';
 import { InvoiceForm } from '../components/forms';
 import { InvoiceTable, type InvoiceRow } from '../components/InvoiceTable';
 import { MetricStrip } from '../components/MetricStrip';
 import { EmptyState, PageHeader, Panel } from '../components/ui';
+import { fromMinor } from '../flutics-ui';
+import { exportCsv } from '../utils/exportCsv';
 import { formatMinor } from '../utils/formatMoney';
-import { invoiceStatusOptions } from '../utils/labels';
+import { formatDatePt, invoiceStatusMeta, invoiceStatusOptions } from '../utils/labels';
 
 export function InvoicesPage() {
   const [status, setStatus] = useState<string>();
@@ -42,6 +44,27 @@ export function InvoicesPage() {
         subtitle="Emitidas, parciais e em rascunho."
         extra={
           <>
+            <Button
+              icon={<DownloadOutlined />}
+              disabled={!list.rows.length}
+              onClick={() => {
+                if (list.rows.length >= 200) toast('A lista tem o limite de 200 linhas. Refine a busca para exportar o restante.');
+                void exportCsv(
+                  'faturas.csv',
+                  ['Número', 'Cliente', 'Status', 'Emissão', 'Total', 'Vencido'],
+                  list.rows.map((r) => [
+                    r.number,
+                    r.client_name,
+                    invoiceStatusMeta(r.status).label,
+                    formatDatePt(r.issued_at),
+                    fromMinor(r.total_minor, r.currency),
+                    Number(r.overdue_minor) > 0 ? fromMinor(Number(r.overdue_minor), r.currency) : '',
+                  ]),
+                );
+              }}
+            >
+              Exportar CSV
+            </Button>
             <Button icon={<ShoppingOutlined />} onClick={() => navigateApp('/importar')}>
               Gerar do pedido
             </Button>
