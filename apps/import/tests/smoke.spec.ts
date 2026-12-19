@@ -13,7 +13,8 @@ async function load(page: import('@playwright/test').Page, width: number) {
 }
 
 test('desktop import', async ({ page }) => {
-  expect(await load(page, 1440)).toEqual([]);
+  expect(await load(page, 1280)).toEqual([]);
+  await assertNoHorizontalOverflow(page);
 });
 test('mobile import', async ({ page }) => {
   await load(page, 390);

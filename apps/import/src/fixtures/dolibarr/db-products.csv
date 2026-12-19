@@ -1,0 +1,4 @@
+ref;label;prix
+PDB1{S};Produto A {S};1.234,56
+PDB2{S};Produto B {S};abc
+PDB3{S};;R$ 1.234,56

@@ -1,0 +1,5 @@
+code_client;nom;name_alias;siren;ville;cp;email;phone_pro;adresse;pays;state_code;tva_intra
+DB01{S};Distribuidora Sul {S};Sul Trade;12345678000199;Curitiba;80010-000;sul{S}@example.test;41999990001;"Rua XV de Novembro, 50
+centro";BR;PR;12345678901234
+DB02{S};;;88888888000188;;;;;;;
+DB03{S};Loja Norte {S};Norte;11111111000111;São Paulo;01310-000;norte{S}@example.test;11888887777;Av Paulista;BR;SP;
