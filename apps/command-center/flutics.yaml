@@ -53,7 +53,7 @@ tables:
         declare n bigint := 0; x bigint;
         begin
           if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
-          delete from {schema}.rules; get diagnostics x = row_count; n := n + x;
+          update {schema}.rules set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.settings set demo_mode = false where singleton = 'main';
           return jsonb_build_object('deleted', n);
         end; $ca$;

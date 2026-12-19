@@ -337,12 +337,12 @@ tables:
         declare n bigint := 0; x bigint;
         begin
           if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
-          delete from {schema}.comments; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.issue_activity; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.issues; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.member_changes; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.sprints; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.boards; get diagnostics x = row_count; n := n + x;
+          update {schema}.comments set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.issue_activity set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.issues set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.member_changes set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.sprints set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.boards set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           return jsonb_build_object('deleted', n);
         end; $ca$;
     rls:

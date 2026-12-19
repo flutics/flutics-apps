@@ -434,12 +434,12 @@ tables:
         declare n bigint := 0; x bigint;
         begin
           if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
-          delete from {schema}.sla_events; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.messages; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.conversations; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.participants; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.channels; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.canned_replies; get diagnostics x = row_count; n := n + x;
+          update {schema}.sla_events set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.messages set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.conversations set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.participants set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.channels set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.canned_replies set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.settings set demo_mode = false, seed_version = 0 where singleton = 'main';
           return jsonb_build_object('deleted', n);
         end; $ca$;

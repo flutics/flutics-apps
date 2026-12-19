@@ -464,6 +464,9 @@ tables:
           if exists (select 1 from {schema}.stock_movements where item_id = p_id and deleted_at is null) then
             raise exception 'HAS_MOVEMENTS';
           end if;
+          if exists (select 1 from {schema}.purchase_draft_lines l join {schema}.purchase_drafts d on d.id = l.draft_id where l.item_id = p_id and l.deleted_at is null and d.deleted_at is null and d.status not in ('draft', 'cancelled')) then
+            raise exception 'ON_OPEN_PURCHASE';
+          end if;
           update {schema}.stock_alert_email_outbox set deleted_at = v_now, updated_at = v_now where alert_id in (select id from {schema}.stock_alerts where item_id = p_id);
           update {schema}.stock_alert_events set deleted_at = v_now, updated_at = v_now where alert_id in (select id from {schema}.stock_alerts where item_id = p_id);
           update {schema}.stock_alerts set deleted_at = v_now, updated_at = v_now where item_id = p_id and deleted_at is null;
@@ -520,25 +523,25 @@ tables:
         declare n bigint := 0; x bigint;
         begin
           if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
-          delete from {schema}.stock_alert_email_outbox; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.stock_alert_events; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.stock_alerts; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.line_progress; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.purchase_draft_lines; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.purchase_drafts; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.replenishment_runs; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.reservation_requests; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.reservations; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.shortages; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.stock_movements; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.stock_balances; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.count_sheets; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.lots; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.supplier_items; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.supplier_contacts; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.items; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.suppliers; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.locations; get diagnostics x = row_count; n := n + x;
+          update {schema}.stock_alert_email_outbox set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.stock_alert_events set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.stock_alerts set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.line_progress set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.purchase_draft_lines set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.purchase_drafts set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.replenishment_runs set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.reservation_requests set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.reservations set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.shortages set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.stock_movements set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.stock_balances set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.count_sheets set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.lots set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.supplier_items set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.supplier_contacts set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.items set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.suppliers set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.locations set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.settings set demo_mode = false, seed_version = 0 where singleton = 'main';
           return jsonb_build_object('deleted', n);
         end; $ca$;

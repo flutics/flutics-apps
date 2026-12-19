@@ -1255,16 +1255,16 @@ tables:
         declare n bigint := 0; x bigint;
         begin
           if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
-          delete from {schema}.credit_notes; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.payments; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.installments; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.invoice_emails; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.invoice_lines; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.invoices; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.receivables; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.order_payment_state; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.clients; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.bills; get diagnostics x = row_count; n := n + x;
+          update {schema}.credit_notes set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.payments set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.installments set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.invoice_emails set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.invoice_lines set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.invoices set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.receivables set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.order_payment_state set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.clients set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.bills set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.settings set demo_mode = false, seed_version = 0 where singleton = 'main';
           return jsonb_build_object('deleted', n);
         end; $ca$;

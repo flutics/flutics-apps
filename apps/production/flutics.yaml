@@ -131,12 +131,12 @@ tables:
         declare n bigint := 0; x bigint;
         begin
           if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
-          delete from {schema}.work_order_time; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.work_orders_events; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.work_order_status; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.downtime_events; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.work_orders; get diagnostics x = row_count; n := n + x;
-          delete from {schema}.order_holds; get diagnostics x = row_count; n := n + x;
+          update {schema}.work_order_time set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.work_orders_events set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.work_order_status set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.downtime_events set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.work_orders set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.order_holds set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.settings set demo_mode = false, seed_version = 0 where singleton = 'main';
           return jsonb_build_object('deleted', n);
         end; $ca$;
