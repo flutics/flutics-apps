@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.4.6
+version: 0.4.7
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -189,6 +189,20 @@ tables:
     indexes: [[entity, position]]
     hooks:
       - "create unique index if not exists stages_entity_key_uq on {schema}.stages (entity, key) where deleted_at is null"
+      - |
+        create or replace function {schema}.production_seed_default_stages() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $stages$
+        begin
+          if not exists (select 1 from {schema}.stages where entity = 'work_orders' and deleted_at is null) then
+            insert into {schema}.stages (entity, key, label, color, wip_limit, position, is_done) values
+              ('work_orders', 'planejada', 'Planejada', '#8B95A5', null, 0, false), ('work_orders', 'separacao', 'Separação de material', '#4C8DF6', null, 1, false),
+              ('work_orders', 'producao', 'Em produção', '#F2A33A', 5, 2, false), ('work_orders', 'inspecao', 'Inspeção', '#A78BFA', 3, 3, false),
+              ('work_orders', 'concluida', 'Concluída', '#2FBF71', null, 4, true), ('work_orders', 'cancelada', 'Cancelada', '#98A2B3', null, 5, true)
+            on conflict (entity, key) where deleted_at is null do nothing;
+          end if;
+          return true;
+        end; $stages$;
+      - "select {schema}.production_seed_default_stages()"
     rls:
       select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
       insert: "has_group('ops-admin') or has_group('production-manager')"

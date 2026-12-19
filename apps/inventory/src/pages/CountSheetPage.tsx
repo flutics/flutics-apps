@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Input, InputNumber, Select, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
+import { FirstLocation } from '../components/FirstLocation';
 import { EmptyState, PageHeader, Panel, Sku, queryFallback, tabular } from '../components/ui';
 import { useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
@@ -27,6 +28,14 @@ export function CountSheetPage() {
 
   const locFallback = queryFallback(locations, 'Contagem');
   if (locFallback) return locFallback;
+  if (!locations.rows.length) {
+    return (
+      <>
+        <PageHeader title="Contagem" subtitle="Conte uma prateleira de uma vez. Só os itens que você preencher e que diferem do saldo geram ajuste." />
+        <FirstLocation locations={locations} />
+      </>
+    );
+  }
   if (location) {
     const linesFallback = queryFallback(lines, 'Contagem');
     if (linesFallback) return linesFallback;

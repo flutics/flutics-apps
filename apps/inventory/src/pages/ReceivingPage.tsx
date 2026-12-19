@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Select, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
+import { FirstLocation } from '../components/FirstLocation';
 import { PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { useRefetchOnChange, useRun } from '../hooks/useRun';
 import { formatQty } from '../utils/labels';
@@ -29,6 +30,8 @@ export function ReceivingPage() {
 
   const fallback = queryFallback(lines, 'Recebimento');
   if (fallback) return fallback;
+  const locFallback = queryFallback(locations, 'Recebimento');
+  if (locFallback) return locFallback;
 
   const openLine = (l: Line) => {
     setQty(remaining(l) || null);
@@ -42,6 +45,15 @@ export function ReceivingPage() {
     if (!res) return;
     setTarget(null);
   };
+
+  if (!locations.rows.length) {
+    return (
+      <>
+        <PageHeader eyebrow="Compras" title="Recebimento" />
+        <FirstLocation locations={locations} />
+      </>
+    );
+  }
 
   return (
     <>

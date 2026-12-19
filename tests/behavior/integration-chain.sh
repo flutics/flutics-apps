@@ -13,6 +13,8 @@ done
 
 echo "== inventory: new supplier and item, linked and stocked"
 LOC=$(qry inventory locations_list | jq -r 'select(.reservable==true)|.id' | head -1)
+# A fresh install has no stock location: create the first one like the Inventory screen does.
+[[ -n $LOC ]] || { act inventory save_location '{"code":"PRINCIPAL","name":"Principal","kind":"warehouse","reservable":true,"sort":1}' >/dev/null; LOC=$(qry inventory locations_list | jq -r 'select(.reservable==true)|.id' | head -1); }
 SUP=$(uuid); act inventory save_supplier "{\"id\":\"$SUP\",\"name\":\"Forn Cadeia $T\"}" >/dev/null
 act inventory save_item "{\"sku\":\"CH-$T\",\"name\":\"Item revenda $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
 act inventory save_item "{\"sku\":\"CM-$T\",\"name\":\"Item feito $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
@@ -162,6 +164,8 @@ N4=$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O4\")|.number
 for _ in $(seq 40); do [[ $(active_reserved) == 3 ]] && break; sleep 0.5; done
 expect "the tracked order reserves its line" "$(active_reserved)" "3"
 CARRIER=$(qry shipping carriers_list | jq -r 'select(.name=="Frota própria")|.id' | head -1)
+# A fresh install has no carriers: create the own fleet the way a first user would.
+[[ -n $CARRIER ]] || { CARRIER=$(uuid); act shipping save_carrier "{\"id\":\"$CARRIER\",\"name\":\"Frota própria\",\"mode\":\"own_fleet\"}" >/dev/null; }
 SH3=$(uuid)
 act shipping create_shipment "{\"title\":\"Rastreio $N4\",\"sales_order_ref\":\"$N4\",\"carrier_id\":\"$CARRIER\",\"client_ref\":\"$SH3\"}" >/dev/null
 SH3ID=$(qry shipping shipments_list | jq -r "select(.sales_order_ref==\"$N4\")|.id")

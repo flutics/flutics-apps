@@ -44,6 +44,8 @@ Alertas novos ou escalados enfileiram linhas em `stock_alert_email_outbox` quand
 
 ## Agent / MCP
 
+
+On an empty install the Move, Receiving, Count and Assembly screens ask for a first stock location (`save_location`, reservable warehouse) before any movement. Production and Shipping create their default board stages on publish when none exist.
 Fresh installs start empty (`demo_mode` default false). Load demo stock with `seed_sample_data` (ops-admin).
 
 - `save_item` / `save_items`: upsert by SKU; `kind` is optional on create (defaults to `finished_good`); `std_cost_minor` is integer cents.

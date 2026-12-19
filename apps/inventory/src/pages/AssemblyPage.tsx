@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Form, InputNumber, Modal, Progress, Select, Table, theme } from 'antd';
 import { BuildOutlined, CheckCircleOutlined, ExportOutlined, ToolOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
+import { FirstLocation } from '../components/FirstLocation';
 import { EmptyState, PageHeader, Panel, Pill, RowCard, Sku, StatGrid, StatTile, queryFallback, tabular, toneColors } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
@@ -32,6 +33,16 @@ export function AssemblyPage() {
 
   const fallback = queryFallback(queue, 'Montagem');
   if (fallback) return fallback;
+  const locFallback = queryFallback(locations, 'Montagem');
+  if (locFallback) return locFallback;
+  if (!locations.rows.length) {
+    return (
+      <>
+        <PageHeader eyebrow="Operação" title="Montagem" subtitle="Linhas de pedido com material reservado. Consuma componentes e registre o produto acabado." />
+        <FirstLocation locations={locations} />
+      </>
+    );
+  }
 
   const rows = queue.rows;
   const lines = rows.filter((r) => r.sales_order_line_id);
