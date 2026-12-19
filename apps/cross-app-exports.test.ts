@@ -32,6 +32,8 @@ function parseExports(yaml: string): Map<string, Export> {
     }
     const visibility = line.match(/^ {4}visibility: (\S+)/);
     if (current && visibility) current.visibility = visibility[1];
+    // Fail loudly on forms this line parser cannot read, rather than silently skipping grants.
+    if (/^ {4}share_with:\s*(#.*)?$/.test(line)) throw new Error('share_with must be an inline [..] list');
     const share = line.match(/^ {4}share_with: \[(.*)\]/);
     if (current && share) current.shareWith = share[1].split(',').map((s) => s.trim()).filter(Boolean);
   }
@@ -39,8 +41,9 @@ function parseExports(yaml: string): Map<string, Export> {
 }
 
 function parseImports(yaml: string): string[] {
+  if (/^imports: *\[/m.test(yaml)) throw new Error('imports must be a block list');
   return section(yaml, 'imports')
-    .map((line) => line.match(/^ {2}- (\S+)/)?.[1])
+    .map((line) => line.match(/^ {2}- ["']?([^\s"']+)/)?.[1])
     .filter((ref): ref is string => Boolean(ref));
 }
 
@@ -63,7 +66,11 @@ describe.each(bundles)('bundle %s cross-app exports', (bundle) => {
       for (const ref of parseImports(yaml)) {
         const [exporter, name] = ref.split('.');
         const exports = exportsBySlug.get(exporter);
-        if (!exports) continue; // exporter outside this bundle
+        if (!exports) {
+          // An exporter outside the bundle is fine only if it is a real app, not a typo.
+          if (!existsSync(new URL(`apps/${exporter}/flutics.yaml`, ROOT))) problems.push(`${importer} imports ${ref}: unknown app ${exporter}`);
+          continue;
+        }
         const exp = exports.get(name);
         if (!exp) problems.push(`${importer} imports ${ref}, but ${exporter} does not export it`);
         else if (exp.visibility !== 'public' && !exp.shareWith.includes(`app:${importer}`))
