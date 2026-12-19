@@ -9,7 +9,7 @@ describe('exportCsv', () => {
     expect(csv).toContain('1234,5');
     expect(csv).toContain("'=hack");
     expect(csv).toContain("'+cmd");
-    expect(csv).toContain("'-2");
+    expect(csv).toContain(';-2');
   });
 
   it('handles empty rows', () => {

@@ -3,7 +3,8 @@ import { toCsv } from '../flutics-ui';
 
 const ptNum = (n: number) => String(n).replace('.', ',');
 
-const mapRow = (row: unknown[]) => row.map((c) => (typeof c === 'number' && Number.isFinite(c) ? ptNum(c) : c));
+// Boxed so toCsv (which only neutralises primitive strings) keeps negative numbers numeric in Excel.
+const mapRow = (row: unknown[]) => row.map((c) => (typeof c === 'number' && Number.isFinite(c) ? Object(ptNum(c)) : c));
 
 export function csvText(header: string[], rows: unknown[][]): string {
   return toCsv(header, rows.map(mapRow));

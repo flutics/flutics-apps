@@ -135,7 +135,7 @@ export function StockPage() {
               trigger={['click']}
               menu={{
                 items: [
-                  ...(mobile ? [{ key: 'csv', icon: <DownloadOutlined />, label: 'Exportar CSV', onClick: onExportCsv }] : []),
+                  ...(mobile ? [{ key: 'csv', icon: <DownloadOutlined />, label: 'Exportar CSV', disabled: !list.rows.length, onClick: onExportCsv }] : []),
                   ...(canSeed ? [
                     { key: 'seed', icon: <DatabaseOutlined />, label: 'Carregar dados de exemplo', onClick: seed },
                     { key: 'clear', icon: <DeleteOutlined />, label: 'Remover dados de exemplo', danger: true, onClick: clear },

@@ -51,7 +51,7 @@ export function InvoicesPage() {
                 if (list.rows.length >= 200) toast('A lista tem o limite de 200 linhas. Refine a busca para exportar o restante.');
                 void exportCsv(
                   'faturas.csv',
-                  ['Número', 'Cliente', 'Status', 'Emissão', 'Total', 'Vencido'],
+                  ['Número', 'Cliente', 'Status', 'Emissão', 'Total', 'Vencido', 'Moeda'],
                   list.rows.map((r) => [
                     r.number,
                     r.client_name,
@@ -59,6 +59,7 @@ export function InvoicesPage() {
                     formatDatePt(r.issued_at),
                     fromMinor(r.total_minor, r.currency),
                     Number(r.overdue_minor) > 0 ? fromMinor(Number(r.overdue_minor), r.currency) : '',
+                    r.currency,
                   ]),
                 );
               }}

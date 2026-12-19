@@ -1,9 +1,10 @@
-import { files, toast } from '@flutics/sdk';
+import { files, saveFile, toast } from '@flutics/sdk';
 import { toCsv } from '../flutics-ui';
 
 const ptNum = (n: number) => String(n).replace('.', ',');
 
-const mapRow = (row: unknown[]) => row.map((c) => (typeof c === 'number' && Number.isFinite(c) ? ptNum(c) : c));
+// Boxed so toCsv (which only neutralises primitive strings) keeps negative numbers numeric in Excel.
+const mapRow = (row: unknown[]) => row.map((c) => (typeof c === 'number' && Number.isFinite(c) ? Object(ptNum(c)) : c));
 
 export function csvText(header: string[], rows: unknown[][]): string {
   return toCsv(header, rows.map(mapRow));
@@ -11,7 +12,8 @@ export function csvText(header: string[], rows: unknown[][]): string {
 
 export async function exportCsv(filename: string, header: string[], rows: unknown[][]) {
   try {
-    await files.save(csvText(header, rows), { filename, contentType: 'text/csv;charset=utf-8' });
+    const opts = { filename, contentType: 'text/csv;charset=utf-8' };
+    await files.save(csvText(header, rows), opts).catch(() => saveFile(csvText(header, rows), opts));
     toast('CSV exportado');
   } catch {
     toast('Não foi possível exportar o CSV', 'error');

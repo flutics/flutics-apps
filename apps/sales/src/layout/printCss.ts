@@ -5,7 +5,7 @@ export function salesPrintCss(rootClass = 'sales-root'): string {
 @media print {
   @page { size: A4; margin: 14mm; }
   .no-print, .${rootClass} aside, .${rootClass} > div > header, .${rootClass} nav[aria-label="Navegação"],
-  .ant-modal-root, .inv-back, .ant-btn, .ant-dropdown, .ant-tabs-nav, .ant-alert { display: none !important; }
+  .ant-modal-root, .ant-drawer, .ant-drawer-mask, .ifx-empty, .inv-back, .ant-btn, .ant-dropdown, .ant-tabs-nav, .ant-alert { display: none !important; }
   .print-only { display: block !important; }
   body, .${rootClass}, .${rootClass} main { background: #fff !important; color: #000 !important; box-shadow: none !important; }
   .${rootClass} main { max-width: none !important; padding: 0 !important; margin: 0 !important; }
