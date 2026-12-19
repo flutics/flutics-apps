@@ -67,7 +67,17 @@ export function InlineField(props: InlineFieldProps) {
   const draft = useRef<unknown>(props.value);
   const settled = useRef(false);
   const viewRef = useRef<HTMLButtonElement>(null);
+  const editorWrapRef = useRef<HTMLSpanElement>(null);
   const width = useRef(0);
+
+  useEffect(() => {
+    if (!editing) return;
+    const id = window.requestAnimationFrame(() => {
+      const el = editorWrapRef.current?.querySelector<HTMLElement>('input,textarea,.ant-select-selection-search-input');
+      el?.focus();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [editing]);
 
   useEffect(() => setShown(null), [props.value]);
 
@@ -150,7 +160,7 @@ export function InlineField(props: InlineFieldProps) {
     );
   }
 
-  const common = { size: 'small' as const, autoFocus: true, 'aria-label': label, style: { width: '100%', minWidth: 0 } };
+  const common = { size: 'small' as const, 'aria-label': label, style: { width: '100%', minWidth: 0 } };
   let editor: ReactNode;
   switch (props.kind) {
     case 'text':
@@ -194,7 +204,7 @@ export function InlineField(props: InlineFieldProps) {
       break;
   }
   return (
-    <span onKeyDown={keys} onClick={(e) => e.stopPropagation()} style={{ display: 'inline-block', margin: '0 -7px', ...box, ...(!multi && { width: Math.max(width.current, MIN_WIDTH[props.kind]) }) }}>
+    <span ref={editorWrapRef} onKeyDown={keys} onClick={(e) => e.stopPropagation()} style={{ display: 'inline-block', margin: '0 -7px', ...box, ...(!multi && { width: Math.max(width.current, MIN_WIDTH[props.kind]) }) }}>
       {editor}
     </span>
   );

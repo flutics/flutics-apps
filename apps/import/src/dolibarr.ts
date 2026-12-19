@@ -138,7 +138,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'third party name',
         'nome do terceiro',
       ],
-      trade_name: ['alias name', 'nome alternativo', 'nom alias', 'alias', 'trade name'],
+      trade_name: ['alias name', 'nome alternativo', 'nom alias', 'alias', 'trade name', 'nome fantasia'],
       tax_id: [
         'professional id 1',
         'id profissional 1',
@@ -253,8 +253,8 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
     customers: {
       id: ['id'],
       code: ['code', 'ref'],
-      name: ['name', 'legal_name', 'legal name'],
-      trade_name: ['trade_name', 'trade name'],
+      name: ['name', 'legal_name', 'legal name', 'razao social', 'razão social', 'nome'],
+      trade_name: ['trade_name', 'trade name', 'nome fantasia'],
       tax_id: ['tax_id', 'tax id', 'document'],
       email: ['email'],
       phone: ['phone'],
@@ -280,9 +280,9 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       id: ['id'],
       code: ['code'],
       sku: ['sku'],
-      name: ['name'],
+      name: ['name', 'nome'],
       price: ['price', 'list_price'],
-      uom: ['uom', 'unit'],
+      uom: ['uom', 'unit', 'unidade'],
     },
     invoices: {
       id: ['id'],

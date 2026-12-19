@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Button, Col, Form, Input, InputNumber, Row, Select, theme } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, ControlOutlined, NumberOutlined, SwapOutlined } from '@ant-design/icons';
 import { Link, useAppRoute, useQuery } from '@flutics/sdk';
@@ -27,11 +27,14 @@ export function MovePage() {
   const kind: string = Form.useWatch('kind', form) ?? 'receipt';
   const itemId: string | undefined = Form.useWatch('item_id', form);
   const [term, setTerm] = useState('');
+  const itemRef = useRef<ComponentRef<typeof Select>>(null);
   const q = useDebounced(term.trim());
   const [picked, setPicked] = useState<StockRow | null>(null);
   const [last, setLast] = useState<string | null>(null);
   const items = useQuery<StockRow>('stock_list', { q: q || undefined, limit: 20 });
   const locations = useQuery<Loc>('locations_list');
+  // The form mounts only after locations load, so focus then.
+  useEffect(() => { if (!locations.loading) itemRef.current?.focus(); }, [locations.loading]);
   const recent = useQuery<Record<string, unknown>>('movements_recent', { limit: 12 });
   const presetItem = useQuery<{ id: string; sku: string; name: string; uom: string }>('item_detail', { item_id: preset }, { enabled: Boolean(preset) });
   const { run, busy } = useRun();
@@ -128,9 +131,9 @@ export function MovePage() {
 
               <Form.Item name="item_id" label="Item" rules={[{ required: true, message: 'Escolha o item' }]}>
                 <Select
+                  ref={itemRef}
                   showSearch
                   size="large"
-                  autoFocus
                   placeholder="Escaneie ou digite SKU / nome"
                   filterOption={false}
                   onSearch={setTerm}
