@@ -43,7 +43,25 @@ export async function action(id: string) {
   return table([{ ok: true }]);
 }
 
-export async function saveFile() {}
+export async function saveFile(
+  data: Uint8Array | ArrayBuffer | Blob | string,
+  options: { filename: string; contentType?: string },
+) {
+  const blob =
+    data instanceof Blob
+      ? data
+      : new Blob([typeof data === 'string' ? data : data instanceof Uint8Array ? data : new Uint8Array(data)], {
+          type: options.contentType ?? 'application/octet-stream',
+        });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = options.filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
 
 export function toast() {}
 

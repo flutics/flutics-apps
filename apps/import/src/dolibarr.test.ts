@@ -7,6 +7,7 @@ import {
   detectDelimiterFromHeader,
   emptyRefBundle,
   errorsToCsv,
+  planErrors,
   mapInvoiceStatus,
   mapPayMethod,
   mapRole,
@@ -18,6 +19,7 @@ import {
   runImport,
   type ImportIo,
 } from './dolibarr';
+import { templateCsv } from './templates';
 
 const fixtureRaw = import.meta.glob<string>('./fixtures/dolibarr/*.csv', {
   query: '?raw',
@@ -408,6 +410,47 @@ describe('errorsToCsv', () => {
   it('neutralizes formula injection', () => {
     const csv = errorsToCsv([{ entity: 'customers', line: 2, externalRef: 'x', text: '=1+1' }]);
     expect(csv).toContain("'=1+1");
+  });
+
+  it('neutralizes tab-prefixed and at-prefixed cells', () => {
+    const csv = errorsToCsv([
+      { entity: 'customers', line: 2, externalRef: '\tref', text: '@cmd' },
+      { entity: 'customers', line: 3, externalRef: 'ok', text: 'line\rbreak' },
+    ]);
+    expect(csv).toContain("'\tref");
+    expect(csv).toContain("'@cmd");
+    expect(csv).toMatch(/"line\rbreak"/);
+  });
+});
+
+describe('planErrors', () => {
+  it('returns line and joined text for error rows', () => {
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { customers: parseCsv('id;nome\n1;') },
+      refs: emptyRefBundle(),
+    });
+    const errs = planErrors(plan);
+    expect(errs).toHaveLength(1);
+    expect(errs[0].line).toBe(2);
+    expect(errs[0].text).toMatch(/obrigatório/i);
+  });
+});
+
+const TEMPLATE_ENTITIES = ['customers', 'contacts', 'products', 'invoices', 'payments'] as const;
+
+describe('templateCsv', () => {
+  it('parses each entity template with body rows', () => {
+    for (const entity of TEMPLATE_ENTITIES) {
+      const table = parseCsv(templateCsv(entity));
+      expect(table.rows.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('builds a clean dolibarr plan from all templates together', () => {
+    const tables = Object.fromEntries(TEMPLATE_ENTITIES.map((e) => [e, parseCsv(templateCsv(e))]));
+    const plan = buildPlan({ preset: 'dolibarr', tables, refs: emptyRefBundle() });
+    expect(plan.rows.filter((r) => r.classification === 'error')).toHaveLength(0);
   });
 });
 

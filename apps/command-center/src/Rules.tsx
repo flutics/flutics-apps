@@ -61,7 +61,14 @@ export function Rules() {
 
   return (
     <div className="cc-stack">
-      {q.error && <Alert type="warning" showIcon message="Mostrando a última leitura; a atualização falhou." />}
+      {q.error && (
+        <Alert
+          type="warning"
+          showIcon
+          message="Mostrando a última leitura; a atualização falhou."
+          action={<Button size="small" onClick={() => void q.refetch()}>Tentar de novo</Button>}
+        />
+      )}
       <section className="cc-frame" aria-label="Regras centrais">
         <div className="cc-fhead">
           <h2>Regras centrais</h2>

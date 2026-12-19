@@ -1389,10 +1389,24 @@ export async function runImport(
   return result;
 }
 
+export function planErrors(plan: ImportPlan): ImportResult['errors'] {
+  return plan.rows
+    .filter((r) => r.classification === 'error')
+    .map((r) => ({
+      entity: r.entity,
+      line: r.line,
+      externalRef: r.externalRef,
+      text: r.messages
+        .filter((m) => m.level === 'error')
+        .map((m) => m.text)
+        .join('; '),
+    }));
+}
+
 export function errorsToCsv(errors: ImportResult['errors']): string {
   const esc = (v: string) => {
-    const safe = /^[=+\-@]/.test(v) ? `'${v}` : v;
-    if (/[",\n]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
+    const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
+    if (/[",\n\r]/.test(safe)) return `"${safe.replace(/"/g, '""')}"`;
     return safe;
   };
   const lines = ['entity,line,external_ref,message'];

@@ -2,7 +2,7 @@ manifest: 1
 kind: bundle
 slug: business-suite
 name: Business Suite
-version: 0.1.17
+version: 0.1.18
 summary: The full Flutics business app suite for operations, sales, finance, and command-center visibility.
 description: Curated bundle of all first-party Flutics apps with versions pinned for a consistent install.
 apps:
@@ -16,5 +16,5 @@ apps:
   - flutics/sales@0.11.10
   - flutics/inbox@0.9.7
   - flutics/billing@0.7.13
-  - flutics/import@0.1.6
-  - flutics/command-center@0.8.1
+  - flutics/import@0.1.7
+  - flutics/command-center@0.8.2
