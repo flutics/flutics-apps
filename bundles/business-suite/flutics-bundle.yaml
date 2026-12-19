@@ -7,23 +7,23 @@ summary: The full Flutics business app suite for operations, sales, finance, and
 description: Curated bundle of all first-party Flutics apps with versions pinned for a consistent install.
 groups:
   - name: ops-admin
-    description: Operations administration
+    description: Administração de operações
   - name: sales-manager
-    description: Sales approvals and pipeline management
+    description: Aprovações comerciais e gestão do pipeline
   - name: sales
-    description: Sales team
+    description: Equipe comercial
   - name: finance
-    description: Invoices and payments
+    description: Faturas e pagamentos
   - name: warehouse
-    description: Stock and deliveries
+    description: Estoque e expedições
   - name: purchasing
-    description: Purchase drafts and suppliers
+    description: Rascunhos de compra e fornecedores
   - name: production
-    description: Shop floor and work orders
+    description: Chão de fábrica e ordens de produção
   - name: shipping
-    description: Dispatch and deliveries
+    description: Despacho e entregas
   - name: exec
-    description: Executive approvals
+    description: Aprovações executivas
 apps:
   - flutics/inventory@0.5.19
   - flutics/legal@0.1.7

@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const FROZEN_APPS = new Set(['legal', 'marketing', 'people']);
-
 const APPS = [
   'sales',
   'billing',
@@ -66,7 +64,6 @@ function assertGroupsBlock(label: string, groups: { name: string; description: s
 
 describe('manifest groups', () => {
   for (const app of APPS) {
-    if (FROZEN_APPS.has(app)) continue;
     it(`${app} declares valid groups for manifest references`, () => {
       const yaml = loadText(`./${app}/flutics.yaml`);
       const declared = assertGroupsBlock(app, parseGroups(yaml));
