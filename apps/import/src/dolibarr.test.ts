@@ -17,7 +17,10 @@ import {
   parseMoneyToMinor,
   refBundleFromRows,
   runImport,
+  type EntityId,
+  type FieldId,
   type ImportIo,
+  type RefBundle,
 } from './dolibarr';
 import { templateCsv } from './templates';
 
@@ -61,6 +64,51 @@ function tablesEdge(suffix: string) {
     invoices: parseCsv(loadFixture('edge-invoices.csv', suffix)),
   };
 }
+
+function tablesDb(suffix: string) {
+  return {
+    customers: parseCsv(loadFixture('db-customers.csv', suffix)),
+    products: parseCsv(loadFixture('db-products.csv', suffix)),
+  };
+}
+
+function refsFromSuccessfulPlan(plan: ReturnType<typeof buildPlan>): RefBundle {
+  const refs = emptyRefBundle();
+  for (const row of plan.rows) {
+    if (row.classification === 'error' || !row.externalRef) continue;
+    const id = `id-${row.externalRef}`;
+    if (row.entity === 'customers') {
+      refs.salesAccount[row.externalRef] = id;
+      refs.billingClient[row.externalRef] = id;
+    } else if (row.entity === 'products') {
+      refs.salesProduct[row.externalRef] = id;
+    }
+  }
+  return refs;
+}
+
+function assertUniqueColumnBindings(entity: EntityId, headers: string[]) {
+  const map = buildColumnMap('dolibarr', entity, headers);
+  const owner = new Map<string, FieldId[]>();
+  for (const field of Object.keys(map) as FieldId[]) {
+    const col = map[field];
+    if (!col) continue;
+    const list = owner.get(col) ?? [];
+    list.push(field);
+    owner.set(col, list);
+  }
+  for (const [col, fields] of owner) {
+    if (fields.length > 1) {
+      throw new Error(`${entity}: header "${col}" mapped to ${fields.join(' and ')}`);
+    }
+  }
+}
+
+const LEGACY_FIXTURE_TABLES: Array<Partial<Record<EntityId, ReturnType<typeof parseCsv>>>> = [
+  tablesEn('fxen'),
+  tablesPt('fxpt'),
+  tablesEdge('edge'),
+];
 
 describe('parseCsv', () => {
   it('detects semicolon and strips BOM', () => {
@@ -580,6 +628,94 @@ describe('Dolibarr edge fixtures', () => {
     expect(res2.created).toBe(0);
     expect(res2.updated).toBeGreaterThan(0);
     expect(new Set(salesRows.map((r) => r.external_ref)).size).toBe(2);
+  });
+});
+
+describe('Dolibarr DB-style fixtures (snake_case / PT-FR)', () => {
+  const S = 'dbfx';
+
+  it('does not alias-map one DB header to two customer/contact fields on legacy exports', () => {
+    const entities: EntityId[] = ['customers', 'contacts'];
+    for (const tables of LEGACY_FIXTURE_TABLES) {
+      for (const entity of entities) {
+        const table = tables[entity];
+        if (!table?.headers.length) continue;
+        assertUniqueColumnBindings(entity, table.headers);
+      }
+    }
+    assertUniqueColumnBindings('customers', tablesDb('probe').customers.headers);
+  });
+
+  it('auto-maps snake_case Dolibarr headers with BOM and semicolon', () => {
+    const t = tablesDb(S);
+    expect(t.customers.delimiter).toBe(';');
+    expect(t.customers.headers[0]).toBe('code_client');
+    const cm = buildColumnMap('dolibarr', 'customers', t.customers.headers);
+    expect(cm.code).toBe('code_client');
+    expect(cm.name).toBe('nom');
+    expect(cm.trade_name).toBe('name_alias');
+    expect(cm.tax_id).toBe('siren');
+    expect(cm.city).toBe('ville');
+    expect(cm.postal_code).toBe('cp');
+    expect(cm.phone).toBe('phone_pro');
+    expect(cm.line1).toBe('adresse');
+    expect(cm.country).toBe('pays');
+    expect(cm.region).toBe('state_code');
+    const pm = buildColumnMap('dolibarr', 'products', t.products.headers);
+    expect(pm.sku).toBe('ref');
+    expect(pm.name).toBe('label');
+    expect(pm.price).toBe('prix');
+  });
+
+  it('plans good rows with BR money, reports bad rows by line, and re-plan is idempotent', () => {
+    const tables = tablesDb(S);
+    const plan1 = buildPlan({ preset: 'dolibarr', tables, refs: emptyRefBundle() });
+    expect(plan1.stats.customers.new).toBe(2);
+    expect(plan1.stats.customers.errors).toBe(1);
+    expect(plan1.stats.products.new).toBe(1);
+    expect(plan1.stats.products.errors).toBe(2);
+
+    const sul = plan1.rows.find(
+      (r) => r.entity === 'customers' && r.externalRef.endsWith(`:DB01${S}`),
+    );
+    expect(sul?.line).toBe(2);
+    expect(sul?.payload?.legal_name).toBe(`Distribuidora Sul ${S}`);
+    expect(sul?.payload?.line1).toMatch(/Rua XV/);
+    expect(sul?.payload?.postal_code).toBe('80010-000');
+
+    const badCust = plan1.rows.find(
+      (r) => r.entity === 'customers' && r.classification === 'error',
+    );
+    expect(badCust?.line).toBeGreaterThan(2);
+    expect(badCust?.messages.some((m) => /obrigatório/i.test(m.text))).toBe(true);
+
+    const prodOk = plan1.rows.find(
+      (r) => r.entity === 'products' && r.externalRef.endsWith(`:PDB1${S}`),
+    );
+    expect(prodOk?.payload?.list_price_minor).toBe('123456');
+
+    const badPrice = plan1.rows.find(
+      (r) => r.entity === 'products' && r.externalRef.endsWith(`:PDB2${S}`),
+    );
+    expect(badPrice?.classification).toBe('error');
+    expect(badPrice?.messages.some((m) => /inválido/i.test(m.text))).toBe(true);
+
+    const badName = plan1.rows.find(
+      (r) => r.entity === 'products' && r.externalRef.endsWith(`:PDB3${S}`),
+    );
+    expect(badName?.messages.some((m) => /Nome obrigatório/i.test(m.text))).toBe(true);
+
+    const errs = planErrors(plan1);
+    expect(errs.filter((e) => e.entity === 'customers')).toHaveLength(1);
+    expect(errs.filter((e) => e.entity === 'products')).toHaveLength(2);
+
+    const refs = refsFromSuccessfulPlan(plan1);
+    const plan2 = buildPlan({ preset: 'dolibarr', tables, refs });
+    expect(plan2.stats.customers.new).toBe(0);
+    expect(plan2.stats.customers.existing).toBe(2);
+    expect(plan2.stats.products.new).toBe(0);
+    expect(plan2.stats.products.existing).toBe(1);
+    expect(plan2.rows.filter((r) => r.messages.some((m) => /duplicada/i.test(m.text)))).toHaveLength(0);
   });
 });
 
