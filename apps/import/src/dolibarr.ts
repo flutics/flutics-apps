@@ -138,7 +138,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'third party name',
         'nome do terceiro',
       ],
-      trade_name: ['alias name', 'nome alternativo', 'nom alias', 'alias', 'trade name'],
+      trade_name: ['alias name', 'nome alternativo', 'nom alias', 'alias', 'trade name', 'nome fantasia'],
       tax_id: [
         'professional id 1',
         'id profissional 1',
@@ -690,15 +690,11 @@ function rowValue(table: CsvTable, map: Record<FieldId, string | null>, field: F
   return (line[idx] ?? '').trim();
 }
 
-export function deriveStableKey(entity: EntityId, fields: Record<string, string>): string | null {
+export function deriveStableKey(_entity: EntityId, fields: Record<string, string>): string | null {
   const id = fields.id?.trim();
   if (id) return id;
   const code = fields.code?.trim();
   if (code) return code;
-  if (entity === 'products') {
-    const sku = (fields.sku || fields.code)?.trim();
-    if (sku) return sku;
-  }
   const name = fields.name?.trim();
   if (name) return name;
   return null;

@@ -28,12 +28,13 @@ export function MovePage() {
   const itemId: string | undefined = Form.useWatch('item_id', form);
   const [term, setTerm] = useState('');
   const itemRef = useRef<ComponentRef<typeof Select>>(null);
-  useEffect(() => itemRef.current?.focus(), []);
   const q = useDebounced(term.trim());
   const [picked, setPicked] = useState<StockRow | null>(null);
   const [last, setLast] = useState<string | null>(null);
   const items = useQuery<StockRow>('stock_list', { q: q || undefined, limit: 20 });
   const locations = useQuery<Loc>('locations_list');
+  // The form mounts only after locations load, so focus then.
+  useEffect(() => { if (!locations.loading) itemRef.current?.focus(); }, [locations.loading]);
   const recent = useQuery<Record<string, unknown>>('movements_recent', { limit: 12 });
   const presetItem = useQuery<{ id: string; sku: string; name: string; uom: string }>('item_detail', { item_id: preset }, { enabled: Boolean(preset) });
   const { run, busy } = useRun();
