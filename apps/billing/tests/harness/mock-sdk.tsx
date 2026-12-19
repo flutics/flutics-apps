@@ -34,6 +34,10 @@ function table<T>(rows: T[]): Result<T> {
 }
 
 const QUERY_MAP: Record<string, unknown> = { ...SAMPLE };
+const STATE = new URLSearchParams(window.location.search).get('state');
+const MOCK_ERROR = Object.assign(new Error('Falha de rede ao consultar o servidor.'), { name: 'FluticsError', code: 'network' });
+// Settings-like reads keep data in the empty state so screens render their empty views, not a broken shell.
+const KEEP_WHEN_EMPTY = new Set(['invoice_detail', 'client_detail', 'get_settings']);
 
 function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
   const all = (QUERY_MAP[id] as unknown[]) ?? [];
@@ -54,12 +58,12 @@ function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
 export function useQuery<T>(id: string, args?: Record<string, unknown>, opts?: { enabled?: boolean }) {
   const enabled = opts?.enabled ?? true;
   const [rows, setRows] = useState<T[]>([]);
-  const [loading, setLoading] = useState(enabled);
+  const [loading, setLoading] = useState(enabled && STATE !== 'error');
   useEffect(() => {
     if (!enabled) return;
     setLoading(true);
     const t = setTimeout(() => {
-      setRows(queryRows(id, args) as T[]);
+      setRows((STATE === 'empty' && !KEEP_WHEN_EMPTY.has(id) ? [] : queryRows(id, args)) as T[]);
       setLoading(false);
     }, 80);
     return () => clearTimeout(t);
@@ -67,7 +71,7 @@ export function useQuery<T>(id: string, args?: Record<string, unknown>, opts?: {
   return {
     rows,
     loading,
-    error: null,
+    error: enabled && STATE === 'error' ? MOCK_ERROR : null,
     refetch: async () => table(queryRows(id, args) as T[]),
     data: null,
   };

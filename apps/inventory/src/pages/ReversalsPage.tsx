@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, Modal, Table } from 'antd';
 import { RollbackOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
-import { PageHeader, PageSkeleton, Panel, Pill, Sku, tabular } from '../components/ui';
+import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { useRefetchOnChange, useRun } from '../hooks/useRun';
 import { MOVEMENT_KIND, formatQty } from '../utils/labels';
 
@@ -22,7 +22,8 @@ export function ReversalsPage() {
   const { run, busy } = useRun();
   const [target, setTarget] = useState<Movement | null>(null);
 
-  if (list.loading && !list.data) return <PageSkeleton />;
+  const fallback = queryFallback(list, 'Estornos');
+  if (fallback) return fallback;
   const rows: Movement[] = list.rows.map((r) => ({ ...(r as Movement), qty: Number(r.qty) }));
 
   const reverse = async () => {
@@ -41,6 +42,7 @@ export function ReversalsPage() {
           dataSource={rows}
           rowKey="id"
           scroll={{ x: 680 }}
+          locale={{ emptyText: <EmptyState title="Nenhum estorno" description="Estornos de movimentações aparecem aqui." /> }}
           columns={[
             { title: 'Tipo', dataIndex: 'kind', render: (k: MovementKind) => <Pill tone={MOVEMENT_KIND[k]?.tone ?? 'neutral'}>{MOVEMENT_KIND[k]?.label ?? k}</Pill> },
             { title: 'Item', key: 'n', render: (_: unknown, r) => <><div>{r.item}</div><Sku>{r.sku}</Sku></> },

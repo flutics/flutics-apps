@@ -14,7 +14,7 @@ import {
   WarningOutlined,
 } from '@ant-design/icons';
 import { Link, navigateApp, toast, useQuery } from '@flutics/sdk';
-import { EmptyState, Meter, PageHeader, PageSkeleton, Panel, Pill, RowCard, Sku, StatGrid, StatTile, tabular, toneColors } from '../components/ui';
+import { EmptyState, Meter, PageHeader, Panel, Pill, RowCard, Sku, StatGrid, StatTile, queryFallback, tabular, toneColors } from '../components/ui';
 import { ItemFormModal } from '../components/ItemFormModal';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
@@ -88,7 +88,14 @@ export function StockPage() {
       onOk: () => run('clear_sample_data', {}, { success: 'Dados de exemplo removidos', refetch: [list, kpis, locations] }),
     });
 
-  if (list.loading && !list.data) return <PageSkeleton />;
+  const fallback = queryFallback(list, 'Estoque');
+  if (fallback) return fallback;
+
+  const clearFilters = () => {
+    setFilter('all');
+    setTerm('');
+    setLocationId(undefined);
+  };
 
   const situationTone = (s: string) => SITUATION[s]?.tone ?? 'neutral';
 
@@ -186,7 +193,12 @@ export function StockPage() {
 
         {list.rows.length === 0 ? (
           filtered ? (
-            <EmptyState title="Nenhum item encontrado" description="Ajuste a busca, o filtro ou o local para ver mais itens." icon={<SearchOutlined />} />
+            <EmptyState
+              title="Nenhum item encontrado"
+              description="Ajuste a busca ou os filtros."
+              icon={<SearchOutlined />}
+              action={{ label: 'Limpar filtros', onClick: clearFilters }}
+            />
           ) : (
             <EmptyState
               title="Seu estoque está vazio"

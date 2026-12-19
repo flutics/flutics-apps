@@ -38,6 +38,7 @@ import {
 import { demoCsvBundle } from './demoSeed';
 import {
   EmptyState,
+  ErrorState,
   PageHeader,
   PageSkeleton,
   Panel,
@@ -650,9 +651,7 @@ function ImportAppBody() {
               <PageSkeleton />
             </div>
           ) : history.error ? (
-            <div style={{ padding: 16 }}>
-              <Alert type="error" showIcon message={history.error.message} />
-            </div>
+            <ErrorState title="Não foi possível carregar o histórico" onRetry={() => void history.refetch()} />
           ) : !history.rows.length ? (
             <EmptyState title="Nenhuma importação registrada" description="Após concluir uma importação, o resumo aparece aqui." />
           ) : (

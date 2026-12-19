@@ -104,6 +104,13 @@ export function OrdersPage() {
       filteredRows.map((r) => [r.number, r.trade_name ?? r.legal_name, ORDER_STATUS_LABEL[r.status], RESERVATION_LABEL[r.reservation_state], r.promised_date, Number(r.total_minor) / 100, r.currency]),
     );
 
+  const filtered = Boolean(term || reservation || statusTab !== 'all');
+  const clearFilters = () => {
+    setStatusTab('all');
+    setReservation(undefined);
+    setQ('');
+  };
+
   const fallback = queryFallback(list, 'Pedidos');
   if (fallback) {
     return fallback;
@@ -166,7 +173,11 @@ export function OrdersPage() {
 
       {!filteredRows.length && !list.loading ? (
         <Panel>
-          <EmptyState title="Nenhum pedido neste filtro" description="Ajuste os filtros ou crie um pedido." action={{ label: 'Novo pedido', onClick: () => setCreating(true) }} />
+          {filtered ? (
+            <EmptyState title="Nenhum pedido encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+          ) : (
+            <EmptyState title="Nenhum pedido" description="Confirme um orçamento ou crie um pedido direto." action={{ label: 'Novo pedido', onClick: () => setCreating(true) }} />
+          )}
         </Panel>
       ) : (
         <Table<OrderRow>

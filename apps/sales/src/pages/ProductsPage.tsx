@@ -70,6 +70,13 @@ export function ProductsPage() {
   const list = useQuery<ProductRow>('products_list', { status, category_id: category, q: term || undefined, limit: 200 });
   useRefetchOnChange(list);
 
+  const filtered = Boolean(term || status || category);
+  const clearFilters = () => {
+    setQ('');
+    setStatus(undefined);
+    setCategory(undefined);
+  };
+
   const fallback = queryFallback(list, 'Produtos');
   if (fallback) return fallback;
 
@@ -93,7 +100,11 @@ export function ProductsPage() {
       </Space>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {!list.rows.length && !list.loading ? (
-          <EmptyState title="Nenhum produto" description="Cadastre os produtos que entram em orçamentos e pedidos." action={{ label: 'Novo produto', onClick: () => setCreating(true) }} />
+          filtered ? (
+            <EmptyState title="Nenhum produto encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+          ) : (
+            <EmptyState title="Nenhum produto" description="Cadastre os produtos que entram em orçamentos e pedidos." action={{ label: 'Novo produto', onClick: () => setCreating(true) }} />
+          )
         ) : (
           <Table<ProductRow>
             rowKey="id"

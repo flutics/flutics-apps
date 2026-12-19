@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Input, InputNumber, Select, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, Panel, Sku, tabular } from '../components/ui';
+import { EmptyState, PageHeader, Panel, Sku, queryFallback, tabular } from '../components/ui';
 import { useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { formatQty, relativeTime } from '../utils/labels';
@@ -24,6 +24,13 @@ export function CountSheetPage() {
   // Only items someone typed a count for are sent; a blank cell means "not counted".
   const filled = Object.entries(counted).filter(([, v]) => v != null);
   const changed = filled.filter(([key, v]) => v !== rows.find((r) => r.key === key)?.on_hand).length;
+
+  const locFallback = queryFallback(locations, 'Contagem');
+  if (locFallback) return locFallback;
+  if (location) {
+    const linesFallback = queryFallback(lines, 'Contagem');
+    if (linesFallback) return linesFallback;
+  }
 
   const submit = async () => {
     const res = await run(

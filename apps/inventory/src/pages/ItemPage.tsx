@@ -1,7 +1,7 @@
 import { Button, Popconfirm, Table, Tabs, Tooltip, theme } from 'antd';
 import { RollbackOutlined, StarFilled, StarOutlined, SwapOutlined } from '@ant-design/icons';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
-import { EmptyState, Meter, PageHeader, PageSkeleton, Panel, Pill, Sku, StatGrid, StatTile, tabular } from '../components/ui';
+import { EmptyState, Meter, PageHeader, Panel, Pill, Sku, StatGrid, StatTile, queryFallback, tabular } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { saveField, useRun } from '../hooks/useRun';
 import { InlineField } from '../flutics-ui';
@@ -21,7 +21,8 @@ export function ItemPage({ itemId }: { itemId: string }) {
   const { run, busy } = useRun();
   const row = detail.rows[0];
 
-  if (!row && detail.loading) return <PageSkeleton />;
+  const fallback = queryFallback(detail, 'Item');
+  if (fallback) return fallback;
   if (!row)
     return (
       <Panel>

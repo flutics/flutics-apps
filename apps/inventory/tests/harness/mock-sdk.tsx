@@ -35,8 +35,12 @@ function table<T>(rows: T[]): Result<T> {
 
 const QUERY_MAP: Record<string, unknown> = { ...SAMPLE, stock_kpis: [SAMPLE.stock_kpis] };
 
+const STATE = new URLSearchParams(window.location.search).get('state');
+const MOCK_ERROR = Object.assign(new Error('Falha de rede ao consultar o servidor.'), { name: 'FluticsError', code: 'network' });
+
 export function useQuery<T = unknown>(id: string) {
-  const rows = (QUERY_MAP[id] as T[]) ?? [];
+  if (STATE === 'error') return { data: null, rows: [] as T[], loading: false, error: MOCK_ERROR, refetch: async () => null };
+  const rows = (STATE === 'empty' ? [] : (QUERY_MAP[id] as T[]) ?? []) as T[];
   return { data: table(rows), rows, loading: false, error: null, refetch: async () => table(rows) };
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Select, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
-import { PageHeader, PageSkeleton, Panel, Pill, Sku, tabular } from '../components/ui';
+import { PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { useRefetchOnChange, useRun } from '../hooks/useRun';
 import { formatQty } from '../utils/labels';
 
@@ -26,7 +26,8 @@ export function ReceivingPage() {
   const over = target && qty ? Math.max(0, target.received + qty - target.ordered) : 0;
   const blocked = target && qty ? target.received + qty > max(target) + 1e-9 : false;
 
-  if (lines.loading && !lines.data) return <PageSkeleton />;
+  const fallback = queryFallback(lines, 'Recebimento');
+  if (fallback) return fallback;
 
   const openLine = (l: Line) => {
     setQty(remaining(l) || null);

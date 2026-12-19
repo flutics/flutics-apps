@@ -61,3 +61,37 @@ test('quote drawer fits mobile viewport', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Novo orçamento' })).toBeVisible();
   await assertNoHorizontalOverflow(page);
 });
+
+test('quotes error state, filter reset and empty CTA', async ({ page }) => {
+  const errors = attachWorkflowHealth(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${base}?state=error&theme=light#/orcamentos`);
+  await page.waitForTimeout(400);
+  await expect(page.getByRole('button', { name: 'Tentar novamente' })).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+
+  await page.goto(`${base}?theme=light#/orcamentos`);
+  await page.waitForTimeout(400);
+  await page.getByPlaceholder('Buscar número ou cliente').fill('zzzzfiltroinexistente');
+  await page.waitForTimeout(200);
+  await expect(page.getByRole('button', { name: 'Limpar filtros' })).toBeVisible();
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByRole('link', { name: /OR-26-/ }).first()).toBeVisible();
+
+  await page.goto(`${base}?state=empty&theme=light#/orcamentos`);
+  await page.waitForTimeout(400);
+  await expect(page.getByText('Nenhum orçamento')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Novo orçamento' }).first()).toBeVisible();
+  await assertPageRendered(page, errors);
+  expect(errors).toEqual([]);
+});
+
+test('accounts filter reset', async ({ page }) => {
+  await load(page, 1440, '#/empresas');
+  // ponytail: harness ignores server-side q on accounts_list; segment filter is client-side.
+  await page.locator('.ant-select').filter({ has: page.getByText('Segmento', { exact: true }) }).click();
+  await page.getByTitle('Atacado').click();
+  await expect(page.getByRole('button', { name: 'Limpar filtros' })).toBeVisible();
+  await page.getByRole('button', { name: 'Limpar filtros' }).click();
+  await expect(page.getByRole('link').first()).toBeVisible();
+});

@@ -35,6 +35,12 @@ export function QuotesPage() {
     return { draft, sent, expired, openValue, currency: all[0]?.currency ?? 'BRL' };
   }, [list.rows]);
 
+  const filtered = Boolean(term || status);
+  const clearFilters = () => {
+    setQ('');
+    setStatus(undefined);
+  };
+
   const fallback = queryFallback(list, 'Orçamentos');
   if (fallback) return fallback;
 
@@ -64,7 +70,11 @@ export function QuotesPage() {
       </Space>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {!rows.length && !list.loading ? (
-          <EmptyState title="Nenhum orçamento" description="Crie um orçamento, adicione itens e envie ao cliente." action={{ label: 'Novo orçamento', onClick: () => setCreating(true) }} />
+          filtered ? (
+            <EmptyState title="Nenhum orçamento encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+          ) : (
+            <EmptyState title="Nenhum orçamento" description="Crie um orçamento, adicione itens e envie ao cliente." action={{ label: 'Novo orçamento', onClick: () => setCreating(true) }} />
+          )
         ) : (
           <Table<QuoteRow>
             rowKey="id"
