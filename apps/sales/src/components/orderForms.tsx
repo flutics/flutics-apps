@@ -11,6 +11,11 @@ const done = (message: string) => {
   toast(message);
   notifyChanged();
 };
+// Only an empty catalog gets the hint; a search that matches nothing keeps antd's default text.
+const emptyList = (loading: boolean, count: number, hint: string) => (!loading && count === 0 ? hint : undefined);
+const NO_PRODUCTS = 'Nenhum produto cadastrado. Cadastre em Produtos.';
+const NO_ACCOUNTS = 'Nenhuma empresa cadastrada. Cadastre em Empresas.';
+const NO_CONTACTS = 'Nenhum contato cadastrado. Cadastre em Contatos.';
 const day = (v: unknown) => (v ? dayjs(String(v)) : null);
 
 type QuoteValues = { account_id: string; contact_id?: string | null; opportunity_id?: string | null; valid_until?: Dayjs | null; payment_term_id?: string | null; notes?: string | null };
@@ -51,10 +56,10 @@ export function QuoteForm({ open, onClose, record, accountId }: { open: boolean;
       }}
     >
       <Form.Item name="account_id" label="Empresa" rules={[{ required: true, message: 'Escolha a empresa' }]}>
-        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
+        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} notFoundContent={emptyList(accounts.loading, accounts.options.length, NO_ACCOUNTS)} />
       </Form.Item>
       <Form.Item name="contact_id" label="Contato">
-        <Select allowClear showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} />
+        <Select allowClear showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} notFoundContent={emptyList(contacts.loading, contacts.options.length, NO_CONTACTS)} />
       </Form.Item>
       <Form.Item name="opportunity_id" label="Oportunidade">
         <Select allowClear showSearch optionFilterProp="label" loading={opps.loading} options={opps.options} />
@@ -98,7 +103,7 @@ export function OrderForm({ open, onClose, record }: { open: boolean; onClose: (
       }}
     >
       <Form.Item name="account_id" label="Cliente" rules={[{ required: true, message: 'Escolha o cliente' }]}>
-        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
+        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} notFoundContent={emptyList(accounts.loading, accounts.options.length, NO_ACCOUNTS)} />
       </Form.Item>
       <Form.Item name="promised_date" label="Entrega prometida">
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
@@ -186,6 +191,7 @@ export function LineForm({
           optionFilterProp="label"
           loading={products.loading}
           options={products.options}
+          notFoundContent={emptyList(products.loading, products.options.length, NO_PRODUCTS)}
           onChange={async (id) => {
             // A quote prices the product for its company (price list, else list price). The price starts empty: if the lookup fails, the server prices a new line with 0 the same way.
             form.setFieldValue('unit_price_minor', kind === 'quote' ? 0 : Number(products.rows.find((p) => p.id === id)?.list_price_minor ?? 0));

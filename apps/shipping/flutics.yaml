@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.3.5
+version: 0.3.6
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -207,6 +207,20 @@ tables:
     indexes: [[entity, position]]
     hooks:
       - "create unique index if not exists stages_entity_key_uq on {schema}.stages (entity, key) where deleted_at is null"
+      - |
+        create or replace function {schema}.shipping_seed_default_stages() returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $stages$
+        begin
+          if not exists (select 1 from {schema}.stages where entity = 'shipments' and deleted_at is null) then
+            insert into {schema}.stages (entity, key, label, color, wip_limit, position, is_done) values
+              ('shipments', 'separar', 'A separar', '#8B95A5', null, 0, false), ('shipments', 'embalar', 'Embalando', '#4C8DF6', 6, 1, false),
+              ('shipments', 'coleta', 'Aguardando coleta', '#F4B740', null, 2, false), ('shipments', 'transito', 'Em trânsito', '#22A6C9', null, 3, false),
+              ('shipments', 'ocorrencia', 'Com ocorrência', '#E5484D', null, 4, false), ('shipments', 'entregue', 'Entregue', '#2FBF71', null, 5, true)
+            on conflict (entity, key) where deleted_at is null do nothing;
+          end if;
+          return true;
+        end; $stages$;
+      - "select {schema}.shipping_seed_default_stages()"
     rls:
       select: "has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
       insert: "has_group('ops-admin') or has_group('shipping-manager')"

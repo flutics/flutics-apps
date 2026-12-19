@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Button, Col, Form, Input, InputNumber, Row, Select, theme } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, ControlOutlined, NumberOutlined, SwapOutlined } from '@ant-design/icons';
 import { Link, useAppRoute, useQuery } from '@flutics/sdk';
+import { FirstLocation } from '../components/FirstLocation';
 import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular, toneColors } from '../components/ui';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
@@ -65,6 +66,14 @@ export function MovePage() {
 
   const fallback = queryFallback(locations, 'Movimentar');
   if (fallback) return fallback;
+  if (!locations.rows.length) {
+    return (
+      <>
+        <PageHeader title="Movimentar" subtitle="Entradas, saídas, transferências e contagens entram no histórico do item." />
+        <FirstLocation locations={locations} />
+      </>
+    );
+  }
 
   const onFinish = async (v: Record<string, unknown>) => {
     const res = await run(

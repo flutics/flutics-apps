@@ -372,7 +372,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
             <InputNumber style={{ width: '100%' }} suffix={receiving?.uom ? String(receiving.uom) : undefined} />
           </Form.Item>
           <Form.Item name="location_id" label="Local de destino" rules={[{ required: true, message: 'Escolha o local' }]}>
-            <Select options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />
+            <Select options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} notFoundContent="Nenhum local cadastrado. Crie o primeiro em Movimentar." />
           </Form.Item>
         </Form>
       </Modal>
