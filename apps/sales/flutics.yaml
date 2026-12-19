@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.17
+version: 0.11.18
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -5537,6 +5537,7 @@ exports:
   - name: account_merges_v1
     description: Empresas arquivadas por mesclagem e a empresa que ficou; apps consumidores seguem o apontamento.
     visibility: protected
+    share_with: [app:inbox, app:billing]
     sql: |
       select from_id as id, into_id as merged_into from merges where kind = 'account' and deleted_at is null
     columns:
@@ -5546,6 +5547,7 @@ exports:
   - name: contact_merges_v1
     description: Contatos arquivados por mesclagem e o contato que ficou; apps consumidores seguem o apontamento.
     visibility: protected
+    share_with: [app:inbox]
     sql: |
       select from_id as id, into_id as merged_into from merges where kind = 'contact' and deleted_at is null
     columns:
@@ -5555,6 +5557,7 @@ exports:
   - name: accounts_v1
     description: Contas comerciais exportáveis para apps consumidores.
     visibility: protected
+    share_with: [app:inbox, app:billing]
     sql: |
       select id, kind, legal_name, trade_name, tax_id_type, tax_id, country, currency, segment, status, owner, updated_at
       from accounts where deleted_at is null
@@ -5636,6 +5639,7 @@ exports:
   - name: order_lines_v2
     description: Linhas de pedidos de venda com o código do produto.
     visibility: protected
+    share_with: [app:billing]
     sql: |
       select l.id, l.order_id, o.number as order_number, l.line_no, l.product_id, p.code as product_code, l.qty, l.uom,
              l.unit_price_minor, l.line_total_minor, l.promised_date, l.delivered_qty, l.cancelled, l.updated_at
@@ -5739,6 +5743,7 @@ exports:
   - name: contacts_v1
     description: Contatos comerciais.
     visibility: protected
+    share_with: [app:inbox]
     sql: |
       select id, full_name, email, phone, job_title, instagram_handle, whatsapp, owner, updated_at
       from contacts where deleted_at is null
@@ -5756,6 +5761,7 @@ exports:
   - name: opportunities_v1
     description: Oportunidades do pipeline.
     visibility: protected
+    share_with: [app:inbox]
     sql: |
       select id, title, account_id, contact_id, stage, value_minor, currency, expected_close, probability, source, owner, stage_changed_at, updated_at
       from opportunities where deleted_at is null
@@ -5890,6 +5896,7 @@ exports:
   - name: create_contact_v1
     kind: action
     visibility: protected
+    share_with: [app:inbox]
 
   - name: upsert_account_v1
     kind: action
@@ -5942,6 +5949,7 @@ exports:
   - name: create_opportunity_v1
     kind: action
     visibility: protected
+    share_with: [app:inbox]
 
   - name: mark_shipped_v1
     kind: action
