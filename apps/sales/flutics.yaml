@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.12
+version: 0.11.13
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -5772,6 +5772,7 @@ exports:
     description: Leads para o funil do Centro de comando com chave estável de pessoa (sem PII).
     visibility: protected
     share_with: [app:command-center]
+    # Inlined sales_phone_key (last 10 digits, null under 10): hooks run after export views on a fresh install, so a view cannot call it.
     sql: |
       select l.id, l.status, l.est_value_minor,
         coalesce(
@@ -5791,13 +5792,13 @@ exports:
       left join (
         select distinct on (phone_key) id, phone_key
         from (
-          select id, created_at, sales_phone_key(phone) as phone_key from contacts where deleted_at is null
+          select id, created_at, substring(regexp_replace(coalesce(phone, ''), '\D', '', 'g') from '(\d{10})$') as phone_key from contacts where deleted_at is null
           union all
-          select id, created_at, sales_phone_key(whatsapp) from contacts where deleted_at is null
+          select id, created_at, substring(regexp_replace(coalesce(whatsapp, ''), '\D', '', 'g') from '(\d{10})$') from contacts where deleted_at is null
         ) cphones
         where phone_key is not null
         order by phone_key, created_at, id
-      ) cpm on sales_phone_key(l.phone) = cpm.phone_key
+      ) cpm on substring(regexp_replace(coalesce(l.phone, ''), '\D', '', 'g') from '(\d{10})$') = cpm.phone_key
       left join (
         select distinct on (lower(trim(email))) id as earliest_id, lower(trim(email)) as email_norm
         from leads
@@ -5805,11 +5806,11 @@ exports:
         order by lower(trim(email)), created_at, id
       ) lem on nullif(lower(trim(l.email)), '') is not null and lower(trim(l.email)) = lem.email_norm
       left join (
-        select distinct on (sales_phone_key(phone)) id as earliest_id, sales_phone_key(phone) as phone_key
+        select distinct on (substring(regexp_replace(coalesce(phone, ''), '\D', '', 'g') from '(\d{10})$')) id as earliest_id, substring(regexp_replace(coalesce(phone, ''), '\D', '', 'g') from '(\d{10})$') as phone_key
         from leads
-        where deleted_at is null and sales_phone_key(phone) is not null
-        order by sales_phone_key(phone), created_at, id
-      ) lpm on sales_phone_key(l.phone) = lpm.phone_key
+        where deleted_at is null and substring(regexp_replace(coalesce(phone, ''), '\D', '', 'g') from '(\d{10})$') is not null
+        order by substring(regexp_replace(coalesce(phone, ''), '\D', '', 'g') from '(\d{10})$'), created_at, id
+      ) lpm on substring(regexp_replace(coalesce(l.phone, ''), '\D', '', 'g') from '(\d{10})$') = lpm.phone_key
       where l.deleted_at is null
     columns:
       id: uuid

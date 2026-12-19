@@ -1,7 +1,7 @@
 manifest: 1
 name: Jurídico
 slug: legal
-version: 0.1.6
+version: 0.1.7
 description: Contratos, vencimentos, processos e obrigações legais.
 category: Legal
 color: "#8A2B43"
@@ -16,7 +16,7 @@ tables:
       currency: { type: text, default: BRL, max_length: 3 }
       locale: { type: text, default: "pt-BR", max_length: 16 }
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
-      demo_mode: { type: boolean, default: true }
+      demo_mode: { type: boolean, default: false }
     hooks:
       - |
         create or replace function {schema}.legal_seed_demo() returns boolean
@@ -232,8 +232,6 @@ tables:
       insert: "has_group('legal') or has_group('ops-admin')"
       update: "has_group('legal') or has_group('ops-admin')"
       delete: "has_group('legal-manager') or has_group('ops-admin')"
-    hooks:
-      - "select {schema}.legal_seed_if_empty()"
 
 queries:
   - id: can_seed
