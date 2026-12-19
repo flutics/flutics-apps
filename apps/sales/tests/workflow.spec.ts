@@ -55,6 +55,22 @@ test('quotes drawer validation, detail actions and billing handoff', async ({ pa
   expect(errors).toEqual([]);
 });
 
+test('quote duplicate creates draft via save actions', async ({ page }) => {
+  const errors = await load(page, 1440, `#/orcamentos/${QUOTE_ID}`);
+  await page.evaluate(() => {
+    (window as unknown as { __actions?: unknown[] }).__actions = [];
+  });
+  await page.getByRole('button', { name: 'Duplicar' }).click();
+  await page.waitForTimeout(300);
+  const actions = await page.evaluate(() => (window as unknown as { __actions?: { id?: string; args?: Record<string, unknown> }[] }).__actions ?? []);
+  expect(actions.some((a) => a.id === 'save_quote' && a.args?.account_id)).toBe(true);
+  const newId = actions.find((a) => a.id === 'save_quote')?.args?.id as string;
+  expect(actions.filter((a) => a.id === 'save_quote_line').length).toBe(1);
+  expect(actions.find((a) => a.id === 'save_quote_line')?.args?.quote_id).toBe(newId);
+  await expect(page).toHaveURL(new RegExp(`#/orcamentos/${newId}`));
+  expect(errors).toEqual([]);
+});
+
 test('quote drawer fits mobile viewport', async ({ page }) => {
   await load(page, 390, '#/orcamentos');
   await page.getByRole('button', { name: 'Novo orçamento' }).click();

@@ -76,6 +76,7 @@ export const SAMPLE = {
       client_name: 'Hotel Serra Azul',
       sales_order_id: ORDER_ID,
       sales_order_number: 'PV-26-0142',
+      overdue_minor: 0,
     },
     {
       id: 'a1000000-0000-4000-8000-000000000202',
@@ -88,6 +89,7 @@ export const SAMPLE = {
       client_name: 'Hotel Serra Azul',
       sales_order_id: 'a1000000-0000-4000-8000-000000000088',
       sales_order_number: 'PV-26-0088',
+      overdue_minor: 2890000,
     },
   ],
   invoice_detail: [

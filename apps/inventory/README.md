@@ -1,6 +1,6 @@
 # Estoque (inventory)
 
-App Flutics de estoque, compras e fornecedores (`toolchain: 2026.10`). **Estoque** e minutas exportam CSV com BOM UTF-8, `;` e números em formato pt-BR para o Excel.
+App Flutics de estoque, compras e fornecedores (`toolchain: 2026.10`). **Estoque** e minutas exportam CSV com BOM UTF-8, `;` e números em formato pt-BR para o Excel; itens abaixo do mínimo têm **Repor estoque**, que abre **Movimentar** com entrada pré-selecionada.
 
 ## Pós-instalação do Sales
 

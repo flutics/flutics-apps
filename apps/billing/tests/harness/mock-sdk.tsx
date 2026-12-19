@@ -119,8 +119,9 @@ export function Link({
 }
 export const getShellOrigin = () => '';
 export const shellHref = (path = '/') => `#${path}`;
-export async function query<T = unknown>(_id: string, _args?: Record<string, unknown>) {
-  return { columns: [], rows: [] as T[], row_count: 0, ms: 1 };
+export async function query<T = unknown>(id: string, args?: Record<string, unknown>) {
+  const rows = (STATE === 'empty' && !KEEP_WHEN_EMPTY.has(id) ? [] : queryRows(id, args)) as T[];
+  return table(rows);
 }
 export async function action(_id?: string, _args?: Record<string, unknown>) {
   return { columns: [], rows: [], row_count: 0, ms: 1 };

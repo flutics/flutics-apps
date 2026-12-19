@@ -75,6 +75,28 @@ test('error state retry on list routes', async ({ page }) => {
   }
 });
 
+test('invoices overdue filter and duplicate drawer', async ({ page }) => {
+  const errors = await load(page, 390, '#/faturas');
+  await expect(page.getByRole('row', { name: /NF-26-0001/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /NF-26-0002/ })).toBeVisible();
+  await page.getByText('Vencidas · 1').click();
+  await expect(page.getByRole('row', { name: /NF-26-0002/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /NF-26-0001/ })).toHaveCount(0);
+  await page.getByText('Todas', { exact: true }).click();
+  await expect(page.getByRole('row', { name: /NF-26-0001/ })).toBeVisible();
+
+  await page.goto(`${base}?theme=light#/faturas/${INVOICE_ID}`);
+  await page.reload();
+  await page.waitForTimeout(400);
+  await page.getByRole('button', { name: 'Duplicar' }).click();
+  const drawer = page.getByRole('dialog', { name: 'Nova fatura' });
+  await expect(drawer).toBeVisible();
+  await expect(drawer).toContainText('Hotel Serra Azul', { timeout: 15_000 });
+  await expect(drawer.getByRole('textbox', { name: 'Descrição' }).first()).toHaveValue('Pendente Aurora Ø40');
+  await drawer.getByRole('button', { name: 'Cancelar' }).click();
+  expect(errors).toEqual([]);
+});
+
 test('empty workspace CTA on invoices', async ({ page }) => {
   await load(page, 1440, '#/faturas');
   await page.goto(`${base}?state=empty&theme=light#/faturas`);

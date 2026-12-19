@@ -8,6 +8,7 @@ import {
   DownloadOutlined,
   EllipsisOutlined,
   FileTextOutlined,
+  ArrowDownOutlined,
   PlusOutlined,
   SearchOutlined,
   StopOutlined,
@@ -19,6 +20,7 @@ import { ItemFormModal } from '../components/ItemFormModal';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { exportCsv } from '../utils/exportCsv';
+import { stockReceiptMoveSearch } from '../utils/stockReceiptNav';
 import { ITEM_KIND, SITUATION, formatQty } from '../utils/labels';
 
 type KpiRow = { active_items: number; below_min: number; stockouts: number; alerts_open: number; drafts_open: number };
@@ -97,6 +99,10 @@ export function StockPage() {
   };
 
   const situationTone = (s: string) => SITUATION[s]?.tone ?? 'neutral';
+  const restock = (itemId: string, e: { stopPropagation: () => void }) => {
+    e.stopPropagation();
+    navigateApp('/movimentar', stockReceiptMoveSearch(itemId));
+  };
 
   const availableCell = (r: StockRow, width: number | string) => {
     const tone = situationTone(r.situation);
@@ -227,6 +233,11 @@ export function StockPage() {
                   </span>
                   {Number(r.incoming_qty) > 0 && <span>+{formatQty(r.incoming_qty)} a receber</span>}
                 </div>
+                {r.situation !== 'ok' && (
+                  <Button size="small" type="primary" ghost icon={<ArrowDownOutlined />} style={{ marginTop: 10 }} onClick={(e) => restock(r.id, e)}>
+                    Repor estoque
+                  </Button>
+                )}
               </RowCard>
             ))}
           </div>
@@ -261,6 +272,17 @@ export function StockPage() {
               { title: 'Mínimo', dataIndex: 'min_qty', align: 'right', width: 100, render: (v: number, r) => <span style={{ ...tabular, color: token.colorTextSecondary }}>{formatQty(v, r.uom)}</span> },
               { title: 'A receber', dataIndex: 'incoming_qty', align: 'right', width: 100, render: (v: number) => <span style={{ ...tabular, color: Number(v) ? token.colorText : token.colorTextTertiary }}>{Number(v) ? `+${formatQty(v)}` : '—'}</span> },
               { title: 'Situação', dataIndex: 'situation', width: 170, render: (v: string) => <Pill tone={situationTone(v)}>{SITUATION[v]?.label ?? v}</Pill> },
+              {
+                title: 'Ações',
+                key: 'actions',
+                width: 130,
+                render: (_, r) =>
+                  r.situation === 'ok' ? null : (
+                    <Button size="small" icon={<ArrowDownOutlined />} onClick={(e) => restock(r.id, e)}>
+                      Repor estoque
+                    </Button>
+                  ),
+              },
             ]}
           />
         )}

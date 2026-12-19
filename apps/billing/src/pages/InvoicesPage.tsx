@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, Input, Select } from 'antd';
+import { Button, Input, Segmented, Select } from 'antd';
 import { DownloadOutlined, PlusOutlined, ShoppingOutlined } from '@ant-design/icons';
 import { navigateApp, toast, useQuery } from '@flutics/sdk';
 import { queryFallback, useDebounced, useRefetchOnChange } from '../flutics-ui';
@@ -14,6 +14,7 @@ import { formatDatePt, invoiceStatusMeta, invoiceStatusOptions } from '../utils/
 
 export function InvoicesPage() {
   const [status, setStatus] = useState<string>();
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
   const term = useDebounced(q.trim());
@@ -28,10 +29,16 @@ export function InvoicesPage() {
     return { count: list.rows.length, open: open.length, totalMinor, overdue };
   }, [list.rows]);
 
-  const filtered = Boolean(term || status);
+  const overdueCount = useMemo(() => list.rows.filter((r) => Number(r.overdue_minor) > 0).length, [list.rows]);
+  const displayRows = useMemo(() => {
+    if (!overdueOnly) return list.rows;
+    return list.rows.filter((r) => Number(r.overdue_minor) > 0);
+  }, [list.rows, overdueOnly]);
+  const filtered = Boolean(term || status || overdueOnly);
   const clearFilters = () => {
     setQ('');
     setStatus(undefined);
+    setOverdueOnly(false);
   };
 
   const fallback = queryFallback(list, 'Faturas');
@@ -46,13 +53,13 @@ export function InvoicesPage() {
           <>
             <Button
               icon={<DownloadOutlined />}
-              disabled={!list.rows.length}
+              disabled={!displayRows.length}
               onClick={() => {
                 if (list.rows.length >= 200) toast('A lista tem o limite de 200 linhas. Refine a busca para exportar o restante.');
                 void exportCsv(
                   'faturas.csv',
                   ['Número', 'Cliente', 'Status', 'Emissão', 'Total', 'Vencido', 'Moeda'],
-                  list.rows.map((r) => [
+                  displayRows.map((r) => [
                     r.number,
                     r.client_name,
                     invoiceStatusMeta(r.status).label,
@@ -86,16 +93,25 @@ export function InvoicesPage() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, margin: '16px 0', alignItems: 'center' }}>
         <Input allowClear placeholder="Buscar número, cliente ou pedido" value={q} onChange={(e) => setQ(e.target.value)} style={{ flex: '1 1 200px', minWidth: 0, maxWidth: 360 }} />
         <Select allowClear placeholder="Status: todos" aria-label="Status" style={{ flex: '0 1 180px', minWidth: 140 }} value={status} onChange={setStatus} options={invoiceStatusOptions} />
+        <Segmented
+          style={{ flex: '1 1 auto', minWidth: 0 }}
+          value={overdueOnly ? 'overdue' : 'all'}
+          onChange={(v) => setOverdueOnly(v === 'overdue')}
+          options={[
+            { value: 'all', label: 'Todas' },
+            { value: 'overdue', label: `Vencidas · ${overdueCount}` },
+          ]}
+        />
       </div>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
-        {!list.rows.length && !list.loading ? (
+        {!displayRows.length && !list.loading ? (
           filtered ? (
             <EmptyState title="Nenhuma fatura encontrada" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
           ) : (
             <EmptyState title="Nenhuma fatura" description="Emita uma fatura avulsa ou a partir de um pedido de Vendas." action={{ label: 'Nova fatura', onClick: () => setCreating(true) }} />
           )
         ) : (
-          <InvoiceTable rows={list.rows} loading={list.loading} />
+          <InvoiceTable rows={displayRows} loading={list.loading} />
         )}
       </Panel>
       <InvoiceForm open={creating} onClose={() => setCreating(false)} />

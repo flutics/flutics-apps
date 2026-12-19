@@ -154,7 +154,10 @@ export async function query<T = unknown>(id: string, args?: Record<string, unkno
   return table(queryRows(id, args) as T[]);
 }
 
-export async function action() {
+export async function action(id?: string, args?: Record<string, unknown>) {
+  const log = (window as unknown as { __actions?: { id?: string; args?: Record<string, unknown> }[] }).__actions ?? [];
+  log.push({ id, args });
+  (window as unknown as { __actions: typeof log }).__actions = log;
   return table([]);
 }
 

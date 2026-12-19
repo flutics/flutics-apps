@@ -70,6 +70,7 @@ export const SAMPLE = {
   supplier_receipts: [{ id: 'm9', number: 'MV-2511-00007', qty: 48, created_at: ago(60 * 24 * 12), sku: 'DV-LIS', draft_number: 'MC-26-0019' }],
   item_detail: [
     { id: 'i1', sku: 'DV-LIS', name: 'Difusor vidro opalino Lis', kind: 'component', uom: 'un', category: 'Difusores', min_qty: 40, reorder_qty: 60, std_cost_minor: 4850, active: true, preferred_supplier: 'Vidraria Horizonte' },
+    { id: 'i2', sku: 'LG-CUSN10', name: 'Lingote bronze CuSn10', kind: 'raw_material', uom: 'kg', category: 'Metais', min_qty: 500, reorder_qty: 200, std_cost_minor: 12000, active: true, preferred_supplier: 'Fundição Vale do Bronze' },
   ],
   item_balances: [
     { id: 'b1', location_name: 'Matriz — expedição', lot_key: '', on_hand: 22, reserved: 22, available: 0, last_movement_at: ago(42) },

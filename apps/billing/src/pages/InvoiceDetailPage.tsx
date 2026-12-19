@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Alert, Button, Dropdown, Modal, Table, Typography } from 'antd';
 import type { MenuProps } from 'antd';
-import { DollarOutlined, MailOutlined, MoreOutlined, PrinterOutlined } from '@ant-design/icons';
+import { CopyOutlined, DollarOutlined, MailOutlined, MoreOutlined, PrinterOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { DownloadPdf, Link, action, navigateApp, useQuery } from '@flutics/sdk';
 import { InlineField, notifyChanged, openApp, openRecordTab, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
 import { EmailLog, type EmailRow } from '../components/EmailLog';
-import { PaymentForm } from '../components/forms';
+import { InvoiceForm, PaymentForm } from '../components/forms';
 import { InstallmentStatusChip, InvoiceStatusChip } from '../components/InvoiceStatusChip';
 import { PaymentsTable, type PayRow } from '../components/PaymentsTable';
 import { EmptyState, Field, PageHeader, Panel, StatGrid, tabular } from '../components/ui';
@@ -13,6 +14,7 @@ import { formatMinor } from '../utils/formatMoney';
 import { invoiceEmailSummary } from '../utils/invoiceEmail';
 import { formatDatePt } from '../utils/labels';
 import { buildPixPayload } from '../utils/pix';
+import { invoiceLinesToFormItems } from '../utils/invoiceDuplicateForm';
 import { saveCarneHtml, saveInstallmentHtml, saveInvoiceHtml, type DocCompany, type DocInstallment, type DocLine, type InvoiceDoc } from '../utils/invoiceDocument';
 
 type Inv = {
@@ -52,6 +54,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const emails = useQuery<EmailRow>('invoice_emails_list', { invoice_id: invoiceId });
   useRefetchOnChange(detail, lines, installments, payments, settings, emails);
   const [paying, setPaying] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
   const [modal, modalCtx] = Modal.useModal();
   const { run, runTask, busy } = useRun();
   const inv = detail.rows[0];
@@ -179,6 +182,9 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           <>
             <Button data-testid="print-btn" icon={<PrinterOutlined />} onClick={() => window.print()}>
               Imprimir / PDF
+            </Button>
+            <Button icon={<CopyOutlined />} onClick={() => setDuplicating(true)} disabled={!lines.rows.length}>
+              Duplicar
             </Button>
             <Dropdown
               menu={{
@@ -332,6 +338,16 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
         </div>
       </div>
       <PaymentForm open={paying} onClose={() => setPaying(false)} invoiceId={inv.id} currency={inv.currency} balance={balance} suggested={suggested} />
+      <InvoiceForm
+        open={duplicating}
+        onClose={() => setDuplicating(false)}
+        initial={{
+          client_id: inv.client_id,
+          items: invoiceLinesToFormItems(lines.rows),
+          count: 1,
+          first_due: dayjs().add(30, 'day'),
+        }}
+      />
     </>
   );
 }

@@ -15,6 +15,7 @@ let route = initialRoute();
 
 export function navigateApp(appPath = '/', search = '', replace = false) {
   route = { path: appPath, search };
+  (window as unknown as { __route?: typeof route }).__route = route;
   if (!replace) window.history.pushState({}, '', `#${appPath}`);
   listeners.forEach((l) => l());
 }
@@ -38,9 +39,12 @@ const QUERY_MAP: Record<string, unknown> = { ...SAMPLE, stock_kpis: [SAMPLE.stoc
 const STATE = new URLSearchParams(window.location.search).get('state');
 const MOCK_ERROR = Object.assign(new Error('Falha de rede ao consultar o servidor.'), { name: 'FluticsError', code: 'network' });
 
-export function useQuery<T = unknown>(id: string) {
+export function useQuery<T = unknown>(id: string, args?: Record<string, unknown>) {
   if (STATE === 'error') return { data: null, rows: [] as T[], loading: false, error: MOCK_ERROR, refetch: async () => null };
-  const rows = (STATE === 'empty' ? [] : (QUERY_MAP[id] as T[]) ?? []) as T[];
+  let rows = (STATE === 'empty' ? [] : (QUERY_MAP[id] as T[]) ?? []) as T[];
+  if (id === 'item_detail' && args?.item_id) {
+    rows = rows.filter((r) => (r as { id: string }).id === args.item_id);
+  }
   return { data: table(rows), rows, loading: false, error: null, refetch: async () => table(rows) };
 }
 
