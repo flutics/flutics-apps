@@ -50,6 +50,16 @@ test('stock search, movement validation and nav targets', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('stock CSV export has BOM and header', async ({ page }) => {
+  const errors = await load(page, '#/');
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __csv?: string }).__csv)).toBeTruthy();
+  const body = (await page.evaluate(() => (window as unknown as { __csv?: string }).__csv)) as string;
+  expect(body.charCodeAt(0)).toBe(0xfeff);
+  expect(body).toContain('SKU;Nome');
+  expect(errors).toEqual([]);
+});
+
 test('error state retry on key list routes', async ({ page }) => {
   const routes = ['#/', '#/alertas', '#/minutas', '#/fornecedores'] as const;
   for (const hash of routes) {

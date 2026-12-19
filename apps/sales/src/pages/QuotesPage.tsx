@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, theme } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
-import { Link, useQuery } from '@flutics/sdk';
+import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
+import { Link, toast, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../flutics-ui';
 import { QuoteForm } from '../components/orderForms';
 import { MetricStrip } from '../components/MetricStrip';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback, tabular } from '../components/ui';
 import { daysExpired } from '../domain/quoteExpiry';
+import { fromMinor } from '../flutics-ui';
+import { exportCsv } from '../utils/exportCsv';
 import { formatMinor } from '../utils/formatMoney';
 import { QUOTE_STATUS_LABEL, QUOTE_STATUS_TONE, formatDatePt, options } from '../utils/labels';
 
@@ -50,9 +52,25 @@ export function QuotesPage() {
         title="Orçamentos"
         subtitle="Propostas enviadas ao cliente, validade e conversão em pedido."
         extra={
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-            Novo orçamento
-          </Button>
+          <>
+            <Button
+              icon={<DownloadOutlined />}
+              disabled={!rows.length}
+              onClick={() => {
+                if (list.rows.length >= 200) toast('A lista tem o limite de 200 linhas. Refine a busca para exportar o restante.');
+                void exportCsv(
+                  'orcamentos.csv',
+                  ['Número', 'Cliente', 'Status', 'Validade', 'Total', 'Moeda'],
+                  rows.map((r) => [r.number, r.account_name, QUOTE_STATUS_LABEL[shownStatus(r)] ?? r.status, formatDatePt(r.valid_until), fromMinor(r.total_minor, r.currency), r.currency]),
+                );
+              }}
+            >
+              Exportar CSV
+            </Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+              Novo orçamento
+            </Button>
+          </>
         }
       />
       <MetricStrip

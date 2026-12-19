@@ -39,7 +39,7 @@ export function Sidebar() {
   const current = activeKey(route.path);
 
   return (
-    <aside style={{ width: 240, flexShrink: 0, background: token.colorBgContainer, borderRight: `1px solid ${token.colorBorderSecondary}` }}>
+    <aside className="no-print" style={{ width: 240, flexShrink: 0, background: token.colorBgContainer, borderRight: `1px solid ${token.colorBorderSecondary}` }}>
       <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '18px 18px 14px' }}>
           <Brand />

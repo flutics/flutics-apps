@@ -6,6 +6,7 @@ export function HeaderBar({ onSearchOpen, onNewOrder, mobile }: { onSearchOpen: 
   const { token } = theme.useToken();
   return (
     <header
+      className="no-print"
       style={{
         position: 'sticky',
         top: 0,

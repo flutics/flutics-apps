@@ -39,6 +39,7 @@ export function MobileTabBar() {
   return (
     <>
       <nav
+        className="no-print"
         aria-label="Navegação"
         style={{
           position: 'fixed',

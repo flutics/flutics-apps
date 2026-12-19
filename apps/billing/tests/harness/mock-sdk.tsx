@@ -92,17 +92,20 @@ export function useUser() {
 export function Link({
   to = '/',
   children,
+  className,
   style,
   onClick,
 }: {
   to?: string;
   children: ReactNode;
+  className?: string;
   style?: CSSProperties;
   onClick?: (e: MouseEvent) => void;
 }) {
   return (
     <a
       href={`#${to}`}
+      className={className}
       style={style}
       onClick={(e) => {
         e.preventDefault();
@@ -123,7 +126,7 @@ export async function action(_id?: string, _args?: Record<string, unknown>) {
   return { columns: [], rows: [], row_count: 0, ms: 1 };
 }
 
-export const files = { save: async () => {}, open: async () => {} };
+export const files = { save: async (d: unknown) => { (window as unknown as { __csv?: string }).__csv = typeof d === 'string' ? d : new TextDecoder().decode(d as Uint8Array); }, open: async () => {} };
 export const saveFile = files.save;
 export const openFile = files.open;
 export function ready() {

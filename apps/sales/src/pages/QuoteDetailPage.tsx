@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, DatePicker, Form, Input, Modal, Popconfirm, Select, Typography } from 'antd';
-import { CheckOutlined, DownloadOutlined, EditOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownloadOutlined, EditOutlined, PrinterOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
 import { Link, action, navigateApp, query, toast, useQuery } from '@flutics/sdk';
 import dayjs from 'dayjs';
 import { useRefetchOnChange, useRun } from '../flutics-ui';
@@ -68,6 +68,9 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
         }
         extra={
           <>
+            <Button data-testid="print-btn" icon={<PrinterOutlined />} onClick={() => window.print()}>
+              Imprimir / PDF
+            </Button>
             <Button
               icon={<DownloadOutlined />}
               disabled={!lines.rows.length}
@@ -153,6 +156,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
       <div style={{ display: 'grid', gap: 16, width: '100%', minWidth: 0, maxWidth: '100%' }}>
         {expired && (
           <Alert
+            className="no-print"
             type="warning"
             showIcon
             style={{ maxWidth: '100%' }}
@@ -162,6 +166,7 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
         )}
         {status === 'declined' && !lost && !dismissed && (
           <Alert
+            className="no-print"
             type="warning"
             showIcon
             style={{ maxWidth: '100%' }}
@@ -186,12 +191,12 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
             }
           />
         )}
-        {status === 'declined' && lost && <Alert type="success" showIcon message="Negócio marcado como perdido" />}
+        {status === 'declined' && lost && <Alert className="no-print" type="success" showIcon message="Negócio marcado como perdido" />}
         {status === 'revised' && !!row.revised_by_id && (
-          <Alert type="info" showIcon message={<>Este orçamento foi revisado. A versão vigente é <Link to={`/orcamentos/${row.revised_by_id}`}>{String(row.revised_by_number)}</Link>.</>} />
+          <Alert className="no-print" type="info" showIcon message={<>Este orçamento foi revisado. A versão vigente é <Link to={`/orcamentos/${row.revised_by_id}`}>{String(row.revised_by_number)}</Link>.</>} />
         )}
         {!!row.revises_id && (
-          <Alert type="info" showIcon message={<>Revisão do orçamento <Link to={`/orcamentos/${row.revises_id}`}>{String(row.revises_number)}</Link>.</>} />
+          <Alert className="no-print" type="info" showIcon message={<>Revisão do orçamento <Link to={`/orcamentos/${row.revises_id}`}>{String(row.revises_number)}</Link>.</>} />
         )}
         <Panel>
           <StatGrid min={150}>
@@ -206,6 +211,12 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
           )}
         </Panel>
         <LinesTable kind="quote" parentId={quoteId} lines={lines.rows} loading={lines.loading} currency={currency} editable={status === 'draft'} />
+        <section className="print-only" style={{ marginTop: 16, textAlign: 'right', fontSize: 14 }}>
+          <div>Subtotal {formatMinor(Number(row.subtotal_minor ?? row.total_minor), currency)}</div>
+          {Number(row.discount_minor) > 0 && <div>Desconto −{formatMinor(Number(row.discount_minor), currency)}</div>}
+          {Number(row.tax_minor) > 0 && <div>Impostos {formatMinor(Number(row.tax_minor), currency)}</div>}
+          <div style={{ fontWeight: 650, fontSize: 16 }}>Total {formatMinor(Number(row.total_minor), currency)}</div>
+        </section>
       </div>
       <QuoteForm open={editing} record={row} onClose={() => setEditing(false)} />
       <ActivityForm open={followUp} onClose={() => setFollowUp(false)} accountId={row.account_id as string} />

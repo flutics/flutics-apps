@@ -39,6 +39,23 @@ test('invoices import shortcut and payment modal formatting', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('invoices CSV export has BOM and header', async ({ page }) => {
+  await load(page, 1440, '#/faturas');
+  await page.getByRole('button', { name: 'Exportar CSV' }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __csv?: string }).__csv)).toBeTruthy();
+  const body = (await page.evaluate(() => (window as unknown as { __csv?: string }).__csv)) as string;
+  expect(body.charCodeAt(0)).toBe(0xfeff);
+  expect(body).toContain('Número;Cliente');
+});
+
+test('invoice detail print shows lines and hides sidebar', async ({ page }) => {
+  await load(page, 1440, `#/faturas/${INVOICE_ID}`);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.billing-root aside')).toBeHidden();
+  await expect(page.getByRole('columnheader', { name: 'Descrição' })).toBeVisible();
+  await expect(page.getByTestId('print-btn')).toBeHidden();
+});
+
 test('invoice detail fits mobile viewport', async ({ page }) => {
   await load(page, 390, `#/faturas/${INVOICE_ID}`);
   await assertNoHorizontalOverflow(page);

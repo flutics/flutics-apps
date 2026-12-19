@@ -4,6 +4,8 @@ Flutics CRM: pipeline, quotes, orders, companies (accounts), contacts, and activ
 
 Routes: `/` orders, `/pedidos/:id`, `/pipeline` (board), `/pipeline/lista` (list by stage), `/orcamentos`, `/atividades`, `/empresas`, `/empresas/:id`, `/contatos`, `/contatos/:id`, `/produtos`, `/ajustes`. Global search opens with `/`, or ⌘K / Ctrl K when Sales runs standalone; inside the Flutics shell, ⌘K belongs to the shell.
 
+Listas filtradas (contatos, leads, orçamentos, etc.) exportam CSV com separador `;`, BOM UTF-8 e números em pt-BR; no detalhe do orçamento use **Imprimir / PDF** (`window.print()` com folha de estilo A4).
+
 ## Cross-app integration
 
 **Inventory (phase 1, required):** imports in `flutics.yaml`:
