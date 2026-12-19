@@ -1,12 +1,27 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.4.5
+version: 0.4.6
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
 toolchain: "2026.10"
 owners: [group:production-manager, group:ops-admin]
+groups:
+  - name: ops-admin
+    description: Administração de operações
+  - name: production
+    description: Chão de fábrica e ordens de produção
+  - name: production-manager
+    description: Planejamento de produção e postos
+  - name: exec
+    description: Aprovações executivas
+  - name: sales-manager
+    description: Aprovações comerciais e gestão do pipeline
+  - name: sales
+    description: Equipe comercial
+  - name: finance
+    description: Faturas e pagamentos
 agent: all
 
 imports:

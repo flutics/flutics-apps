@@ -1,12 +1,15 @@
 manifest: 1
 name: Roadmap
 slug: roadmap
-version: 0.2.4
+version: 0.2.5
 description: Rastreador de issues no estilo Linear — quadro, lista e sprints, ligado aos planos de produto.
 category: Productivity
 color: "#5E6AD2"
 toolchain: "2026.10"
 owners: [group:ops-admin]
+groups:
+  - name: ops-admin
+    description: Administração de operações
 agent: all
 
 state_machines:
