@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.9.7
+version: 0.9.8
 description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
 category: Communication
 color: "#0e7490"
@@ -33,7 +33,7 @@ tables:
       meta_verify_token: { type: text, max_length: 200 }
       meta_app_secret: { type: text, max_length: 200 }
       meta_webhook_channel_id: { type: uuid }
-      demo_mode: { type: boolean, default: true }
+      demo_mode: { type: boolean, default: false }
       seed_version: { type: int, default: 0 }
     hooks:
       - |
@@ -409,6 +409,40 @@ tables:
           if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.inbox_seed_demo();
         end; $auto$;
+        create or replace function {schema}.inbox_delete_conversation(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dc$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.conversations where id = p_id and deleted_at is null for update) then return false; end if;
+          update {schema}.sla_events set deleted_at = v_now, updated_at = v_now where conversation_id = p_id and deleted_at is null;
+          update {schema}.messages set deleted_at = v_now, updated_at = v_now where conversation_id = p_id and deleted_at is null;
+          update {schema}.conversations set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dc$;
+        create or replace function {schema}.inbox_delete_channel(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dch$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.channels where id = p_id and deleted_at is null for update) then return false; end if;
+          if exists (select 1 from {schema}.conversations where channel_id = p_id and deleted_at is null) then raise exception 'HAS_CONVERSATIONS'; end if;
+          update {schema}.participants set deleted_at = v_now, updated_at = v_now where channel_id = p_id and deleted_at is null;
+          update {schema}.channels set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dch$;
+        create or replace function {schema}.inbox_clear_all_data(p_confirm text) returns jsonb
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ca$
+        declare n bigint := 0; x bigint;
+        begin
+          if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
+          update {schema}.sla_events set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.messages set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.conversations set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.participants set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.channels set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.canned_replies set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.settings set demo_mode = false, seed_version = 0 where singleton = 'main';
+          return jsonb_build_object('deleted', n);
+        end; $ca$;
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
@@ -583,7 +617,6 @@ tables:
           return found;
         end;
         $fn$;
-      - "select {schema}.inbox_seed_if_empty()"
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
@@ -840,6 +873,45 @@ actions:
         sql: "select inbox_clear_demo()"
         error: { code: CLEAR_FAILED, message: Falha ao remover dados de demonstração. }
     rate_limit: 5/min
+
+  - id: delete_conversation
+    description: Exclui uma conversa e suas mensagens.
+    kind: transaction
+    require: sales-manager
+    agent: { enabled: true, confirm: true }
+    args:
+      conversation_id: { type: uuid, required: true, description: Id da conversa. }
+    assertions:
+      - id: deleted
+        sql: "select inbox_delete_conversation(:conversation_id)"
+        error: { code: DELETE_FAILED, message: Conversa não encontrada. }
+    rate_limit: 60/min
+
+  - id: delete_channel
+    description: Exclui canal sem conversas.
+    kind: transaction
+    require: sales-manager
+    agent: { enabled: true, confirm: true }
+    args:
+      channel_id: { type: uuid, required: true, description: Id do canal. }
+    assertions:
+      - id: deleted
+        sql: "select inbox_delete_channel(:channel_id)"
+        error: { code: DELETE_FAILED, message: Canal não encontrado ou com conversas. }
+    rate_limit: 60/min
+
+  - id: clear_all_data
+    description: Apaga irreversivelmente todos os dados do Inbox (digite DELETE ALL).
+    kind: transaction
+    require: ops-admin
+    agent: { enabled: true, confirm: true }
+    args:
+      confirm: { type: text, required: true, description: Digite DELETE ALL para confirmar. }
+    assertions:
+      - id: cleared
+        sql: "select (inbox_clear_all_data(:confirm)->>'deleted') is not null"
+        error: { code: CLEAR_FAILED, message: Confirmação inválida ou falha ao apagar dados. }
+    rate_limit: 2/min
 
   - id: save_settings
     description: Atualiza ajustes do Inbox (singleton).

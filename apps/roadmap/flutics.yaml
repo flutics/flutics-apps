@@ -1,7 +1,7 @@
 manifest: 1
 name: Roadmap
 slug: roadmap
-version: 0.2.1
+version: 0.2.2
 description: Rastreador de issues no estilo Linear — quadro, lista e sprints, ligado aos planos de produto.
 category: Productivity
 color: "#5E6AD2"
@@ -332,7 +332,19 @@ tables:
           if exists (select 1 from {schema}.boards) then return false; end if;
           return {schema}.roadmap_seed_demo();
         end; $auto$;
-      - "select {schema}.roadmap_seed_if_empty()"
+        create or replace function {schema}.roadmap_clear_all_data(p_confirm text) returns jsonb
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ca$
+        declare n bigint := 0; x bigint;
+        begin
+          if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
+          update {schema}.comments set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.issue_activity set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.issues set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.member_changes set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.sprints set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.boards set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          return jsonb_build_object('deleted', n);
+        end; $ca$;
     rls:
       select: "user_id = current_user_id()"
       insert: "user_id = current_user_id() and default_board_id in (select b.id from boards b)"
@@ -701,3 +713,16 @@ actions:
         args:
           default_board_id: ":board_id"
     rate_limit: 60/min
+
+  - id: clear_all_data
+    description: Apaga irreversivelmente todos os boards e issues (digite DELETE ALL).
+    kind: transaction
+    require: ops-admin
+    agent: { enabled: true, confirm: true }
+    args:
+      confirm: { type: text, required: true, description: Digite DELETE ALL para confirmar. }
+    assertions:
+      - id: cleared
+        sql: "select (roadmap_clear_all_data(:confirm)->>'deleted') is not null"
+        error: { code: CLEAR_FAILED, message: Confirmação inválida ou falha ao apagar dados. }
+    rate_limit: 2/min

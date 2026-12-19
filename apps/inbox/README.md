@@ -14,6 +14,10 @@ bash scripts/inbox_schema_migrate_test.sh
 
 Routes: `/` (queue, thread and contact panes), `/conversas/:id`, `/respostas` (canned replies), `/canais`, `/ajustes`. On a phone, the queue and the conversation are separate screens, the reply box stays pinned to the bottom, and the contact opens as a bottom sheet.
 
+## Agent / MCP
+
+Fresh installs stay empty unless you run `seed_demo` (ops-admin). Agent deletes: `delete_conversation`, `delete_channel`. `clear_all_data` removes all inbox tables after `confirm=DELETE ALL` (ops-admin).
+
 ## Screenshots
 
 - `~/screenshots/inbox/`: step-2 approval set, `{desktop|mobile}-{light|dark}-{conversas|conversa|respostas|canais|ajustes}.png` plus `mobile-{light|dark}-contato.png` (contact sheet). Add `?state=empty|loading|error` to the harness URL to see a state; the clock is frozen at 26/11/2026 15:00 (São Paulo).

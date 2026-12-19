@@ -1,41 +1,46 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// App -> table that must be empty for the first-install seed to run.
-const APPS: Record<string, string> = {
-  legal: 'contracts', marketing: 'campaigns', people: 'candidates', production: 'work_orders', shipping: 'shipments',
-  sales: 'accounts', billing: 'clients', inventory: 'items', inbox: 'channels',
-};
+const NO_AUTO_SEED = ['sales', 'billing', 'inventory', 'inbox', 'shipping', 'production', 'roadmap'] as const;
 
-describe('first-install demo seed', () => {
-  for (const [app, table] of Object.entries(APPS)) {
+const DEMO_FALSE = ['sales', 'billing', 'inventory', 'inbox', 'shipping', 'production', 'command-center'] as const;
+
+describe('fresh install: no automatic demo seed hooks', () => {
+  for (const app of NO_AUTO_SEED) {
     const yaml = readFileSync(new URL(`./${app}/flutics.yaml`, import.meta.url), 'utf8');
-    it(`${app} seeds once when ${table} is empty and exposes can_seed`, () => {
-      expect(yaml).toContain(`function {schema}.${app}_seed_if_empty()`);
-      // A non-empty main table hands over to the legacy reseed (which only replaces untouched demo data); legal has none.
-      const nonEmpty = app === 'legal' ? 'return false' : `return {schema}.${app}_reseed_legacy()`;
-      expect(yaml).toContain(`if exists (select 1 from {schema}.${table}) then ${nonEmpty}; end if;`);
-      expect(yaml).toContain(`- "select {schema}.${app}_seed_if_empty()"`);
-      expect(yaml).toMatch(/- id: can_seed\n    description: [^\n]*\n    sql: select has_group\('ops-admin'\) as admin\n/);
-      // The hook must sit on the last table so every table and index exists when it runs.
-      const tables = yaml.slice(yaml.indexOf('\ntables:\n'), yaml.indexOf('\nqueries:\n'));
-      const names = [...tables.matchAll(/^ {2}(\w+):$/gm)].map((m) => m[1]);
-      const last = tables.slice(tables.lastIndexOf(`\n  ${names[names.length - 1]}:`));
-      expect(last).toContain(`${app}_seed_if_empty()`);
-      expect(names).toContain(table);
+    it(`${app} does not call *_seed_if_empty() from table hooks`, () => {
+      expect(yaml).not.toMatch(/- "select \{schema\}\.\w+_seed_if_empty\(\)"/);
+      expect(yaml).not.toMatch(/- "select \{schema\}\.sales_seed_fixed_costs\(\)"/);
     });
-    it(`${app} seed_if_empty honours the demo_mode opt-out`, () => {
-      expect(yaml).toContain('demo_mode: { type: boolean, default: true }');
-      expect(yaml).toContain('where demo_mode is false and deleted_at is null) then return false');
+    it(`${app} still exposes manual sample seed/clear where applicable`, () => {
+      if (app === 'roadmap') {
+        expect(yaml).toContain('roadmap_seed_demo');
+        return;
+      }
+      if (app === 'shipping' || app === 'production') {
+        expect(yaml).toContain('- id: seed_demo');
+        return;
+      }
+      expect(yaml).toMatch(/seed_(sample|demo)|seed_sample_data/);
     });
   }
 });
 
-describe('roadmap first-install seed', () => {
-  const yaml = readFileSync(new URL('./roadmap/flutics.yaml', import.meta.url), 'utf8');
-  it('seeds once when no board has ever existed, from the last table', () => {
-    expect(yaml).toContain('if exists (select 1 from {schema}.boards) then return false; end if;');
-    const settings = yaml.slice(yaml.indexOf('\n  settings:\n'), yaml.indexOf('\nqueries:\n'));
-    expect(settings).toContain('- "select {schema}.roadmap_seed_if_empty()"');
-  });
+describe('demo_mode defaults off for operational apps', () => {
+  for (const app of DEMO_FALSE) {
+    const yaml = readFileSync(new URL(`./${app}/flutics.yaml`, import.meta.url), 'utf8');
+    it(`${app} settings.demo_mode default is false`, () => {
+      expect(yaml).toContain('demo_mode: { type: boolean, default: false }');
+      expect(yaml).not.toContain('demo_mode: { type: boolean, default: true }');
+    });
+  }
+});
+
+describe('ops can still opt in to demo data', () => {
+  for (const app of ['sales', 'billing', 'inventory', 'inbox'] as const) {
+    const yaml = readFileSync(new URL(`./${app}/flutics.yaml`, import.meta.url), 'utf8');
+    it(`${app} exposes can_seed for ops-admin`, () => {
+      expect(yaml).toMatch(/- id: can_seed\n    description: [^\n]*\n    sql: select has_group\('ops-admin'\) as admin\n/);
+    });
+  }
 });

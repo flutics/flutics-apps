@@ -41,3 +41,11 @@ apps/inventory/tests/run_triggers_test.sh
 ### E-mail de alertas
 
 Alertas novos ou escalados enfileiram linhas em `stock_alert_email_outbox` quando `settings.alert_email_enabled` está ativo. A entrega usa o comando transacional `flush_stock_alert_emails` (`after_commit` → grupo `purchasing`). Após `post_movement` ou `reserve_for_order_v1`, chame `flush_stock_alert_emails` com `movement_id` ou `reservation_request_id` até não haver mais pendências (ou ignore 422).
+
+## Agent / MCP
+
+Fresh installs start empty (`demo_mode` default false). Load demo stock with `seed_sample_data` (ops-admin).
+
+- `save_item` / `save_items`: upsert by SKU; `kind` is optional on create (defaults to `finished_good`); `std_cost_minor` is integer cents.
+- Deletes (agent confirm): `delete_item`, `delete_supplier`, `delete_location`, `delete_purchase_draft`.
+- `clear_all_data` (ops-admin, confirm text `DELETE ALL`): hard-wipes all tables in this app’s schema.

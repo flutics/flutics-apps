@@ -1,7 +1,7 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.8.2
+version: 0.8.3
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"
@@ -34,7 +34,7 @@ tables:
   settings:
     columns:
       singleton: { type: text, required: true, unique: true, default: "main", max_length: 16 }
-      demo_mode: { type: boolean, default: true }
+      demo_mode: { type: boolean, default: false }
     hooks:
       - |
         -- Reads one imported health export. A missing or not yet granted export (an app that was not
@@ -48,6 +48,15 @@ tables:
         exception when undefined_table or insufficient_privilege then
           return query select null::int, null::int, null::int, null::timestamptz;
         end $fn$;
+        create or replace function {schema}.command_center_clear_all_data(p_confirm text) returns jsonb
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ca$
+        declare n bigint := 0; x bigint;
+        begin
+          if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
+          update {schema}.rules set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.settings set demo_mode = false where singleton = 'main';
+          return jsonb_build_object('deleted', n);
+        end; $ca$;
     rls:
       select: "has_group('viewer') or has_group('exec') or has_group('ops-admin')"
       insert: "has_group('ops-admin')"
@@ -315,3 +324,16 @@ actions:
       crit: { optional: true, description: Itens em atraso que levam a crítico. }
       enabled: { optional: true, description: Liga ou desliga a regra. }
     rate_limit: 60/min
+
+  - id: clear_all_data
+    description: Apaga irreversivelmente todas as regras do Centro de comando (digite DELETE ALL).
+    kind: transaction
+    require: ops-admin
+    agent: { enabled: true, confirm: true }
+    args:
+      confirm: { type: text, required: true, description: Digite DELETE ALL para confirmar. }
+    assertions:
+      - id: cleared
+        sql: "select (command_center_clear_all_data(:confirm)->>'deleted') is not null"
+        error: { code: CLEAR_FAILED, message: Confirmação inválida ou falha ao apagar dados. }
+    rate_limit: 2/min

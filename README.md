@@ -11,6 +11,8 @@ Official Flutics v1 apps maintained in this repository:
 | Roadmap | `apps/roadmap` | Issue boards, list and sprints, visible to board members and `ops-admin` |
 | Command Center | `apps/command-center` | Company overview by area: health, orders, alerts, analytics and rules from live data |
 
+Business Suite apps install with **empty data** by default (`demo_mode` false; no `*_seed_if_empty()` table hooks). Load Lumina-style demo data from each app’s settings actions when needed. Agents can use per-entity `delete_*` actions and `clear_all_data` (`confirm` must be `DELETE ALL`, ops-admin) documented in each app’s README.
+
 Each app is a Flutics package:
 
 ```
