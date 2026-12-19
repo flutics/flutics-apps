@@ -117,11 +117,14 @@ function EntityZone({
   entity,
   value,
   disabled,
+  showTemplate,
   onChange,
 }: {
   entity: EntityId;
   value: string;
   disabled: boolean;
+  /** Templates use Dolibarr headers, so only offered for that preset. */
+  showTemplate: boolean;
   onChange: (v: string) => void;
 }) {
   const { token } = theme.useToken();
@@ -157,9 +160,11 @@ function EntityZone({
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 6 }}>
         <Typography.Text strong>{ENTITY_LABEL[entity]}</Typography.Text>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 8, minWidth: 0 }}>
-          <Button type="link" size="small" icon={<DownloadOutlined />} style={{ padding: 0, height: 'auto' }} onClick={downloadTemplate}>
-            Baixar modelo CSV
-          </Button>
+          {showTemplate && (
+            <Button type="link" size="small" icon={<DownloadOutlined />} style={{ padding: 0, height: 'auto' }} onClick={downloadTemplate}>
+              Baixar modelo CSV
+            </Button>
+          )}
           {value.trim() ? (
             <Typography.Text type={invalid ? 'danger' : 'secondary'} style={{ fontSize: 12 }}>
               {invalid ? 'CSV inválido' : `${rows} linha${rows === 1 ? '' : 's'}`}
@@ -477,7 +482,7 @@ function ImportAppBody() {
             <Row gutter={[12, 16]}>
               {ENTITIES.map((entity) => (
                 <Col xs={24} md={12} key={entity}>
-                  <EntityZone entity={entity} value={csvText[entity]} disabled={running || previewLoading} onChange={(v) => updateCsv(entity, v)} />
+                  <EntityZone entity={entity} showTemplate={preset === 'dolibarr'} value={csvText[entity]} disabled={running || previewLoading} onChange={(v) => updateCsv(entity, v)} />
                 </Col>
               ))}
             </Row>

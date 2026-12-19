@@ -48,5 +48,7 @@ test('alerts open links have distinguishing aria-labels', async ({ page }) => {
   await assertPageRendered(page, errors);
   const opens = page.getByRole('link', { name: /^Abrir / });
   expect(await opens.count()).toBeGreaterThan(0);
+  const labels = await opens.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')));
+  expect(new Set(labels).size).toBe(labels.length);
   expect(errors).toEqual([]);
 });
