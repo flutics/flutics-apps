@@ -15,16 +15,14 @@ export function FirstLocation({ locations }: { locations: LocationsQuery }) {
 
   const create = async () => {
     if (!trimmed || saving) return;
-    await run(
-      'save_location',
-      { code: locationCodeFromName(trimmed), name: trimmed, kind: 'warehouse', reservable: true, sort: 1 },
-      { success: 'Local criado', refetch: [locations] },
-    );
+    // The random suffix keeps save_location (an upsert by code) from reusing an archived or existing location.
+    const code = `${locationCodeFromName(trimmed).slice(0, 18)}-${crypto.randomUUID().slice(0, 5).toUpperCase()}`;
+    await run('save_location', { code, name: trimmed, kind: 'warehouse', reservable: true, sort: 1 }, { success: 'Local criado', refetch: [locations] });
   };
 
   return (
     <Panel>
-      <EmptyState title="Nenhum local cadastrado" description="Cadastre o primeiro local de estoque para movimentar itens." />
+      <EmptyState title="Nenhum local cadastrado" description="Cadastre o primeiro local de estoque para movimentar itens. Só administradores (ops-admin) podem criar locais." />
       <Form layout="vertical" style={{ maxWidth: 360, margin: '0 auto', padding: '0 24px 32px' }} onFinish={create}>
         <Form.Item label="Nome do local" required style={{ marginBottom: 12 }}>
           <Input
