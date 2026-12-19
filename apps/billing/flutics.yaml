@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.14
+version: 0.7.15
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -51,7 +51,7 @@ tables:
       phone: { type: text, max_length: 40 }
       email: { type: text, max_length: 320 }
       pix_key: { type: text, max_length: 140 }
-      demo_mode: { type: boolean, default: true }
+      demo_mode: { type: boolean, default: false }
       seed_version: { type: int, default: 0 }
       bill_approval_threshold_minor: { type: bigint, default: 0, min: 0 }
     hooks:
@@ -1217,13 +1217,57 @@ tables:
     indexes: [[status]]
     hooks:
       - "create unique index if not exists receivables_order_uq on {schema}.receivables (sales_order_id) where deleted_at is null"
-      - "select {schema}.billing_seed_if_empty()"
       - |
         -- Link payments that predate the columns. Idempotent: only fills nulls.
         update {schema}.payments p set sales_order_id = i.sales_order_id from {schema}.invoices i where i.id = p.invoice_id and p.sales_order_id is null and i.sales_order_id is not null;
         update {schema}.payments p set sales_order_line_id = x.line_id from (
           select il.invoice_id, (array_agg(il.sales_order_line_id))[1] as line_id from {schema}.invoice_lines il where il.deleted_at is null group by il.invoice_id having count(*) = 1
         ) x where x.invoice_id = p.invoice_id and p.sales_order_line_id is null and x.line_id is not null;
+      - |
+        create or replace function {schema}.billing_delete_invoice(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $di$
+        declare v_now timestamptz := now(); v_st text;
+        begin
+          select status into v_st from {schema}.invoices where id = p_id and deleted_at is null for update;
+          if v_st is null then return false; end if;
+          if v_st in ('paid', 'partial') or {schema}.billing_net_paid(p_id) > 0 then raise exception 'HAS_PAYMENTS'; end if;
+          if v_st not in ('draft', 'void') then raise exception 'NOT_DELETABLE'; end if;
+          update {schema}.credit_notes set deleted_at = v_now, updated_at = v_now where invoice_id = p_id and deleted_at is null;
+          update {schema}.payments set deleted_at = v_now, updated_at = v_now where invoice_id = p_id and deleted_at is null;
+          update {schema}.installments set deleted_at = v_now, updated_at = v_now where invoice_id = p_id and deleted_at is null;
+          update {schema}.invoice_lines set deleted_at = v_now, updated_at = v_now where invoice_id = p_id and deleted_at is null;
+          update {schema}.invoice_emails set deleted_at = v_now, updated_at = v_now where invoice_id = p_id and deleted_at is null;
+          update {schema}.invoices set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $di$;
+        create or replace function {schema}.billing_delete_client(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dc$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.clients where id = p_id and deleted_at is null for update) then return false; end if;
+          if exists (select 1 from {schema}.invoices where client_id = p_id and deleted_at is null and status not in ('void', 'draft')) then raise exception 'HAS_INVOICES'; end if;
+          update {schema}.invoices set deleted_at = v_now, updated_at = v_now where client_id = p_id and deleted_at is null;
+          update {schema}.clients set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dc$;
+        create or replace function {schema}.billing_clear_all_data(p_confirm text) returns jsonb
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ca$
+        declare n bigint := 0; x bigint;
+        begin
+          if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
+          delete from {schema}.credit_notes; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.payments; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.installments; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.invoice_emails; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.invoice_lines; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.invoices; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.receivables; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.order_payment_state; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.clients; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.bills; get diagnostics x = row_count; n := n + x;
+          update {schema}.settings set demo_mode = false, seed_version = 0 where singleton = 'main';
+          return jsonb_build_object('deleted', n);
+        end; $ca$;
     rls:
       select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
@@ -2089,6 +2133,45 @@ actions:
         sql: "select billing_clear_sample()"
         error: { code: CLEAR_FAILED, message: Falha ao limpar amostra. }
     rate_limit: 5/min
+
+  - id: delete_invoice
+    description: Exclui fatura em rascunho ou anulada sem pagamentos.
+    kind: transaction
+    require: finance
+    agent: { enabled: true, confirm: true }
+    args:
+      invoice_id: { type: uuid, required: true, description: Id da fatura. }
+    assertions:
+      - id: deleted
+        sql: "select billing_delete_invoice(:invoice_id)"
+        error: { code: DELETE_FAILED, message: "Fatura não encontrada, paga ou não pode ser excluída." }
+    rate_limit: 60/min
+
+  - id: delete_client
+    description: Exclui cliente sem faturas emitidas.
+    kind: transaction
+    require: finance
+    agent: { enabled: true, confirm: true }
+    args:
+      client_id: { type: uuid, required: true, description: Id do cliente. }
+    assertions:
+      - id: deleted
+        sql: "select billing_delete_client(:client_id)"
+        error: { code: DELETE_FAILED, message: Cliente não encontrado ou com faturas ativas. }
+    rate_limit: 60/min
+
+  - id: clear_all_data
+    description: Apaga irreversivelmente todos os dados de Faturamento (digite DELETE ALL).
+    kind: transaction
+    require: ops-admin
+    agent: { enabled: true, confirm: true }
+    args:
+      confirm: { type: text, required: true, description: Digite DELETE ALL para confirmar. }
+    assertions:
+      - id: cleared
+        sql: "select (billing_clear_all_data(:confirm)->>'deleted') is not null"
+        error: { code: CLEAR_FAILED, message: Confirmação inválida ou falha ao apagar dados. }
+    rate_limit: 2/min
 
   - id: open_receivable_v1
     description: Abre o recebível de um pedido confirmado (contrato v1); fica em aberto até a entrega liberar o faturamento. client_ref é a chave idempotente.

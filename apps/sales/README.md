@@ -21,6 +21,12 @@ Named terms (`payment_terms`: list of `{bp, days, from}`, `bp` sums to 10000) se
 
 Settings hold the workspace gates (`production_gate`: none, first_installment, percent, full; `shipping_gate`: none, full); an order can override them (`set_order_gate`, sales-manager). `sales.order_gate_changed.v1` fires on confirm, on each payment total from Billing and on override; Production and Shipping subscribe and block moving held work orders and shipments out of their first stages. A settings change applies to an order at its next such event.
 
+## Agent / MCP
+
+Marketplace installs do not auto-load demo data (`demo_mode` default false). Use `seed_sample_data` from Settings (ops-admin) when you want the Lumina fixture.
+
+Delete actions (agent confirm): `delete_account`, `delete_contact`, `delete_lead`, `delete_opportunity`, `delete_quote`, `delete_product`, `delete_order` (draft only). `clear_all_data` wipes the Sales schema after `confirm=DELETE ALL` (ops-admin).
+
 ## Local checks
 
 Shared UI is vendored from `packages/ui` into `src/flutics-ui` (see `scripts/sync-ui.sh`). Import with relative paths, e.g. `from '../components/ui'`.

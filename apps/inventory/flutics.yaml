@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.15
+version: 0.5.16
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -36,7 +36,7 @@ tables:
       alert_email_enabled: { type: boolean, default: true }
       auto_draft_on_alert: { type: boolean, default: true }
       draft_approval_required: { type: boolean, default: true }
-      demo_mode: { type: boolean, default: true }
+      demo_mode: { type: boolean, default: false }
       seed_version: { type: int, default: 0 }
       receipt_tolerance_pct: { type: "numeric(5,2)", default: 5, min: 0, max: 100 }
     hooks:
@@ -424,6 +424,124 @@ tables:
           if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.lumina_seed_sample();
         end; $auto$;
+      - |
+        create or replace function {schema}.inventory_save_items(p_rows jsonb) returns int
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $si$
+        declare r jsonb; n int := 0;
+        begin
+          if p_rows is null or jsonb_typeof(p_rows) <> 'array' then return 0; end if;
+          for r in select * from jsonb_array_elements(p_rows) loop
+            insert into {schema}.items (sku, name, kind, uom, category, min_qty, reorder_qty, std_cost_minor, active)
+            values (
+              r->>'sku', r->>'name',
+              coalesce(nullif(r->>'kind', ''), 'finished_good')::text,
+              coalesce(nullif(r->>'uom', ''), 'un'),
+              r->>'category',
+              nullif(r->>'min_qty', '')::numeric,
+              nullif(r->>'reorder_qty', '')::numeric,
+              nullif(r->>'std_cost_minor', '')::bigint,
+              coalesce((r->>'active')::boolean, true)
+            )
+            on conflict (sku) where deleted_at is null do update set
+              name = excluded.name,
+              kind = coalesce(nullif(r->>'kind', ''), {schema}.items.kind),
+              uom = coalesce(nullif(r->>'uom', ''), {schema}.items.uom),
+              category = coalesce(r->>'category', {schema}.items.category),
+              min_qty = coalesce(nullif(r->>'min_qty', '')::numeric, {schema}.items.min_qty),
+              reorder_qty = coalesce(nullif(r->>'reorder_qty', '')::numeric, {schema}.items.reorder_qty),
+              std_cost_minor = coalesce(nullif(r->>'std_cost_minor', '')::bigint, {schema}.items.std_cost_minor),
+              active = coalesce((r->>'active')::boolean, {schema}.items.active),
+              updated_at = now();
+            n := n + 1;
+          end loop;
+          return n;
+        end; $si$;
+        create or replace function {schema}.inventory_delete_item(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $di$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.items where id = p_id and deleted_at is null for update) then return false; end if;
+          if exists (select 1 from {schema}.stock_movements where item_id = p_id and deleted_at is null) then
+            raise exception 'HAS_MOVEMENTS';
+          end if;
+          update {schema}.stock_alert_email_outbox set deleted_at = v_now, updated_at = v_now where alert_id in (select id from {schema}.stock_alerts where item_id = p_id);
+          update {schema}.stock_alert_events set deleted_at = v_now, updated_at = v_now where alert_id in (select id from {schema}.stock_alerts where item_id = p_id);
+          update {schema}.stock_alerts set deleted_at = v_now, updated_at = v_now where item_id = p_id and deleted_at is null;
+          update {schema}.purchase_draft_lines set deleted_at = v_now, updated_at = v_now where item_id = p_id and deleted_at is null;
+          update {schema}.reservations set deleted_at = v_now, updated_at = v_now where item_id = p_id and deleted_at is null;
+          update {schema}.shortages set deleted_at = v_now, updated_at = v_now where item_id = p_id and deleted_at is null;
+          update {schema}.stock_balances set deleted_at = v_now, updated_at = v_now where item_id = p_id and deleted_at is null;
+          update {schema}.supplier_items set deleted_at = v_now, updated_at = v_now where item_id = p_id and deleted_at is null;
+          update {schema}.lots set deleted_at = v_now, updated_at = v_now where item_id = p_id and deleted_at is null;
+          update {schema}.items set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $di$;
+        create or replace function {schema}.inventory_delete_supplier(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ds$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.suppliers where id = p_id and deleted_at is null for update) then return false; end if;
+          if exists (select 1 from {schema}.purchase_drafts where supplier_id = p_id and deleted_at is null and status not in ('cancelled')) then
+            raise exception 'HAS_PURCHASE_DRAFTS';
+          end if;
+          update {schema}.supplier_contacts set deleted_at = v_now, updated_at = v_now where supplier_id = p_id and deleted_at is null;
+          update {schema}.supplier_items set deleted_at = v_now, updated_at = v_now where supplier_id = p_id and deleted_at is null;
+          update {schema}.suppliers set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $ds$;
+        create or replace function {schema}.inventory_delete_location(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dl$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.locations where id = p_id and deleted_at is null for update) then return false; end if;
+          if exists (select 1 from {schema}.stock_movements where (from_location_id = p_id or to_location_id = p_id) and deleted_at is null) then
+            raise exception 'HAS_MOVEMENTS';
+          end if;
+          if exists (select 1 from {schema}.stock_balances where location_id = p_id and deleted_at is null and coalesce(on_hand, 0) <> 0) then
+            raise exception 'HAS_BALANCE';
+          end if;
+          update {schema}.stock_balances set deleted_at = v_now, updated_at = v_now where location_id = p_id and deleted_at is null;
+          update {schema}.locations set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dl$;
+        create or replace function {schema}.inventory_delete_purchase_draft(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dd$
+        declare v_now timestamptz := now(); v_st text;
+        begin
+          select status into v_st from {schema}.purchase_drafts where id = p_id and deleted_at is null for update;
+          if v_st is null then return false; end if;
+          if v_st not in ('draft', 'cancelled') then raise exception 'NOT_DELETABLE'; end if;
+          update {schema}.purchase_draft_lines set deleted_at = v_now, updated_at = v_now where draft_id = p_id and deleted_at is null;
+          update {schema}.purchase_drafts set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dd$;
+        create or replace function {schema}.inventory_clear_all_data(p_confirm text) returns jsonb
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ca$
+        declare n bigint := 0; x bigint;
+        begin
+          if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
+          delete from {schema}.stock_alert_email_outbox; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.stock_alert_events; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.stock_alerts; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.line_progress; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.purchase_draft_lines; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.purchase_drafts; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.replenishment_runs; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.reservation_requests; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.reservations; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.shortages; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.stock_movements; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.stock_balances; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.count_sheets; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.lots; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.supplier_items; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.supplier_contacts; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.items; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.suppliers; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.locations; get diagnostics x = row_count; n := n + x;
+          update {schema}.settings set demo_mode = false, seed_version = 0 where singleton = 'main';
+          return jsonb_build_object('deleted', n);
+        end; $ca$;
     rls:
       select: "true"
       insert: "has_group('ops-admin')"
@@ -487,7 +605,7 @@ tables:
     columns:
       sku: { type: text, required: true, unique: true, max_length: 64 }
       name: { type: text, required: true, max_length: 200 }
-      kind: { type: enum, values: [raw_material, component, semi_finished, finished_good, packaging, consumable], required: true }
+      kind: { type: enum, values: [raw_material, component, semi_finished, finished_good, packaging, consumable], required: true, default: finished_good }
       uom: { type: text, default: un, max_length: 16 }
       category: { type: text, max_length: 80 }
       spec: { type: text, max_length: 400 }
@@ -1527,8 +1645,7 @@ tables:
       insert: "false"
       update: "false"
       delete: "false"
-    hooks:
-      - "select {schema}.inventory_seed_if_empty()"
+    hooks: []
 
 links:
   item: "/item/{id}"
@@ -2466,22 +2583,101 @@ actions:
     rate_limit: 60/min
 
   - id: save_item
-    description: Cria ou atualiza item de estoque por SKU.
+    description: Cria ou atualiza item de estoque por SKU (ex. sku=SKU-01, name=Lâmpada LED).
     kind: merge_data
     table: items
     key: [sku]
     upsert: true
+    agent: true
     args:
-      sku: { description: SKU único. }
-      name: { description: Nome do item. }
-      kind: { optional: true, description: Tipo do item. }
-      uom: { optional: true, description: Unidade. }
-      category: { optional: true, description: Categoria. }
+      sku: { description: SKU único (obrigatório). Ex. MOD-12W. }
+      name: { description: Nome do item (obrigatório). }
+      kind: { optional: true, description: "Tipo (opcional; padrão finished_good na criação). Valores: raw_material, component, semi_finished, finished_good, packaging, consumable." }
+      uom: { optional: true, description: "Unidade de medida (opcional; padrão un). Ex. un, kg, m." }
+      category: { optional: true, description: Categoria livre. }
       min_qty: { optional: true, description: Estoque mínimo. }
       reorder_qty: { optional: true, description: Quantidade de recompra. }
-      std_cost_minor: { optional: true, description: Custo unitário padrão em centavos. }
-      active: { optional: true, description: Ativo. }
+      std_cost_minor: { optional: true, description: "Custo unitário padrão em centavos de moeda (inteiro). Ex. 1299 = R$ 12,99." }
+      active: { optional: true, description: Ativo (padrão true). }
     rate_limit: 60/min
+
+  - id: save_items
+    description: Cria ou atualiza vários itens por SKU em uma transação (JSON array).
+    kind: transaction
+    require: warehouse
+    agent: true
+    args:
+      items: { type: json, required: true, description: 'Array JSON; cada objeto aceita sku, name e os mesmos campos opcionais de save_item. Ex. [{"sku":"A-1","name":"Item A"}].' }
+    assertions:
+      - id: saved
+        sql: "select inventory_save_items(:items::jsonb) >= 0"
+        error: { code: SAVE_FAILED, message: Não foi possível gravar os itens. }
+    rate_limit: 30/min
+
+  - id: delete_item
+    description: Exclui um item sem movimentos de estoque.
+    kind: transaction
+    require: warehouse
+    agent: { enabled: true, confirm: true }
+    args:
+      item_id: { type: uuid, required: true, description: Id do item. }
+    assertions:
+      - id: deleted
+        sql: "select inventory_delete_item(:item_id)"
+        error: { code: DELETE_FAILED, message: "Item não encontrado, com movimentos ou não pôde ser excluído." }
+    rate_limit: 60/min
+
+  - id: delete_supplier
+    description: Exclui fornecedor sem minutas de compra ativas.
+    kind: transaction
+    require: purchasing
+    agent: { enabled: true, confirm: true }
+    args:
+      supplier_id: { type: uuid, required: true, description: Id do fornecedor. }
+    assertions:
+      - id: deleted
+        sql: "select inventory_delete_supplier(:supplier_id)"
+        error: { code: DELETE_FAILED, message: Fornecedor não encontrado ou com minutas vinculadas. }
+    rate_limit: 60/min
+
+  - id: delete_location
+    description: Exclui local de estoque sem saldo nem movimentos.
+    kind: transaction
+    require: warehouse
+    agent: { enabled: true, confirm: true }
+    args:
+      location_id: { type: uuid, required: true, description: Id do local. }
+    assertions:
+      - id: deleted
+        sql: "select inventory_delete_location(:location_id)"
+        error: { code: DELETE_FAILED, message: "Local não encontrado, com saldo ou movimentos." }
+    rate_limit: 60/min
+
+  - id: delete_purchase_draft
+    description: Exclui minuta de compra em rascunho ou cancelada.
+    kind: transaction
+    require: purchasing
+    agent: { enabled: true, confirm: true }
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+    assertions:
+      - id: deleted
+        sql: "select inventory_delete_purchase_draft(:draft_id)"
+        error: { code: DELETE_FAILED, message: Minuta não encontrada ou não está em rascunho/cancelada. }
+    rate_limit: 60/min
+
+  - id: clear_all_data
+    description: Apaga irreversivelmente todos os dados de Estoque (digite DELETE ALL).
+    kind: transaction
+    require: ops-admin
+    agent: { enabled: true, confirm: true }
+    args:
+      confirm: { type: text, required: true, description: Digite DELETE ALL para confirmar. }
+    assertions:
+      - id: cleared
+        sql: "select (inventory_clear_all_data(:confirm)->>'deleted') is not null"
+        error: { code: CLEAR_FAILED, message: Confirmação inválida ou falha ao apagar dados. }
+    rate_limit: 2/min
 
   - id: ensure_item_v1
     description: Garante um item acabado para um produto de Vendas, pelo SKU (contrato v1).

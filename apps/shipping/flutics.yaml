@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.3.2
+version: 0.3.3
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -47,7 +47,7 @@ tables:
       currency: { type: text, default: BRL, max_length: 3 }
       locale: { type: text, default: "pt-BR", max_length: 16 }
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
-      demo_mode: { type: boolean, default: true }
+      demo_mode: { type: boolean, default: false }
       seed_version: { type: int, default: 0 }
     hooks:
       - |
@@ -144,6 +144,19 @@ tables:
           if exists (select 1 from {schema}.settings where demo_mode is false and deleted_at is null) then return false; end if;
           return {schema}.shipping_seed_demo();
         end; $auto$;
+        create or replace function {schema}.shipping_clear_all_data(p_confirm text) returns jsonb
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ca$
+        declare n bigint := 0; x bigint;
+        begin
+          if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
+          delete from {schema}.tracking_events; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.shipment_lines; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.shipments_events; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.shipments; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.order_holds; get diagnostics x = row_count; n := n + x;
+          update {schema}.settings set demo_mode = false, seed_version = 0 where singleton = 'main';
+          return jsonb_build_object('deleted', n);
+        end; $ca$;
       - |
         create or replace function {schema}.shipping_clear_sample() returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
@@ -325,8 +338,7 @@ tables:
       insert: "has_group('shipping-manager') or has_group('ops-admin')"
       update: "has_group('shipping-manager') or has_group('ops-admin')"
       delete: "has_group('shipping-manager') or has_group('ops-admin')"
-    hooks:
-      - "select {schema}.shipping_seed_if_empty()"
+    hooks: []
 
 links:
   shipment: "/shipments/{id}"
@@ -678,6 +690,19 @@ actions:
         sql: "select shipping_clear_sample()"
         error: { code: CLEAR_FAILED, message: Falha ao limpar dados de demonstração. }
     rate_limit: 5/min
+
+  - id: clear_all_data
+    description: Apaga irreversivelmente remessas e eventos de Expedição (digite DELETE ALL).
+    kind: transaction
+    require: ops-admin
+    agent: { enabled: true, confirm: true }
+    args:
+      confirm: { type: text, required: true, description: Digite DELETE ALL para confirmar. }
+    assertions:
+      - id: cleared
+        sql: "select (shipping_clear_all_data(:confirm)->>'deleted') is not null"
+        error: { code: CLEAR_FAILED, message: Confirmação inválida ou falha ao apagar dados. }
+    rate_limit: 2/min
 
   - id: save_layout
     description: Salva painéis visíveis e densidade da pessoa atual.

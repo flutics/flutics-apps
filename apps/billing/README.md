@@ -21,6 +21,12 @@ Mapeamento Dolibarr → fatura (`dolibarr_status`, alternativa ao `status`):
 | 2 | `paid` com `closed_at` (write-off parcial aceita `close_code` nas notas) |
 | 3 | `void` |
 
+## Agent / MCP
+
+No automatic demo seed on install. `seed_sample` / `clear_sample` remain opt-in (ops-admin).
+
+Agent deletes: `delete_client`, `delete_invoice` (draft/void, no payments). `clear_all_data` hard-wipes billing tables when `confirm=DELETE ALL` (ops-admin).
+
 ## Desenvolvimento
 
 ```bash

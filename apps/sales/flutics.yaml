@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.11
+version: 0.11.12
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -61,7 +61,7 @@ tables:
       production_gate: { type: enum, values: [none, first_installment, percent, full], default: none }
       production_gate_pct: { type: int, default: 50, min: 1, max: 100 }
       shipping_gate: { type: enum, values: [none, full], default: none }
-      demo_mode: { type: boolean, default: true }
+      demo_mode: { type: boolean, default: false }
       seed_version: { type: int, default: 0 }
       sample_at: { type: timestamp }
     hooks:
@@ -1994,7 +1994,6 @@ tables:
         cross join (values ('fixed', 'Aluguel e energia', 800000), ('overhead', 'Administrativo e contabilidade', 300000)) as k(kind, label, amount);
         return true;
         end; $$;
-      - "select {schema}.sales_seed_fixed_costs()"
 
   # Written by the metrics.cost_run action (finance only).
   cost_entries:
@@ -2559,8 +2558,102 @@ tables:
           end if;
           return true;
         end; $up$;
-      # Last hook of the last table, so every table, index and function exists when the demo seed runs.
-      - "select {schema}.sales_seed_if_empty()"
+      - |
+        create or replace function {schema}.sales_delete_account(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $da$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.accounts where id = p_id and deleted_at is null for update) then return false; end if;
+          if exists (select 1 from {schema}.sales_orders where account_id = p_id and deleted_at is null and status <> 'draft') then raise exception 'HAS_ORDERS'; end if;
+          if exists (select 1 from {schema}.quotes where account_id = p_id and deleted_at is null and status not in ('draft', 'declined')) then raise exception 'HAS_QUOTES'; end if;
+          update {schema}.activities set deleted_at = v_now, updated_at = v_now where account_id = p_id and deleted_at is null;
+          update {schema}.leads set deleted_at = v_now, updated_at = v_now where converted_account_id = p_id and deleted_at is null;
+          update {schema}.opportunities set deleted_at = v_now, updated_at = v_now where account_id = p_id and deleted_at is null;
+          update {schema}.addresses set deleted_at = v_now, updated_at = v_now where account_id = p_id and deleted_at is null;
+          update {schema}.account_contacts set deleted_at = v_now, updated_at = v_now where account_id = p_id and deleted_at is null;
+          update {schema}.accounts set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $da$;
+        create or replace function {schema}.sales_delete_contact(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dc$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.contacts where id = p_id and deleted_at is null for update) then return false; end if;
+          update {schema}.account_contacts set deleted_at = v_now, updated_at = v_now where contact_id = p_id and deleted_at is null;
+          update {schema}.activities set deleted_at = v_now, updated_at = v_now where contact_id = p_id and deleted_at is null;
+          update {schema}.contacts set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dc$;
+        create or replace function {schema}.sales_delete_lead(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dl$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.leads where id = p_id and deleted_at is null for update) then return false; end if;
+          if exists (select 1 from {schema}.leads where id = p_id and converted_opportunity_id is not null) then raise exception 'CONVERTED'; end if;
+          update {schema}.leads set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dl$;
+        create or replace function {schema}.sales_delete_quote(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dq$
+        declare v_now timestamptz := now(); v_st text;
+        begin
+          select status into v_st from {schema}.quotes where id = p_id and deleted_at is null for update;
+          if v_st is null then return false; end if;
+          if v_st not in ('draft', 'declined') then raise exception 'NOT_DELETABLE'; end if;
+          if exists (select 1 from {schema}.sales_orders where quote_id = p_id and deleted_at is null) then raise exception 'HAS_ORDER'; end if;
+          update {schema}.quote_lines set deleted_at = v_now, updated_at = v_now where quote_id = p_id and deleted_at is null;
+          update {schema}.quotes set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dq$;
+        create or replace function {schema}.sales_delete_product(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dp$
+        declare v_now timestamptz := now();
+        begin
+          if not exists (select 1 from {schema}.products where id = p_id and deleted_at is null for update) then return false; end if;
+          if exists (select 1 from {schema}.sales_order_lines l join {schema}.sales_orders o on o.id = l.order_id where l.product_id = p_id and l.deleted_at is null and o.deleted_at is null) then
+            raise exception 'ON_ORDER';
+          end if;
+          update {schema}.bom_lines set deleted_at = v_now, updated_at = v_now where product_id = p_id and deleted_at is null;
+          update {schema}.price_list_items set deleted_at = v_now, updated_at = v_now where product_id = p_id and deleted_at is null;
+          update {schema}.products set deleted_at = v_now, updated_at = v_now where id = p_id;
+          return true;
+        end; $dp$;
+        create or replace function {schema}.sales_clear_all_data(p_confirm text) returns jsonb
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ca$
+        declare n bigint := 0; x bigint;
+        begin
+          if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
+          delete from {schema}.deliveries; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.order_emails; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.order_events; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.order_line_requirements; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.order_payments; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.sales_order_lines; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.sales_orders; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.quote_lines; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.quotes; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.line_facts; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.cost_entries; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.cost_runs; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.activities; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.leads; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.opportunities; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.bom_lines; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.price_list_items; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.products; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.addresses; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.account_contacts; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.contacts; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.accounts; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.merges; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.crm_imports; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.reminders; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.sales_targets; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.commission_rates; get diagnostics x = row_count; n := n + x;
+          delete from {schema}.fixed_costs; get diagnostics x = row_count; n := n + x;
+          update {schema}.settings set demo_mode = false, seed_version = 0, sample_at = null where singleton = 'main';
+          return jsonb_build_object('deleted', n);
+        end; $ca$;
     rls:
       select: "has_group('sales') or has_group('sales-manager')"
       insert: "false"
@@ -4620,6 +4713,7 @@ actions:
     description: Exclui um pedido em rascunho sem pagamentos, remessas, entregas nem fatura.
     kind: transaction
     require: sales
+    agent: { enabled: true, confirm: true }
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
     assertions:
@@ -4654,6 +4748,7 @@ actions:
     description: Exclui uma oportunidade sem orçamentos nem pedidos vinculados.
     kind: transaction
     require: sales
+    agent: { enabled: true, confirm: true }
     args:
       id: { type: uuid, required: true, description: Id da oportunidade. }
     assertions:
@@ -4690,6 +4785,84 @@ actions:
         set:
           status: declined
     rate_limit: 60/min
+
+  - id: delete_account
+    description: Exclui empresa sem pedidos confirmados nem orçamentos ativos.
+    kind: transaction
+    require: sales-manager
+    agent: { enabled: true, confirm: true }
+    args:
+      account_id: { type: uuid, required: true, description: Id da empresa. }
+    assertions:
+      - id: deleted
+        sql: "select sales_delete_account(:account_id)"
+        error: { code: DELETE_FAILED, message: Empresa não encontrada ou com pedidos/orçamentos vinculados. }
+    rate_limit: 60/min
+
+  - id: delete_contact
+    description: Exclui um contato.
+    kind: transaction
+    require: sales
+    agent: { enabled: true, confirm: true }
+    args:
+      contact_id: { type: uuid, required: true, description: Id do contato. }
+    assertions:
+      - id: deleted
+        sql: "select sales_delete_contact(:contact_id)"
+        error: { code: DELETE_FAILED, message: Contato não encontrado. }
+    rate_limit: 60/min
+
+  - id: delete_lead
+    description: Exclui um lead não convertido.
+    kind: transaction
+    require: sales
+    agent: { enabled: true, confirm: true }
+    args:
+      lead_id: { type: uuid, required: true, description: Id do lead. }
+    assertions:
+      - id: deleted
+        sql: "select sales_delete_lead(:lead_id)"
+        error: { code: DELETE_FAILED, message: Lead não encontrado ou já convertido. }
+    rate_limit: 60/min
+
+  - id: delete_quote
+    description: Exclui orçamento em rascunho ou recusado sem pedido vinculado.
+    kind: transaction
+    require: sales
+    agent: { enabled: true, confirm: true }
+    args:
+      quote_id: { type: uuid, required: true, description: Id do orçamento. }
+    assertions:
+      - id: deleted
+        sql: "select sales_delete_quote(:quote_id)"
+        error: { code: DELETE_FAILED, message: Orçamento não encontrado ou não pode ser excluído. }
+    rate_limit: 60/min
+
+  - id: delete_product
+    description: Exclui produto que não aparece em pedidos.
+    kind: transaction
+    require: sales-manager
+    agent: { enabled: true, confirm: true }
+    args:
+      product_id: { type: uuid, required: true, description: Id do produto. }
+    assertions:
+      - id: deleted
+        sql: "select sales_delete_product(:product_id)"
+        error: { code: DELETE_FAILED, message: Produto não encontrado ou usado em pedidos. }
+    rate_limit: 60/min
+
+  - id: clear_all_data
+    description: Apaga irreversivelmente todos os dados de Vendas (digite DELETE ALL).
+    kind: transaction
+    require: ops-admin
+    agent: { enabled: true, confirm: true }
+    args:
+      confirm: { type: text, required: true, description: Digite DELETE ALL para confirmar. }
+    assertions:
+      - id: cleared
+        sql: "select (sales_clear_all_data(:confirm)->>'deleted') is not null"
+        error: { code: CLEAR_FAILED, message: Confirmação inválida ou falha ao apagar dados. }
+    rate_limit: 2/min
 
   - id: seed_sample_data
     description: Carrega dados fictícios Lumina Bronze Iluminação para demonstração.
