@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.13
+version: 0.7.14
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"

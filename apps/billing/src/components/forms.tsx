@@ -95,7 +95,21 @@ type InvoiceValues = { client_id: string; items: Item[]; count: number; first_du
 const itemsTotal = (items: (Item | undefined)[] = []) => items.reduce((s, i) => s + lineTotalMinor(Number(i?.qty ?? 0), Number(i?.unit_price_minor ?? 0)), 0);
 
 /** A free-form invoice. Invoices tied to a Sales order are created from the Import page. */
-export function InvoiceForm({ open, onClose, clientId }: { open: boolean; onClose: () => void; clientId?: string }) {
+export function InvoiceForm({
+  open,
+  onClose,
+  clientId,
+  initial,
+  currency,
+}: {
+  open: boolean;
+  onClose: () => void;
+  clientId?: string;
+  /** Prefill for duplicate-from-invoice; omit for the default new-invoice drawer. */
+  initial?: Partial<InvoiceValues>;
+  /** Currency of the invoice being duplicated; new invoices default to BRL server-side. */
+  currency?: string;
+}) {
   const [form] = Form.useForm<InvoiceValues>();
   const clients = useClientOptions(open);
   const items = Form.useWatch('items', form);
@@ -103,6 +117,8 @@ export function InvoiceForm({ open, onClose, clientId }: { open: boolean; onClos
   const first = Form.useWatch('first_due', form);
   const total = itemsTotal(items);
   const plan = total > 0 && first ? schedule(total, count, first.format('YYYY-MM-DD')) : [];
+  const defaults = { client_id: clientId, items: [{ qty: 1 }], count: 1, first_due: dayjs().add(30, 'day') };
+  const initialValues = initial ? { ...defaults, ...initial, client_id: initial.client_id ?? clientId } : defaults;
   return (
     <FormDrawer<InvoiceValues>
       form={form}
@@ -111,12 +127,12 @@ export function InvoiceForm({ open, onClose, clientId }: { open: boolean; onClos
       width={560}
       title="Nova fatura"
       submitLabel="Emitir fatura"
-      initialValues={{ client_id: clientId, items: [{ qty: 1 }], count: 1, first_due: dayjs().add(30, 'day') }}
+      initialValues={initialValues}
       onSubmit={async (v, clientRef) => {
         const lines = v.items.map((i, n) => ({ ...blankToNull(i), line_no: n + 1 }));
         const sum = itemsTotal(v.items);
         if (sum <= 0) throw new Error('O total da fatura precisa ser maior que zero.');
-        await action('invoice_from_order', { client_id: v.client_id, lines, installments: schedule(sum, v.count, v.first_due.format('YYYY-MM-DD')), client_ref: clientRef });
+        await action('invoice_from_order', { client_id: v.client_id, lines, installments: schedule(sum, v.count, v.first_due.format('YYYY-MM-DD')), client_ref: clientRef, currency });
         done('Fatura emitida');
         navigateApp('/faturas');
       }}

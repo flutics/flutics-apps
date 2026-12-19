@@ -4,7 +4,7 @@ App Flutics v1 para faturas, parcelas e recebíveis da demo **Lumina Bronze Ilum
 
 Integração opcional com **Vendas** (`sales.order_lines_v2`, `sales.accounts_v1`). O app funciona standalone com clientes locais.
 
-A lista de faturas exporta CSV (BOM UTF-8, `;`, valores em pt-BR); no detalhe use **Imprimir / PDF** para imprimir itens, parcelas e totais em A4.
+A lista de faturas exporta CSV (BOM UTF-8, `;`, valores em pt-BR), filtra **Vencidas** na própria lista e permite **Duplicar** no detalhe para emitir nova fatura com os mesmos itens; use **Imprimir / PDF** para imprimir itens, parcelas e totais em A4.
 
 ## Contrato do importador (v1)
 

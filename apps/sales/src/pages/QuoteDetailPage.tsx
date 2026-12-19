@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Alert, Button, DatePicker, Form, Input, Modal, Popconfirm, Select, Typography } from 'antd';
-import { CheckOutlined, DownloadOutlined, EditOutlined, PrinterOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
+import { CheckOutlined, CopyOutlined, DownloadOutlined, EditOutlined, PrinterOutlined, ReloadOutlined, SendOutlined } from '@ant-design/icons';
 import { Link, action, navigateApp, query, toast, useQuery } from '@flutics/sdk';
 import dayjs from 'dayjs';
 import { useRefetchOnChange, useRun } from '../flutics-ui';
 import { LinesTable, type DocLine } from '../components/LinesTable';
 import { ActivityForm } from '../components/crmForms';
 import { QuoteForm } from '../components/orderForms';
+import { buildDuplicateQuoteLinePayload, buildDuplicateQuotePayload } from '../domain/duplicateQuote';
 import { daysExpired, todayIso } from '../domain/quoteExpiry';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -54,6 +55,31 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
         navigateApp(order ? `/pedidos/${order.id}` : '/');
       },
     );
+  const accountId = row.account_id as string | undefined;
+  const duplicate = () =>
+    runTask('duplicate_quote', async () => {
+      if (!accountId) throw new Error('Empresa não encontrada neste orçamento.');
+      const newId = crypto.randomUUID();
+      await action(
+        'save_quote',
+        buildDuplicateQuotePayload(
+          {
+            account_id: accountId,
+            contact_id: row.contact_id as string | null | undefined,
+            payment_term_id: row.payment_term_id as string | null | undefined,
+            notes: row.notes as string | null | undefined,
+            currency: row.currency as string | null | undefined,
+          },
+          newId,
+          validityDays,
+        ),
+      );
+      for (const line of [...lines.rows].sort((a, b) => a.line_no - b.line_no)) {
+        await action('save_quote_line', buildDuplicateQuoteLinePayload(line, newId, crypto.randomUUID()));
+      }
+      toast('Orçamento duplicado em rascunho');
+      navigateApp(`/orcamentos/${newId}`);
+    });
 
   return (
     <>
@@ -78,6 +104,9 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
               onClick={() => void saveQuoteHtml({ number: String(row.number), account_name: String(row.account_name), contact_name: row.contact_name as string | null, valid_until: row.valid_until as string | null, currency, total_minor: Number(row.total_minor), notes: row.notes as string | null }, lines.rows)}
             >
               Baixar para imprimir
+            </Button>
+            <Button icon={<CopyOutlined />} loading={busy === 'duplicate_quote'} disabled={!!busy || !lines.rows.length || !accountId} onClick={duplicate}>
+              Duplicar
             </Button>
             {status === 'draft' && (
               <>

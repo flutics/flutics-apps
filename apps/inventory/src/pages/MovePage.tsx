@@ -51,7 +51,7 @@ export function MovePage() {
     if (!d) return;
     const hit = items.rows.find((r) => r.id === d.id);
     setPicked(hit ?? { id: d.id, sku: d.sku, name: d.name, uom: d.uom, available: NaN, on_hand: NaN, situation: '' });
-    form.setFieldValue('item_id', d.id);
+    form.setFieldsValue({ kind: 'receipt', item_id: d.id });
   }, [preset, presetItem.rows, items.rows, itemId, form]);
 
   const pick = (id: string) => {

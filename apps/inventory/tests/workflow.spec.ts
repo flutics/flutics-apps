@@ -50,6 +50,18 @@ test('stock search, movement validation and nav targets', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('restock navigates to movement with item preset', async ({ page }) => {
+  const errors = await load(page, '#/');
+  const row = page.getByRole('row', { name: /LG-CUSN10/ });
+  await row.getByRole('button', { name: 'Repor estoque' }).click();
+  await expect(page).toHaveURL(/#\/movimentar/);
+  const route = await page.evaluate(() => (window as unknown as { __route?: { path: string; search: string } }).__route);
+  expect(route?.search).toBe('?item=i2');
+  await expect(page.locator('.ant-select-selection-item')).toContainText('LG-CUSN10', { timeout: 10_000 });
+  await expect(page.getByRole('radio', { name: /Entrada/i })).toHaveAttribute('aria-checked', 'true');
+  expect(errors).toEqual([]);
+});
+
 test('stock CSV export has BOM and header', async ({ page }) => {
   const errors = await load(page, '#/');
   await page.getByRole('button', { name: 'Exportar CSV' }).click();

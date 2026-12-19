@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Button, Col, Row, Segmented, Select, Switch, theme } from 'antd';
-import { CheckCircleOutlined, CheckOutlined, LinkOutlined, LockOutlined, MailOutlined, ShopOutlined } from '@ant-design/icons';
+import { ArrowDownOutlined, CheckCircleOutlined, CheckOutlined, LinkOutlined, LockOutlined, MailOutlined, ShopOutlined } from '@ant-design/icons';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
 import { EmptyState, Meter, PageHeader, Panel, Pill, Sku, StatGrid, StatTile, queryFallback, tabular, toneColors } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { ALERT_EVENT_KIND, ALERT_SEVERITY, formatQty, relativeTime } from '../utils/labels';
+import { stockReceiptMoveSearch } from '../utils/stockReceiptNav';
 
 type AlertRow = {
   id: string;
@@ -128,7 +129,12 @@ export function AlertsPage() {
                       <Meter value={Number(a.available_now)} min={Number(a.min_qty)} tone={sev.tone} />
                       {Number(a.shortage_qty) > 0 && <div style={{ ...tabular, fontSize: 12, color: c.fg, marginTop: 6 }}>faltam {formatQty(a.shortage_qty)} p/ pedidos</div>}
                     </div>
-                    <div style={{ flex: mobile ? '1 1 100%' : '0 0 auto', display: 'flex', gap: 8, alignItems: 'center', justifyContent: mobile ? 'space-between' : 'flex-end', minWidth: mobile ? 0 : 230 }}>
+                    <div style={{ flex: mobile ? '1 1 100%' : '0 0 auto', display: 'flex', gap: 8, alignItems: 'center', justifyContent: mobile ? 'space-between' : 'flex-end', minWidth: mobile ? 0 : 230, flexWrap: 'wrap' }}>
+                      {a.status !== 'resolved' && (
+                        <Button size="small" icon={<ArrowDownOutlined />} onClick={() => navigateApp('/movimentar', stockReceiptMoveSearch(a.item_id))}>
+                          Repor estoque
+                        </Button>
+                      )}
                       {a.draft_number ? (
                         <Link to={did ? `/minutas/${did}` : '/minutas'} style={{ fontSize: 13, fontWeight: 500, display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                           <LinkOutlined /> {a.draft_number}
