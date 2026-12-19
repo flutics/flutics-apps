@@ -253,8 +253,8 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
     customers: {
       id: ['id'],
       code: ['code', 'ref'],
-      name: ['name', 'legal_name', 'legal name'],
-      trade_name: ['trade_name', 'trade name'],
+      name: ['name', 'legal_name', 'legal name', 'razao social', 'razão social', 'nome'],
+      trade_name: ['trade_name', 'trade name', 'nome fantasia'],
       tax_id: ['tax_id', 'tax id', 'document'],
       email: ['email'],
       phone: ['phone'],
@@ -280,9 +280,9 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       id: ['id'],
       code: ['code'],
       sku: ['sku'],
-      name: ['name'],
+      name: ['name', 'nome'],
       price: ['price', 'list_price'],
-      uom: ['uom', 'unit'],
+      uom: ['uom', 'unit', 'unidade'],
     },
     invoices: {
       id: ['id'],
@@ -690,11 +690,15 @@ function rowValue(table: CsvTable, map: Record<FieldId, string | null>, field: F
   return (line[idx] ?? '').trim();
 }
 
-export function deriveStableKey(_entity: EntityId, fields: Record<string, string>): string | null {
+export function deriveStableKey(entity: EntityId, fields: Record<string, string>): string | null {
   const id = fields.id?.trim();
   if (id) return id;
   const code = fields.code?.trim();
   if (code) return code;
+  if (entity === 'products') {
+    const sku = (fields.sku || fields.code)?.trim();
+    if (sku) return sku;
+  }
   const name = fields.name?.trim();
   if (name) return name;
   return null;

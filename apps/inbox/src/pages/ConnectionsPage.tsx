@@ -3,7 +3,7 @@ import { Alert, Button, Popconfirm, theme } from 'antd';
 import { InstagramOutlined, LinkOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import type { InboxChannelRow } from '../flutics-ui';
-import { ErrorState, PageHeader, Pill, friendlyError, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
+import { EmptyState, ErrorState, PageHeader, Pill, friendlyError, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
 import { DataTable } from '../components/DataTable';
 import { CHANNEL_STATUS } from '../utils/labels';
 import { disconnectAccount, loadConnections, startConnect, type Loaded, type MetaConnection } from '../utils/meta';
@@ -24,7 +24,7 @@ export function ConnectionsPage() {
       (l) => {
         setLoaded(l);
         setError(null);
-        void channels.refetch();
+        if (!('unavailable' in l)) void channels.refetch();
       },
       (e) => setError(friendlyError(e)),
     );
@@ -33,14 +33,35 @@ export function ConnectionsPage() {
   // The user approves at Meta in another tab; list again when they come back.
   useEffect(() => {
     // Not during a connect or disconnect: a stale list could undo its channel update.
-    const onFocus = () => !busy && reload();
+    const onFocus = () => !busy && !(loaded && 'unavailable' in loaded) && reload();
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [reload, busy]);
+  }, [reload, busy, loaded]);
 
   const fallback = queryFallback(channels, 'Conexões');
   if (fallback) return fallback;
   if (error && !loaded) return <ErrorState description={error} onRetry={reload} />;
+
+  if (loaded && 'unavailable' in loaded) {
+    return (
+      <>
+        <PageHeader
+          title="Conexões"
+          subtitle="Contas do Instagram ligadas a esta caixa de entrada pela Meta."
+          extra={
+            <Button type="primary" icon={<InstagramOutlined />} disabled>
+              Conectar Instagram
+            </Button>
+          }
+        />
+        <EmptyState
+          icon={<InstagramOutlined />}
+          title="Instagram não está disponível neste servidor"
+          description="A integração com a Meta não está habilitada neste ambiente. Peça ao administrador da plataforma para configurá-la antes de conectar contas."
+        />
+      </>
+    );
+  }
 
   const statusOf = (id: string) => channels.rows.find((c) => c.kind === 'instagram' && c.external_account_id === id)?.status;
   const rows: Row[] = (loaded?.connections ?? []).map((c) => ({ ...c, id: c.account_id }));

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Button, Col, Form, Input, InputNumber, Row, Select, theme } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, ControlOutlined, NumberOutlined, SwapOutlined } from '@ant-design/icons';
 import { Link, useAppRoute, useQuery } from '@flutics/sdk';
@@ -27,6 +27,8 @@ export function MovePage() {
   const kind: string = Form.useWatch('kind', form) ?? 'receipt';
   const itemId: string | undefined = Form.useWatch('item_id', form);
   const [term, setTerm] = useState('');
+  const itemRef = useRef<ComponentRef<typeof Select>>(null);
+  useEffect(() => itemRef.current?.focus(), []);
   const q = useDebounced(term.trim());
   const [picked, setPicked] = useState<StockRow | null>(null);
   const [last, setLast] = useState<string | null>(null);
@@ -128,9 +130,9 @@ export function MovePage() {
 
               <Form.Item name="item_id" label="Item" rules={[{ required: true, message: 'Escolha o item' }]}>
                 <Select
+                  ref={itemRef}
                   showSearch
                   size="large"
-                  autoFocus
                   placeholder="Escaneie ou digite SKU / nome"
                   filterOption={false}
                   onSearch={setTerm}

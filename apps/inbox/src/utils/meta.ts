@@ -3,9 +3,13 @@ import { FluticsError, action, connectMeta, disconnectMeta, listMetaConnections 
 export type MetaConnection = { account_id: string; name: string };
 
 /** admin=false: core refuses the call because the user is not an organization administrator. */
-export type Loaded = { admin: boolean; connections: MetaConnection[]; unsynced: number };
+export type Loaded =
+  | { unavailable: true }
+  | { admin: boolean; connections: MetaConnection[]; unsynced: number };
 
 const notAdmin = (e: unknown) => e instanceof FluticsError && e.status === 403 && /administrator/i.test(e.message);
+
+const metaUnavailable = (e: unknown) => e instanceof FluticsError && [404, 501, 503].includes(e.status);
 
 // Each listed account gets an inbox channel, which inbox_meta_event needs to store its messages.
 export async function loadConnections(): Promise<Loaded> {
@@ -14,6 +18,7 @@ export async function loadConnections(): Promise<Loaded> {
     res = await listMetaConnections();
   } catch (e) {
     if (notAdmin(e)) return { admin: false, connections: [], unsynced: 0 };
+    if (metaUnavailable(e)) return { unavailable: true };
     throw e;
   }
   // Best effort per account: a failed write (for example the user lacks the sales-manager group)

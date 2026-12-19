@@ -42,8 +42,14 @@ describe('loading connections', () => {
   it('does not hide other failures', async () => {
     vi.mocked(listMetaConnections).mockRejectedValue(new FluticsError('app does not declare the integrations:send permission', 403));
     await expect(loadConnections()).rejects.toThrow('integrations:send');
+  });
+
+  it('reports unavailable when the Meta integration is off', async () => {
     vi.mocked(listMetaConnections).mockRejectedValue(new FluticsError('the Meta integration is not available on this server', 404));
-    await expect(loadConnections()).rejects.toThrow('not available');
+    expect(await loadConnections()).toEqual({ unavailable: true });
+    vi.mocked(listMetaConnections).mockRejectedValue(new FluticsError('service unavailable', 503));
+    expect(await loadConnections()).toEqual({ unavailable: true });
+    expect(action).not.toHaveBeenCalled();
   });
 });
 

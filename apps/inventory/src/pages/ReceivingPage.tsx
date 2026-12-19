@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Select, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
@@ -19,6 +19,7 @@ export function ReceivingPage() {
   const [target, setTarget] = useState<Line | null>(null);
   const [qty, setQty] = useState<number | null>(null);
   const [locationId, setLocationId] = useState<string | undefined>();
+  const qtyRef = useRef<ComponentRef<typeof InputNumber>>(null);
 
   const rows: Line[] = lines.rows.map((r) => ({ ...(r as Line), ordered: Number(r.ordered), received: Number(r.received) }));
   const remaining = (l: Line) => Math.max(0, l.ordered - l.received);
@@ -77,12 +78,13 @@ export function ReceivingPage() {
         confirmLoading={busy === 'receive_draft_line'}
         onOk={confirm}
         onCancel={() => setTarget(null)}
+        afterOpenChange={(open) => open && qtyRef.current?.focus()}
         destroyOnHidden
       >
         {target && (
           <Form layout="vertical" style={{ marginTop: 16 }}>
             <Form.Item label="Quantidade recebida" extra={`Pedido ${formatQty(target.ordered, target.uom)} · já recebido ${formatQty(target.received, target.uom)}`}>
-              <InputNumber min={0.0001} value={qty} onChange={(v) => setQty(v)} style={{ width: '100%' }} suffix={target.uom} autoFocus />
+              <InputNumber ref={qtyRef} min={0.0001} value={qty} onChange={(v) => setQty(v)} style={{ width: '100%' }} suffix={target.uom} />
             </Form.Item>
             <Form.Item label="Local de destino">
               <Select value={locationId} onChange={setLocationId} options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />
