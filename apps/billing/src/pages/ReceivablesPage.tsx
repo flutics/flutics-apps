@@ -54,7 +54,7 @@ export function ReceivablesPage() {
         pagination={false}
         dataSource={agingSorted}
         rowKey="bucket"
-        locale={{ emptyText: <EmptyState title="Nenhum recebível em aberto" /> }}
+        locale={{ emptyText: <EmptyState title="Nenhum recebível em aberto" description="Parcelas em aberto aparecem aqui após emitir faturas." /> }}
         columns={[
           { title: 'Faixa', dataIndex: 'bucket', render: (b: string) => AGING_LABELS[b] ?? b },
           { title: 'Parcelas', dataIndex: 'parcelas', align: 'right', onCell: () => ({ style: tabularNums }) },

@@ -17,7 +17,7 @@ export function DataTable<T extends { id: string }>({
   rows: T[];
   columns: ColumnsType<T>;
   card: (row: T) => ReactNode;
-  empty: { icon: ReactNode; title: string; description: string; action?: { label: string; onClick: () => void } };
+  empty: { icon: ReactNode; title: string; description: string; action?: { label: string; onClick: () => void }; secondary?: { label: string; onClick: () => void } };
 }) {
   const { token } = theme.useToken();
   const mobile = useBreakpoint(767);

@@ -132,7 +132,7 @@ function AreaLines({ labels, series, height = 220, format = (n: number) => num(n
 
 export function Ring({ value, max = 100, size = 76, color, label, sub }: { value: number; max?: number; size?: number; color: string; label?: ReactNode; sub?: string }) {
   const on = useMounted();
-  const p = Math.max(0, Math.min(1, value / max));
+  const p = max > 0 ? Math.max(0, Math.min(1, value / max)) : 0;
   return (
     <div className="k-ring" style={{ width: size, height: size, color }} role="img" aria-label={`${sub ?? ''} ${Math.round(p * 100)}%`.trim()}>
       <svg viewBox="0 0 36 36" aria-hidden="true">
@@ -183,12 +183,12 @@ export function Heat({ rows, cols, format = (n: number) => num(n) }: { rows: { l
 
 export function Funnel({ steps }: { steps: { label: string; value: number }[] }) {
   const on = useMounted();
-  const top = steps[0].value;
+  const top = steps[0]?.value ?? 0;
   return (
     <ol className="k-funnel">
       {steps.map((s, i) => (
         <li key={s.label}>
-          <div className="k-fn-bar" style={{ width: on ? `${Math.max(8, (s.value / top) * 100)}%` : '8%', transitionDelay: `${i * 90}ms`, opacity: 1 - i * 0.12 }}>
+          <div className="k-fn-bar" style={{ width: on ? `${top > 0 ? Math.max(8, (s.value / top) * 100) : 8}%` : '8%', transitionDelay: `${i * 90}ms`, opacity: 1 - i * 0.12 }}>
             <b>{num(s.value)}</b>
           </div>
           <span>{s.label}{i > 0 && <small>{pct(steps[i - 1].value ? (s.value / steps[i - 1].value) * 100 : 0, 1)} da etapa anterior</small>}</span>

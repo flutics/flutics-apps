@@ -207,8 +207,8 @@ export function StockPage() {
           ) : (
             <EmptyState
               title="Seu estoque está vazio"
-              description={canSeed ? 'Cadastre o primeiro item ou carregue dados de exemplo para conhecer o app.' : 'Cadastre o primeiro item.'}
-              action={canSeed ? { label: 'Carregar dados de exemplo', onClick: seed, loading: busy === 'seed_sample_data' } : undefined}
+              description="Cadastre itens para ver saldos, alertas e minutas de compra."
+              action={{ label: 'Novo item', onClick: () => setCreating(true) }}
             />
           )
         ) : mobile ? (

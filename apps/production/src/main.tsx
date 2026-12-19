@@ -1,12 +1,11 @@
 import { useMemo } from 'react';
 import { App, Button, ConfigProvider, theme } from 'antd';
 import { BarChartOutlined, DashboardOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
-import { useAppRoute, useQuery } from '@flutics/sdk';
+import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { HBars, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, day, fmtDate, usePhone, type Noun } from './kit/workspace';
 import { useBoard, useConfig } from './kit/backend';
-import { SeedButton } from './kit/seed';
 import { downtimeRows, lateOrders, orderApi, scrapByOrder, scrapPct, toStation, type DowntimeRow, type OrderRow, type StationRow } from './model';
 import { Floor } from './Hero';
 import { StationEditor } from './Stations';
@@ -63,7 +62,10 @@ export default function ProductionApp() {
             <Panel title="Erro ao carregar"><p className="k-muted">Não foi possível ler os dados. <Button size="small" onClick={reload}>Tentar de novo</Button></p></Panel>
           )}
           {empty && current === '/overview' && (
-            <Panel title="Sem dados ainda"><p className="k-muted">Nenhuma ordem ou estação cadastradas. <SeedButton size="small" refetch={reload} /></p></Panel>
+            <Panel title="Nenhuma ordem ainda">
+              <p className="k-muted">Cadastre estações em Personalizar e ordens para acompanhar o chão de fábrica.</p>
+              <Button type="primary" style={{ marginTop: 12 }} onClick={() => navigateApp('/orders')}>{NOUN.add}</Button>
+            </Panel>
           )}
           {current === '/overview' && (
             <>

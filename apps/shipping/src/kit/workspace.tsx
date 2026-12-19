@@ -9,10 +9,9 @@ import {
   AppstoreOutlined, ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined, SearchOutlined, SwapOutlined, UnorderedListOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { Link, useQuery } from '@flutics/sdk';
+import { Link, navigateApp, useQuery } from '@flutics/sdk';
 import { brl } from './charts';
 import { type Board, type HistoryRow } from './backend';
-import { SeedButton } from './seed';
 
 export interface Stage { id?: string; key: string; label: string; color: string; wip?: number; done?: boolean }
 export interface Item {
@@ -151,15 +150,15 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
   if (!stages.length) {
     return (
       <Empty description={store.loading ? 'Carregando…' : 'Nenhuma etapa configurada ainda.'}>
-        {!store.loading && <SeedButton type="primary" refetch={store.refetch} />}
+        {!store.loading && <Button type="primary" onClick={() => navigateApp('/customize')}>Personalizar etapas</Button>}
       </Empty>
     );
   }
   return (
     <div className={`k-coll k-${config.density}`}>
-      {!store.loading && !items.length && (
+      {!store.loading && !items.length && !q && !owner && (
         <Empty description={`Nenhum ${noun.one} cadastrado ainda.`}>
-          <SeedButton refetch={store.refetch} />
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{noun.add}</Button>
         </Empty>
       )}
       <div className="k-bar">
@@ -207,7 +206,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
           pagination={false}
           dataSource={shown}
           scroll={{ x: 720 }}
-          locale={{ emptyText: <Empty description={`Nenhum ${noun.one} encontrado`} /> }}
+          locale={{ emptyText: <Empty description={q || owner ? `Nenhum ${noun.one} encontrado` : `Nenhum ${noun.one} cadastrado ainda.`} /> }}
           onRow={(r) => ({ onClick: () => select(r.id), style: { cursor: 'pointer' } })}
           columns={[
             { title: noun.one[0].toUpperCase() + noun.one.slice(1), dataIndex: 'title', render: (_, r) => <div className="k-t"><b>{r.title}</b>{r.sub && <small>{r.sub}</small>}</div>, sorter: (a, b) => a.title.localeCompare(b.title) },
