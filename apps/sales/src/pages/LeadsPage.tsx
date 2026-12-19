@@ -47,6 +47,7 @@ export function LeadsPage() {
   const converted = leads.filter((l) => l.status === 'converted').length;
   const closed = leads.filter((l) => l.status === 'converted' || l.status === 'discarded').length;
   const rows = [...(filter === 'active' ? active : leads.filter((l) => l.status === filter))].sort((a, b) => b.score - a.score);
+  const filtered = filter !== 'active';
 
   const fallback = queryFallback(result, 'Leads');
   if (fallback) return fallback;
@@ -104,6 +105,18 @@ export function LeadsPage() {
         />
       </div>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
+        {!rows.length && !result.loading ? (
+          filtered ? (
+            <EmptyState icon={<RocketOutlined />} title="Nenhum lead nesta situação" description="Escolha outra situação ou cadastre um lead." action={{ label: 'Ver ativos', onClick: () => setFilter('active') }} />
+          ) : (
+            <EmptyState
+              icon={<RocketOutlined />}
+              title="Nenhum lead"
+              description="Leads do site, do Inbox e de indicações aparecem aqui até virarem oportunidade."
+              action={{ label: 'Novo lead', onClick: () => setCreating(true) }}
+            />
+          )
+        ) : (
         <Table<Lead>
           loading={result.loading}
           size="middle"
@@ -111,7 +124,6 @@ export function LeadsPage() {
           rowKey="id"
           dataSource={rows}
           scroll={{ x: 900 }}
-          locale={{ emptyText: <EmptyState icon={<RocketOutlined />} title="Nenhum lead aqui" description="Leads do site, do Inbox e de indicações aparecem aqui até virarem oportunidade." /> }}
           columns={[
             { title: 'Empresa', dataIndex: 'company', render: (c: string, r) => (<><div style={{ fontWeight: 600 }}>{c}</div><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.contact_role}</div></>) },
             { title: 'Interesse', dataIndex: 'interest', width: 280 },
@@ -145,6 +157,7 @@ export function LeadsPage() {
             },
           ]}
         />
+        )}
       </Panel>
     </>
   );

@@ -150,7 +150,12 @@ export function AccountsPage() {
           {filtered ? (
             <EmptyState title="Nenhuma empresa encontrada" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
           ) : (
-            <EmptyState title="Nenhuma empresa" description="Cadastre uma empresa ou importe um CSV." action={{ label: 'Nova empresa', onClick: () => setCreating(true) }} />
+            <EmptyState
+              title="Nenhuma empresa"
+              description="Cadastre uma empresa ou importe um CSV."
+              action={{ label: 'Nova empresa', onClick: () => setCreating(true) }}
+              secondary={{ label: 'Importar CSV', onClick: () => navigateApp('/empresas/importar') }}
+            />
           )}
         </Panel>
       ) : (

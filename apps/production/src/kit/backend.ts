@@ -159,7 +159,3 @@ export function useConfig(entity: string) {
   };
 }
 
-/** Loads the demo dataset (idempotent). Needs the ops-admin group; a denial shows as a toast. */
-export async function seedDemo(refetch: () => unknown): Promise<void> {
-  if (await run('seed_demo', {}, 'Dados de demonstração carregados')) await refetch();
-}

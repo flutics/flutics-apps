@@ -102,7 +102,12 @@ export function ContactsPage() {
           {filtered ? (
             <EmptyState title="Nenhum contato encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
           ) : (
-            <EmptyState title="Nenhum contato" description="Adicione um contato ou importe um CSV." action={{ label: 'Novo contato', onClick: () => setCreating(true) }} />
+            <EmptyState
+              title="Nenhum contato"
+              description="Adicione um contato ou importe um CSV."
+              action={{ label: 'Novo contato', onClick: () => setCreating(true) }}
+              secondary={{ label: 'Importar CSV', onClick: () => navigateApp('/contatos/importar') }}
+            />
           )}
         </Panel>
       ) : (

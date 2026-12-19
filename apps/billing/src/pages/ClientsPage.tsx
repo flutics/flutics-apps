@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button, Input, Table, theme } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
-import { Link, useQuery } from '@flutics/sdk';
+import { Link, navigateApp, useQuery } from '@flutics/sdk';
 import { queryFallback, useDebounced, useRefetchOnChange } from '../flutics-ui';
 import { ClientForm } from '../components/forms';
 import { MetricStrip } from '../components/MetricStrip';
@@ -50,7 +50,12 @@ export function ClientsPage() {
           filtered ? (
             <EmptyState title="Nenhum cliente encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
           ) : (
-            <EmptyState title="Nenhum cliente" description="Cadastre um cliente ou importe uma empresa de Vendas." action={{ label: 'Novo cliente', onClick: () => setCreating(true) }} />
+            <EmptyState
+              title="Nenhum cliente"
+              description="Cadastre um cliente ou importe uma empresa de Vendas."
+              action={{ label: 'Novo cliente', onClick: () => setCreating(true) }}
+              secondary={{ label: 'Importar de Vendas', onClick: () => navigateApp('/importar') }}
+            />
           )
         ) : (
           <Table<ClientRow>

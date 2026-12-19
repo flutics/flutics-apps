@@ -108,7 +108,12 @@ export function InvoicesPage() {
           filtered ? (
             <EmptyState title="Nenhuma fatura encontrada" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
           ) : (
-            <EmptyState title="Nenhuma fatura" description="Emita uma fatura avulsa ou a partir de um pedido de Vendas." action={{ label: 'Nova fatura', onClick: () => setCreating(true) }} />
+            <EmptyState
+              title="Nenhuma fatura"
+              description="Emita uma fatura avulsa ou a partir de um pedido de Vendas."
+              action={{ label: 'Nova fatura', onClick: () => setCreating(true) }}
+              secondary={{ label: 'Importar de Vendas', onClick: () => navigateApp('/importar') }}
+            />
           )
         ) : (
           <InvoiceTable rows={displayRows} loading={list.loading} />

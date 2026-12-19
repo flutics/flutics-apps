@@ -109,6 +109,18 @@ export function ConnectionsPage() {
           description: admin
             ? 'Conecte uma conta do Instagram para receber mensagens aqui. Depois de autorizar na Meta, volte a esta tela.'
             : 'Um administrador da organização precisa conectar a conta do Instagram.',
+          ...(admin
+            ? {
+                action: {
+                  label: 'Conectar Instagram',
+                  onClick: () =>
+                    runTask('connect', async () => {
+                      const r = await startConnect();
+                      setBlocked(r.opened ? null : r.url);
+                    }),
+                },
+              }
+            : {}),
         }}
         columns={[
           { title: 'Conta', dataIndex: 'name', render: (v: string) => <strong style={{ fontWeight: 550 }}>{v}</strong> },

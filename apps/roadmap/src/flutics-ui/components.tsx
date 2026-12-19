@@ -273,11 +273,13 @@ export function EmptyState({
   description,
   icon,
   action,
+  secondary,
 }: {
   title: string;
   description?: ReactNode;
   icon?: ReactNode;
   action?: { label: string; onClick: () => void; loading?: boolean };
+  secondary?: { label: string; onClick: () => void };
 }) {
   const { token } = theme.useToken();
   return (
@@ -303,10 +305,15 @@ export function EmptyState({
           {description}
         </Typography.Paragraph>
       )}
-      {action && (
-        <Button type="primary" onClick={action.onClick} loading={action.loading} style={{ marginTop: 16 }}>
-          {action.label}
-        </Button>
+      {(action || secondary) && (
+        <div style={{ marginTop: 16, display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+          {action && (
+            <Button type="primary" onClick={action.onClick} loading={action.loading}>
+              {action.label}
+            </Button>
+          )}
+          {secondary && <Button onClick={secondary.onClick}>{secondary.label}</Button>}
+        </div>
       )}
     </div>
   );
