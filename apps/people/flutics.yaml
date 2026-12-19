@@ -1,7 +1,7 @@
 manifest: 1
 name: RH
 slug: people
-version: 0.2.1
+version: 0.2.2
 description: Seleção de candidatos, pessoas, férias e cobertura da equipe.
 category: People
 color: "#5B4BDB"
@@ -16,7 +16,7 @@ tables:
       currency: { type: text, default: BRL, max_length: 3 }
       locale: { type: text, default: "pt-BR", max_length: 16 }
       timezone: { type: text, default: "America/Sao_Paulo", max_length: 48 }
-      demo_mode: { type: boolean, default: true }
+      demo_mode: { type: boolean, default: false }
       seed_version: { type: int, default: 0 }
     hooks:
       - |
@@ -242,8 +242,6 @@ tables:
       insert: "has_group('people') or has_group('ops-admin')"
       update: "has_group('people') or has_group('ops-admin')"
       delete: "has_group('people-manager') or has_group('ops-admin')"
-    hooks:
-      - "select {schema}.people_seed_if_empty()"
 
 queries:
   - id: can_seed
