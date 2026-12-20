@@ -7,7 +7,7 @@ const n = (v: unknown) => Number(v ?? 0);
 export const PRINT_CSS = `
 @media print {
   @page { size: A4; margin: 14mm; }
-  body > *:not(.pr-print) { display: none !important; }
+  body:has(.pr-print) > *:not(.pr-print) { display: none !important; }
   .pr-print { display: block !important; color: #000; background: #fff; }
 }
 .pr-print { display: none; font-family: system-ui, sans-serif; font-size: 12px; line-height: 1.45; max-width: 180mm; margin: 0 auto; padding: 8mm 0; }
