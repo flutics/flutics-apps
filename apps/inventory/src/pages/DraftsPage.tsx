@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tooltip, theme } from 'antd';
-import { CheckOutlined, DownloadOutlined, FilePdfOutlined, FileTextOutlined, InboxOutlined, LockOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownloadOutlined, FilePdfOutlined, FileTextOutlined, InboxOutlined, LockOutlined, PrinterOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useAppRoute, useQuery } from '@flutics/sdk';
 import { EmptyState, Field, PageHeader, Panel, Pill, RowCard, Sku, queryFallback, tabular } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -37,6 +37,24 @@ export function DraftsPage() {
 
   const generate = () =>
     run('generate_purchase_drafts', { scope: 'low_stock', client_ref: crypto.randomUUID() }, { success: 'Minutas de reposição geradas', refetch: [list] });
+
+  const localDate = (v: unknown) => new Date(String(v)).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const exportMinutasCsv = () => {
+    void exportCsv(
+      'minutas.csv',
+      ['Número', 'Fornecedor', 'Status', 'Origem', 'Moeda', 'Total', 'Previsão de entrega', 'Atualizada em'],
+      rows.map((d) => [
+        String(d.number),
+        d.supplier ? String(d.supplier) : '',
+        DRAFT_STATUS[String(d.status)]?.label ?? String(d.status),
+        DRAFT_ORIGIN[String(d.origin)] ?? String(d.origin ?? ''),
+        String(d.currency ?? 'BRL'),
+        fromMinor(Number(d.total_minor ?? 0), String(d.currency ?? 'BRL')),
+        d.expected_on ? String(d.expected_on).slice(0, 10) : '',
+        d.updated_at ? localDate(d.updated_at) : '',
+      ]),
+    );
+  };
 
   const listPanel = (
     <Panel
@@ -90,21 +108,28 @@ export function DraftsPage() {
 
   return (
     <>
-      <PageHeader
-        eyebrow="Compras"
-        title="Minutas de compra"
-        subtitle="Rascunhos de pedido de compra gerados pelos alertas. Revise, aprove e envie ao fornecedor."
-        extra={
-          <Button icon={<FileTextOutlined />} loading={busy === 'generate_purchase_drafts'} onClick={generate}>
-            Gerar minutas
-          </Button>
-        }
-      />
+      <div className="no-print">
+        <PageHeader
+          eyebrow="Compras"
+          title="Minutas de compra"
+          subtitle="Rascunhos de pedido de compra gerados pelos alertas. Revise, aprove e envie ao fornecedor."
+          extra={
+            <>
+              <Button icon={<DownloadOutlined />} onClick={exportMinutasCsv} disabled={!rows.length}>
+                CSV
+              </Button>
+              <Button icon={<FileTextOutlined />} loading={busy === 'generate_purchase_drafts'} onClick={generate}>
+                Gerar minutas
+              </Button>
+            </>
+          }
+        />
+      </div>
       {mobile ? (
-        listPanel
+        <div className="no-print">{listPanel}</div>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: '300px minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
-          {listPanel}
+        <div className="inv-split" style={{ display: 'grid', gridTemplateColumns: '300px minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
+          <div className="no-print">{listPanel}</div>
           {selected ? <DraftDetail key={selected} id={selected} onChanged={list} mobile={false} /> : <Panel><EmptyState title="Selecione uma minuta" /></Panel>}
         </div>
       )}
@@ -228,6 +253,9 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
 
   const actions = (
     <>
+      <Button icon={<PrinterOutlined />} onClick={() => window.print()} disabled={!lines.rows.length}>
+        Imprimir
+      </Button>
       <Button icon={<DownloadOutlined />} onClick={onExportCsv} disabled={!lines.rows.length}>CSV</Button>
       <Button icon={<FilePdfOutlined />} onClick={exportPdf} disabled={!lines.rows.length}>PDF</Button>
       {CANCELLABLE.includes(status) && (
@@ -257,7 +285,22 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
-      {mobile && <PageHeader back={{ to: '/minutas', label: 'Minutas' }} title={String(d.number)} />}
+      <section className="print-only" style={{ marginBottom: 8 }}>
+        <div style={{ fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em', marginBottom: 12 }}>Pedido de compra {String(d.number)}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 24px', fontSize: 14 }}>
+          <div><div style={{ fontSize: 12, color: '#666' }}>Fornecedor</div><div>{d.supplier ? String(d.supplier) : '—'}</div></div>
+          <div><div style={{ fontSize: 12, color: '#666' }}>Condição de pagamento</div><div>{d.payment_terms ? String(d.payment_terms) : '—'}</div></div>
+          <div><div style={{ fontSize: 12, color: '#666' }}>Data do pedido</div><div>{d.created_at ? formatDate(d.created_at) : '—'}</div></div>
+          <div><div style={{ fontSize: 12, color: '#666' }}>Previsão de entrega</div><div>{d.expected_on ? formatDate(d.expected_on) : '—'}</div></div>
+          <div><div style={{ fontSize: 12, color: '#666' }}>Moeda</div><div>{currency}</div></div>
+        </div>
+      </section>
+      {mobile && (
+        <div className="no-print">
+          <PageHeader back={{ to: '/minutas', label: 'Minutas' }} title={String(d.number)} />
+        </div>
+      )}
+      <div className="no-print">
       <Panel>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div>
@@ -270,7 +313,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{actions}</div>
         </div>
         {status === 'draft' && !d.supplier_id && (
-          <Alert style={{ marginTop: 16 }} type="warning" showIcon message="Minuta sem fornecedor" description="Defina um fornecedor preferido nos itens para poder aprovar." />
+          <Alert className="no-print" style={{ marginTop: 16 }} type="warning" showIcon message="Minuta sem fornecedor" description="Defina um fornecedor preferido nos itens para poder aprovar." />
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16, marginTop: 18, paddingTop: 16, borderTop: `1px solid ${token.colorBorderSecondary}` }}>
           <Field label="Fornecedor">{d.supplier_id ? <Link to={`/fornecedores/${String(d.supplier_id)}`}>{String(d.supplier)}</Link> : <span style={{ color: token.colorWarning }}>Sem fornecedor</span>}</Field>
@@ -284,6 +327,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
           </Field>
         </div>
       </Panel>
+      </div>
 
       <Panel title={`Itens · ${lines.rows.length}`} padded={false}>
         {lines.rows.length === 0 ? (
@@ -299,7 +343,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
                       <Link to={`/item/${String(l.item_id)}`} style={{ fontWeight: 600, color: token.colorText }}>{String(l.item_name)}</Link>
                       <div style={{ marginTop: 3, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         <Sku>{String(l.sku)}</Sku>
-                        {r && <Pill tone={r.tone}>{r.label}</Pill>}
+                        {r && <span className="no-print"><Pill tone={r.tone}>{r.label}</Pill></span>}
                       </div>
                     </div>
                     <b style={{ ...tabular, whiteSpace: 'nowrap' }}>{money(l.line_total_minor)}</b>
@@ -309,7 +353,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
                     <span style={{ ...tabular, fontSize: 12.5, color: token.colorTextSecondary }}>× {money(l.unit_price_minor)}</span>
                   </div>
                   {RECEIVABLE.includes(status) && (
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
+                    <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
                       <span style={{ fontSize: 12.5 }}>Recebido {receivedCell(l)}</span>
                       {receiveBtn(l)}
                     </div>
@@ -335,13 +379,13 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
                   </div>
                 ),
               },
-              { title: 'Motivo', dataIndex: 'reason', width: 150, render: (v: string) => (LINE_REASON[v] ? <Pill tone={LINE_REASON[v].tone}>{LINE_REASON[v].label}</Pill> : '—') },
-              { title: 'Sugerido', dataIndex: 'qty_suggested', align: 'right', width: 90, render: (v) => <span style={{ ...tabular, color: token.colorTextSecondary }}>{v == null ? '—' : formatQty(Number(v))}</span> },
+              { title: 'Motivo', className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), dataIndex: 'reason', width: 150, render: (v: string) => (LINE_REASON[v] ? <Pill tone={LINE_REASON[v].tone}>{LINE_REASON[v].label}</Pill> : '—') },
+              { title: 'Sugerido', className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), dataIndex: 'qty_suggested', align: 'right', width: 90, render: (v) => <span style={{ ...tabular, color: token.colorTextSecondary }}>{v == null ? '—' : formatQty(Number(v))}</span> },
               { title: 'Quantidade', key: 'qty', align: 'right', width: 170, render: (_, l) => qtyCell(l) },
-              ...(RECEIVABLE.includes(status) || status === 'received' ? [{ title: 'Recebido', key: 'rec', align: 'right' as const, width: 110, render: (_: unknown, l: Row) => receivedCell(l) }] : []),
+              ...(RECEIVABLE.includes(status) || status === 'received' ? [{ title: 'Recebido', className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), key: 'rec', align: 'right' as const, width: 110, render: (_: unknown, l: Row) => receivedCell(l) }] : []),
               { title: 'Preço unit.', dataIndex: 'unit_price_minor', align: 'right', width: 120, render: (v) => <span style={tabular}>{money(v)}</span> },
               { title: 'Total', dataIndex: 'line_total_minor', align: 'right', width: 130, render: (v) => <b style={tabular}>{money(v)}</b> },
-              ...(RECEIVABLE.includes(status) ? [{ title: '', key: 'act', align: 'right' as const, width: 110, render: (_: unknown, l: Row) => receiveBtn(l) }] : []),
+              ...(RECEIVABLE.includes(status) ? [{ title: '', className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), key: 'act', align: 'right' as const, width: 110, render: (_: unknown, l: Row) => receiveBtn(l) }] : []),
             ]}
           />
         )}
@@ -353,7 +397,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
           <div style={{ whiteSpace: 'pre-wrap' }}>{String(d.notes)}</div>
         </Panel>
       ) : null}
-      <div style={{ fontSize: 12, color: token.colorTextTertiary }}>
+      <div className="no-print" style={{ fontSize: 12, color: token.colorTextTertiary }}>
         Sugerido = faltas abertas + (mínimo − disponível − a receber), arredondado para o lote mínimo e a embalagem do fornecedor.
       </div>
 

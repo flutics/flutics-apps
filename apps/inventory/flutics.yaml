@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.21
+version: 0.5.22
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -1889,7 +1889,7 @@ queries:
   - id: draft_detail
     description: Detalhe de uma minuta de compra.
     sql: |
-      select d.id, d.number, d.status, d.origin, d.currency, d.total_minor, d.expected_on, d.notes,
+      select d.id, d.number, d.status, d.origin, d.currency, d.total_minor, d.expected_on, d.created_at, d.notes,
              d.approved_at, d.sent_at, d.sent_to, s.id as supplier_id, s.name as supplier, s.payment_terms
       from purchase_drafts d left join suppliers s on s.id = d.supplier_id
       where d.id = :draft_id and d.deleted_at is null

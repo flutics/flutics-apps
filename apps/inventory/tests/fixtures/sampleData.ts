@@ -41,7 +41,7 @@ export const SAMPLE = {
   get_settings: [{ singleton: 'main', auto_draft_on_alert: true, draft_approval_required: true, alert_email_enabled: true, default_location_id: 'loc1' }],
   drafts_list,
   draft_detail: [
-    { id: 'd1', number: 'MC-26-0031', status: 'draft', origin: 'auto_alert', supplier_id: 's1', supplier: 'Vidraria Horizonte', payment_terms: '30 dias', expected_on: new Date(now + 28 * 86400_000).toISOString(), total_minor: 451560, currency: 'BRL', notes: 'Vidro opalino com acabamento acetinado, embalagem individual em plástico bolha. Entregar na doca 2.' },
+    { id: 'd1', number: 'MC-26-0031', status: 'draft', origin: 'auto_alert', supplier_id: 's1', supplier: 'Vidraria Horizonte', payment_terms: '30 dias', created_at: ago(60 * 48), expected_on: new Date(now + 28 * 86400_000).toISOString(), total_minor: 451560, currency: 'BRL', notes: 'Vidro opalino com acabamento acetinado, embalagem individual em plástico bolha. Entregar na doca 2.' },
   ],
   draft_lines: [
     { id: 'l1', item_id: 'i1', sku: 'DV-LIS', item_name: 'Difusor vidro opalino Lis', reason: 'shortage', qty_suggested: 54, qty: 60, qty_locked: false, uom: 'un', unit_price_minor: 4850, line_total_minor: 291000, received_qty: 0 },

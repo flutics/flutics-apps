@@ -12,6 +12,7 @@ import {
   isDarkToken,
 } from '../flutics-ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
+import { invPrintCss } from './printCss';
 
 // The SDK already forwards Cmd/Ctrl+K to the shell palette when embedded; only claim it standalone.
 const standalone = typeof window !== 'undefined' && window.parent === window;
@@ -52,7 +53,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         },
       }}
     >
-      <style>{fluticsShellCss(token)}</style>
+      <style>{`${fluticsShellCss(token)}${invPrintCss('inv-root')}`}</style>
       <div className="inv-root" style={{ display: 'flex', minHeight: '100vh', background: token.colorBgLayout }}>
         {!mobile && <Sidebar />}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
