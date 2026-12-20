@@ -54,6 +54,7 @@ test('invoice detail print shows lines and hides sidebar', async ({ page }) => {
   await expect(page.locator('.billing-root aside')).toBeHidden();
   await expect(page.getByRole('columnheader', { name: 'Descrição' })).toBeVisible();
   await expect(page.getByTestId('print-btn')).toBeHidden();
+  await expect(page.locator('.print-only').getByText('Lumina Bronze', { exact: true })).toBeVisible();
 });
 
 test('invoice detail fits mobile viewport', async ({ page }) => {
