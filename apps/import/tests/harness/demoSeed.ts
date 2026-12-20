@@ -1,6 +1,6 @@
-import type { EntityId } from './dolibarr';
+import type { EntityId } from '../../src/dolibarr';
 
-const raw = import.meta.glob<string>('./fixtures/dolibarr/pt-*.csv', {
+const raw = import.meta.glob<string>('../../src/fixtures/dolibarr/pt-*.csv', {
   query: '?raw',
   import: 'default',
   eager: true,
@@ -15,7 +15,7 @@ const FILE: Record<EntityId, string> = {
 };
 
 function load(name: string, suffix: string): string {
-  const key = `./fixtures/dolibarr/${name}`;
+  const key = `../../src/fixtures/dolibarr/${name}`;
   const text = raw[key];
   if (!text) return '';
   const numeric = suffix.replace(/\D/g, '') || '42';

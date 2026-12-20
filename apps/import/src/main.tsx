@@ -36,7 +36,6 @@ import {
   type PresetId,
   type RefBundle,
 } from './dolibarr';
-import { demoCsvBundle } from './demoSeed';
 import { templateCsv } from './templates';
 import {
   EmptyState,
@@ -108,9 +107,16 @@ function emptyCsv(): Record<EntityId, string> {
   return { customers: '', contacts: '', products: '', invoices: '', payments: '' };
 }
 
+declare global {
+  interface Window {
+    __FLUTICS_IMPORT_DEMO_CSV__?: (suffix?: string) => Record<EntityId, string>;
+  }
+}
+
 function initialCsv(): Record<EntityId, string> {
   if (typeof window === 'undefined' || uiState() === 'empty' || !wantPrefill()) return emptyCsv();
-  return demoCsvBundle('shot');
+  const loadDemo = window.__FLUTICS_IMPORT_DEMO_CSV__;
+  return loadDemo ? loadDemo('shot') : emptyCsv();
 }
 
 function EntityZone({
