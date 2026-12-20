@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import { Button, Modal, Table } from 'antd';
-import { RollbackOutlined } from '@ant-design/icons';
+import { DownloadOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { useRefetchOnChange, useRun } from '../hooks/useRun';
+import { exportCsv } from '../utils/exportCsv';
 import { MOVEMENT_KIND, formatQty } from '../utils/labels';
 
 type MovementKind = 'receipt' | 'issue' | 'transfer';
-type Movement = { id: string; kind: MovementKind; item: string; sku: string; uom: string; qty: number; from_location: string | null; to_location: string | null; created_at: string; reversed: boolean };
+type Movement = { id: string; number: string; kind: MovementKind; item: string; sku: string; uom: string; qty: number; from_location: string | null; to_location: string | null; created_at: string; reversed: boolean };
 
 const EFFECT: Record<MovementKind, (m: Movement) => string> = {
   receipt: (m) => `Retira ${formatQty(m.qty, m.uom)} de ${m.to_location}.`,
@@ -32,9 +33,37 @@ export function ReversalsPage() {
     if (res) setTarget(null);
   };
 
+  const isoDate = (d: string) => new Date(d).toISOString().slice(0, 10);
+  const exportMovimentacoesCsv = () => {
+    void exportCsv(
+      'movimentacoes.csv',
+      ['Número', 'Tipo', 'SKU', 'Item', 'Quantidade', 'Un.', 'De', 'Para', 'Data', 'Estornado'],
+      rows.map((m) => [
+        m.number,
+        MOVEMENT_KIND[m.kind]?.label ?? m.kind,
+        m.sku,
+        m.item,
+        m.qty,
+        m.uom,
+        m.from_location ?? '',
+        m.to_location ?? '',
+        isoDate(m.created_at),
+        m.reversed ? 'Sim' : 'Não',
+      ]),
+    );
+  };
+
   return (
     <>
-      <PageHeader eyebrow="Operação" title="Estornos" />
+      <PageHeader
+        eyebrow="Operação"
+        title="Estornos"
+        extra={
+          <Button icon={<DownloadOutlined />} onClick={exportMovimentacoesCsv} disabled={!rows.length}>
+            CSV
+          </Button>
+        }
+      />
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         <Table<Movement>
           size="middle"
