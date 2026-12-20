@@ -13,4 +13,15 @@ describe('exportCsv', () => {
   it('handles empty rows', () => {
     expect(csvText(['N'], [])).toBe('\uFEFFN');
   });
+
+  it('handles payment row with formula-prefixed client, quoted semicolons, and BOM', () => {
+    const csv = csvText(
+      ['Fatura', 'Cliente', 'Data', 'Método', 'Valor', 'Moeda'],
+      [['INV-1;a"b', '-Cliente', '01/01/2025', 'PIX', 100.5, 'BRL']],
+    );
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain("'-Cliente");
+    expect(csv).toContain('"INV-1;a""b"');
+    expect(csv).toContain('100,5');
+  });
 });

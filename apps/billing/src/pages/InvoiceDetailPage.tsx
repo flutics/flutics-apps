@@ -75,6 +75,12 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const canSend = inv.status !== 'draft' && inv.status !== 'void';
   const money = (v: number) => formatMinor(v, inv.currency);
   const company: Company = settings.rows[0] ?? { currency: inv.currency, locale: 'pt-BR' };
+  const issuerName = (company.trade_name || company.legal_name)?.trim() || '';
+  const issuerTaxId = company.tax_id?.trim();
+  const issuerCityState = [company.city?.trim(), company.state?.trim()].filter(Boolean).join('/');
+  const issuerCityStateZip = [issuerCityState, company.zip?.trim()].filter(Boolean).join(' ');
+  const issuerAddress = [company.address_line?.trim(), issuerCityStateZip].filter(Boolean).join(', ');
+  const issuerContact = [company.phone?.trim(), company.email?.trim()].filter(Boolean).join(' · ');
   const docInstallments: DocInstallment[] = installments.rows.map((i) => ({ seq: i.seq, due_date: i.due_date, amount_minor: i.amount_minor, open_minor: i.open_minor, status: i.status }));
   const docLines: DocLine[] = lines.rows.map((l) => ({ ...l }));
   const doc: InvoiceDoc = {
@@ -228,6 +234,14 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
         />
       )}
       <div style={{ display: 'grid', gap: 16 }}>
+        {issuerName ? (
+          <section className="print-only" style={{ minWidth: 0, marginBottom: 12, fontSize: 14, lineHeight: 1.45 }}>
+            <div style={{ fontWeight: 650, fontSize: 16 }}>{issuerName}</div>
+            {issuerTaxId ? <div style={{ color: '#5b6570' }}>{`${company.tax_id_label ?? 'CNPJ'} ${issuerTaxId}`}</div> : null}
+            {issuerAddress ? <div style={{ color: '#5b6570' }}>{issuerAddress}</div> : null}
+            {issuerContact ? <div style={{ color: '#5b6570' }}>{issuerContact}</div> : null}
+          </section>
+        ) : null}
         <Panel>
           <StatGrid min={150}>
             <Field label="Total">{money(inv.total_minor)}</Field>
@@ -330,6 +344,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           {Number(inv.tax_minor) > 0 && <div>Impostos {money(Number(inv.tax_minor))}</div>}
           <div style={{ fontWeight: 650, fontSize: 16 }}>Total {money(inv.total_minor)}</div>
           <div>Saldo {money(inv.status === 'void' ? 0 : balance)}</div>
+          {next && balance > 0 ? <div>Vencimento {formatDatePt(next.due_date)}</div> : null}
         </section>
         <div className="no-print" style={{ minWidth: 0 }}>
           <Panel title="Pagamentos" padded={false} style={{ overflow: 'hidden' }}>
