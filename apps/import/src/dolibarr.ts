@@ -11,6 +11,8 @@ export type CsvTable = {
   /** File line number (1-based) for each body row, aligned with `rows`. */
   rowLines: number[];
   delimiter: ',' | ';';
+  /** File line where an opening quote was never closed (if any). */
+  unclosedQuoteLine?: number;
 };
 
 export type FieldId =
@@ -441,35 +443,75 @@ function isDistributedAmountColumn(header: string | null): boolean {
   return header != null && DISTRIBUTED_AMOUNT_HEADERS.has(normHeader(header));
 }
 
+const EMAIL_FORMAT_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function pushEmailFormatError(email: string, messages: RowMessage[]): void {
+  const e = email.trim();
+  if (e && !EMAIL_FORMAT_RE.test(e)) messages.push({ level: 'error', text: 'E-mail inválido' });
+}
+
+function prepareCsvParse(raw: string): { slice: string; headerLine: number; delimiter: ',' | ';' } | null {
+  let pos = 0;
+  let lineNo = 1;
+  let sepDelimiter: ',' | ';' | null = null;
+  while (pos <= raw.length) {
+    const lineEnd = raw.indexOf('\n', pos);
+    const line = lineEnd < 0 ? raw.slice(pos) : raw.slice(pos, lineEnd);
+    const trimmed = line.trim();
+    const sepMatch = /^sep=(.)$/i.exec(trimmed);
+    if (sepMatch) {
+      if (sepMatch[1] === ',' || sepMatch[1] === ';') sepDelimiter = sepMatch[1];
+      lineNo += 1;
+      if (lineEnd < 0) return null;
+      pos = lineEnd + 1;
+      continue;
+    }
+    if (trimmed === '') {
+      lineNo += 1;
+      if (lineEnd < 0) return null;
+      pos = lineEnd + 1;
+      continue;
+    }
+    const delimiter = sepDelimiter ?? detectDelimiterFromHeader(line);
+    return { slice: raw.slice(pos), headerLine: lineNo, delimiter };
+  }
+  return null;
+}
+
 export function parseCsv(text: string): CsvTable {
   const raw = stripBom(text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'));
   if (!raw.trim()) return { headers: [], rows: [], rowLines: [], delimiter: ',' };
-  const headerEnd = raw.indexOf('\n');
-  const headerLine = headerEnd < 0 ? raw : raw.slice(0, headerEnd);
-  const delimiter = detectDelimiterFromHeader(headerLine);
+  const prep = prepareCsvParse(raw);
+  if (!prep) return { headers: [], rows: [], rowLines: [], delimiter: ',' };
+  const { slice, headerLine, delimiter } = prep;
+  if (!slice.trim()) return { headers: [], rows: [], rowLines: [], delimiter };
   const rows: string[][] = [];
   const bodyLines: number[] = [];
-  let fileLine = 1;
+  let fileLine = headerLine;
+  let rowStartLine = headerLine;
   let row: string[] = [];
   let cell = '';
   let i = 0;
   let inQuotes = false;
+  let quoteOpenLine: number | undefined;
+  let unclosedQuoteLine: number | undefined;
   const pushCompletedRow = () => {
     const isHeader = rows.length === 0;
     const nonEmpty = row.some((c) => c.trim() !== '');
     if (isHeader) rows.push(row);
     else if (nonEmpty) {
       rows.push(row);
-      bodyLines.push(fileLine);
+      bodyLines.push(rowStartLine);
     }
     fileLine += 1;
+    rowStartLine = fileLine;
     row = [];
   };
-  while (i < raw.length) {
-    const ch = raw[i];
+  while (i < slice.length) {
+    const ch = slice[i];
     if (inQuotes) {
       if (ch === '"') {
-        if (raw[i + 1] === '"') {
+        if (slice[i + 1] === '"') {
           cell += '"';
           i += 2;
           continue;
@@ -478,12 +520,14 @@ export function parseCsv(text: string): CsvTable {
         i += 1;
         continue;
       }
+      if (ch === '\n') fileLine += 1;
       cell += ch;
       i += 1;
       continue;
     }
     if (ch === '"') {
       inQuotes = true;
+      quoteOpenLine = fileLine;
       i += 1;
       continue;
     }
@@ -505,9 +549,10 @@ export function parseCsv(text: string): CsvTable {
   }
   row.push(cell);
   if (row.length > 1 || row[0]?.trim() !== '' || rows.length === 0) pushCompletedRow();
+  if (inQuotes && quoteOpenLine !== undefined) unclosedQuoteLine = quoteOpenLine;
   const headers = rows.length ? rows[0].map((h) => h.trim()) : [];
   const body = rows.slice(1);
-  return { headers, rows: body, rowLines: bodyLines, delimiter };
+  return { headers, rows: body, rowLines: bodyLines, delimiter, unclosedQuoteLine };
 }
 
 function pickColumn(headers: string[], aliases: string[], override: string | undefined): string | null {
@@ -985,6 +1030,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
         if (tax.length > 32) messages.push({ level: 'error', text: 'Documento longo demais (máx. 32)' });
         if (legal.length > 240) messages.push({ level: 'error', text: 'Nome longo demais (máx. 240)' });
         if (fields.email.length > 320) messages.push({ level: 'error', text: 'E-mail longo demais' });
+        pushEmailFormatError(fields.email, messages);
         if (fields.phone.length > 40) messages.push({ level: 'error', text: 'Telefone longo demais (máx. 40)' });
         if (fields.line1.length > 240) messages.push({ level: 'error', text: 'Endereço longo demais (máx. 240)' });
         if (fields.city.length > 120) messages.push({ level: 'error', text: 'Cidade longa demais (máx. 120)' });
@@ -1018,6 +1064,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
         const email = fields.email.trim();
         if (!externalRef && !email) messages.push({ level: 'error', text: 'Informe external_ref ou e-mail' });
         if (email.length > 320) messages.push({ level: 'error', text: 'E-mail longo demais' });
+        pushEmailFormatError(email, messages);
         if (fields.phone.length > 40) messages.push({ level: 'error', text: 'Telefone longo demais (máx. 40)' });
         if (fields.job_title.length > 120) messages.push({ level: 'error', text: 'Cargo longo demais (máx. 120)' });
         const accRef = resolveAccountRef(resolver, fields);
@@ -1145,6 +1192,22 @@ export function buildPlan(input: BuildInput): ImportPlan {
         payload: hasError ? undefined : payload,
       });
     });
+
+    if (table.unclosedQuoteLine != null) {
+      stats[entity].errors += 1;
+      planned.push({
+        entity,
+        line: table.unclosedQuoteLine,
+        externalRef: '',
+        classification: 'error',
+        messages: [
+          {
+            level: 'error',
+            text: 'Aspas não fechadas: o restante do arquivo foi lido como um único campo',
+          },
+        ],
+      });
+    }
   }
 
   return { rows: planned, stats, columnMap };
