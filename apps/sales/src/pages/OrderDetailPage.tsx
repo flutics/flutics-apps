@@ -185,9 +185,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
             draft
               ? []
               : [
-                  { title: 'Entregue', dataIndex: 'delivered_qty', align: 'right', render: (v, l) => <span style={tabular}>{formatQty(Number(v), l.uom)}</span> },
-                  { title: 'Etapa', key: 'stage', render: (_, l) => <StageChip stage={stages.get(l.id)} /> },
-                  { title: 'Estoque', key: 'short', render: (_, l) => (open && !Number(l.delivered_qty) && shortByLine.get(l.id) ? <Pill tone="danger">Falta material</Pill> : null) },
+                  { className: 'no-print', title: 'Entregue', dataIndex: 'delivered_qty', align: 'right', render: (v, l) => <span style={tabular}>{formatQty(Number(v), l.uom)}</span> },
+                  { className: 'no-print', title: 'Etapa', key: 'stage', render: (_, l) => <StageChip stage={stages.get(l.id)} /> },
+                  { className: 'no-print', title: 'Estoque', key: 'short', render: (_, l) => (open && !Number(l.delivered_qty) && shortByLine.get(l.id) ? <Pill tone="danger">Falta material</Pill> : null) },
                 ]
           }
         />
