@@ -90,9 +90,9 @@ function Due({ date, done }: { date?: string; done?: boolean }) {
 
 export interface Noun { one: string; many: string; add: string; amount?: string; qty?: string }
 
-export function Collection({ store, config, noun, phone, doneStage, extra, onOpen, initialOpen, initialView = 'board' }: {
+export function Collection({ store, config, noun, phone, doneStage, extra, toolbar, onOpen, initialOpen, initialView = 'board' }: {
   store: Board; config: Config; noun: Noun; phone: boolean; doneStage?: string; initialView?: 'board' | 'list';
-  extra?: (item: Item) => ReactNode; onOpen?: (item: Item | null) => void; initialOpen?: string;
+  extra?: (item: Item) => ReactNode; toolbar?: (shown: Item[]) => ReactNode; onOpen?: (item: Item | null) => void; initialOpen?: string;
 }) {
   const { items, move, add, patch, people } = store;
   const owners = useMemo(() => people.map((p) => p.name), [people]);
@@ -166,6 +166,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
         <Select allowClear placeholder="Responsável" value={owner} onChange={setOwner} options={owners.map((o) => ({ value: o, label: o }))} style={{ minWidth: 160 }} aria-label="Filtrar por responsável" />
         <Segmented value={view} onChange={(v) => setView(v as 'board' | 'list')}
           options={[{ value: 'board', icon: <AppstoreOutlined />, label: phone ? undefined : 'Quadro' }, { value: 'list', icon: <UnorderedListOutlined />, label: phone ? undefined : 'Lista' }]} />
+        {toolbar?.(shown)}
         <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{noun.add}</Button>
       </div>
 

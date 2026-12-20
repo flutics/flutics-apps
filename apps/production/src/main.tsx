@@ -1,10 +1,13 @@
-import { useMemo } from 'react';
+import { useCallback, useMemo } from 'react';
 import { App, Button, ConfigProvider, theme } from 'antd';
-import { BarChartOutlined, DashboardOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
+import { BarChartOutlined, DashboardOutlined, DownloadOutlined, PrinterOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
+import dayjs from 'dayjs';
 import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { HBars, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
-import { Collection, Panel, Personalize, Shell, day, fmtDate, usePhone, type Noun } from './kit/workspace';
+import { Collection, Panel, Personalize, Shell, day, fmtDate, usePhone, type Item, type Noun } from './kit/workspace';
+import { exportCsv } from './exportCsv';
+import { PrintSheet, PRINT_CSS } from './PrintSheet';
 import { useBoard, useConfig } from './kit/backend';
 import { downtimeRows, lateOrders, orderApi, scrapByOrder, scrapPct, toStation, type DowntimeRow, type OrderRow, type StationRow } from './model';
 import { Floor } from './Hero';
@@ -26,6 +29,7 @@ const TABS = [
   { path: '/analytics', label: 'Análises', icon: <BarChartOutlined /> },
   { path: '/customize', label: 'Personalizar', icon: <SlidersOutlined /> },
 ];
+const WO_CSV_HEADER = ['Número', 'Título', 'Produto', 'Etapa', 'Responsável', 'Prazo', 'Planejado', 'Produzido', 'Refugo', 'Estação'];
 
 export default function ProductionApp() {
   const { token } = theme.useToken();
@@ -52,11 +56,30 @@ export default function ProductionApp() {
   const downTotal = downtime.reduce((a, d) => a + d.value, 0);
   const reload = () => { reloadConfig(); store.refetch(); stationsQ.refetch(); downtimeQ.refetch(); };
   const empty = !store.loading && !stationsQ.loading && !store.error && !stationsQ.error && !rows.length && !stations.length;
+  const stageLabel = useCallback((key: string) => config.stages.find((s) => s.key === key)?.label ?? key, [config.stages]);
+  const woCsvRows = useCallback((items: Item[]) => {
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return items.map((i) => {
+      const f = i.fields ?? {};
+      return [
+        byId.get(i.id)?.number ?? '',
+        i.title,
+        f.Produto ?? '',
+        stageLabel(i.stage),
+        i.owner ?? '',
+        i.due ? dayjs(i.due).format('DD/MM/YYYY') : '',
+        f.Planejado ?? '',
+        f.Produzido ?? '',
+        f.Refugo ?? '',
+        f.Estação ?? '',
+      ];
+    });
+  }, [rows, stageLabel]);
 
   return (
     <ConfigProvider locale={ptBR}>
       <App>
-        <style>{kitCss(token, LOOK)}{css}</style>
+        <style>{kitCss(token, LOOK)}{css}{PRINT_CSS}</style>
         <Shell title="Produção" tabs={TABS.map((t) => (t.path === '/orders' ? { ...t, badge: store.items.filter((i) => i.stage === 'inspecao').length } : t))} current={current} phone={phone}>
           {(store.error || stationsQ.error || downtimeQ.error) && (
             <Panel title="Erro ao carregar"><p className="k-muted">Não foi possível ler os dados. <Button size="small" onClick={reload}>Tentar de novo</Button></p></Panel>
@@ -106,7 +129,35 @@ export default function ProductionApp() {
               )}
             </>
           )}
-          {current === '/orders' && <Collection initialOpen={focusId} store={store} config={config} noun={NOUN} phone={phone} doneStage="concluida" />}
+          {current === '/orders' && (
+            <Collection
+              initialOpen={focusId}
+              store={store}
+              config={config}
+              noun={NOUN}
+              phone={phone}
+              doneStage="concluida"
+              toolbar={(shown) => (
+                <Button
+                  icon={<DownloadOutlined />}
+                  aria-label="Exportar CSV"
+                  disabled={!shown.length}
+                  onClick={() => exportCsv(`work-orders-${dayjs().format('YYYY-MM-DD')}.csv`, WO_CSV_HEADER, woCsvRows(shown))}
+                >
+                  Exportar CSV
+                </Button>
+              )}
+              extra={(item) => {
+                const row = rows.find((r) => r.id === item.id);
+                return (
+                  <>
+                    <Button icon={<PrinterOutlined />} onClick={() => window.print()} style={{ marginTop: 12 }}>Imprimir</Button>
+                    <PrintSheet row={row} stageLabel={stageLabel(item.stage)} />
+                  </>
+                );
+              }}
+            />
+          )}
           {current === '/analytics' && (
             <>
               <Panel title="Refugo por ordem (% do produzido)">
