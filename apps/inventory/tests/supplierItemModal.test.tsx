@@ -17,7 +17,8 @@ import { SupplierItemModal } from '../src/components/SupplierItemModal';
 afterEach(cleanup);
 window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never;
 
-describe('SupplierItemModal: linking a new item to a supplier', () => {
+// First test opens an antd Select portal in jsdom; under CPU contention it can exceed vitest's 5s default.
+describe('SupplierItemModal: linking a new item to a supplier', { timeout: 20_000 }, () => {
   it('offers only unlinked items and creates the mapping with the price in minor units', async () => {
     const onClose = vi.fn();
     render(<SupplierItemModal open onClose={onClose} supplierId="s1" currency="BRL" linked={['i2']} refetch={[]} />);

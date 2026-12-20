@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, Drawer, Dropdown, Form, Input, Select, Skeleton, Tag, theme } from 'antd';
-import { CheckOutlined, ClockCircleOutlined, CommentOutlined, IdcardOutlined, MessageOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons';
+import { CheckOutlined, ClockCircleOutlined, CommentOutlined, DownloadOutlined, IdcardOutlined, MessageOutlined, RobotOutlined, SearchOutlined } from '@ant-design/icons';
 import { navigateApp, useQuery, useUser } from '@flutics/sdk';
 import type { InboxCannedReplyRow, InboxConversationRow, InboxMessageRow } from '../flutics-ui';
 import { Avatar, EmptyState, ErrorState, FormDrawer, PageHeader, PageSkeleton, Panel, Pill, StatGrid, StatTile, useBreakpoint, useOptions, useRefetchOnChange, useRun } from '../flutics-ui';
@@ -10,6 +10,7 @@ import { ChannelIcon } from '../components/ChannelIcon';
 import { MessageAttachments } from '../components/MessageAttachments';
 import { sendDraft, sendReply } from '../utils/send';
 import { CHANNEL_LABEL, CONVERSATION_STATUS } from '../utils/labels';
+import { exportCsv } from '../utils/exportCsv';
 import { clockTime, relTime, replyWindow, slaBadge } from '../utils/time';
 
 const FILTERS = ['Todas', 'Sem resposta', 'Minhas', 'Não atribuídas', 'Encerradas'] as const;
@@ -123,7 +124,32 @@ function Queue({ selectedId }: { selectedId?: string }) {
             </Tag.CheckableTag>
           ))}
         </div>
-        <Select allowClear placeholder="Canal: todos" options={CHANNELS} value={channel} onChange={setChannel} aria-label="Canal" />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+          <Select allowClear placeholder="Canal: todos" options={CHANNELS} value={channel} onChange={setChannel} aria-label="Canal" style={{ flex: '1 1 160px', minWidth: 0 }} />
+          <Button
+            size="small"
+            icon={<DownloadOutlined />}
+            disabled={!rows.length}
+            onClick={() =>
+              void exportCsv(
+                'conversas.csv',
+                ['Contato', 'Usuário', 'Canal', 'Tipo', 'Status', 'Responsável', 'Última mensagem recebida', 'Prévia'],
+                rows.map((c) => [
+                  c.participant_name,
+                  c.participant_handle ?? '',
+                  CHANNEL_LABEL[c.channel_kind],
+                  c.kind === 'comment_thread' ? 'Comentários' : 'Mensagem direta',
+                  CONVERSATION_STATUS[c.status].label,
+                  c.assignee_name ?? '',
+                  c.last_inbound_at ?? '',
+                  c.preview ?? '',
+                ]),
+              )
+            }
+          >
+            Exportar CSV
+          </Button>
+        </div>
       </div>
       {queue.error ? (
         <ErrorState description="Verifique sua conexão e tente novamente." onRetry={() => void queue.refetch()} />
