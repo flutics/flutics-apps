@@ -1,7 +1,7 @@
 manifest: 1
 name: Importação
 slug: import
-version: 0.1.12
+version: 0.1.13
 description: Importa exportações CSV do Dolibarr para Vendas e Faturamento.
 category: Platform
 color: "#475569"
