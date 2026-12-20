@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.20
+version: 0.5.21
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -1117,6 +1117,7 @@ tables:
           return true;
         end; $cs$;
       - |
+        insert into {schema}.settings (singleton) values ('main') on conflict do nothing;
         -- E11: a receipt may pass the ordered quantity only up to the tolerance (percent of the line quantity).
         create or replace function {schema}.trg_receipt_tolerance() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rt$
         declare v_qty numeric; v_recv numeric; v_tol numeric;
