@@ -17,7 +17,7 @@ CL=$(uuid)
 act billing save_client "{\"id\":\"$CL\",\"legal_name\":\"Cliente Cobranca $T\",\"email\":\"cob$T@example.test\",\"phone\":\"+55 11 98888-2100\"}" >/dev/null
 act billing invoice_from_order "{\"client_id\":\"$CL\",\"order_number\":\"DOC-$T\",\"lines\":[{\"qty\":1,\"unit_price_minor\":100000,\"description\":\"Servico\",\"line_no\":1}],\"installments\":[{\"due_date\":\"2020-01-10\",\"amount_minor\":60000},{\"due_date\":\"2099-01-10\",\"amount_minor\":40000}]}" >/dev/null
 INV=$(qry billing invoices_list "{\"q\":\"DOC-$T\"}" | jq -r .id | head -1)
-open() { qry billing installments_list "{\"invoice_id\":\"$INV\"}" | jq -r '[.open_minor]|join("/")'; }
+open() { qry billing installments_list "{\"invoice_id\":\"$INV\"}" | jq -r .open_minor | paste -sd/; }
 expect "both installments start fully open" "$(open)" "60000/40000"
 act billing record_payment "{\"invoice_id\":\"$INV\",\"amount_minor\":10000}" >/dev/null
 expect "a partial payment lowers the oldest installment" "$(open)" "50000/40000"
@@ -31,7 +31,7 @@ expect "the invoice keeps the typed boleto line" "$(qry billing invoice_detail "
 
 echo "== the daily sweep marks past-due open installments"
 act billing mark_overdue '{}' >/dev/null
-st() { qry billing installments_list "{\"invoice_id\":\"$INV\"}" | jq -r '[.status]|join("/")'; }
+st() { qry billing installments_list "{\"invoice_id\":\"$INV\"}" | jq -r .status | paste -sd/; }
 expect "only the past-due installment becomes overdue" "$(st)" "overdue/open"
 
 echo "== the reminder e-mail is queued for the client"
