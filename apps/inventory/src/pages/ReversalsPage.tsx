@@ -33,7 +33,7 @@ export function ReversalsPage() {
     if (res) setTarget(null);
   };
 
-  const isoDate = (d: string) => new Date(d).toISOString().slice(0, 10);
+  const localDate = (v: string) => new Date(String(v)).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const exportMovimentacoesCsv = () => {
     void exportCsv(
       'movimentacoes.csv',
@@ -47,7 +47,7 @@ export function ReversalsPage() {
         m.uom,
         m.from_location ?? '',
         m.to_location ?? '',
-        isoDate(m.created_at),
+        localDate(m.created_at),
         m.reversed ? 'Sim' : 'Não',
       ]),
     );

@@ -38,7 +38,7 @@ export function DraftsPage() {
   const generate = () =>
     run('generate_purchase_drafts', { scope: 'low_stock', client_ref: crypto.randomUUID() }, { success: 'Minutas de reposição geradas', refetch: [list] });
 
-  const isoDate = (v: unknown) => (v ? new Date(String(v)).toISOString().slice(0, 10) : '');
+  const localDate = (v: unknown) => new Date(String(v)).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const exportMinutasCsv = () => {
     void exportCsv(
       'minutas.csv',
@@ -50,8 +50,8 @@ export function DraftsPage() {
         DRAFT_ORIGIN[String(d.origin)] ?? String(d.origin ?? ''),
         String(d.currency ?? 'BRL'),
         fromMinor(Number(d.total_minor ?? 0), String(d.currency ?? 'BRL')),
-        d.expected_on ? isoDate(d.expected_on) : '',
-        d.updated_at ? isoDate(d.updated_at) : '',
+        d.expected_on ? String(d.expected_on).slice(0, 10) : '',
+        d.updated_at ? localDate(d.updated_at) : '',
       ]),
     );
   };

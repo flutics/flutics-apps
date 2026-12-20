@@ -11,7 +11,8 @@ export function invPrintCss(rootClass = 'inv-root'): string {
   .${rootClass} main { max-width: none !important; padding: 0 !important; margin: 0 !important; }
   .${rootClass} header, .${rootClass} aside { position: static !important; }
   .inv-split { display: block !important; }
-  .ant-table-wrapper table { width: 100% !important; }
+  .ant-table-wrapper table { width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
+  .ant-table-wrapper col { width: auto !important; }
   .ant-input-number { border: 0 !important; box-shadow: none !important; }
   .ant-input-number-handler-wrap, .ant-table-tbody .anticon { display: none !important; }
   .ant-table-wrapper { overflow: visible !important; }
