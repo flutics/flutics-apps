@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Button, Popconfirm, Table, Timeline, Typography, theme } from 'antd';
-import { CheckOutlined, DeleteOutlined, EditOutlined, MailOutlined, RightOutlined } from '@ant-design/icons';
+import { CheckOutlined, DeleteOutlined, EditOutlined, MailOutlined, PrinterOutlined, RightOutlined } from '@ant-design/icons';
 import { DownloadPdf, Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { openApp, useRefetchOnChange, useRun } from '../flutics-ui';
 import { reserveOrder, shortQtyByLine, waitForReservation } from '../domain/reservation';
@@ -91,6 +91,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         }
         extra={
           <>
+            <Button data-testid="print-btn" icon={<PrinterOutlined />} onClick={() => window.print()}>
+              Imprimir / PDF
+            </Button>
             {canBill && (
               <Button onClick={() => openApp('billing', `/pedidos/${orderId}/faturar`)}>Faturar</Button>
             )}
@@ -144,9 +147,10 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
       <div style={{ display: 'grid', gap: 16 }}>
         <Panel>
           <StatGrid min={150}>
+            <Field label="Cliente">{String(row.trade_name ?? row.account_name)}</Field>
             <Field label="Total">{formatMinor(Number(row.total_minor), currency)}</Field>
             <Field label="Entrega prometida">{formatDatePt(row.promised_date as string)}</Field>
-                        <Field label="Contato">{String(row.contact_name ?? '—')}</Field>
+            <Field label="Contato">{String(row.contact_name ?? '—')}</Field>
             <Field label="Confirmado em">{formatDatePt(row.confirmed_at as string)}</Field>
           </StatGrid>
           {!!row.notes && (
@@ -156,7 +160,9 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           )}
         </Panel>
 
-        <OrderPaymentPanel orderId={orderId} currency={currency} status={status} />
+        <div className="no-print" style={{ minWidth: 0 }}>
+          <OrderPaymentPanel orderId={orderId} currency={currency} status={status} />
+        </div>
 
         <LinesTable<OrderLine>
           kind="order"
@@ -186,47 +192,60 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           }
         />
 
+        <section className="print-only" style={{ marginTop: 16, textAlign: 'right', fontSize: 14 }}>
+          <div>Subtotal {formatMinor(Number(row.subtotal_minor ?? row.total_minor), currency)}</div>
+          {Number(row.discount_minor) > 0 && <div>Desconto −{formatMinor(Number(row.discount_minor), currency)}</div>}
+          {Number(row.tax_minor) > 0 && <div>Impostos {formatMinor(Number(row.tax_minor), currency)}</div>}
+          <div style={{ fontWeight: 650, fontSize: 16 }}>Total {formatMinor(Number(row.total_minor), currency)}</div>
+        </section>
+
         {!draft && (
-          <Panel title="Materiais e reserva" padded={false} style={{ overflow: 'hidden' }}>
-            {short && open && <Alert banner type="warning" message="Faltam materiais. Receba no Estoque e reserve de novo." />}
-            <Table<AvailRow>
-              rowKey={(r) => `${r.order_line_id}-${r.item_id}`}
-              dataSource={availability.rows}
-              loading={availability.loading}
-              pagination={false}
-              scroll={{ x: 640 }}
-              locale={{ emptyText: availability.error ? 'Não foi possível consultar o Estoque.' : 'Sem requisitos de material.' }}
-              columns={[
-                { title: 'Material', key: 'item', render: (_, r) => `${r.sku ?? ''} ${r.item_name ?? ''}` },
-                { title: 'Necessário', dataIndex: 'qty_required', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}</span> },
-                { title: 'Reservado', dataIndex: 'reserved', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}</span> },
-                { title: 'Disponível', dataIndex: 'available', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}</span> },
-                { title: 'Falta', dataIndex: 'short_qty', align: 'right', render: (v) => <span style={{ ...tabular, color: Number(v) > 0 ? token.colorError : undefined }}>{formatQty(Number(v))}</span> },
-              ]}
-            />
-          </Panel>
+          <div className="no-print" style={{ minWidth: 0 }}>
+            <Panel title="Materiais e reserva" padded={false} style={{ overflow: 'hidden' }}>
+              {short && open && <Alert banner type="warning" message="Faltam materiais. Receba no Estoque e reserve de novo." />}
+              <Table<AvailRow>
+                rowKey={(r) => `${r.order_line_id}-${r.item_id}`}
+                dataSource={availability.rows}
+                loading={availability.loading}
+                pagination={false}
+                scroll={{ x: 640 }}
+                locale={{ emptyText: availability.error ? 'Não foi possível consultar o Estoque.' : 'Sem requisitos de material.' }}
+                columns={[
+                  { title: 'Material', key: 'item', render: (_, r) => `${r.sku ?? ''} ${r.item_name ?? ''}` },
+                  { title: 'Necessário', dataIndex: 'qty_required', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}</span> },
+                  { title: 'Reservado', dataIndex: 'reserved', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}</span> },
+                  { title: 'Disponível', dataIndex: 'available', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}</span> },
+                  { title: 'Falta', dataIndex: 'short_qty', align: 'right', render: (v) => <span style={{ ...tabular, color: Number(v) > 0 ? token.colorError : undefined }}>{formatQty(Number(v))}</span> },
+                ]}
+              />
+            </Panel>
+          </div>
         )}
 
         {emails.rows.length > 0 && (
-          <Panel title="E-mails ao cliente" padded={false} style={{ overflow: 'hidden' }}>
-            <EmailLog rows={emails.rows} />
-          </Panel>
+          <div className="no-print" style={{ minWidth: 0 }}>
+            <Panel title="E-mails ao cliente" padded={false} style={{ overflow: 'hidden' }}>
+              <EmailLog rows={emails.rows} />
+            </Panel>
+          </div>
         )}
 
         {events.rows.length > 0 && (
-          <Panel title="Histórico">
-            <Timeline
-              style={{ marginBottom: -24 }}
-              items={events.rows.map((e) => ({
-                children: (
-                  <>
-                    <b style={{ fontWeight: 600 }}>{EVENT_LABEL[e.kind] ?? e.kind}</b>
-                    <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{[formatDateTimeShort(e.at), e.by_name].filter(Boolean).join(', ')}</div>
-                  </>
-                ),
-              }))}
-            />
-          </Panel>
+          <div className="no-print" style={{ minWidth: 0 }}>
+            <Panel title="Histórico">
+              <Timeline
+                style={{ marginBottom: -24 }}
+                items={events.rows.map((e) => ({
+                  children: (
+                    <>
+                      <b style={{ fontWeight: 600 }}>{EVENT_LABEL[e.kind] ?? e.kind}</b>
+                      <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{[formatDateTimeShort(e.at), e.by_name].filter(Boolean).join(', ')}</div>
+                    </>
+                  ),
+                }))}
+              />
+            </Panel>
+          </div>
         )}
       </div>
       <OrderForm open={editing} record={row} onClose={() => setEditing(false)} />

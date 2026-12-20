@@ -119,6 +119,14 @@ test('quote detail print shows lines and hides sidebar', async ({ page }) => {
   await expect(page.getByTestId('print-btn')).toBeHidden();
 });
 
+test('order detail print shows lines and hides sidebar', async ({ page }) => {
+  await load(page, 1440, `#/pedidos/${ORDER_ID}`);
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.sales-root aside')).toBeHidden();
+  await expect(page.getByRole('columnheader', { name: 'Produto' })).toBeVisible();
+  await expect(page.getByTestId('print-btn')).toBeHidden();
+});
+
 test('accounts filter reset', async ({ page }) => {
   await load(page, 1440, '#/empresas');
   // ponytail: harness ignores server-side q on accounts_list; segment filter is client-side.
