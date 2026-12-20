@@ -153,6 +153,36 @@ describe('parseCsv', () => {
     expect(p.rows).toEqual([]);
     expect(p.rowLines).toEqual([]);
   });
+
+  it('drops Excel sep= line (with optional BOM) and keeps file line numbers', () => {
+    const p = parseCsv('\uFEFFsep=;\nId;Nome\n1;Alpha\n2;Beta\n');
+    expect(p.delimiter).toBe(';');
+    expect(p.headers).toEqual(['Id', 'Nome']);
+    expect(p.rows).toEqual([['1', 'Alpha'], ['2', 'Beta']]);
+    expect(p.rowLines).toEqual([3, 4]);
+  });
+
+  it('skips leading blank lines before the header', () => {
+    const p = parseCsv('\n\nid;nome\n1;A\n');
+    expect(p.headers).toEqual(['id', 'nome']);
+    expect(p.rowLines).toEqual([4]);
+  });
+
+  it('parses CRLF BOM semicolon quoted multiline and trailing blanks', () => {
+    const t = '\uFEFFsep=;\r\n\r\nId;Obs\r\n1;"a;b\nc"\r\n2;Ok\r\n\r\n';
+    const p = parseCsv(t);
+    expect(p.headers).toEqual(['Id', 'Obs']);
+    expect(p.rows[0]).toEqual(['1', 'a;b\nc']);
+    expect(p.rowLines).toEqual([4, 5]);
+  });
+});
+
+describe('parseCsv unclosed quote', () => {
+  it('records unclosedQuoteLine on the opening line', () => {
+    const p = parseCsv('a,b\n"open,rest');
+    expect(p.unclosedQuoteLine).toBe(2);
+    expect(p.rows).toEqual([['open,rest']]);
+  });
 });
 
 describe('detectDelimiterFromHeader', () => {
@@ -395,9 +425,51 @@ describe('buildPlan', () => {
     expect(map.close_date).toBe('Closing date');
   });
 
+  it('surfaces unclosed quote via planErrors with the quote line', () => {
+    const table = parseCsv('id;nome\n1;"x');
+    const plan = buildPlan({ preset: 'dolibarr', tables: { customers: table }, refs: emptyRefBundle() });
+    expect(plan.stats.customers.errors).toBeGreaterThanOrEqual(1);
+    const errs = planErrors(plan);
+    const quoteErr = errs.find((e) => /Aspas não fechadas/i.test(e.text));
+    expect(quoteErr?.line).toBe(2);
+  });
+
+  it('rejects invalid customer and contact emails', () => {
+    const customers = parseCsv('id;nome;email\n1;Co;not-an-email');
+    const contacts = parseCsv('id;nome;email\n2;C;c@');
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { customers, contacts },
+      refs: emptyRefBundle(),
+    });
+    expect(plan.rows.some((r) => r.messages.some((m) => m.text === 'E-mail inválido'))).toBe(true);
+  });
+
+  it('errors each row when name header is missing (generic)', () => {
+    const p = parseCsv('id,email\n1,a@b.test\n2,x@y.test');
+    const plan = buildPlan({ preset: 'generic', tables: { customers: p }, refs: emptyRefBundle() });
+    const bad = plan.rows.filter((r) => r.entity === 'customers' && r.classification === 'error');
+    expect(bad).toHaveLength(2);
+    expect(bad.map((r) => r.line)).toEqual([2, 3]);
+    expect(bad.every((r) => r.messages.some((m) => /obrigatório/i.test(m.text)))).toBe(true);
+  });
+
+  it('reports bad invoice money and dates by file line', () => {
+    const cust = parseCsv('id;nome\n1;Cliente');
+    const inv = parseCsv('id;total;socid;status;date;data vencimento\n1;xyz;1;1;99/99/9999;15/03/2024');
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { customers: cust, invoices: inv },
+      refs: emptyRefBundle(),
+    });
+    const row = plan.rows.find((r) => r.entity === 'invoices');
+    expect(row?.line).toBe(2);
+    expect(row?.messages.some((m) => /inválido/i.test(m.text))).toBe(true);
+  });
+
   it('sends empty role and payment method in payload when unmapped', () => {
     const customers = parseCsv('id;nome\n1;Cliente');
-    const contacts = parseCsv('id;nome;email;socid\n1;C;c@t;1');
+    const contacts = parseCsv('id;nome;email;socid\n1;C;c@t.test;1');
     const inv = parseCsv('id;total;socid;status;date\n1;100,00;1;1;2020-01-01');
     const pay = parseCsv('id;fk_facture;amount;mode;date\n1;1;100,00;desconhecido;2020-01-15');
     const plan = buildPlan({
