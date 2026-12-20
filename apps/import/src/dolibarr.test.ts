@@ -488,10 +488,17 @@ describe('planErrors', () => {
 const TEMPLATE_ENTITIES = ['customers', 'contacts', 'products', 'invoices', 'payments'] as const;
 
 describe('templateCsv', () => {
-  it('parses each entity template with body rows', () => {
+  it('parses each entity template with one body row', () => {
     for (const entity of TEMPLATE_ENTITIES) {
       const table = parseCsv(templateCsv(entity));
-      expect(table.rows.length).toBeGreaterThan(0);
+      expect(table.rows.length).toBe(1);
+    }
+  });
+
+  it('round-trips template bytes with BOM prefix', () => {
+    for (const entity of TEMPLATE_ENTITIES) {
+      const table = parseCsv(`\uFEFF${templateCsv(entity)}`);
+      expect(table.rows.length).toBe(1);
     }
   });
 
