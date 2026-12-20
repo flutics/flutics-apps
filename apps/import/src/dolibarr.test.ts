@@ -173,7 +173,13 @@ describe('parseCsv', () => {
     const p = parseCsv(t);
     expect(p.headers).toEqual(['Id', 'Obs']);
     expect(p.rows[0]).toEqual(['1', 'a;b\nc']);
-    expect(p.rowLines).toEqual([4, 5]);
+    expect(p.rowLines).toEqual([4, 6]);
+  });
+
+  it('keeps line numbers after multiline cells, incl. unclosed quote', () => {
+    const p = parseCsv('id;obs\n1;"a\nb"\n2;"open');
+    expect(p.rowLines).toEqual([2, 4]);
+    expect(p.unclosedQuoteLine).toBe(4);
   });
 });
 

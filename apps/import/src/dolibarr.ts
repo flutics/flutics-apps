@@ -488,6 +488,7 @@ export function parseCsv(text: string): CsvTable {
   const rows: string[][] = [];
   const bodyLines: number[] = [];
   let fileLine = headerLine;
+  let rowStartLine = headerLine;
   let row: string[] = [];
   let cell = '';
   let i = 0;
@@ -500,9 +501,10 @@ export function parseCsv(text: string): CsvTable {
     if (isHeader) rows.push(row);
     else if (nonEmpty) {
       rows.push(row);
-      bodyLines.push(fileLine);
+      bodyLines.push(rowStartLine);
     }
     fileLine += 1;
+    rowStartLine = fileLine;
     row = [];
   };
   while (i < slice.length) {
@@ -518,6 +520,7 @@ export function parseCsv(text: string): CsvTable {
         i += 1;
         continue;
       }
+      if (ch === '\n') fileLine += 1;
       cell += ch;
       i += 1;
       continue;
