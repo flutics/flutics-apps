@@ -12,7 +12,7 @@ Postgres 16 migration smoke (CI uses [.github/workflows/inbox-schema-migrate.yml
 bash scripts/inbox_schema_migrate_test.sh
 ```
 
-Routes: `/` (queue, thread and contact panes), `/conversas/:id`, `/respostas` (canned replies), `/canais`, `/ajustes`. On a phone, the queue and the conversation are separate screens, the reply box stays pinned to the bottom, and the contact opens as a bottom sheet.
+Routes: `/` (queue, thread and contact panes), `/conversas/:id`, `/respostas` (canned replies), `/canais`, `/ajustes`. On a phone, the queue and the conversation are separate screens, the reply box stays pinned to the bottom, and the contact opens as a bottom sheet. The queue exports the filtered conversation list to CSV.
 
 ## Agent / MCP
 
