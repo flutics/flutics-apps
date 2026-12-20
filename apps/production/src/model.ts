@@ -8,6 +8,7 @@ export interface OrderRow {
   id: string; title: string; subtitle: string | null; stage: string; owner: string | null; owner_name: string | null; due_date: string | null;
   amount_minor: number | string; progress: number; flag: 'high' | 'normal' | 'low'; tags: string[] | null; custom: Record<string, string> | null;
   product: string | null; station: string | null; qty: number; produced_qty: number; scrap_qty: number; overdue: boolean;
+  number: string | null; customer: string | null; planned_start: string | null; planned_end: string | null; actual_start: string | null; actual_end: string | null;
 }
 
 export const orderApi: BoardApi<OrderRow> = {
