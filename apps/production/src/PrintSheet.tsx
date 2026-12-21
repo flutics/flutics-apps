@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import { fmtDate } from './kit/workspace';
+import { formatQty, requiredMaterials, type BomSnapshot } from './bom';
 import type { OrderRow } from './model';
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -17,10 +18,13 @@ export const PRINT_CSS = `
 .pr-print dd { margin: 0; }
 .pr-print .pr-notes { border: 1px solid #ccc; padding: 10px 12px; margin: 12px 0 28px; min-height: 48px; white-space: pre-wrap; }
 .pr-print .pr-sign { margin-top: 36px; border-top: 1px solid #000; width: 70%; padding-top: 6px; font-size: 11px; }
+.pr-print .pr-mat { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 11px; }
+.pr-print .pr-mat th, .pr-print .pr-mat td { border: 1px solid #ccc; padding: 4px 8px; text-align: left; }
 `;
 
 export function PrintSheet({ row, stageLabel }: { row: OrderRow | undefined; stageLabel: string }) {
   if (!row) return null;
+  const materials = row.bom ? requiredMaterials(row.bom as BomSnapshot, n(row.qty)) : [];
   const sheet = (
     <div className="pr-print" role="document" aria-hidden="true">
       <h1>Ordem de produção</h1>
@@ -40,6 +44,19 @@ export function PrintSheet({ row, stageLabel }: { row: OrderRow | undefined; sta
         <dt>Fim real</dt><dd>{fmtDate(row.actual_end ?? undefined)}</dd>
         <dt>Responsável</dt><dd>{row.owner_name ?? '—'}</dd>
       </dl>
+      {!!materials.length && (
+        <>
+          <p><strong>Materiais necessários</strong></p>
+          <table className="pr-mat">
+            <thead><tr><th>SKU</th><th>Material</th><th>Quantidade</th><th>Un.</th></tr></thead>
+            <tbody>
+              {materials.map((m, i) => (
+                <tr key={i}><td>{m.sku}</td><td>{m.name}</td><td>{formatQty(m.qty)}</td><td>{m.uom}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
       <p><strong>Observações</strong></p>
       <div className="pr-notes">{row.subtitle?.trim() || '—'}</div>
       <div className="pr-sign">Assinatura do responsável</div>

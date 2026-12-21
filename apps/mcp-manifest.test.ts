@@ -21,7 +21,7 @@ const DELETE_ACTIONS: Record<string, string[]> = {
   import: ['delete_import_run'],
   'command-center': [],
   shipping: [],
-  production: [],
+  production: ['delete_bom'],
   roadmap: [],
 };
 

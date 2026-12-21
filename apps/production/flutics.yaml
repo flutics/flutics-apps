@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.4.8
+version: 0.4.9
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -151,6 +151,7 @@ tables:
           update {schema}.work_order_status set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.downtime_events set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.work_orders set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.boms set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.order_holds set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.settings set demo_mode = false, seed_version = 0 where singleton = 'main';
           return jsonb_build_object('deleted', n);
@@ -272,6 +273,8 @@ tables:
       overhead_cost_minor: { type: bigint, min: 0 }
       cost_total_minor: { type: bigint, min: 0 }
       unit_cost_minor: { type: bigint, min: 0 }
+      bom_id: { type: uuid }
+      bom: { type: json }
 
     indexes: [[stage, owner], [due_date], [sales_order_line_id]]
     hooks:
@@ -544,6 +547,81 @@ tables:
       delete: "has_group('production-manager') or has_group('ops-admin')"
     hooks: []
 
+  boms:
+    columns:
+      product: { type: text, required: true, max_length: 240 }
+      sku: { type: text, max_length: 64 }
+      output_qty: { type: "numeric(12,3)", required: true, min: 0.001 }
+      components: { type: json, required: true }
+    hooks:
+      - |
+        create or replace function {schema}.trg_bom_validate() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_elem jsonb; v_n int; v_qty numeric;
+        begin
+          if jsonb_typeof(new.components::jsonb) <> 'array' then
+            raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
+          end if;
+          v_n := jsonb_array_length(new.components::jsonb);
+          if v_n < 1 or v_n > 100 then
+            raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
+          end if;
+          for v_elem in select value from jsonb_array_elements(new.components::jsonb) loop
+            if jsonb_typeof(v_elem) <> 'object' then
+              raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
+            end if;
+            if jsonb_typeof(v_elem->'name') <> 'string' or coalesce(btrim(v_elem->>'name'), '') = '' then
+              raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
+            end if;
+            begin v_qty := (v_elem->>'qty')::numeric; exception when others then v_qty := 0; end;
+            if v_qty is null or v_qty <= 0 or v_qty >= 1000000000000 then
+              raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
+            end if;
+            if v_elem ? 'sku' and v_elem->>'sku' is not null and jsonb_typeof(v_elem->'sku') <> 'string' then
+              raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
+            end if;
+            if v_elem ? 'uom' and v_elem->>'uom' is not null and jsonb_typeof(v_elem->'uom') <> 'string' then
+              raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
+            end if;
+          end loop;
+          return new;
+        end; $$;
+        drop trigger if exists trg_bom_validate on {schema}.boms;
+        create trigger trg_bom_validate before insert or update on {schema}.boms for each row execute function {schema}.trg_bom_validate();
+      - |
+        create or replace function {schema}.trg_work_order_bom() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_row record;
+        begin
+          if tg_op = 'UPDATE' and old.bom_id is not distinct from new.bom_id then
+            new.bom := old.bom;
+            return new;
+          end if;
+          if tg_op = 'UPDATE' and old.stage in ('concluida', 'cancelada') then
+            raise exception 'Ordem concluída ou cancelada não pode alterar a lista de materiais.';
+          end if;
+          if new.bom_id is null then
+            new.bom := null;
+            return new;
+          end if;
+          select product, sku, output_qty, components into v_row from {schema}.boms where id = new.bom_id and deleted_at is null;
+          if not found then
+            raise exception 'Lista de materiais não encontrada.';
+          end if;
+          new.bom := jsonb_build_object('product', v_row.product, 'sku', v_row.sku, 'output_qty', v_row.output_qty, 'components', v_row.components);
+          if coalesce(btrim(new.product), '') = '' then
+            new.product := v_row.product;
+          elsif tg_op = 'UPDATE' and old.bom is not null and new.product is not distinct from old.bom->>'product' then
+            new.product := v_row.product;
+          end if;
+          return new;
+        end; $$;
+        drop trigger if exists trg_work_order_bom on {schema}.work_orders;
+        create trigger trg_work_order_bom before insert or update on {schema}.work_orders for each row execute function {schema}.trg_work_order_bom();
+    rls:
+      select: "has_group('production') or has_group('ops-admin') or has_group('exec') or has_group('viewer')"
+      insert: "has_group('production-manager') or has_group('ops-admin')"
+      update: "has_group('production-manager') or has_group('ops-admin')"
+      delete: "has_group('production-manager') or has_group('ops-admin')"
+
 links:
   work_order: "/orders/{id}"
 search:
@@ -590,7 +668,7 @@ queries:
     description: Lista ordens de produção com filtros por etapa, responsável, atraso e texto.
     sql: |
       select t.id, t.title, t.subtitle, t.stage, t.owner, u.name as owner_name, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.product, t.station, t.qty, t.produced_qty, t.scrap_qty, t.sales_order_ref,
-             t.number, t.sales_order_id, t.sales_order_line_id, t.customer, t.planned_start, t.planned_end, t.actual_start, t.actual_end, t.released_at, t.qc_at, t.cost_total_minor, t.unit_cost_minor,
+             t.number, t.sales_order_id, t.sales_order_line_id, t.customer, t.planned_start, t.planned_end, t.actual_start, t.actual_end, t.released_at, t.qc_at, t.cost_total_minor, t.unit_cost_minor, t.bom_id, t.bom,
              (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
       from work_orders t
       left join stages s on s.entity = 'work_orders' and s.key = t.stage and s.deleted_at is null
@@ -708,6 +786,13 @@ queries:
       where s.deleted_at is null and s.active is not false order by s.position, s.name, s.id
     rate_limit: 120/min
 
+  - id: boms_list
+    description: Listas de materiais (BOM) cadastradas para produção.
+    sql: |
+      select id, product, sku, output_qty, components from boms
+      where deleted_at is null order by product, id limit 500
+    rate_limit: 120/min
+
   - id: downtime_by_cause
     description: Minutos parados por causa em um período.
     sql: |
@@ -740,6 +825,7 @@ actions:
       station: { optional: true, description: Estação principal. }
       qty: { min: 1, description: Quantidade planejada. }
       sales_order_ref: { optional: true, description: Número do pedido de venda. }
+      bom_id: { optional: true, type: uuid, description: "Lista de materiais; os materiais são copiados para a ordem." }
     rate_limit: 60/min
 
   - id: move_work_order
@@ -791,6 +877,7 @@ actions:
       qc_at: { optional: true, description: "Data/hora da inspeção (reparo)." }
       flag: { optional: true, description: Prioridade. }
       custom: { optional: true, description: Campos personalizados. }
+      bom_id: { optional: true, type: uuid, description: Lista de materiais; omitido mantém; null remove o vínculo. }
     rate_limit: 120/min
 
   - id: save_stage
@@ -866,7 +953,7 @@ actions:
     rate_limit: 5/min
 
   - id: clear_all_data
-    description: Apaga irreversivelmente ordens de produção e apontamentos (digite DELETE ALL).
+    description: Apaga irreversivelmente ordens de produção, listas de materiais e apontamentos (digite DELETE ALL).
     kind: transaction
     require: ops-admin
     agent: { enabled: true, confirm: true }
@@ -888,6 +975,30 @@ actions:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
       widgets: { optional: true, description: Mapa painel para visível. }
       density: { optional: true, description: comfortable ou compact. }
+    rate_limit: 60/min
+
+  - id: save_bom
+    description: Cria ou edita uma lista de materiais (produto, rendimento por lote e componentes).
+    kind: merge_data
+    upsert: true
+    require: production-manager
+    table: boms
+    args:
+      id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
+      product: { optional: true, description: Nome do produto fabricado. }
+      sku: { optional: true, description: SKU do produto. }
+      output_qty: { optional: true, description: Quantidade produzida por lote com as quantidades dos componentes. }
+      components: { optional: true, description: "Lista JSON de materiais (nome, qty, sku e uom opcionais)." }
+    rate_limit: 60/min
+
+  - id: delete_bom
+    description: Remove uma lista de materiais.
+    kind: delete_data
+    require: production-manager
+    agent: { enabled: true, confirm: true }
+    table: boms
+    args:
+      id: { description: Id da lista de materiais. }
     rate_limit: 60/min
 
   - id: save_station
