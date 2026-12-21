@@ -26,7 +26,6 @@ type Row = {
   frequency: TemplateFrequency;
   next_run: string;
   due_days: number;
-  currency: string;
   lines: unknown;
   total_minor: number;
 };
@@ -152,7 +151,7 @@ export function RecurringPage() {
               dataIndex: 'total_minor',
               align: 'right',
               onCell: () => ({ style: tabularNums }),
-              render: (v: number, r) => formatMinor(v, r.currency),
+              render: (v: number) => formatMinor(v, 'BRL'),
             },
             {
               title: '',
@@ -189,7 +188,6 @@ function TemplateDrawer({ open, record, onClose }: { open: boolean; record: Row 
   const clients = useClientOptions(open);
   const [form] = Form.useForm<DrawerValues>();
   const items = Form.useWatch('items', form);
-  const currency = record?.currency ?? 'BRL';
   const total = templateTotalMinor(items ?? []);
   const initialValues = record
     ? {
@@ -224,6 +222,7 @@ function TemplateDrawer({ open, record, onClose }: { open: boolean; record: Row 
           next_run: v.next_run.format('YYYY-MM-DD'),
           due_days: v.due_days,
           lines,
+          expected_run: record ? templateRunKey(record.next_run) : '',
         });
         notifyChanged();
         toast(record ? 'Modelo atualizado' : 'Modelo criado');
@@ -247,7 +246,7 @@ function TemplateDrawer({ open, record, onClose }: { open: boolean; record: Row 
       <InvoiceLineItemsList listName="items" />
       <div style={{ ...tabular, display: 'flex', justifyContent: 'space-between', fontWeight: 650, fontSize: 16 }}>
         <span>Total</span>
-        <span>{formatMinor(total, currency)}</span>
+        <span>{formatMinor(total, 'BRL')}</span>
       </div>
     </FormDrawer>
   );

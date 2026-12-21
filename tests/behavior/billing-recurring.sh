@@ -18,6 +18,10 @@ C0=$(qry billing invoices_list | jq -r "select(.client_id==\"$CL\")|.id" | wc -l
 refused "same expected_run is refused" act billing generate_from_template "{\"template_id\":\"$TID\",\"expected_run\":\"$RUN\"}"
 C1=$(qry billing invoices_list | jq -r "select(.client_id==\"$CL\")|.id" | wc -l | tr -d ' ')
 expect "retry creates no second invoice" "$C1" "$C0"
+refused "stale expected_run save refused" act billing save_invoice_template "{\"id\":\"$TID\",\"client_id\":\"$CL\",\"name\":\"Modelo $T\",\"frequency\":\"monthly\",\"next_run\":\"$RUN\",\"due_days\":30,\"expected_run\":\"$RUN\",\"lines\":[{\"description\":\"Servico\",\"qty\":1,\"unit_price_minor\":50000,\"line_no\":1}]}"
+expect "next_run unchanged after stale save" "$(qry billing invoice_templates_list | jq -r "select(.id==\"$TID\")|.next_run")" "$NRUN"
+act billing save_invoice_template "{\"id\":\"$TID\",\"client_id\":\"$CL\",\"name\":\"Modelo alterado $T\",\"frequency\":\"monthly\",\"next_run\":\"$NRUN\",\"due_days\":30,\"expected_run\":\"$NRUN\",\"lines\":[{\"description\":\"Servico\",\"qty\":1,\"unit_price_minor\":50000,\"line_no\":1}]}" >/dev/null
+expect "edit with current expected_run" "$(qry billing invoice_templates_list | jq -r "select(.id==\"$TID\")|.name")" "Modelo alterado $T"
 
 # anchor_day 31: Jan -> last Feb day -> Mar 31
 TID2=$(uuid)
