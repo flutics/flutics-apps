@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.22
+version: 0.5.28
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -231,8 +231,8 @@ tables:
               else
                 update {schema}.purchase_draft_lines set qty_suggested = v_qty_sugg,
                 qty = case when qty_locked then qty else v_qty_sugg end,
-                unit_price_minor = coalesce(v_price, unit_price_minor),
-                line_total_minor = ({schema}.round_half_even(coalesce(v_price, unit_price_minor)::numeric * qty, {schema}.fx_exponent('BRL')))::bigint
+                unit_price_minor = case when reason = 'manual' and unit_price_minor > 0 then unit_price_minor else coalesce(v_price, unit_price_minor) end,
+                line_total_minor = ({schema}.round_half_even((case when reason = 'manual' and unit_price_minor > 0 then unit_price_minor else coalesce(v_price, unit_price_minor) end)::numeric * qty, {schema}.fx_exponent('BRL')))::bigint
                 where id = v_draft_line_id;
               end if;
               update {schema}.stock_alerts set draft_line_id = v_draft_line_id where id = v_alert_id;
@@ -768,6 +768,17 @@ tables:
         $$;
         drop trigger if exists trg_trg_purchase_draft_status on {schema}.purchase_drafts;
         create trigger trg_trg_purchase_draft_status before update of status on {schema}.purchase_drafts for each row execute function {schema}.trg_purchase_draft_status();
+      - |
+        create or replace function {schema}.trg_purchase_draft_number() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if coalesce(new.number, '') = '' then
+            new.number := 'MC-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_mc')::text, 4, '0');
+          end if;
+          return new;
+        end;
+        $$;
+        drop trigger if exists trg_trg_purchase_draft_number on {schema}.purchase_drafts;
+        create trigger trg_trg_purchase_draft_number before insert on {schema}.purchase_drafts for each row execute function {schema}.trg_purchase_draft_number();
       - |
         do $trgm$
         declare ns text;
@@ -1877,7 +1888,7 @@ queries:
     description: Lista de minutas de compra.
     sql: |
       select d.id, d.number, d.status, d.origin, d.currency, d.total_minor, d.expected_on,
-             s.name as supplier, d.updated_at
+             d.supplier_id, s.name as supplier, d.updated_at
       from purchase_drafts d left join suppliers s on s.id = d.supplier_id
       where d.deleted_at is null
         and (:status is null or :status = 'all' or d.status = :status)
@@ -2346,6 +2357,26 @@ actions:
           client_ref: ":client_ref"
     rate_limit: 30/min
 
+  - id: create_purchase_draft
+    description: Cria minuta de compra manual em rascunho para um fornecedor.
+    kind: transaction
+    agent: true
+    args:
+      id: { type: uuid, required: true, description: Id da minuta. }
+      supplier_id: { type: uuid, required: true, description: Fornecedor. }
+      currency: { type: text, optional: true, default: BRL, max_length: 3, description: Moeda do pedido. }
+    mutations:
+      - kind: insert
+        table: purchase_drafts
+        args:
+          id: ":id"
+          supplier_id: ":supplier_id"
+          currency: ":currency"
+          origin: manual
+          status: draft
+          number: ""
+    rate_limit: 60/min
+
   - id: edit_draft_line
     description: Edita quantidade de linha da minuta e trava qty_locked.
     kind: transaction
@@ -2371,6 +2402,10 @@ actions:
       item_id: { type: uuid, required: true, description: Item. }
       qty: { type: number, required: true, description: Quantidade. }
       unit_price_minor: { type: bigint, optional: true, description: Preço unitário. }
+    assertions:
+      - id: draft_open
+        sql: "select exists (select 1 from purchase_drafts where id = :draft_id and deleted_at is null and status = 'draft')"
+        error: { code: DRAFT_NOT_OPEN, message: Só é possível adicionar itens a uma minuta em rascunho. }
     mutations:
       - kind: insert
         table: purchase_draft_lines
@@ -2380,6 +2415,7 @@ actions:
           reason: manual
           qty_suggested: ":qty"
           qty: ":qty"
+          qty_locked: true
           unit_price_minor: ":unit_price_minor"
     rate_limit: 60/min
 

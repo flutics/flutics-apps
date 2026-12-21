@@ -12,10 +12,10 @@ const stock_list = [
 ];
 
 const drafts_list = [
-  { id: 'd1', number: 'MC-26-0031', status: 'draft', origin: 'auto_alert', currency: 'BRL', total_minor: 451560, supplier: 'Vidraria Horizonte', updated_at: ago(35) },
-  { id: 'd3', number: 'MC-26-0032', status: 'approved', origin: 'run', currency: 'BRL', total_minor: 1162500, supplier: 'Fundição Vale do Bronze', updated_at: ago(180) },
-  { id: 'd2', number: 'MC-26-0028', status: 'sent', origin: 'manual', currency: 'BRL', total_minor: 250000, supplier: 'Eletro Lâmpadas Sul', updated_at: ago(60 * 26) },
-  { id: 'd4', number: 'MC-26-0024', status: 'received', origin: 'auto_alert', currency: 'BRL', total_minor: 98400, supplier: 'Embalagens Planalto', updated_at: ago(60 * 24 * 6) },
+  { id: 'd1', number: 'MC-26-0031', status: 'draft', origin: 'auto_alert', currency: 'BRL', total_minor: 451560, supplier_id: 's1', supplier: 'Vidraria Horizonte', updated_at: ago(35) },
+  { id: 'd3', number: 'MC-26-0032', status: 'approved', origin: 'run', currency: 'BRL', total_minor: 1162500, supplier_id: 's2', supplier: 'Fundição Vale do Bronze', updated_at: ago(180) },
+  { id: 'd2', number: 'MC-26-0028', status: 'sent', origin: 'manual', currency: 'BRL', total_minor: 250000, supplier_id: 's3', supplier: 'Eletro Lâmpadas Sul', updated_at: ago(60 * 26) },
+  { id: 'd4', number: 'MC-26-0024', status: 'received', origin: 'auto_alert', currency: 'BRL', total_minor: 98400, supplier_id: 's4', supplier: 'Embalagens Planalto', updated_at: ago(60 * 24 * 6) },
 ];
 
 export const SAMPLE = {
