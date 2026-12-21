@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.20
+version: 0.7.21
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -528,6 +528,7 @@ tables:
           v_invoices := v_invoices || coalesce((select array_agg(id) from {schema}.invoices
             where deleted_at is null and sales_order_id::text like 'a1000000-0000-4000-8000-%'), '{}');
           delete from {schema}.credit_notes where deleted_at is null and invoice_id = any(v_invoices);
+          delete from {schema}.invoice_templates where client_id::text like '9c010000-0000-4000-8000-%';
           delete from {schema}.payments where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a040000-0000-4000-8000-%');
           delete from {schema}.installments where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a030000-0000-4000-8000-%');
           delete from {schema}.invoice_lines where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a020000-0000-4000-8000-%');
@@ -1187,6 +1188,109 @@ tables:
       update: "false"
       delete: "false"
 
+  invoice_templates:
+    columns:
+      client_id: { type: ref, table: clients, on_delete: restrict, required: true }
+      name: { type: text, required: true, max_length: 120 }
+      lines: { type: json, required: true }
+      frequency: { type: enum, values: [monthly, quarterly, yearly], default: monthly }
+      next_run: { type: date, required: true }
+      anchor_day: { type: int, required: true, min: 1, max: 31 }
+      due_days: { type: int, default: 30, min: 0, max: 365 }
+    indexes: [[client_id], [next_run]]
+    hooks:
+      - |
+        create or replace function {schema}.billing_template_total(p_lines json) returns bigint
+        language sql immutable as $$
+          select coalesce(sum(round((e->>'qty')::numeric * coalesce((e->>'unit_price_minor')::bigint, 0))::bigint), 0)
+          from json_array_elements(p_lines) e;
+        $$;
+        create or replace function {schema}.billing_advance_template_run(p_current date, p_anchor_day int, p_months int) returns date
+        language plpgsql immutable as $adv$
+        declare v_y int; v_m int; v_last int; v_day int;
+        begin
+          v_y := extract(year from p_current)::int;
+          v_m := extract(month from p_current)::int + p_months;
+          v_y := v_y + (v_m - 1) / 12;
+          v_m := ((v_m - 1) % 12) + 1;
+          v_last := extract(day from (date_trunc('month', make_date(v_y, v_m, 1)) + interval '1 month - 1 day'))::int;
+          v_day := least(p_anchor_day, v_last);
+          return make_date(v_y, v_m, v_day);
+        end; $adv$;
+        create or replace function {schema}.billing_save_template(p_id uuid, p_client_id uuid, p_name text, p_frequency text, p_next_run date, p_due_days int, p_lines json, p_expected_run date) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $st$
+        declare v_line json; v_total bigint; v_anchor int; v_old_next date; v_old_anchor int;
+        begin
+          if exists (select 1 from {schema}.invoice_templates where id = p_id and deleted_at is not null) then
+            raise exception 'Modelo não encontrado.';
+          end if;
+          if not exists (select 1 from {schema}.clients where id = p_client_id and deleted_at is null) then
+            raise exception 'Cliente não encontrado.';
+          end if;
+          if coalesce(trim(p_name), '') = '' then raise exception 'Informe o nome do modelo.'; end if;
+          if p_frequency not in ('monthly', 'quarterly', 'yearly') then raise exception 'Periodicidade inválida.'; end if;
+          if p_due_days < 0 or p_due_days > 365 then raise exception 'Prazo de vencimento inválido.'; end if;
+          if p_lines is null or json_array_length(p_lines) = 0 then raise exception 'Adicione ao menos um item.'; end if;
+          for v_line in select * from json_array_elements(p_lines) loop
+            if coalesce(trim(v_line->>'description'), '') = '' then raise exception 'Descreva cada item.'; end if;
+            if coalesce((v_line->>'qty')::numeric, 0) <= 0 or coalesce((v_line->>'unit_price_minor')::bigint, 0) < 0 then
+              raise exception 'Quantidade e preço precisam ser válidos.';
+            end if;
+          end loop;
+          v_total := {schema}.billing_template_total(p_lines);
+          if v_total <= 0 then raise exception 'O total precisa ser maior que zero.'; end if;
+          select next_run, anchor_day into v_old_next, v_old_anchor
+            from {schema}.invoice_templates where id = p_id and deleted_at is null for update;
+          if found then
+            if v_old_next is distinct from p_expected_run then
+              raise exception 'O modelo mudou; atualize a lista e tente de novo.';
+            end if;
+            v_anchor := case when p_next_run = v_old_next then v_old_anchor else extract(day from p_next_run)::int end;
+            update {schema}.invoice_templates
+              set client_id = p_client_id, name = trim(p_name), frequency = p_frequency::text, next_run = p_next_run,
+                  anchor_day = v_anchor, due_days = p_due_days, lines = p_lines, updated_at = now()
+            where id = p_id;
+            return p_id;
+          end if;
+          v_anchor := extract(day from p_next_run)::int;
+          insert into {schema}.invoice_templates (id, client_id, name, lines, frequency, next_run, anchor_day, due_days)
+          values (p_id, p_client_id, trim(p_name), p_lines, p_frequency::text, p_next_run, v_anchor, p_due_days);
+          return p_id;
+        end; $st$;
+        create or replace function {schema}.billing_generate_template(p_template_id uuid, p_expected_run date) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $gt$
+        declare v_t record; v_total bigint; v_months int; v_due date; v_inv uuid;
+        begin
+          select * into v_t from {schema}.invoice_templates where id = p_template_id and deleted_at is null for update;
+          if v_t.id is null then raise exception 'Modelo não encontrado.'; end if;
+          if v_t.next_run is distinct from p_expected_run then
+            raise exception 'A próxima geração mudou; atualize a lista e tente de novo.';
+          end if;
+          v_total := {schema}.billing_template_total(v_t.lines::json);
+          v_months := case v_t.frequency when 'quarterly' then 3 when 'yearly' then 12 else 1 end;
+          v_due := current_date + v_t.due_days;
+          v_inv := {schema}.billing_invoice_from_order(v_t.client_id, null, null, v_t.lines::json,
+            json_build_array(json_build_object('seq', 1, 'due_date', v_due, 'amount_minor', v_total)),
+            null);
+          update {schema}.invoice_templates
+            set next_run = {schema}.billing_advance_template_run(v_t.next_run, v_t.anchor_day, v_months), updated_at = now()
+          where id = p_template_id;
+          return v_inv;
+        end; $gt$;
+        create or replace function {schema}.billing_delete_template(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dt$
+        declare n int;
+        begin
+          update {schema}.invoice_templates set deleted_at = now(), updated_at = now() where id = p_id and deleted_at is null;
+          get diagnostics n = row_count;
+          return n > 0;
+        end; $dt$;
+    rls:
+      select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
+      insert: "false"
+      update: "false"
+      delete: "false"
+
   order_payment_state:
     columns:
       sales_order_id: { type: uuid, required: true }
@@ -1263,6 +1367,7 @@ tables:
         begin
           if not exists (select 1 from {schema}.clients where id = p_id and deleted_at is null for update) then return false; end if;
           if exists (select 1 from {schema}.invoices where client_id = p_id and deleted_at is null and status not in ('void', 'draft')) then raise exception 'HAS_INVOICES'; end if;
+          update {schema}.invoice_templates set deleted_at = v_now, updated_at = v_now where client_id = p_id and deleted_at is null;
           update {schema}.invoices set deleted_at = v_now, updated_at = v_now where client_id = p_id and deleted_at is null;
           update {schema}.clients set deleted_at = v_now, updated_at = v_now where id = p_id;
           return true;
@@ -1273,6 +1378,7 @@ tables:
         begin
           if p_confirm is distinct from 'DELETE ALL' then raise exception 'CONFIRM_REQUIRED'; end if;
           update {schema}.credit_notes set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.invoice_templates set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.payments set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.installments set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.invoice_emails set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
@@ -1783,6 +1889,20 @@ queries:
       join clients c on c.id = i.client_id
       where n.deleted_at is null
       order by n.created_at desc, n.id
+      limit coalesce(:limit, 200)
+    args:
+      limit: { type: int, optional: true, default: 200, min: 1, max: 500 }
+    rate_limit: 60/min
+
+  - id: invoice_templates_list
+    description: Modelos de fatura recorrente com total calculado das linhas.
+    sql: |
+      select t.id, t.client_id, coalesce(c.trade_name, c.legal_name) as client_name, t.name, t.frequency, t.next_run, t.due_days, t.lines,
+             billing_template_total(t.lines::json) as total_minor
+      from invoice_templates t
+      join clients c on c.id = t.client_id and c.deleted_at is null
+      where t.deleted_at is null
+      order by t.next_run, t.name, t.id
       limit coalesce(:limit, 200)
     args:
       limit: { type: int, optional: true, default: 200, min: 1, max: 500 }
@@ -2383,6 +2503,51 @@ actions:
         sql: "select billing_void_credit_note(:id)"
         error: { code: CREDIT_NOT_ISSUED, message: Nota não encontrada ou já anulada. }
     rate_limit: 30/min
+
+  - id: save_invoice_template
+    description: Cria ou atualiza um modelo de fatura recorrente.
+    kind: transaction
+    require: finance
+    args:
+      id: { type: uuid, required: true }
+      client_id: { type: uuid, required: true }
+      name: { type: text, required: true, max_length: 120 }
+      frequency: { type: text, required: true, max_length: 16 }
+      next_run: { type: text, required: true }
+      due_days: { type: int, required: true, min: 0, max: 365 }
+      lines: { type: json, required: true }
+      expected_run: { type: text, optional: true, default: "" }
+    assertions:
+      - id: saved
+        sql: "select billing_save_template(:id, :client_id, :name, :frequency, :next_run::date, :due_days::int, :lines::json, nullif(:expected_run,'')::date) is not null"
+        error: { code: TEMPLATE_SAVE_FAILED, message: Não foi possível salvar o modelo. Atualize a lista se o modelo mudou. }
+    rate_limit: 60/min
+
+  - id: generate_from_template
+    description: Gera uma fatura a partir do modelo na data prevista (idempotente por expected_run).
+    kind: transaction
+    require: finance
+    args:
+      template_id: { type: uuid, required: true }
+      expected_run: { type: text, required: true }
+    assertions:
+      - id: generated
+        sql: "select billing_generate_template(:template_id, :expected_run::date) is not null"
+        error: { code: TEMPLATE_GENERATE_FAILED, message: Não foi possível gerar a fatura. Atualize a lista se a data mudou. }
+    rate_limit: 60/min
+
+  - id: delete_invoice_template
+    description: Exclui um modelo de fatura recorrente.
+    kind: transaction
+    require: finance
+    agent: { enabled: true, confirm: true }
+    args:
+      id: { type: uuid, required: true }
+    assertions:
+      - id: deleted
+        sql: "select billing_delete_template(:id)"
+        error: { code: DELETE_FAILED, message: Modelo não encontrado. }
+    rate_limit: 60/min
 
   - id: upsert_client_v1
     description: Contrato v1 para importar ou atualizar cliente por external_ref (Dolibarr e integrações).

@@ -14,6 +14,7 @@ import { ApprovalsPage } from './pages/ApprovalsPage';
 import { CashFlowPage } from './pages/CashFlowPage';
 import { IncomeStatementPage } from './pages/IncomeStatementPage';
 import { CreditNotesPage } from './pages/CreditNotesPage';
+import { RecurringPage } from './pages/RecurringPage';
 import { SettingsPage } from './pages/SettingsPage';
 
 function decodeSeg(seg: string): string {
@@ -38,6 +39,7 @@ function Router() {
   if (orderBillMatch) return <InvoiceFromOrderPage orderId={decodeSeg(orderBillMatch[1])} />;
 
   if (p === '/faturas' || p.startsWith('/faturas/')) return <InvoicesPage />;
+  if (p === '/recorrentes') return <RecurringPage />;
   if (p === '/clientes' || p.startsWith('/clientes/')) return <ClientsPage />;
   if (p === '/cobranca') return <DunningPage />;
   if (p === '/pagar') return <PayablesPage />;

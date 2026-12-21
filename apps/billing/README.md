@@ -6,6 +6,8 @@ Integração opcional com **Vendas** (`sales.order_lines_v2`, `sales.accounts_v1
 
 A lista de faturas exporta CSV (BOM UTF-8, `;`, valores em pt-BR), filtra **Vencidas** na própria lista e permite **Duplicar** no detalhe para emitir nova fatura com os mesmos itens; use **Imprimir / PDF** para imprimir itens, parcelas e totais em A4.
 
+Em **Recorrentes** (`/recorrentes`), cadastre modelos com itens e periodicidade (mensal, trimestral ou anual); a geração manual usa a data prevista (`expected_run`) para evitar fatura duplicada no mesmo período e avança a próxima execução respeitando o dia âncora do mês.
+
 ## Contrato do importador (v1)
 
 Ações protegidas `upsert_client_v1`, `upsert_invoice_v1` e `upsert_payment_v1` (600/min, grupos `finance` ou `ops-admin`). Cada resposta traz `row_count`: **1** se o registro foi criado nesta chamada, **0** se já existia (reimport ou vínculo por `sales_account_id` / `tax_id`). `external_ref` é obrigatório e único por entidade.

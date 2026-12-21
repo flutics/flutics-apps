@@ -154,6 +154,30 @@ export const SAMPLE = {
       paid_at: '2026-11-10T14:30:00Z',
     },
   ],
+  invoice_templates_list: [
+    {
+      id: 't1000000-0000-4000-8000-000000000001',
+      client_id: CLIENT_ID,
+      client_name: 'Hotel Serra Azul',
+      name: 'Assinatura luminárias',
+      frequency: 'monthly',
+      next_run: '2026-01-15',
+      due_days: 30,
+      lines: [{ description: 'Manutenção mensal', qty: 1, unit_price_minor: 150000 }],
+      total_minor: 150000,
+    },
+    {
+      id: 't1000000-0000-4000-8000-000000000002',
+      client_id: 'c1000000-0000-4000-8000-000000000002',
+      client_name: 'Lumen Sul',
+      name: 'Licença anual',
+      frequency: 'yearly',
+      next_run: '2025-06-01',
+      due_days: 15,
+      lines: [{ description: 'Licença software', qty: 1, unit_price_minor: 1200000 }],
+      total_minor: 1200000,
+    },
+  ],
   clients_list: [
     {
       id: CLIENT_ID,

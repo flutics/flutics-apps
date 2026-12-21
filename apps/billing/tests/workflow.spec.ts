@@ -98,6 +98,15 @@ test('invoices overdue filter and duplicate drawer', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('recurring templates list renders', async ({ page }) => {
+  const errors = await load(page, 390, '#/recorrentes');
+  await expect(page.getByRole('heading', { name: 'Faturas recorrentes' })).toBeVisible();
+  await expect(page.getByRole('row', { name: /Assinatura luminárias/ })).toBeVisible();
+  await expect(page.getByText('Pendente').first()).toBeVisible();
+  await assertNoHorizontalOverflow(page);
+  expect(errors).toEqual([]);
+});
+
 test('empty workspace CTA on invoices', async ({ page }) => {
   await load(page, 1440, '#/faturas');
   await page.goto(`${base}?state=empty&theme=light#/faturas`);

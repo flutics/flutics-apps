@@ -94,6 +94,42 @@ type InvoiceValues = { client_id: string; items: Item[]; count: number; first_du
 
 const itemsTotal = (items: (Item | undefined)[] = []) => items.reduce((s, i) => s + lineTotalMinor(Number(i?.qty ?? 0), Number(i?.unit_price_minor ?? 0)), 0);
 
+export function InvoiceLineItemsList({ listName = 'items' }: { listName?: string }) {
+  return (
+    <Form.List name={listName}>
+      {(fields, { add, remove }) => (
+        <>
+          {fields.map((f) => (
+            <fieldset key={f.key} style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
+              <legend style={{ fontWeight: 600, marginBottom: 8, display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Item {f.name + 1}</span>
+                {fields.length > 1 && <Button type="text" danger size="small" icon={<DeleteOutlined />} aria-label={`Remover item ${f.name + 1}`} onClick={() => remove(f.name)} />}
+              </legend>
+              <Form.Item name={[f.name, 'description']} label="Descrição" rules={[{ required: true, whitespace: true, message: 'Descreva o item' }]}>
+                <Input maxLength={400} />
+              </Form.Item>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
+                <Form.Item name={[f.name, 'product_code']} label="Código">
+                  <Input maxLength={64} />
+                </Form.Item>
+                <Form.Item name={[f.name, 'qty']} label="Quantidade" rules={[{ required: true, message: 'Informe a quantidade' }]}>
+                  <InputNumber min={0.0001} decimalSeparator="," style={{ width: '100%' }} />
+                </Form.Item>
+                <Form.Item name={[f.name, 'unit_price_minor']} label="Preço unitário" rules={[{ required: true, message: 'Informe o preço' }]}>
+                  <MoneyInput />
+                </Form.Item>
+              </div>
+            </fieldset>
+          ))}
+          <Button block icon={<PlusOutlined />} onClick={() => add({ qty: 1 })} style={{ marginBottom: 20 }}>
+            Adicionar item
+          </Button>
+        </>
+      )}
+    </Form.List>
+  );
+}
+
 /** A free-form invoice. Invoices tied to a Sales order are created from the Import page. */
 export function InvoiceForm({
   open,
@@ -140,37 +176,7 @@ export function InvoiceForm({
       <Form.Item name="client_id" label="Cliente" rules={[{ required: true, message: 'Escolha o cliente' }]} extra={!clients.loading && !clients.rows.length ? 'Cadastre um cliente antes de emitir.' : undefined}>
         <Select showSearch optionFilterProp="label" loading={clients.loading} options={clients.options} />
       </Form.Item>
-      <Form.List name="items">
-        {(fields, { add, remove }) => (
-          <>
-            {fields.map((f) => (
-              <fieldset key={f.key} style={{ border: 0, padding: 0, margin: '0 0 8px' }}>
-                <legend style={{ fontWeight: 600, marginBottom: 8, display: 'flex', width: '100%', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>Item {f.name + 1}</span>
-                  {fields.length > 1 && <Button type="text" danger size="small" icon={<DeleteOutlined />} aria-label={`Remover item ${f.name + 1}`} onClick={() => remove(f.name)} />}
-                </legend>
-                <Form.Item name={[f.name, 'description']} label="Descrição" rules={[{ required: true, whitespace: true, message: 'Descreva o item' }]}>
-                  <Input maxLength={400} />
-                </Form.Item>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 12 }}>
-                  <Form.Item name={[f.name, 'product_code']} label="Código">
-                    <Input maxLength={64} />
-                  </Form.Item>
-                  <Form.Item name={[f.name, 'qty']} label="Quantidade" rules={[{ required: true, message: 'Informe a quantidade' }]}>
-                    <InputNumber min={0.0001} decimalSeparator="," style={{ width: '100%' }} />
-                  </Form.Item>
-                  <Form.Item name={[f.name, 'unit_price_minor']} label="Preço unitário" rules={[{ required: true, message: 'Informe o preço' }]}>
-                    <MoneyInput />
-                  </Form.Item>
-                </div>
-              </fieldset>
-            ))}
-            <Button block icon={<PlusOutlined />} onClick={() => add({ qty: 1 })} style={{ marginBottom: 20 }}>
-              Adicionar item
-            </Button>
-          </>
-        )}
-      </Form.List>
+      <InvoiceLineItemsList />
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
         <Form.Item name="count" label="Parcelas" rules={[{ required: true }]}>
           <InputNumber min={1} max={36} precision={0} style={{ width: '100%' }} />
