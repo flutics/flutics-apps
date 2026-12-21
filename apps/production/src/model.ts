@@ -1,4 +1,5 @@
 // Row shapes returned by the queries in flutics.yaml, plus the mappings that turn them into board items and charts.
+import type { BomSnapshot } from './bom';
 import type { BoardApi } from './kit/backend';
 
 // bigint columns can arrive as strings.
@@ -9,6 +10,7 @@ export interface OrderRow {
   amount_minor: number | string; progress: number; flag: 'high' | 'normal' | 'low'; tags: string[] | null; custom: Record<string, string> | null;
   product: string | null; station: string | null; qty: number; produced_qty: number; scrap_qty: number; overdue: boolean;
   number: string | null; customer: string | null; planned_start: string | null; planned_end: string | null; actual_start: string | null; actual_end: string | null;
+  bom_id: string | null; bom: BomSnapshot | null;
 }
 
 export const orderApi: BoardApi<OrderRow> = {

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { App, Button, ConfigProvider, theme } from 'antd';
-import { BarChartOutlined, DashboardOutlined, DownloadOutlined, PrinterOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
+import { BarChartOutlined, ContainerOutlined, DashboardOutlined, DownloadOutlined, PrinterOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { HBars, Metric, num } from './kit/charts';
@@ -12,6 +12,8 @@ import { useBoard, useConfig } from './kit/backend';
 import { downtimeRows, lateOrders, orderApi, scrapByOrder, scrapPct, toStation, type DowntimeRow, type OrderRow, type StationRow } from './model';
 import { Floor } from './Hero';
 import { StationEditor } from './Stations';
+import { BomsPanel, OrdersBomToolbar, WorkOrderBomSelect } from './Boms';
+import type { BomRow } from './bom';
 import { ptBR } from './kit/locale';
 
 const NOUN: Noun = { one: 'ordem', many: 'ordens de produção', add: 'Nova ordem', qty: 'Quantidade planejada', amount: 'Valor da ordem' };
@@ -26,6 +28,7 @@ const LOOK = { accent: '#C46A0E', accentDark: '#F2A33A', ink: '#10181E', ink2: '
 const TABS = [
   { path: '/overview', label: 'Visão geral', icon: <DashboardOutlined /> },
   { path: '/orders', label: 'Ordens', icon: <ProfileOutlined /> },
+  { path: '/bom', label: 'Materiais', icon: <ContainerOutlined /> },
   { path: '/analytics', label: 'Análises', icon: <BarChartOutlined /> },
   { path: '/customize', label: 'Personalizar', icon: <SlidersOutlined /> },
 ];
@@ -39,12 +42,15 @@ export default function ProductionApp() {
   // A mistyped id must not reach the uuid query arg, which would fail the whole board.
   const focusId = path.match(/^\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
   const store = useBoard(orderApi, focusId);
+  const bomsQ = useQuery<BomRow>('boms_list', {});
   const stationsQ = useQuery<StationRow>('stations_status', {});
   const downtimeQ = useQuery<DowntimeRow>('downtime_by_cause', {});
   const stations = useMemo(() => stationsQ.rows.map(toStation), [stationsQ.rows]);
   const downtime = useMemo(() => downtimeRows(downtimeQ.rows), [downtimeQ.rows]);
   const rows = store.rows as OrderRow[];
   const doneKeys = useMemo(() => config.stages.filter((s) => s.done).map((s) => s.key), [config.stages]);
+  const firstStage = config.stages[0]?.key ?? 'planejada';
+  const boms = bomsQ.rows;
   const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
   const show = (k: string) => config.widgets[k] !== false;
   const counts = useMemo(() => store.items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.stage]: (a[i.stage] ?? 0) + 1 }), {}), [store.items]);
@@ -54,7 +60,7 @@ export default function ProductionApp() {
   const running = stations.filter((s) => s.status === 'running').length;
   const active = rows.filter((r) => r.stage === 'producao' || r.stage === 'inspecao');
   const downTotal = downtime.reduce((a, d) => a + d.value, 0);
-  const reload = () => { reloadConfig(); store.refetch(); stationsQ.refetch(); downtimeQ.refetch(); };
+  const reload = () => { reloadConfig(); store.refetch(); stationsQ.refetch(); downtimeQ.refetch(); bomsQ.refetch(); };
   const empty = !store.loading && !stationsQ.loading && !store.error && !stationsQ.error && !rows.length && !stations.length;
   const stageLabel = useCallback((key: string) => config.stages.find((s) => s.key === key)?.label ?? key, [config.stages]);
   const woCsvRows = useCallback((items: Item[]) => {
@@ -138,25 +144,32 @@ export default function ProductionApp() {
               phone={phone}
               doneStage="concluida"
               toolbar={(shown) => (
-                <Button
-                  icon={<DownloadOutlined />}
-                  aria-label="Exportar CSV"
-                  disabled={!shown.length}
-                  onClick={() => exportCsv(`work-orders-${dayjs().format('YYYY-MM-DD')}.csv`, WO_CSV_HEADER, woCsvRows(shown))}
-                >
-                  Exportar CSV
-                </Button>
+                <OrdersBomToolbar boms={boms} firstStage={firstStage} onCreated={() => store.refetch()}>
+                  <Button
+                    icon={<DownloadOutlined />}
+                    aria-label="Exportar CSV"
+                    disabled={!shown.length}
+                    onClick={() => exportCsv(`work-orders-${dayjs().format('YYYY-MM-DD')}.csv`, WO_CSV_HEADER, woCsvRows(shown))}
+                  >
+                    Exportar CSV
+                  </Button>
+                </OrdersBomToolbar>
               )}
               extra={(item) => {
                 const row = rows.find((r) => r.id === item.id);
+                const locked = row ? doneKeys.includes(row.stage) || row.stage === 'cancelada' : false;
                 return (
                   <>
+                    {row && <WorkOrderBomSelect row={row} boms={boms} locked={locked} onChanged={() => store.refetch()} />}
                     <Button icon={<PrinterOutlined />} onClick={() => window.print()} style={{ marginTop: 12 }}>Imprimir</Button>
                     <PrintSheet row={row} stageLabel={stageLabel(item.stage)} />
                   </>
                 );
               }}
             />
+          )}
+          {current === '/bom' && (
+            <BomsPanel boms={boms} loading={bomsQ.loading} error={bomsQ.error} refetch={bomsQ.refetch} firstStage={firstStage} onOrderCreated={() => store.refetch()} />
           )}
           {current === '/analytics' && (
             <>
@@ -198,4 +211,12 @@ const css = `
 @media (min-width: 1100px) { .pr-sum { margin-top: 22px; } }
 .pr-sum { margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(128,128,128,.18); font-size: 13px; opacity: .75; }
 @media (max-width: 767px) { .pr-floor { grid-template-columns: 1fr; } .pr-lane { padding: 12px; } }
+.pr-bom-rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.pr-bom-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 72px 56px 32px; gap: 6px; align-items: center; }
+.pr-wo-bom { margin-bottom: 8px; max-width: 100%; overflow: hidden; }
+.pr-wo-bom .ant-table { font-size: 12px; }
+@media (max-width: 420px) {
+  .pr-bom-row { grid-template-columns: 1fr 1fr; }
+  .pr-bom-row > :last-child { grid-column: 2; justify-self: end; }
+}
 `;
