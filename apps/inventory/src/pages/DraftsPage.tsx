@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tooltip, theme } from 'antd';
-import { CheckOutlined, DownloadOutlined, FilePdfOutlined, FileTextOutlined, InboxOutlined, LockOutlined, PrinterOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
+import { CheckOutlined, DownloadOutlined, FilePdfOutlined, FileTextOutlined, InboxOutlined, LockOutlined, PlusOutlined, PrinterOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
+import { AddDraftLineModal, NewPurchaseDraftModal } from '../components/DraftPurchaseModals';
 import { Link, navigateApp, toast, useAppRoute, useQuery } from '@flutics/sdk';
 import { EmptyState, Field, PageHeader, Panel, Pill, RowCard, Sku, queryFallback, tabular } from '../components/ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -24,6 +25,7 @@ export function DraftsPage() {
   const route = useAppRoute();
   const draftId = route.path.match(/^\/minutas\/([^/]+)/)?.[1];
   const [scope, setScope] = useState<'open' | 'all'>('open');
+  const [newOrderOpen, setNewOrderOpen] = useState(false);
   const list = useQuery<Row>('drafts_list', { status: 'all' });
   const { run, busy } = useRun();
 
@@ -76,7 +78,7 @@ export function DraftsPage() {
         <EmptyState
           icon={<FileTextOutlined />}
           title={scope === 'open' ? 'Nenhuma minuta aberta' : 'Nenhuma minuta ainda'}
-          description="Minutas são criadas pelos alertas de estoque ou pela reposição automática."
+          description="Use Novo pedido para criar uma minuta manual, ou gere minutas pelos alertas de estoque e pela reposição automática."
           action={{ label: 'Gerar minutas de reposição', onClick: generate, loading: busy === 'generate_purchase_drafts' }}
         />
       ) : (
@@ -112,9 +114,12 @@ export function DraftsPage() {
         <PageHeader
           eyebrow="Compras"
           title="Minutas de compra"
-          subtitle="Rascunhos de pedido de compra gerados pelos alertas. Revise, aprove e envie ao fornecedor."
+          subtitle="Pedidos de compra manuais ou gerados pelos alertas. Revise, aprove e envie ao fornecedor."
           extra={
             <>
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewOrderOpen(true)}>
+                Novo pedido
+              </Button>
               <Button icon={<DownloadOutlined />} onClick={exportMinutasCsv} disabled={!rows.length}>
                 CSV
               </Button>
@@ -133,6 +138,17 @@ export function DraftsPage() {
           {selected ? <DraftDetail key={selected} id={selected} onChanged={list} mobile={false} /> : <Panel><EmptyState title="Selecione uma minuta" /></Panel>}
         </div>
       )}
+      <NewPurchaseDraftModal
+        open={newOrderOpen}
+        onClose={() => setNewOrderOpen(false)}
+        drafts={list.rows.map((d) => ({
+          id: String(d.id),
+          status: String(d.status),
+          supplier_id: d.supplier_id ? String(d.supplier_id) : undefined,
+          currency: d.currency ? String(d.currency) : undefined,
+        }))}
+        listRefetch={list}
+      />
     </>
   );
 }
@@ -146,6 +162,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
   const { run, busy } = useRun();
   const [edits, setEdits] = useState<Record<string, number | null>>({});
   const [receiving, setReceiving] = useState<Row | null>(null);
+  const [addLineOpen, setAddLineOpen] = useState(false);
   const [form] = Form.useForm();
   const d = detail.rows[0];
 
@@ -263,6 +280,11 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
           <Button danger type="text" icon={<StopOutlined />} loading={busy === 'cancel_purchase_draft'}>Cancelar</Button>
         </Popconfirm>
       )}
+      {status === 'draft' && d.supplier_id && (
+        <Button icon={<PlusOutlined />} onClick={() => setAddLineOpen(true)}>
+          Adicionar item
+        </Button>
+      )}
       {status === 'draft' && (
         <Button type="primary" icon={<CheckOutlined />} loading={busy === 'approve_purchase_draft'} disabled={!d.supplier_id || !lines.rows.length} onClick={() => act('approve_purchase_draft', 'Minuta aprovada')}>
           Aprovar
@@ -331,7 +353,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
 
       <Panel title={`Itens · ${lines.rows.length}`} padded={false}>
         {lines.rows.length === 0 ? (
-          <EmptyState title="Minuta sem itens" description="Itens entram aqui quando um alerta é disparado para este fornecedor." />
+          <EmptyState title="Minuta sem itens" description="Use Adicionar item ou aguarde um alerta de estoque vinculado a este fornecedor." />
         ) : mobile ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
             {lines.rows.map((l) => {
@@ -401,6 +423,14 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
         Sugerido = faltas abertas + (mínimo − disponível − a receber), arredondado para o lote mínimo e a embalagem do fornecedor.
       </div>
 
+      <AddDraftLineModal
+        open={addLineOpen}
+        onClose={() => setAddLineOpen(false)}
+        draftId={id}
+        currency={currency}
+        linked={lines.rows.map((l) => String(l.item_id))}
+        refetch={refresh}
+      />
       <Modal
         open={Boolean(receiving)}
         title={receiving ? `Receber ${String(receiving.sku)}` : ''}

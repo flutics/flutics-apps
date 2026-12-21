@@ -2,6 +2,8 @@
 
 App Flutics de estoque, compras e fornecedores (`toolchain: 2026.10`). **Estoque**, listas de minutas e movimentações exportam CSV com BOM UTF-8, `;` e números em formato pt-BR para o Excel; no detalhe da minuta use **Imprimir** (`window.print()` com folha de estilo A4). Itens abaixo do mínimo têm **Repor estoque**, que abre **Movimentar** com entrada pré-selecionada.
 
+Em **Minutas**, **Novo pedido** abre um pedido de compra manual para um fornecedor (ou a minuta já aberta dele); no rascunho, **Adicionar item** inclui linhas com quantidade e preço opcional.
+
 ## Pós-instalação do Sales
 
 Este pacote publica sem `imports:` de `app:sales` para permitir instalação standalone.
@@ -49,5 +51,7 @@ On an empty install the Move, Receiving, Count and Assembly screens ask for a fi
 Fresh installs start empty (`demo_mode` default false); the settings row `main` is created on install. Load demo stock with `seed_sample_data` (ops-admin).
 
 - `save_item` / `save_items`: upsert by SKU; `kind` is optional on create (defaults to `finished_good`); `std_cost_minor` is integer cents.
+- `create_purchase_draft`: cria minuta em rascunho (`origin: manual`) para um fornecedor; reutiliza a minuta aberta do mesmo fornecedor e moeda na UI.
+- `add_draft_line`: inclui item em minuta em rascunho (agent).
 - Deletes (agent confirm): `delete_item`, `delete_supplier`, `delete_location`, `delete_purchase_draft`.
 - `clear_all_data` (ops-admin, confirm text `DELETE ALL`): hard-wipes all tables in this app’s schema.
