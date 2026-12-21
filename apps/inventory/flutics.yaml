@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.28
+version: 0.5.29
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -664,6 +664,97 @@ tables:
           on conflict (sku) where deleted_at is null do nothing;
           return true;
         end; $ei$;
+      - |
+        -- Production completes a work order: post assembly consume/output movements idempotently by OP ref.
+        create or replace function {schema}.inventory_post_work_order(p_ref text, p_lines jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $pwo$
+        declare
+          v_line jsonb;
+          v_sku text;
+          v_qty numeric(18,4);
+          v_kind text;
+          v_item_id uuid;
+          v_need numeric(18,4);
+          v_take numeric(18,4);
+          v_total numeric(18,4);
+          v_loc record;
+          v_to_loc uuid;
+          v_reason text;
+          v_n int;
+          v_i int;
+        begin
+          if p_ref is null or length(p_ref) > 64 or length(trim(p_ref)) = 0 then return false; end if;
+          v_reason := 'OP ' || p_ref;
+          if length(v_reason) > 400 then return false; end if;
+          if exists (select 1 from {schema}.stock_movements where reason = v_reason and deleted_at is null limit 1) then
+            return true;
+          end if;
+          if p_lines is null or jsonb_typeof(p_lines) <> 'array' then return false; end if;
+          v_n := jsonb_array_length(p_lines);
+          if v_n < 1 or v_n > 100 then return false; end if;
+          for v_i in 0..v_n - 1 loop
+            v_line := p_lines->v_i;
+            v_sku := lower(trim(v_line->>'sku'));
+            v_kind := v_line->>'kind';
+            if coalesce(v_sku, '') = '' or v_kind not in ('consume', 'output') then return false; end if;
+            begin
+              v_qty := (v_line->>'qty')::numeric(18,4);
+            exception when others then
+              return false;
+            end;
+            if v_qty is null or v_qty <= 0 then return false; end if;
+            select i.id into v_item_id from {schema}.items i
+            where i.deleted_at is null and i.active and lower(trim(i.sku)) = v_sku;
+            if v_item_id is null then return false; end if;
+            if v_kind = 'consume' then
+              select coalesce(sum(b.on_hand), 0) into v_total from {schema}.stock_balances b
+              where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = '' and b.on_hand > 0;
+              if v_total < v_qty then return false; end if;
+            else
+              select l.id into v_to_loc from {schema}.locations l
+              where l.deleted_at is null
+              order by coalesce((select sum(b.on_hand) from {schema}.stock_balances b
+                where b.item_id = v_item_id and b.location_id = l.id and b.deleted_at is null and b.lot_key = ''), 0) desc,
+                l.sort, l.code
+              limit 1;
+              if v_to_loc is null then return false; end if;
+            end if;
+          end loop;
+          for v_i in 0..v_n - 1 loop
+            v_line := p_lines->v_i;
+            v_sku := lower(trim(v_line->>'sku'));
+            v_kind := v_line->>'kind';
+            v_qty := (v_line->>'qty')::numeric(18,4);
+            select i.id into v_item_id from {schema}.items i
+            where i.deleted_at is null and i.active and lower(trim(i.sku)) = v_sku;
+            if v_kind = 'consume' then
+              v_need := v_qty;
+              for v_loc in
+                select b.location_id, b.on_hand from {schema}.stock_balances b
+                where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = '' and b.on_hand > 0
+                order by b.on_hand desc
+              loop
+                exit when v_need <= 0;
+                v_take := least(v_need, v_loc.on_hand);
+                insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, reason, client_ref)
+                values ('MV-OP-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'assembly_consume', v_item_id, v_loc.location_id, v_take,
+                  v_reason, md5(p_ref || ':' || v_kind || ':' || v_item_id::text || ':' || v_loc.location_id::text)::uuid);
+                v_need := v_need - v_take;
+              end loop;
+            else
+              select l.id into v_to_loc from {schema}.locations l
+              where l.deleted_at is null
+              order by coalesce((select sum(b.on_hand) from {schema}.stock_balances b
+                where b.item_id = v_item_id and b.location_id = l.id and b.deleted_at is null and b.lot_key = ''), 0) desc,
+                l.sort, l.code
+              limit 1;
+              insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason, client_ref)
+              values ('MV-OP-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'assembly_output', v_item_id, v_to_loc, v_qty,
+                v_reason, md5(p_ref || ':' || v_kind || ':' || v_item_id::text || ':' || v_to_loc::text)::uuid);
+            end if;
+          end loop;
+          return true;
+        end; $pwo$;
       - |
         do $trgm$
         declare ns text;
@@ -2752,6 +2843,21 @@ actions:
         error: { code: ENSURE_FAILED, message: Não foi possível garantir o item do produto. }
     rate_limit: 120/min
 
+  - id: post_work_order_stock_v1
+    description: Registra consumos e produção de uma ordem de trabalho concluída (contrato v1).
+    kind: transaction
+    args:
+      ref: { type: text, required: true, max_length: 64, description: Id da ordem de trabalho (chave de idempotência). }
+      lines: { type: json, required: true, description: "Array JSON de {sku, qty, kind}; kind = consume ou output." }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin') or has_group('production')"
+        error: { code: FORBIDDEN, message: Sem permissão para registrar movimentos da ordem de trabalho. }
+      - id: posted
+        sql: "select inventory_post_work_order(:ref, :lines::jsonb)"
+        error: { code: STOCK_REJECTED, message: Algum SKU não existe no Estoque ou não há saldo suficiente. }
+    rate_limit: 120/min
+
   - id: save_supplier
     description: Cria ou atualiza fornecedor.
     kind: merge_data
@@ -3162,6 +3268,11 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:sales, app:import]
+
+  - name: post_work_order_stock_v1
+    kind: action
+    visibility: protected
+    share_with: [app:production]
 
   - name: release_order_v1
     kind: action
