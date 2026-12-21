@@ -12,6 +12,7 @@ import {
   TeamOutlined,
   UnorderedListOutlined,
   SolutionOutlined,
+  SyncOutlined,
 } from '@ant-design/icons';
 
 export type NavItem = { key: string; label: string; icon: ReactNode; count?: number; tone?: 'danger' | 'warning' };
@@ -24,6 +25,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
         items: [
           { key: '/', label: 'Recebíveis', icon: <DollarOutlined /> },
           { key: '/faturas', label: 'Faturas', icon: <UnorderedListOutlined /> },
+          { key: '/recorrentes', label: 'Recorrentes', icon: <SyncOutlined /> },
           { key: '/cobranca', label: 'Cobrança', icon: <NotificationOutlined /> },
           { key: '/clientes', label: 'Clientes', icon: <TeamOutlined /> },
           { key: '/pagar', label: 'Contas a pagar', icon: <SolutionOutlined /> },
