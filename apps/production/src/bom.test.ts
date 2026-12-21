@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQty, requiredMaterials, type BomSnapshot } from './bom';
+import { formatQty, parseComponentQty, requiredMaterials, type BomSnapshot } from './bom';
 
 const bom: BomSnapshot = {
   product: 'Luminária',
@@ -9,6 +9,30 @@ const bom: BomSnapshot = {
     { name: 'Soquete', qty: '1.5' },
   ],
 };
+
+describe('parseComponentQty', () => {
+  it('parses pt-BR thousands with dot grouping', () => {
+    expect(parseComponentQty('1.000')).toBe(1000);
+    expect(parseComponentQty('1.000.000')).toBe(1000000);
+  });
+
+  it('keeps decimal dot forms that are not thousands grouping', () => {
+    expect(parseComponentQty('0.125')).toBe(0.125);
+    expect(parseComponentQty('1.5')).toBe(1.5);
+  });
+
+  it('parses comma decimals as before', () => {
+    expect(parseComponentQty('1,5')).toBe(1.5);
+    expect(parseComponentQty('1.000,5')).toBe(1000.5);
+  });
+
+  it('round-trips stored decimal qty through edit form strings', () => {
+    const stored = 1.234;
+    const draftQty = String(stored).replace('.', ',');
+    expect(draftQty).toBe('1,234');
+    expect(parseComponentQty(draftQty)).toBe(stored);
+  });
+});
 
 describe('requiredMaterials', () => {
   it('scales component qty by order qty / output_qty', () => {

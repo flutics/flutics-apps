@@ -41,6 +41,7 @@ export function parseComponentQty(raw: string): number {
       : Number(t.replace(/,/g, ''));
   }
   if (t.includes(',')) return Number(t.replace(',', '.'));
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(t)) return Number(t.replace(/\./g, ''));
   return Number(t);
 }
 

@@ -12,6 +12,8 @@ describe('production BOM manifest', () => {
     expect(block).toContain('output_qty: { type: "numeric(12,3)", required: true, min: 0.001 }');
     expect(block).toContain('components: { type: json, required: true }');
     expect(block).toContain('trg_bom_validate');
+    expect(block).toContain("jsonb_typeof(v_elem->'name')");
+    expect(block).toContain('v_qty >= 1000000000000');
     expect(block).toContain('jsonb_array_length');
   });
 

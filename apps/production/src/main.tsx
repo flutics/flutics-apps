@@ -215,7 +215,7 @@ const css = `
 .pr-bom-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) 72px 56px 32px; gap: 6px; align-items: center; }
 .pr-wo-bom { margin-bottom: 8px; max-width: 100%; overflow: hidden; }
 .pr-wo-bom .ant-table { font-size: 12px; }
-@media (max-width: 420px) {
+@media (max-width: 767px) {
   .pr-bom-row { grid-template-columns: 1fr 1fr; }
   .pr-bom-row > :last-child { grid-column: 2; justify-self: end; }
 }

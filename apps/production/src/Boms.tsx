@@ -17,7 +17,7 @@ function parseComponents(raw: BomComponent[]): CompDraft[] {
     key: crypto.randomUUID(),
     name: c.name ?? '',
     sku: c.sku ?? '',
-    qty: String(c.qty ?? ''),
+    qty: String(c.qty ?? '').replace('.', ','),
     uom: c.uom ?? '',
   }));
 }
@@ -260,7 +260,6 @@ export function WorkOrderBomSelect({ row, boms, locked, onChanged }: {
         value={value}
         options={options}
         onChange={(v) => change(v)}
-        onClear={() => change(null)}
         aria-label="Lista de materiais"
       />
       <BomMaterialsPanel snapshot={snap ?? undefined} orderQty={Number(row.qty) || 0} />

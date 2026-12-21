@@ -569,11 +569,11 @@ tables:
             if jsonb_typeof(v_elem) <> 'object' then
               raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
             end if;
-            if coalesce(btrim(v_elem->>'name'), '') = '' then
+            if jsonb_typeof(v_elem->'name') <> 'string' or coalesce(btrim(v_elem->>'name'), '') = '' then
               raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
             end if;
             begin v_qty := (v_elem->>'qty')::numeric; exception when others then v_qty := 0; end;
-            if v_qty is null or v_qty <= 0 then
+            if v_qty is null or v_qty <= 0 or v_qty >= 1000000000000 then
               raise exception 'Componentes deve ser uma lista JSON com entre 1 e 100 itens, cada um com nome e quantidade maior que zero.';
             end if;
             if v_elem ? 'sku' and v_elem->>'sku' is not null and jsonb_typeof(v_elem->'sku') <> 'string' then
