@@ -110,7 +110,7 @@ export default function ProductionApp() {
               {show('kpis') && (
                 <div className="k-kpis">
                   <Metric label="Ordens em andamento" value={open.length} />
-                  <Metric label="Refugo" value={scrapPct(rows)} format={(n) => `${num(n, 1)}%`} goodWhenUp={false} />
+                  <Metric label="Refugo" value={scrapPct(rows)} format={(n) => `${num(n, 1)}%`} />
                   <Metric label="Ordens atrasadas" value={late} />
                   <Metric label="Estações paradas" value={stations.filter((s) => s.status === 'down').length} />
                 </div>
