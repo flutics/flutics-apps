@@ -125,7 +125,7 @@ export function PayablesPage() {
               render: (d: string | null, r) => (
                 <>
                   <div>{d ?? '—'}</div>
-                  {r.po_number ? <div style={{ fontSize: 12, color: token.colorTextSecondary }}>Pedido de compra: {r.po_number}</div> : null}
+                  {r.po_number && r.po_number !== d ? <div style={{ fontSize: 12, color: token.colorTextSecondary }}>Pedido de compra: {r.po_number}</div> : null}
                   {r.category ? <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{r.category}</div> : null}
                 </>
               ),

@@ -9,8 +9,6 @@ import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { AGING_LABELS, formatDatePt } from '../utils/labels';
 
 type AgingRow = { bucket: string; parcelas: number; total_minor: number; currency: string };
-type BillRow = { amount_minor: number; paid_on: string | null; status: string };
-
 type OpenRow = {
   id: string;
   invoice_id: string;
@@ -28,22 +26,18 @@ export function ReceivablesPage() {
   const settings = useQuery<{ currency: string; locale: string }>('get_settings');
   const aging = useQuery<AgingRow>('receivables_aging');
   const open = useQuery<OpenRow>('receivables_open', { limit: 500 });
-  const bills = useQuery<BillRow>('bills_list');
+  const payables = useQuery<{ total_minor: number | null }>('payables_open');
 
   const currency = settings.rows[0]?.currency ?? 'BRL';
   const locale = settings.rows[0]?.locale ?? 'pt-BR';
   const agingSorted = useMemo(() => sortAgingBuckets(aging.rows), [aging.rows]);
   const totalOpen = useMemo(() => sumAgingMinor(aging.rows), [aging.rows]);
   const parcelasOpen = useMemo(() => aging.rows.reduce((s, r) => s + (r.parcelas ?? 0), 0), [aging.rows]);
-  const payablesOpen = useMemo(() => {
-    if (bills.error) return null;
-    return bills.rows
-      .filter((b) => b.status === 'open' && !b.paid_on)
-      .reduce((s, b) => s + Number(b.amount_minor), 0);
-  }, [bills.rows, bills.error]);
+  const payablesTotal = payables.error ? null : payables.rows[0]?.total_minor;
+  const payablesOpen = payablesTotal == null ? null : Number(payablesTotal);
   const saldo = payablesOpen == null ? null : Number(totalOpen) - payablesOpen;
 
-  useRefetchOnChange(aging, open, settings, bills);
+  useRefetchOnChange(aging, open, settings, payables);
   const fallback = queryFallback(aging, 'Recebíveis');
   if (fallback) return fallback;
 

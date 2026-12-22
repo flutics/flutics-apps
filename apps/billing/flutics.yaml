@@ -1884,6 +1884,14 @@ queries:
       limit: { type: int, optional: true, default: 500, min: 1, max: 1000 }
     rate_limit: 60/min
 
+  - id: payables_open
+    description: Total a pagar em contas abertas e não rejeitadas (BRL); vazio para quem não vê contas a pagar.
+    sql: |
+      select case when has_group('finance') or has_group('viewer') or has_group('ops-admin') then coalesce(sum(amount_minor), 0)::bigint end as total_minor
+      from bills where deleted_at is null and status = 'open' and approval <> 'rejected' and coalesce(currency, 'BRL') = 'BRL'
+      order by 1
+    rate_limit: 60/min
+
   - id: can_approve_bills
     description: Informa se a pessoa pode aprovar contas a pagar (finance-admin ou ops-admin).
     sql: select has_group('finance-admin') or has_group('ops-admin') as approver
