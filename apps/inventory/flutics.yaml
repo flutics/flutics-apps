@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.29
+version: 0.5.30
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -707,8 +707,9 @@ tables:
             where i.deleted_at is null and i.active and lower(trim(i.sku)) = v_sku;
             if v_item_id is null then return false; end if;
             if v_kind = 'consume' then
-              select coalesce(sum(b.on_hand), 0) into v_total from {schema}.stock_balances b
-              where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = '' and b.on_hand > 0;
+              select coalesce(sum(greatest(0, b.on_hand - b.reserved)), 0) into v_total from {schema}.stock_balances b
+              where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = ''
+                and greatest(0, b.on_hand - b.reserved) > 0;
               if v_total < v_qty then return false; end if;
             else
               select l.id into v_to_loc from {schema}.locations l
@@ -730,12 +731,13 @@ tables:
             if v_kind = 'consume' then
               v_need := v_qty;
               for v_loc in
-                select b.location_id, b.on_hand from {schema}.stock_balances b
-                where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = '' and b.on_hand > 0
-                order by b.on_hand desc
+                select b.location_id, greatest(0, b.on_hand - b.reserved) as available from {schema}.stock_balances b
+                where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = ''
+                  and greatest(0, b.on_hand - b.reserved) > 0
+                order by greatest(0, b.on_hand - b.reserved) desc
               loop
                 exit when v_need <= 0;
-                v_take := least(v_need, v_loc.on_hand);
+                v_take := least(v_need, v_loc.available);
                 insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, reason, client_ref)
                 values ('MV-OP-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'assembly_consume', v_item_id, v_loc.location_id, v_take,
                   v_reason, md5(p_ref || ':' || v_kind || ':' || v_item_id::text || ':' || v_loc.location_id::text)::uuid);
@@ -2851,7 +2853,7 @@ actions:
       lines: { type: json, required: true, description: "Array JSON de {sku, qty, kind}; kind = consume ou output." }
     assertions:
       - id: allowed
-        sql: "select has_group('warehouse') or has_group('ops-admin') or has_group('production')"
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
         error: { code: FORBIDDEN, message: Sem permissão para registrar movimentos da ordem de trabalho. }
       - id: posted
         sql: "select inventory_post_work_order(:ref, :lines::jsonb)"
