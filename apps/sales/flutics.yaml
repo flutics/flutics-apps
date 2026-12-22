@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.20
+version: 0.11.22
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -1411,6 +1411,18 @@ tables:
     hooks:
       - "create unique index if not exists order_payments_order_uq on {schema}.order_payments (sales_order_id) where deleted_at is null"
       - |
+        -- Closes a delivered order whose paid total covers its total, so the API and the screens end the same way. A shipped order waits for its delivery (closing earlier would drop the delivery and its stock issue). A reversal after closing does not reopen it (closed is terminal).
+        create or replace function {schema}.sales_close_if_settled(p_order uuid) returns void
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          -- Lock first: the next statement then sees the latest committed status and payment, so a concurrent delivery and payment cannot both skip.
+          perform 1 from {schema}.sales_orders where id = p_order and deleted_at is null for update;
+          update {schema}.sales_orders o set status = 'closed'
+          where o.id = p_order and o.deleted_at is null and o.status = 'delivered' and o.total_minor > 0
+            and exists (select 1 from {schema}.order_payments p where p.sales_order_id = o.id and p.deleted_at is null and p.paid_minor >= o.total_minor);
+          if found then insert into {schema}.order_events (order_id, kind) values (p_order, 'closed'); end if;
+        end; $$;
+      - |
         -- Billing reports the per-order payment total through set_order_payment_v1 (it imports Sales, not the other way round).
         create or replace function {schema}.sales_set_order_payment(p_order uuid, p_paid bigint, p_paid_at timestamptz, p_payments bigint) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
@@ -1419,6 +1431,7 @@ tables:
           insert into {schema}.order_payments (sales_order_id, paid_minor, paid_at, payments) values (p_order, p_paid, p_paid_at, p_payments::int)
           on conflict (sales_order_id) where deleted_at is null do update
             set paid_minor = excluded.paid_minor, paid_at = excluded.paid_at, payments = excluded.payments;
+          perform {schema}.sales_close_if_settled(p_order);
           return true;
         end; $$;
       - |
@@ -1719,6 +1732,7 @@ tables:
         if v_active > 0 and v_all_delivered = v_active then
           update {schema}.sales_orders set status = 'delivered', delivered_at = coalesce(delivered_at, new.delivered_on::timestamp)
           where id = v_order and status not in ('closed','cancelled');
+          perform {schema}.sales_close_if_settled(v_order);
         end if;
         return new;
         end; $$;
