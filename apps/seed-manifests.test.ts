@@ -53,6 +53,24 @@ describe('export views avoid hook-defined SQL helpers on fresh install', () => {
   });
 });
 
+describe('sales sample seed and clear cover fixed costs', () => {
+  const yaml = readFileSync(new URL('./sales/flutics.yaml', import.meta.url), 'utf8');
+  const seed = yaml.slice(yaml.indexOf('vendas_seed_sample()'), yaml.indexOf('vendas_clear_sample()'));
+  const clear = yaml.slice(yaml.indexOf('vendas_clear_sample()'), yaml.indexOf('sales_reseed_legacy()'));
+
+  it('vendas_seed_sample calls sales_seed_fixed_costs before sample_at', () => {
+    expect(seed).toMatch(/perform \{schema\}\.sales_seed_fixed_costs\(\)/);
+    const fixedAt = seed.indexOf('sales_seed_fixed_costs');
+    const sampleAt = seed.indexOf('sample_at = now()');
+    expect(fixedAt).toBeGreaterThanOrEqual(0);
+    expect(sampleAt).toBeGreaterThan(fixedAt);
+  });
+
+  it('vendas_clear_sample removes sample fixed_costs', () => {
+    expect(clear).toMatch(/'fixed_costs'/);
+  });
+});
+
 describe('ops can still opt in to demo data', () => {
   for (const app of ['sales', 'billing', 'inventory', 'inbox'] as const) {
     const yaml = readFileSync(new URL(`./${app}/flutics.yaml`, import.meta.url), 'utf8');
