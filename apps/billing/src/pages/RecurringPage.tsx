@@ -104,7 +104,7 @@ export function RecurringPage() {
         }
       />
       <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-        Modelos com data vencida geram faturas automaticamente todos os dias às 6h. Para gerar já, use &quot;Gerar fatura agora&quot;.
+        Modelos com data vencida geram faturas automaticamente uma vez por dia. Para gerar já, use &quot;Gerar fatura agora&quot;.
       </Typography.Text>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         <Table<typeof rows[number]>

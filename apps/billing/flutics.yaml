@@ -1284,7 +1284,7 @@ tables:
           -- shortcut: one invoice per template per run; backlog catches up one period per daily run, loop here if that proves slow
           for v_t in
             select id, next_run from {schema}.invoice_templates
-            where deleted_at is null and next_run <= current_date
+            where deleted_at is null and next_run <= (now() at time zone 'America/Sao_Paulo')::date
             order by next_run
           loop
             begin
