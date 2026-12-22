@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.31
+version: 0.5.32
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -543,6 +543,7 @@ tables:
           update {schema}.stock_alert_email_outbox set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.stock_alert_events set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.stock_alerts set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.item_imports set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.line_progress set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.purchase_draft_lines set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.purchase_drafts set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
@@ -1772,6 +1773,115 @@ tables:
       delete: "false"
     hooks: []
 
+  item_imports:
+    columns:
+      mode: { type: text, required: true }
+      imported: { type: int, default: 0 }
+      updated: { type: int, default: 0 }
+      skipped: { type: int, default: 0 }
+      errors: { type: json }
+      owner: { type: user, default: $user_id }
+    hooks:
+      - |
+        create or replace function {schema}.inventory_import_items(p_import uuid, p_rows jsonb, p_mode text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ii$
+        declare
+          r jsonb;
+          i int := 0;
+          v_row int;
+          v_sku text;
+          v_name text;
+          v_kind text;
+          v_uom text;
+          v_category text;
+          v_min numeric(18,4);
+          v_reorder numeric(18,4);
+          v_cost bigint;
+          v_imported int := 0;
+          v_updated int := 0;
+          v_skipped int := 0;
+          v_errors jsonb := '[]'::jsonb;
+          v_seen jsonb := '{}'::jsonb;
+          v_existing_id uuid;
+          v_dup_batch boolean;
+          v_kinds text[] := array['raw_material','component','semi_finished','finished_good','packaging','consumable'];
+        begin
+          if exists (select 1 from {schema}.item_imports where id = p_import) then return true; end if;
+          if p_rows is null or jsonb_typeof(p_rows) <> 'array'
+             or jsonb_array_length(p_rows) < 1 or jsonb_array_length(p_rows) > 500 then return false; end if;
+          if p_mode not in ('skip', 'update') then return false; end if;
+          for r in select * from jsonb_array_elements(p_rows) loop
+            i := i + 1;
+            v_row := coalesce(nullif(r->>'row', '')::int, i);
+            begin
+              v_sku := trim(coalesce(r->>'sku', ''));
+              if v_sku = '' then raise exception 'SKU obrigatório'; end if;
+              if length(v_sku) > 64 then raise exception 'SKU deve ter no máximo 64 caracteres'; end if;
+              v_name := trim(coalesce(r->>'name', ''));
+              if v_name = '' then raise exception 'Nome obrigatório'; end if;
+              if length(v_name) > 200 then raise exception 'Nome deve ter no máximo 200 caracteres'; end if;
+              v_kind := trim(coalesce(r->>'kind', ''));
+              if v_kind = '' then v_kind := 'finished_good';
+              elsif not (v_kind = any(v_kinds)) then raise exception 'Tipo de item inválido'; end if;
+              v_uom := trim(coalesce(r->>'uom', ''));
+              if v_uom = '' then v_uom := 'un'; end if;
+              if length(v_uom) > 16 then raise exception 'Unidade deve ter no máximo 16 caracteres'; end if;
+              v_category := nullif(trim(coalesce(r->>'category', '')), '');
+              if r ? 'min_qty' and coalesce(r->>'min_qty', '') <> '' then
+                v_min := (r->>'min_qty')::numeric;
+                if v_min < 0 then raise exception 'Estoque mínimo não pode ser negativo'; end if;
+              else v_min := null; end if;
+              if r ? 'reorder_qty' and coalesce(r->>'reorder_qty', '') <> '' then
+                v_reorder := (r->>'reorder_qty')::numeric;
+                if v_reorder < 0 then raise exception 'Quantidade de recompra não pode ser negativa'; end if;
+              else v_reorder := null; end if;
+              if r ? 'std_cost_minor' and coalesce(r->>'std_cost_minor', '') <> '' then
+                v_cost := (r->>'std_cost_minor')::bigint;
+                if v_cost < 0 then raise exception 'Custo não pode ser negativo'; end if;
+              else v_cost := null; end if;
+              v_dup_batch := v_seen ? lower(v_sku);
+              v_seen := v_seen || jsonb_build_object(lower(v_sku), true);
+              select id into v_existing_id from {schema}.items
+                where deleted_at is null and lower(sku) = lower(v_sku) limit 1;
+              if v_dup_batch or v_existing_id is not null then
+                if p_mode = 'skip' then
+                  v_skipped := v_skipped + 1;
+                elsif v_existing_id is null then
+                  insert into {schema}.items (sku, name, kind, uom, category, min_qty, reorder_qty, std_cost_minor, active)
+                  values (v_sku, v_name, v_kind, v_uom, v_category, coalesce(v_min, 0), coalesce(v_reorder, 0), v_cost, true);
+                  v_imported := v_imported + 1;
+                else
+                  update {schema}.items set
+                    name = v_name,
+                    kind = case when r ? 'kind' and nullif(trim(r->>'kind'), '') is not null then v_kind else kind end,
+                    uom = case when r ? 'uom' and nullif(trim(r->>'uom'), '') is not null then v_uom else uom end,
+                    category = case when r ? 'category' then v_category else category end,
+                    min_qty = case when v_min is not null then v_min else min_qty end,
+                    reorder_qty = case when v_reorder is not null then v_reorder else reorder_qty end,
+                    std_cost_minor = case when v_cost is not null then v_cost else std_cost_minor end,
+                    updated_at = now()
+                  where id = v_existing_id;
+                  v_updated := v_updated + 1;
+                end if;
+              else
+                insert into {schema}.items (sku, name, kind, uom, category, min_qty, reorder_qty, std_cost_minor, active)
+                values (v_sku, v_name, v_kind, v_uom, v_category, coalesce(v_min, 0), coalesce(v_reorder, 0), v_cost, true);
+                v_imported := v_imported + 1;
+              end if;
+            exception when others then
+              v_errors := v_errors || jsonb_build_array(jsonb_build_object('row', v_row, 'message', sqlerrm));
+            end;
+          end loop;
+          insert into {schema}.item_imports (id, mode, imported, updated, skipped, errors, owner)
+          values (p_import, p_mode, v_imported, v_updated, v_skipped, v_errors, flutics_rt.current_user_id());
+          return true;
+        end; $ii$;
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager') or has_group('production')"
+      insert: "false"
+      update: "false"
+      delete: "false"
+
 links:
   item: "/item/{id}"
   supplier: "/fornecedores/{id}"
@@ -2263,6 +2373,14 @@ queries:
     args:
       draft_id: { type: uuid, required: true, description: Id da minuta. }
     rate_limit: 60/min
+
+  - id: item_import_result
+    description: Resultado de um lote de importação de itens (CSV).
+    sql: |
+      select id, mode, imported, updated, skipped, errors from item_imports where id = :import_id and deleted_at is null order by id
+    args:
+      import_id: { type: uuid, required: true, description: Id do lote de importação. }
+    rate_limit: 120/min
 
 actions:
   - id: post_movement
@@ -2763,6 +2881,21 @@ actions:
         sql: "select inventory_save_items(:items::jsonb) >= 0"
         error: { code: SAVE_FAILED, message: Não foi possível gravar os itens. }
     rate_limit: 30/min
+
+  - id: import_items
+    description: Importa itens de estoque a partir de um lote JSON (até 500 linhas por chamada); idempotente pelo id da importação.
+    kind: transaction
+    require: warehouse
+    agent: true
+    args:
+      import_id: { type: uuid, required: true, description: "Id novo por lote; repetir o mesmo id não importa duas vezes." }
+      rows: { type: json, required: true, description: 'Array JSON (1–500 objetos) com sku, name e campos opcionais; cada objeto pode incluir row (número da linha no arquivo).' }
+      mode: { type: text, required: true, description: "skip = ignorar SKUs já cadastrados; update = atualizar cadastros existentes com campos informados." }
+    assertions:
+      - id: imported
+        sql: "select inventory_import_items(:import_id, :rows::jsonb, :mode)"
+        error: { code: IMPORT_FAILED, message: Envie de 1 a 500 linhas. }
+    rate_limit: 10/min
 
   - id: delete_item
     description: Exclui um item sem movimentos de estoque.

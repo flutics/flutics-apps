@@ -51,6 +51,11 @@ On an empty install the Move, Receiving, Count and Assembly screens ask for a fi
 Fresh installs start empty (`demo_mode` default false); the settings row `main` is created on install. Load demo stock with `seed_sample_data` (ops-admin).
 
 - `save_item` / `save_items`: upsert by SKU; `kind` is optional on create (defaults to `finished_good`); `std_cost_minor` is integer cents.
+- `import_items`: lote JSON (`import_id` novo por lote, `rows` 1–500, `mode` = `skip` | `update`); idempotente pelo `import_id`. Resultado via query `item_import_result` (`imported`, `updated`, `skipped`, `errors: [{ row, message }]`). SKU duplicado no arquivo ou já cadastrado: em `skip` conta como ignorado; em `update` atualiza campos não vazios do cadastro.
+
+### Importar itens (CSV)
+
+Na tela **Estoque**, **Importar CSV** aceita planilhas com BOM UTF-8 e separador `;` ou `,`. Colunas reconhecidas (aliases): SKU (`ref`, `ref.`, `sku`, `code`, `código`); nome (`label`, `libelle`, `nome`, `name`); unidade (`unidade`, `unit`, `uom`); categoria; custo (`preço unit. (liq.)`, `price`, `custo`, … — valores pt-BR `1.234,56` ou `1234.56`, gravados em centavos). Modelo: `sku;nome;unidade;categoria;custo`.
 - `create_purchase_draft`: cria minuta em rascunho (`origin: manual`) para um fornecedor; reutiliza a minuta aberta do mesmo fornecedor e moeda na UI.
 - `add_draft_line`: inclui item em minuta em rascunho (agent).
 - Deletes (agent confirm): `delete_item`, `delete_supplier`, `delete_location`, `delete_purchase_draft`.
