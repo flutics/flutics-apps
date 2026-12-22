@@ -100,6 +100,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
   const [q, setQ] = useState('');
   const [owner, setOwner] = useState<string | undefined>();
   const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
+  useEffect(() => { if (initialOpen) setOpenId(initialOpen); }, [initialOpen]);
   const [creating, setCreating] = useState(false);
   const [overStage, setOverStage] = useState<string | null>(null);
   const stages = config.stages;

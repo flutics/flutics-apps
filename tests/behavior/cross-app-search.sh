@@ -13,8 +13,9 @@ ws() {
 }
 find() { jq -r --arg app "$2" --arg type "$3" --arg id "$4" '[.results[]|select(.app==$app and .type==$type and .id==$id)|.title]|first // "none"' <<<"$1"; }
 
-ACC=$(uuid); CON=$(uuid); PRD=$(uuid); QUO=$(uuid); CLI=$(uuid); SUP=$(uuid); SHP_REF=$(uuid)
+ACC=$(uuid); CON=$(uuid); PRD=$(uuid); QUO=$(uuid); CLI=$(uuid); SUP=$(uuid); SHP_REF=$(uuid); LED=$(uuid)
 act sales save_account "{\"id\":\"$ACC\",\"legal_name\":\"Busca Conta $T\"}" >/dev/null
+act sales save_lead "{\"id\":\"$LED\",\"company\":\"Busca Lead $T\"}" >/dev/null
 act sales save_contact "{\"id\":\"$CON\",\"full_name\":\"Busca Contato $T\"}" >/dev/null
 act inventory save_item "{\"sku\":\"BUSCA-$T\",\"name\":\"Busca Produto $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
 ITEM=$(qry inventory stock_list "{\"q\":\"BUSCA-$T\",\"limit\":200}" | jq -r "select(.sku==\"BUSCA-$T\")|.id" | head -1)
@@ -34,6 +35,7 @@ SHP=$(qry shipping shipments_list "{\"q\":\"Busca Remessa $T\"}" | jq -r .id | h
 one() { qry "$1" search_all "{\"q\":\"$2\"}" | jq -r --arg type "$3" --arg id "$4" 'select(.type==$type and .id==$id)|.title'; }
 expect "sales account" "$(one sales "Busca Conta $T" account "$ACC")" "Busca Conta $T"
 expect "sales contact" "$(one sales "Busca Contato $T" contact "$CON")" "Busca Contato $T"
+expect "sales lead" "$(one sales "Busca Lead $T" lead "$LED")" "Busca Lead $T"
 expect "sales product" "$(one sales "BUSCA-$T" product "$PRD")" "Busca Produto $T"
 expect "sales quote by number" "$(one sales "$QNUM" quote "$QUO")" "$QNUM"
 expect "billing client" "$(one billing "Busca Cliente $T" client "$CLI")" "Busca Cliente $T"

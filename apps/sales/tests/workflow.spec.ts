@@ -136,3 +136,15 @@ test('accounts filter reset', async ({ page }) => {
   await page.getByRole('button', { name: 'Limpar filtros' }).click();
   await expect(page.getByRole('link').first()).toBeVisible();
 });
+for (const width of [1280, 390]) {
+  test(`an open app follows later path changes (${width}px)`, async ({ page }) => {
+    const errors = await load(page, width, `#/pedidos/${ORDER_ID}`);
+    await expect(page.getByText('PV-26-0142').first()).toBeVisible();
+    await page.evaluate(() => { window.location.hash = '/leads/a1000000-0000-4000-8000-0000000000aa'; });
+    await expect(page.getByRole('heading', { name: 'Leads' }).first()).toBeVisible();
+    await page.evaluate((id) => { window.location.hash = `/pedidos/${id}`; }, ORDER_ID);
+    await expect(page.getByText('PV-26-0142').first()).toBeVisible();
+    // Pre-existing React style-shorthand warnings on rerender are not what this checks.
+    expect(errors.filter((e) => !e.startsWith('Warning:'))).toEqual([]);
+  });
+}
