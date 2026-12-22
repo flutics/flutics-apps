@@ -65,6 +65,7 @@ expect "merged: shipment" "$(find "$R" shipping shipment "$SHP")" "Busca Remessa
 L=$(ws "$FLUTICS_EMAIL" GET /links)
 expect "links: shipping shipment" "$(jq -r .links.shipping.shipment <<<"$L")" "/shipments/{id}"
 expect "links: inbox conversation" "$(jq -r .links.inbox.conversation <<<"$L")" "/conversas/{id}"
+expect "links: sales lead" "$(jq -r .links.sales.lead <<<"$L")" "/leads/{id}"
 expect "links: sales order" "$(jq -r .links.sales.order <<<"$L")" "/pedidos/{id}"
 expect "links: billing invoice" "$(jq -r .links.billing.invoice <<<"$L")" "/faturas/{id}"
 expect "links: inventory item" "$(jq -r .links.inventory.item <<<"$L")" "/item/{id}"

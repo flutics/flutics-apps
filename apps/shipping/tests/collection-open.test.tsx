@@ -43,5 +43,7 @@ describe('Collection initialOpen', () => {
     expect(screen.getByRole('dialog').textContent).toContain('Remessa Alpha');
     rerender(<Collection store={store(items)} config={config} noun={noun} phone={false} initialOpen="ship-b" />);
     expect(screen.getByRole('dialog').textContent).toContain('Remessa Beta');
+    rerender(<Collection store={store(items)} config={config} noun={noun} phone={false} />);
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
