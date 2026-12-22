@@ -255,7 +255,7 @@ async function main() {
     process.exit(1);
   }
   const res1 = await runImport(plan, io, undefined, refs);
-  if (res1.failed) {
+  if (res1.failed || res1.items.failed) {
     console.error('import failed', res1.errors);
     process.exit(1);
   }

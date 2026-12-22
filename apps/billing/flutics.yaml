@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.23
+version: 0.7.24
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -31,7 +31,7 @@ imports:
   - sales.accounts_v1
   - sales.account_merges_v1
   - sales.order_payment_plan_v2
-  - inventory.receipts_v1
+  - inventory.receipts_v2
   - inventory.receipt_reversals_v1
 
 sequences:
@@ -2704,7 +2704,7 @@ actions:
         sql: "select has_group('purchasing') or has_group('purchasing-lead') or has_group('warehouse') or has_group('finance') or has_group('ops-admin')"
         error: { code: FORBIDDEN, message: Sem permissão para lançar contas a pagar de compras. }
       - id: billed
-        sql: "select billing_bill_receipts((select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from receipts_v1 r), (select coalesce(jsonb_agg(movement_id), '[]'::jsonb) from receipt_reversals_v1))"
+        sql: "select billing_bill_receipts((select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from receipts_v2 r), (select coalesce(jsonb_agg(movement_id), '[]'::jsonb) from receipt_reversals_v1))"
         error: { code: BILL_FAILED, message: Não foi possível lançar as contas a pagar. }
     rate_limit: 60/min
 
