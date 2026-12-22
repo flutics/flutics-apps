@@ -1,2 +1,2 @@
-Id;Ref.;Label;Type;Preço Unit. (liq.);Preço Unit. Total;Categoria;Limite para alerta de estoque;Preço de custo
-200{S};SKU-{S};Produto Bom;0;1.234,56;1.234,56;Ferragens;3;99,50
+Id;Ref.;Label;Type;Preço Unit. (liq.);Preço Unit. Total;
+200{S};SKU-{S};Produto Bom;0;1.234,56;1.234,56;

@@ -1,8 +1,8 @@
 manifest: 1
 name: Importação
 slug: import
-version: 0.1.16
-description: Importa exportações CSV do Dolibarr para Vendas, Faturamento e Estoque.
+version: 0.1.15
+description: Importa exportações CSV do Dolibarr para Vendas e Faturamento.
 category: Platform
 color: "#475569"
 toolchain: "2026.10"
@@ -21,8 +21,7 @@ imports:
   - billing.upsert_invoice_v1
   - billing.upsert_payment_v1
   - billing.billing_external_refs_v1
-  - inventory.import_items_v1
-  - inventory.item_imports_v1
+  - inventory.ensure_item_v1
 
 tables:
   import_runs:
@@ -107,16 +106,6 @@ queries:
     args:
       limit: { type: int, optional: true, default: 500, min: 1, max: 500 }
       offset: { type: int, optional: true, default: 0, min: 0 }
-    rate_limit: 120/min
-
-  - id: item_import_lookup
-    description: Resultado de importação de itens de estoque por id do lote.
-    sql: |
-      select id, mode, imported, updated, skipped, errors from item_imports_v1
-      where id = :import_id
-      order by id
-    args:
-      import_id: { type: uuid, required: true, description: Id do lote de importação. }
     rate_limit: 120/min
 
 actions:

@@ -8,7 +8,6 @@ import {
   ConfigProvider,
   Input,
   Progress,
-  Radio,
   Row,
   Select,
   Space,
@@ -250,17 +249,9 @@ function ImportAppBody() {
   const [historyWarning, setHistoryWarning] = useState<string | null>(null);
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [itemMode, setItemMode] = useState<'skip' | 'update'>('update');
   const [result, setResult] = useState<ImportResult | null>(
     demoResult()
-      ? {
-          created: 12,
-          updated: 3,
-          failed: 1,
-          skipped: 2,
-          items: { created: 8, updated: 2, skipped: 1, failed: 0 },
-          errors: [{ entity: 'invoices', line: 14, externalRef: 'INV-shot-14', text: 'Cliente não encontrado' }],
-        }
+      ? { created: 12, updated: 3, failed: 1, skipped: 2, errors: [{ entity: 'invoices', line: 14, externalRef: 'INV-shot-14', text: 'Cliente não encontrado' }] }
       : null,
   );
   const history = useQuery<{ id: string; source: string; status: string; summary_json: unknown; created_at: string }>(
@@ -328,11 +319,6 @@ function ImportAppBody() {
     return () => window.clearTimeout(id);
   }, [hasInput, runPreview, forcedError]);
 
-  const hasProductsInPlan = useMemo(
-    () => !!plan?.rows.some((r) => r.entity === 'products' && r.classification !== 'error'),
-    [plan],
-  );
-
   const doImport = useCallback(async () => {
     if (!plan) return;
     setRunning(true);
@@ -351,21 +337,14 @@ function ImportAppBody() {
         },
         (p) => setProgress(p.total ? Math.round((p.done / p.total) * 100) : 0),
         importRefs,
-        { itemMode },
       );
       setResult(res);
       try {
-        const runStatus = res.failed || res.skipped || res.items.failed ? 'failed' : 'completed';
+        const runStatus = res.failed || res.skipped ? 'failed' : 'completed';
         await action('record_import_run', {
           source: preset === 'dolibarr' ? 'dolibarr' : 'generic',
           status: runStatus,
-          summary_json: {
-            created: res.created,
-            updated: res.updated,
-            failed: res.failed,
-            skipped: res.skipped,
-            items: res.items,
-          },
+          summary_json: { created: res.created, updated: res.updated, failed: res.failed, skipped: res.skipped },
           errors_json: res.errors,
         });
         setHistoryWarning(null);
@@ -385,7 +364,7 @@ function ImportAppBody() {
     } finally {
       setRunning(false);
     }
-  }, [plan, preset, history, refs, hasInput, itemMode]);
+  }, [plan, preset, history, refs, hasInput]);
 
   const commit = useCallback(() => {
     if (!plan) return;
@@ -645,26 +624,6 @@ function ImportAppBody() {
                   </>
                 )}
 
-                {hasProductsInPlan && (
-                  <div style={{ marginTop: 16 }}>
-                    <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8, fontSize: 12 }}>
-                      Itens de estoque já cadastrados (mesmo SKU)
-                    </Typography.Text>
-                    <Radio.Group
-                      optionType="button"
-                      buttonStyle="solid"
-                      size="small"
-                      disabled={running}
-                      value={itemMode}
-                      onChange={(e) => setItemMode(e.target.value)}
-                      options={[
-                        { label: 'Ignorar', value: 'skip' },
-                        { label: 'Atualizar', value: 'update' },
-                      ]}
-                    />
-                  </div>
-                )}
-
                 <Space style={{ marginTop: 16 }} wrap>
                   <Button type="primary" disabled={running || !refs || !plan.rows.some((r) => r.classification !== 'error')} onClick={commit}>
                     Importar registros válidos
@@ -702,20 +661,6 @@ function ImportAppBody() {
                   <StatTile label="Ignorados na prévia" value={result.skipped} />
                   <StatTile label="Falhas na gravação" value={result.failed} tone={result.failed ? 'danger' : undefined} />
                 </StatGrid>
-                {hasProductsInPlan && (
-                  <div style={{ marginTop: 8 }}>
-                    <StatGrid>
-                      <StatTile label="Estoque · criados" value={result.items.created} tone="success" />
-                      <StatTile label="Estoque · atualizados" value={result.items.updated} tone="primary" />
-                      <StatTile label="Estoque · ignorados" value={result.items.skipped} />
-                      <StatTile
-                        label="Estoque · falhas"
-                        value={result.items.failed}
-                        tone={result.items.failed ? 'danger' : undefined}
-                      />
-                    </StatGrid>
-                  </div>
-                )}
                 <Space style={{ marginTop: 12 }} wrap>
                   <Button icon={<ReloadOutlined />} disabled={running} onClick={startNewImport}>
                     Nova importação
@@ -759,24 +704,10 @@ function ImportAppBody() {
                   title: 'Resumo',
                   dataIndex: 'summary_json',
                   align: 'right' as const,
-                  render: (v: {
-                    created?: number;
-                    updated?: number;
-                    failed?: number;
-                    skipped?: number;
-                    items?: { created?: number; updated?: number; skipped?: number; failed?: number };
-                  }) =>
+                  render: (v: { created?: number; updated?: number; failed?: number; skipped?: number }) =>
                     v ? (
                       <span style={tabular}>
                         {v.created ?? 0} novos · {v.updated ?? 0} atual. · {v.skipped ?? 0} ignor. · {v.failed ?? 0} falhas
-                        {v.items &&
-                        (v.items.created || v.items.updated || v.items.skipped || v.items.failed) ? (
-                          <>
-                            <br />
-                            est. {v.items.created ?? 0} criados · {v.items.updated ?? 0} atual. · {v.items.skipped ?? 0}{' '}
-                            ignor. · {v.items.failed ?? 0} falhas
-                          </>
-                        ) : null}
                       </span>
                     ) : (
                       '—'

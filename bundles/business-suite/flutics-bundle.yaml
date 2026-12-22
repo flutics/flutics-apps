@@ -35,5 +35,5 @@ apps:
   - flutics/sales@0.11.19
   - flutics/inbox@0.9.12
   - flutics/billing@0.7.23
-  - flutics/import@0.1.16
+  - flutics/import@0.1.15
   - flutics/command-center@0.8.4
