@@ -21,6 +21,9 @@ export function navigateApp(appPath = '/', search = '', replace = false) {
   listeners.forEach((l) => l());
 }
 
+// The host pushes path changes into an open app; mimic it for hash edits.
+window.addEventListener('hashchange', () => { route = initialRoute(); listeners.forEach((l) => l()); });
+
 export function useAppRoute() {
   const [, bump] = useState(0);
   useEffect(() => {

@@ -39,11 +39,14 @@ function Router() {
 
   const lineMatch = p.match(/^\/pedidos\/([^/]+)\/itens\/([^/]+)\/?$/);
   if (lineMatch) {
-    return <LineItemPage orderId={decodeSeg(lineMatch[1])} lineId={decodeSeg(lineMatch[2])} />;
+    return <LineItemPage key={`${decodeSeg(lineMatch[1])}-${decodeSeg(lineMatch[2])}`} orderId={decodeSeg(lineMatch[1])} lineId={decodeSeg(lineMatch[2])} />;
   }
 
   const orderMatch = p.match(/^\/pedidos\/([^/]+)\/?$/);
-  if (orderMatch) return <OrderDetailPage orderId={decodeSeg(orderMatch[1])} />;
+  if (orderMatch) {
+    const orderId = decodeSeg(orderMatch[1]);
+    return <OrderDetailPage key={orderId} orderId={orderId} />;
+  }
 
   if (p === '/pipeline/lista') return <PipelinePage view="list" />;
   if (p === '/pipeline' || p.startsWith('/pipeline/')) return <PipelinePage view="board" />;
@@ -55,7 +58,7 @@ function Router() {
   if (p === '/producao/capacidade') return <CapacityPage />;
   if (p === '/producao' || p.startsWith('/producao/')) return <ProductionPage />;
   if (p === '/relatorios') return <ReportsPage />;
-  if (p === '/leads') return <LeadsPage />;
+  if (p === '/leads' || p.startsWith('/leads/')) return <LeadsPage />;
   if (p === '/atividades/calendario') return <ActivitiesPage initialView="week" />;
   if (p === '/atividades/mes') return <ActivitiesPage initialView="month" />;
   if (p === '/atividades' || p.startsWith('/atividades/')) return <ActivitiesPage />;

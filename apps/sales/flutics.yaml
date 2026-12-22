@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.19
+version: 0.11.20
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -2690,6 +2690,7 @@ links:
   order: "/pedidos/{id}"
   product: "/produtos/{id}"
   price_list: "/tabelas-de-preco/{id}"
+  lead: "/leads/{id}"
 search:
   query: search_all
 
@@ -2709,6 +2710,8 @@ queries:
         (select 'product', p.id::text, p.name, p.code from products p where p.deleted_at is null and (p.name ilike '%'||:q||'%' or p.code ilike '%'||:q||'%') limit 10)
       union all
         (select 'price_list', l.id::text, l.name, null::text from price_lists l where l.deleted_at is null and l.name ilike '%'||:q||'%' limit 10)
+      union all
+        (select 'lead', l.id::text, l.company, l.contact_name from leads l where l.deleted_at is null and (l.company ilike '%'||:q||'%' or coalesce(l.contact_name,'') ilike '%'||:q||'%' or coalesce(l.email,'') ilike '%'||:q||'%') limit 10)
       ) r order by r.title, r.id limit 10
     args:
       q: { type: text, required: true, max_length: 120, description: Texto buscado. }

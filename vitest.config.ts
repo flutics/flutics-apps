@@ -10,6 +10,6 @@ export default defineConfig({
     },
   },
   test: {
-    include: ['packages/ui/tests/**/*.test.tsx', 'apps/*.test.ts', 'apps/import/src/**/*.test.ts', 'apps/inventory/tests/**/*.test.{ts,tsx}', 'apps/legal/src/**/*.test.ts', 'apps/marketing/src/**/*.test.ts', 'apps/people/src/**/*.test.ts', 'apps/production/src/**/*.test.ts', 'apps/production/tests/**/*.test.{ts,tsx}', 'apps/shipping/src/**/*.test.ts', 'apps/shipping/tests/**/*.test.ts', 'scripts/**/*.test.mjs'],
+    include: ['packages/ui/tests/**/*.test.tsx', 'apps/*.test.ts', 'apps/import/src/**/*.test.ts', 'apps/inventory/tests/**/*.test.{ts,tsx}', 'apps/legal/src/**/*.test.ts', 'apps/marketing/src/**/*.test.ts', 'apps/people/src/**/*.test.ts', 'apps/production/src/**/*.test.ts', 'apps/production/tests/**/*.test.{ts,tsx}', 'apps/shipping/src/**/*.test.ts', 'apps/shipping/tests/**/*.test.{ts,tsx}', 'scripts/**/*.test.mjs'],
   },
 });

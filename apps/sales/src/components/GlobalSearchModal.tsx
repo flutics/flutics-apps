@@ -30,6 +30,7 @@ const KIND_META: Record<string, KindMeta> = {
   product: { title: 'Produtos', icon: <InboxOutlined />, path: (id) => `/produtos/${id}` },
   account: { title: 'Empresas', icon: <ApartmentOutlined />, path: (id) => `/empresas/${id}` },
   contact: { title: 'Contatos', icon: <UserOutlined />, path: (id) => `/contatos/${id}` },
+  lead: { title: 'Leads', icon: <RocketOutlined />, path: (id) => `/leads/${id}` },
 };
 
 const FILTER_CHIPS = [{ key: 'all', label: 'Tudo' }, ...Object.entries(KIND_META).map(([key, m]) => ({ key, label: m.title }))];
