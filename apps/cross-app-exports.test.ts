@@ -51,6 +51,19 @@ const bundles = readdirSync(new URL('bundles/', ROOT)).filter((dir) =>
   existsSync(new URL(`bundles/${dir}/flutics-bundle.yaml`, ROOT)),
 );
 
+describe('inventory receipts_v1 export', () => {
+  const inventoryYaml = read('apps/inventory/flutics.yaml');
+  const block = inventoryYaml.slice(inventoryYaml.indexOf('\n  - name: receipts_v1\n'));
+
+  it('exposes purchase order reference for Billing', () => {
+    const sql = block.split('    columns:')[0]!;
+    expect(sql).toMatch(/\bpo_id\b/);
+    expect(sql).toMatch(/\bpo_number\b/);
+    expect(block).toMatch(/^\s+po_id: uuid$/m);
+    expect(block).toMatch(/^\s+po_number: text$/m);
+  });
+});
+
 describe.each(bundles)('bundle %s cross-app exports', (bundle) => {
   const slugs = [...read(`bundles/${bundle}/flutics-bundle.yaml`).matchAll(/^ {2}- \S+\/(\S+)@/gm)].map((m) => m[1]);
   const manifests = new Map(slugs.map((slug) => [slug, read(`apps/${slug}/flutics.yaml`)]));

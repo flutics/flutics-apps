@@ -9,7 +9,7 @@ import { MetricStrip } from '../components/MetricStrip';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { formatDatePt } from '../utils/labels';
 
-type Bill = { id: string; supplier: string; document: string | null; category: string | null; due: string; issued_on?: string | null; amount_minor: number; paid_on: string | null; receipt_reversed?: boolean };
+type Bill = { id: string; supplier: string; document: string | null; category: string | null; due: string; issued_on?: string | null; amount_minor: number; paid_on: string | null; receipt_reversed?: boolean; po_number?: string | null };
 
 type Filter = 'open' | 'late' | 'week' | 'paid';
 
@@ -119,7 +119,17 @@ export function PayablesPage() {
           locale={{ emptyText: <EmptyState title="Nenhuma conta aqui" description="Contas lançadas aparecem neste filtro conforme o vencimento." /> }}
           columns={[
             { title: 'Fornecedor', dataIndex: 'supplier' },
-            { title: 'Documento', dataIndex: 'document', render: (d: string, r) => (<><div>{d}</div><div style={{ fontSize: 12, color: token.colorTextSecondary }}>{r.category}</div></>) },
+            {
+              title: 'Documento',
+              dataIndex: 'document',
+              render: (d: string | null, r) => (
+                <>
+                  <div>{d ?? '—'}</div>
+                  {r.po_number ? <div style={{ fontSize: 12, color: token.colorTextSecondary }}>Pedido de compra: {r.po_number}</div> : null}
+                  {r.category ? <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{r.category}</div> : null}
+                </>
+              ),
+            },
             { title: 'Emissão', dataIndex: 'issued_on', render: (d: string | null) => (d ? formatDatePt(String(d).slice(0, 10)) : '–') },
             { title: 'Vencimento', dataIndex: 'due', render: (d: string) => formatDatePt(d) },
             { title: 'Situação', key: 'st', render: (_: unknown, r) => { const s = situation(r, now); return <><Pill tone={s.tone}>{s.label}</Pill>{r.receipt_reversed && <div style={{ fontSize: 12, marginTop: 4 }}>Recebimento estornado: recupere o valor com o fornecedor</div>}</>; } },

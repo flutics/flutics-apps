@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.30
+version: 0.5.31
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -3057,7 +3057,8 @@ exports:
       select m.id as movement_id, s.name as supplier, d.number as document, coalesce(d.currency, 'BRL') as currency,
              round(m.qty * l.unit_price_minor)::bigint as amount_minor,
              ((m.created_at at time zone 'America/Sao_Paulo')::date + coalesce(substring(s.payment_terms from '\d+')::int, 0)) as due_date,
-             m.created_at as received_at
+             m.created_at as received_at,
+             d.id as po_id, d.number as po_number
       from stock_movements m
       join purchase_draft_lines l on l.id = m.purchase_draft_line_id and l.item_id = m.item_id and l.deleted_at is null
       join purchase_drafts d on d.id = l.draft_id and d.deleted_at is null
@@ -3072,6 +3073,8 @@ exports:
       amount_minor: bigint
       due_date: date
       received_at: timestamp
+      po_id: uuid
+      po_number: text
 
   - name: receipt_reversals_v1
     description: Recebimentos de compra já estornados, para Billing cancelar ou sinalizar a conta a pagar.

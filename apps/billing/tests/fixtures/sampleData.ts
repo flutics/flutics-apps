@@ -27,6 +27,10 @@ export const SAMPLE = {
       pix_key: 'financeiro@lumina.test',
     },
   ],
+  bills_list: [
+    { id: 'b1', supplier: 'Metalúrgica Aurora', document: 'PO-26-0007', category: 'Compras', due: '2026-12-30', issued_on: '2026-12-15', amount_minor: 1850000, currency: 'BRL', status: 'open', paid_on: null, po_id: 'c1d2e3f4-0000-4000-8000-000000000007', po_number: 'PO-26-0007' },
+    { id: 'b2', supplier: 'Energia Sul', document: 'Fatura 1182', category: 'Utilidades', due: '2026-12-10', issued_on: '2026-12-01', amount_minor: 420000, currency: 'BRL', status: 'open', paid_on: null, po_id: null, po_number: null },
+  ],
   receivables_aging: [
     { bucket: 'a_vencer', parcelas: 2, total_minor: 4624000, currency: 'BRL' },
     { bucket: '1_30', parcelas: 0, total_minor: 0, currency: 'BRL' },
