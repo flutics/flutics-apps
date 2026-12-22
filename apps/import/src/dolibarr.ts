@@ -36,6 +36,9 @@ export type FieldId =
   | 'sku'
   | 'price'
   | 'uom'
+  | 'category'
+  | 'min_qty'
+  | 'cost'
   | 'customer_id'
   | 'customer_code'
   | 'customer_name'
@@ -96,12 +99,19 @@ export type ImportProgress = {
   failed: number;
 };
 
+export type ItemImportCounts = { created: number; updated: number; skipped: number; failed: number };
+
 export type ImportResult = {
   created: number;
   updated: number;
   failed: number;
   skipped: number;
+  items: ItemImportCounts;
   errors: Array<{ entity: EntityId; line: number; externalRef: string; text: string }>;
+};
+
+export type RunImportOptions = {
+  itemMode?: 'skip' | 'update';
 };
 
 const ENTITY_ORDER: EntityId[] = ['customers', 'contacts', 'products', 'invoices', 'payments'];
@@ -213,6 +223,17 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'pu_ht',
       ],
       uom: ['unit', 'unidade', 'uom'],
+      category: ['categorie', 'catégorie', 'category', 'categoria'],
+      min_qty: [
+        'seuil_stock_alerte',
+        'stock limit for alert',
+        'limite para alerta de estoque',
+        'stock alert limit',
+        'min stock',
+        'estoque minimo',
+        'estoque mínimo',
+      ],
+      cost: ['pmp', 'weighted average price', 'preço de custo', 'preco de custo', 'cost price', 'cost_price', 'custo'],
     },
     invoices: {
       id: ['invoice id', 'id fatura', 'id', 'rowid'],
@@ -303,6 +324,9 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       name: ['name', 'nome'],
       price: ['price', 'list_price'],
       uom: ['uom', 'unit', 'unidade'],
+      category: ['category', 'categoria'],
+      min_qty: ['min_qty', 'min stock', 'min_qty_alert'],
+      cost: ['cost', 'cost_price', 'std_cost'],
     },
     invoices: {
       id: ['id'],
@@ -335,7 +359,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
 const ENTITY_FIELDS: Record<EntityId, FieldId[]> = {
   customers: ['id', 'code', 'name', 'trade_name', 'tax_id', 'email', 'phone', 'line1', 'city', 'region', 'postal_code', 'country'],
   contacts: ['id', 'code', 'name', 'email', 'phone', 'account_id', 'account_code', 'account_name', 'job_title', 'role'],
-  products: ['id', 'code', 'sku', 'name', 'price', 'uom'],
+  products: ['id', 'code', 'sku', 'name', 'price', 'uom', 'category', 'min_qty', 'cost'],
   invoices: ['id', 'code', 'number', 'customer_id', 'customer_code', 'customer_name', 'total', 'subtotal', 'tax', 'status', 'paid', 'issue_date', 'due_date', 'close_date'],
   payments: ['id', 'code', 'invoice_id', 'invoice_ref', 'amount', 'paid_date', 'method'],
 };
@@ -361,6 +385,9 @@ export const FIELD_LABEL: Record<FieldId, string> = {
   sku: 'SKU',
   price: 'Preço',
   uom: 'Unidade',
+  category: 'Categoria',
+  min_qty: 'Estoque mínimo',
+  cost: 'Custo',
   customer_id: 'ID do cliente',
   customer_code: 'Código do cliente',
   customer_name: 'Nome do cliente',
@@ -707,6 +734,16 @@ function parseSingleSeparatorAmount(s: string, sep: ',' | '.'): { ok: true; mino
     return moneyToMinorUnits(before + after, '', false);
   }
   return moneyToMinorUnits(before, after, false);
+}
+
+function parseMinQty(raw: string | undefined): { ok: true; qty: number | null } | { ok: false; reason: string } {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return { ok: true, qty: null };
+  const normalized = trimmed.replace(',', '.');
+  const n = Number(normalized);
+  if (!Number.isFinite(n)) return { ok: false, reason: 'Estoque mínimo inválido' };
+  if (n < 0) return { ok: false, reason: 'Estoque mínimo negativo' };
+  return { ok: true, qty: n };
 }
 
 export function parseMoneyToMinor(raw: string | undefined): { ok: true; minor: number } | { ok: false; reason: string } {
@@ -1093,12 +1130,23 @@ export function buildPlan(input: BuildInput): ImportPlan {
         const price = parseMoneyToMinor(fields.price);
         if (fields.price && !price.ok) messages.push({ level: 'error', text: price.reason });
         else if (price.ok && price.minor < 0) messages.push({ level: 'error', text: 'Preço negativo' });
+        const category = fields.category.trim();
+        if (category.length > 80) messages.push({ level: 'error', text: 'Categoria longa demais (máx. 80)' });
+        const minQty = parseMinQty(fields.min_qty);
+        if (fields.min_qty && !minQty.ok) messages.push({ level: 'error', text: minQty.reason });
+        const cost = parseMoneyToMinor(fields.cost);
+        if (fields.cost && !cost.ok) messages.push({ level: 'error', text: cost.reason });
+        else if (cost.ok && cost.minor < 0) messages.push({ level: 'error', text: 'Custo negativo' });
         payload = {
           external_ref: externalRef,
           sku,
           name,
           uom: fields.uom || 'un',
           list_price_minor: price.ok ? String(price.minor) : '',
+          ...(fields.uom ? { item_uom: fields.uom } : {}),
+          ...(category ? { category } : {}),
+          ...(minQty.ok && minQty.qty != null ? { min_qty: minQty.qty } : {}),
+          ...(cost.ok && fields.cost ? { std_cost_minor: String(cost.minor) } : {}),
         };
       } else if (entity === 'invoices') {
         const total = parseMoneyToMinor(fields.total);
@@ -1309,14 +1357,94 @@ export async function fetchAllRefs(io: ImportIo): Promise<RefBundle> {
   return loadAllRefs(io);
 }
 
+const ITEM_IMPORT_CHUNK = 500;
+
+type InventoryImportRow = {
+  row: number;
+  externalRef: string;
+  sku: string;
+  name: string;
+  uom?: string;
+  category?: string;
+  min_qty?: number;
+  std_cost_minor?: string;
+};
+
+function emptyItemCounts(): ItemImportCounts {
+  return { created: 0, updated: 0, skipped: 0, failed: 0 };
+}
+
+function itemRowFromProduct(row: PlannedRow, p: Record<string, string | number>): InventoryImportRow {
+  const out: InventoryImportRow = {
+    row: row.line,
+    externalRef: row.externalRef,
+    sku: String(p.sku),
+    name: String(p.name),
+  };
+  if (p.item_uom) out.uom = String(p.item_uom);
+  if (p.category) out.category = String(p.category);
+  if (typeof p.min_qty === 'number') out.min_qty = p.min_qty;
+  else if (p.min_qty != null && p.min_qty !== '') out.min_qty = Number(p.min_qty);
+  if (p.std_cost_minor) out.std_cost_minor = String(p.std_cost_minor);
+  return out;
+}
+
+async function flushInventoryImport(
+  io: ImportIo,
+  pending: InventoryImportRow[],
+  mode: 'skip' | 'update',
+  result: ImportResult,
+): Promise<void> {
+  if (!pending.length) return;
+  for (let i = 0; i < pending.length; i += ITEM_IMPORT_CHUNK) {
+    const batch = pending.slice(i, i + ITEM_IMPORT_CHUNK);
+    const importId = crypto.randomUUID();
+    let row: Record<string, unknown> | undefined;
+    try {
+      await withRateRetry(() =>
+        io.action('inventory.import_items_v1', { import_id: importId, rows: batch, mode }),
+      );
+      row = (await queryWithRetry(io, 'item_import_lookup', { import_id: importId })).rows[0];
+    } catch (e) {
+      // Only this chunk failed; earlier chunks are already counted.
+      for (const item of batch) {
+        result.items.failed += 1;
+        result.errors.push({ entity: 'products', line: item.row, externalRef: item.externalRef, text: `Estoque: ${String((e as Error).message ?? e)}` });
+      }
+      continue;
+    }
+    if (!row) continue;
+    result.items.created += Number(row.imported ?? 0);
+    result.items.updated += Number(row.updated ?? 0);
+    result.items.skipped += Number(row.skipped ?? 0);
+    const errs = row.errors;
+    const errList = Array.isArray(errs) ? errs : [];
+    for (const err of errList) {
+      const line = Number((err as { row?: unknown }).row ?? 0);
+      const message = String((err as { message?: unknown }).message ?? 'Falha no estoque');
+      result.items.failed += 1;
+      const planLine = batch.find((b) => b.row === line);
+      result.errors.push({
+        entity: 'products',
+        line: line || planLine?.row || 0,
+        externalRef: planLine?.externalRef ?? '',
+        text: `Estoque: ${message}`,
+      });
+    }
+  }
+}
+
 export async function runImport(
   plan: ImportPlan,
   io: ImportIo,
   onProgress?: (p: ImportProgress) => void,
   refsIn?: RefBundle,
+  options?: RunImportOptions,
 ): Promise<ImportResult> {
   const refs = refsIn ?? (await loadAllRefs(io));
-  const result: ImportResult = { created: 0, updated: 0, failed: 0, skipped: 0, errors: [] };
+  const itemMode = options?.itemMode ?? 'update';
+  const result: ImportResult = { created: 0, updated: 0, failed: 0, skipped: 0, items: emptyItemCounts(), errors: [] };
+  const pendingItems: InventoryImportRow[] = [];
   for (const row of plan.rows) {
     if (row.classification !== 'error') continue;
     result.skipped += 1;
@@ -1339,6 +1467,10 @@ export async function runImport(
   let currentPhase: EntityId | 'done' = 'customers';
 
   for (const row of okRows) {
+    if (pendingItems.length && row.entity !== 'products') {
+      await flushInventoryImport(io, pendingItems, itemMode, result);
+      pendingItems.length = 0;
+    }
     currentPhase = row.entity;
     notify(currentPhase);
     if (row.entity === 'customers' && row.payload) {
@@ -1404,13 +1536,6 @@ export async function runImport(
       try {
         const had = !!refs.salesProduct[String(p.external_ref)];
         await withRateRetry(() =>
-          io.action('inventory.ensure_item_v1', {
-            sku: String(p.sku),
-            name: String(p.name),
-            uom: String(p.uom ?? 'un'),
-          }),
-        );
-        await withRateRetry(() =>
           io.action('sales.upsert_product_v1', {
             external_ref: String(p.external_ref),
             sku: String(p.sku),
@@ -1421,6 +1546,7 @@ export async function runImport(
         );
         if (!had) result.created += 1;
         else result.updated += 1;
+        pendingItems.push(itemRowFromProduct(row, p));
       } catch (e) {
         fail(row, String((e as Error).message ?? e));
       }
@@ -1465,6 +1591,9 @@ export async function runImport(
       }
     }
     done += 1;
+  }
+  if (pendingItems.length) {
+    await flushInventoryImport(io, pendingItems, itemMode, result);
   }
   notify('done');
   return result;

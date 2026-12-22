@@ -18,7 +18,7 @@ act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$ITEM\",\"to_lo
 act inventory receive_draft_line "{\"line_id\":\"$LINE\",\"item_id\":\"$ITEM\",\"qty\":4,\"location_id\":\"$LOC\"}" >/dev/null
 expect "receipt sets the item cost to the line price" "$(cost)" "1000"
 
-# Billing pulls receipts from inventory.receipts_v1: one bill per receipt, repeated pulls add nothing.
+# Billing pulls receipts from inventory.receipts_v2: one bill per receipt, repeated pulls add nothing.
 act billing bill_receipts "{}" >/dev/null
 act billing bill_receipts "{}" >/dev/null
 N=$(qry billing bills_list | jq -r "select(.supplier==\"$SUPNAME\")|.amount_minor" | wc -l)
