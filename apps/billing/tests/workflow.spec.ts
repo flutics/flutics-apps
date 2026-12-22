@@ -118,7 +118,7 @@ test('empty workspace CTA on invoices', async ({ page }) => {
 for (const width of [1280, 390]) {
   test(`recurring note and unconfigured mailer toast at ${width}`, async ({ page }) => {
     const errors = await load(page, width, '#/recorrentes');
-    await expect(page.getByText('geram faturas automaticamente todos os dias')).toBeVisible();
+    await expect(page.getByText('geram faturas automaticamente uma vez por dia')).toBeVisible();
     await assertNoHorizontalOverflow(page);
     await page.goto(`${base}?theme=light&mail=unconfigured#/faturas/${INVOICE_ID}`);
     await page.reload();
