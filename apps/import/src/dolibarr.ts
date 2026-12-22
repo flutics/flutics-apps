@@ -1399,12 +1399,10 @@ async function flushInventoryImport(
   for (let i = 0; i < pending.length; i += ITEM_IMPORT_CHUNK) {
     const batch = pending.slice(i, i + ITEM_IMPORT_CHUNK);
     const importId = crypto.randomUUID();
-    let row: Record<string, unknown> | undefined;
     try {
       await withRateRetry(() =>
         io.action('inventory.import_items_v1', { import_id: importId, rows: batch, mode }),
       );
-      row = (await queryWithRetry(io, 'item_import_lookup', { import_id: importId })).rows[0];
     } catch (e) {
       // Only this chunk failed; earlier chunks are already counted.
       for (const item of batch) {
@@ -1413,7 +1411,17 @@ async function flushInventoryImport(
       }
       continue;
     }
-    if (!row) continue;
+    // The batch is committed from here on: a missing result is reported, never counted as failed.
+    let row: Record<string, unknown> | undefined;
+    try {
+      row = (await queryWithRetry(io, 'item_import_lookup', { import_id: importId })).rows[0];
+    } catch {
+      row = undefined;
+    }
+    if (!row) {
+      result.errors.push({ entity: 'products', line: batch[0].row, externalRef: batch[0].externalRef, text: `Estoque: resultado de ${batch.length} itens não confirmado` });
+      continue;
+    }
     result.items.created += Number(row.imported ?? 0);
     result.items.updated += Number(row.updated ?? 0);
     result.items.skipped += Number(row.skipped ?? 0);
