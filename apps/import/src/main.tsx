@@ -355,7 +355,7 @@ function ImportAppBody() {
       );
       setResult(res);
       try {
-        const runStatus = res.failed || res.skipped ? 'failed' : 'completed';
+        const runStatus = res.failed || res.skipped || res.items.failed ? 'failed' : 'completed';
         await action('record_import_run', {
           source: preset === 'dolibarr' ? 'dolibarr' : 'generic',
           status: runStatus,

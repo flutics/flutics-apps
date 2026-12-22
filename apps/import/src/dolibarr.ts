@@ -1143,6 +1143,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
           name,
           uom: fields.uom || 'un',
           list_price_minor: price.ok ? String(price.minor) : '',
+          ...(fields.uom ? { item_uom: fields.uom } : {}),
           ...(category ? { category } : {}),
           ...(minQty.ok && minQty.qty != null ? { min_qty: minQty.qty } : {}),
           ...(cost.ok && fields.cost ? { std_cost_minor: String(cost.minor) } : {}),
@@ -1363,7 +1364,7 @@ type InventoryImportRow = {
   externalRef: string;
   sku: string;
   name: string;
-  uom: string;
+  uom?: string;
   category?: string;
   min_qty?: number;
   std_cost_minor?: string;
@@ -1379,8 +1380,8 @@ function itemRowFromProduct(row: PlannedRow, p: Record<string, string | number>)
     externalRef: row.externalRef,
     sku: String(p.sku),
     name: String(p.name),
-    uom: String(p.uom ?? 'un'),
   };
+  if (p.item_uom) out.uom = String(p.item_uom);
   if (p.category) out.category = String(p.category);
   if (typeof p.min_qty === 'number') out.min_qty = p.min_qty;
   else if (p.min_qty != null && p.min_qty !== '') out.min_qty = Number(p.min_qty);
@@ -1398,11 +1399,20 @@ async function flushInventoryImport(
   for (let i = 0; i < pending.length; i += ITEM_IMPORT_CHUNK) {
     const batch = pending.slice(i, i + ITEM_IMPORT_CHUNK);
     const importId = crypto.randomUUID();
-    await withRateRetry(() =>
-      io.action('inventory.import_items_v1', { import_id: importId, rows: batch, mode }),
-    );
-    const res = await queryWithRetry(io, 'item_import_lookup', { import_id: importId });
-    const row = res.rows[0];
+    let row: Record<string, unknown> | undefined;
+    try {
+      await withRateRetry(() =>
+        io.action('inventory.import_items_v1', { import_id: importId, rows: batch, mode }),
+      );
+      row = (await queryWithRetry(io, 'item_import_lookup', { import_id: importId })).rows[0];
+    } catch (e) {
+      // Only this chunk failed; earlier chunks are already counted.
+      for (const item of batch) {
+        result.items.failed += 1;
+        result.errors.push({ entity: 'products', line: item.row, externalRef: item.externalRef, text: `Estoque: ${String((e as Error).message ?? e)}` });
+      }
+      continue;
+    }
     if (!row) continue;
     result.items.created += Number(row.imported ?? 0);
     result.items.updated += Number(row.updated ?? 0);
@@ -1458,19 +1468,7 @@ export async function runImport(
 
   for (const row of okRows) {
     if (pendingItems.length && row.entity !== 'products') {
-      try {
-        await flushInventoryImport(io, pendingItems, itemMode, result);
-      } catch (e) {
-        for (const item of pendingItems) {
-          result.items.failed += 1;
-          result.errors.push({
-            entity: 'products',
-            line: item.row,
-            externalRef: item.externalRef,
-            text: `Estoque: ${String((e as Error).message ?? e)}`,
-          });
-        }
-      }
+      await flushInventoryImport(io, pendingItems, itemMode, result);
       pendingItems.length = 0;
     }
     currentPhase = row.entity;
@@ -1595,19 +1593,7 @@ export async function runImport(
     done += 1;
   }
   if (pendingItems.length) {
-    try {
-      await flushInventoryImport(io, pendingItems, itemMode, result);
-    } catch (e) {
-      for (const item of pendingItems) {
-        result.items.failed += 1;
-        result.errors.push({
-          entity: 'products',
-          line: item.row,
-          externalRef: item.externalRef,
-          text: `Estoque: ${String((e as Error).message ?? e)}`,
-        });
-      }
-    }
+    await flushInventoryImport(io, pendingItems, itemMode, result);
   }
   notify('done');
   return result;

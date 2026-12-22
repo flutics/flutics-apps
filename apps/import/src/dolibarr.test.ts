@@ -596,6 +596,29 @@ describe('runImport', () => {
     expect(res.errors.filter((e) => e.text.startsWith('Estoque: '))).toHaveLength(2);
     expect(res.errors.some((e) => e.entity === 'products' && e.line === 3)).toBe(true);
   });
+
+  it('counts only the failed chunk when a later inventory chunk fails, and sends uom only when provided', async () => {
+    let inv = 0;
+    const sent: Record<string, unknown>[][] = [];
+    const io: ImportIo = {
+      action: vi.fn(async (id, args) => {
+        if (id === 'inventory.import_items_v1') {
+          inv += 1;
+          if (inv === 2) throw new Error('boom');
+          sent.push(args.rows as Record<string, unknown>[]);
+        }
+        return { row_count: 1 };
+      }),
+      query: vi.fn(async () => ({ rows: [{ imported: 500, updated: 0, skipped: 0, errors: [] }] })),
+    };
+    const lines = ['ref;label'];
+    for (let i = 1; i <= 501; i += 1) lines.push(`P${i};Item ${i}`);
+    const plan = buildPlan({ preset: 'dolibarr', tables: { products: parseCsv(lines.join('\n')) }, refs: emptyRefBundle() });
+    const res = await runImport(plan, io, undefined, emptyRefBundle());
+    expect(res.items.created).toBe(500);
+    expect(res.items.failed).toBe(1);
+    expect(sent[0][0]).not.toHaveProperty('uom');
+  });
 });
 
 describe('errorsToCsv', () => {
