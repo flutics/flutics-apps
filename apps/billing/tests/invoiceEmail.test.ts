@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { invoiceEmailSummary } from '../src/utils/invoiceEmail';
+import { invoiceEmailSendFailure, invoiceEmailSummary } from '../src/utils/invoiceEmail';
+
+describe('invoiceEmailSendFailure', () => {
+  it('maps unconfigured sender and rate limits without logging', () => {
+    expect(invoiceEmailSendFailure({ status: 503 }).logFailure).toBe(false);
+    expect(invoiceEmailSendFailure({ status: 503 }).message).toContain('remetente');
+    expect(invoiceEmailSendFailure({ code: 'email_from_unconfigured' }).logFailure).toBe(false);
+    expect(invoiceEmailSendFailure({ message: 'email from address is not configured' }).logFailure).toBe(false);
+    expect(invoiceEmailSendFailure({ status: 429 }).message).toContain('minuto');
+    expect(invoiceEmailSendFailure({ status: 429 }).logFailure).toBe(false);
+    expect(invoiceEmailSendFailure(new Error('smtp down')).logFailure).toBe(true);
+  });
+});
 
 describe('invoiceEmailSummary', () => {
   it('lists the items, the total and the open balance', () => {

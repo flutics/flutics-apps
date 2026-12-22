@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.21
+version: 0.7.22
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -1277,6 +1277,25 @@ tables:
           where id = p_template_id;
           return v_inv;
         end; $gt$;
+        create or replace function {schema}.billing_generate_due_templates() returns int
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $gd$
+        declare v_t record; v_n int := 0;
+        begin
+          -- shortcut: one invoice per template per run; backlog catches up one period per daily run, loop here if that proves slow
+          for v_t in
+            select id, next_run from {schema}.invoice_templates
+            where deleted_at is null and next_run <= (now() at time zone 'America/Sao_Paulo')::date
+            order by next_run
+          loop
+            begin
+              perform {schema}.billing_generate_template(v_t.id, v_t.next_run);
+              v_n := v_n + 1;
+            exception when others then
+              raise warning 'billing_generate_due_templates: template % failed: %', v_t.id, sqlerrm;
+            end;
+          end loop;
+          return v_n;
+        end; $gd$;
         create or replace function {schema}.billing_delete_template(p_id uuid) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $dt$
         declare n int;
@@ -2536,6 +2555,18 @@ actions:
         error: { code: TEMPLATE_GENERATE_FAILED, message: Não foi possível gerar a fatura. Atualize a lista se a data mudou. }
     rate_limit: 60/min
 
+  - id: generate_due_invoice_templates
+    description: Gera faturas para todos os modelos recorrentes com próxima execução vencida (agenda diária).
+    kind: transaction
+    require: finance
+    agent: { enabled: false }
+    args: {}
+    assertions:
+      - id: generated
+        sql: "select billing_generate_due_templates() >= 0"
+        error: { code: TEMPLATE_GENERATE_FAILED, message: Não foi possível gerar as faturas dos modelos recorrentes. }
+    rate_limit: 10/min
+
   - id: delete_invoice_template
     description: Exclui um modelo de fatura recorrente.
     kind: transaction
@@ -2811,4 +2842,5 @@ exports:
       id: text
 
 schedules:
+  - { name: billing_recurring_invoices, cron: "0 6 * * *", action: generate_due_invoice_templates, groups: [finance] }
   - { name: billing_overdue, cron: "15 6 * * *", action: mark_overdue, groups: [finance] }

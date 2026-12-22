@@ -6,7 +6,7 @@ Integração opcional com **Vendas** (`sales.order_lines_v2`, `sales.accounts_v1
 
 A lista de faturas exporta CSV (BOM UTF-8, `;`, valores em pt-BR), filtra **Vencidas** na própria lista e permite **Duplicar** no detalhe para emitir nova fatura com os mesmos itens; use **Imprimir / PDF** para imprimir itens, parcelas e totais em A4.
 
-Em **Recorrentes** (`/recorrentes`), cadastre modelos com itens e periodicidade (mensal, trimestral ou anual); a geração manual usa a data prevista (`expected_run`) para evitar fatura duplicada no mesmo período e avança a próxima execução respeitando o dia âncora do mês.
+Em **Recorrentes** (`/recorrentes`), cadastre modelos com itens e periodicidade (mensal, trimestral ou anual); a geração manual usa a data prevista (`expected_run`) para evitar fatura duplicada no mesmo período e avança a próxima execução respeitando o dia âncora do mês. A agenda `billing_recurring_invoices` (diária, 06:00 UTC, grupo `finance`) executa `generate_due_invoice_templates` uma vez por dia para modelos com `next_run` vencido (um período por execução). O envio por e-mail no detalhe da fatura exige remetente configurado na célula; sem remetente ou com limite de taxa, a UI mostra mensagem em português e não registra falha de envio.
 
 ## Contrato do importador (v1)
 
