@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.4.10
+version: 0.4.11
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -26,6 +26,7 @@ agent: all
 
 imports:
   - inventory.stock_movements_v2
+  - inventory.post_work_order_stock_v1
 
 tables:
   settings:
@@ -275,6 +276,7 @@ tables:
       unit_cost_minor: { type: bigint, min: 0 }
       bom_id: { type: uuid }
       bom: { type: json }
+      stock_synced_at: { type: timestamp }
 
     indexes: [[stage, owner], [due_date], [sales_order_line_id]]
     hooks:
@@ -668,7 +670,7 @@ queries:
     description: Lista ordens de produção com filtros por etapa, responsável, atraso e texto.
     sql: |
       select t.id, t.title, t.subtitle, t.stage, t.owner, u.name as owner_name, t.due_date, t.amount_minor, t.progress, t.flag, t.tags, t.custom, t.product, t.station, t.qty, t.produced_qty, t.scrap_qty, t.sales_order_ref,
-             t.number, t.sales_order_id, t.sales_order_line_id, t.customer, t.planned_start, t.planned_end, t.actual_start, t.actual_end, t.released_at, t.qc_at, t.cost_total_minor, t.unit_cost_minor, t.bom_id, t.bom,
+             t.number, t.sales_order_id, t.sales_order_line_id, t.customer, t.planned_start, t.planned_end, t.actual_start, t.actual_end, t.released_at, t.qc_at, t.cost_total_minor, t.unit_cost_minor, t.bom_id, t.bom, t.stock_synced_at,
              (t.due_date < current_date and coalesce(s.is_done, false) = false) as overdue
       from work_orders t
       left join stages s on s.entity = 'work_orders' and s.key = t.stage and s.deleted_at is null
@@ -1155,6 +1157,24 @@ actions:
           work_order_id: ":id"
           kind: moved
           text: inspecao
+    rate_limit: 120/min
+
+  - id: mark_stock_synced
+    description: Marca que o estoque de uma ordem manual concluída foi registrado no Estoque.
+    kind: transaction
+    require: production
+    args:
+      id: { type: uuid, required: true, description: Id da ordem. }
+    assertions:
+      - id: ready
+        sql: "select exists (select 1 from work_orders where id = :id and stage = 'concluida' and stock_synced_at is null and deleted_at is null)"
+        error: { code: BAD_STATE, message: Só ordens concluídas sem sincronização de estoque podem ser marcadas. }
+    mutations:
+      - kind: update
+        table: work_orders
+        where: "id = :id and stage = 'concluida' and stock_synced_at is null"
+        set:
+          stock_synced_at: $now
     rate_limit: 120/min
 
   - id: complete_work_order

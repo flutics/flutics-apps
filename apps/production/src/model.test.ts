@@ -4,7 +4,8 @@ import { downtimeRows, lateOrders, orderApi, scrapByOrder, scrapPct, toStation, 
 const O = (p: Partial<OrderRow>): OrderRow => ({
   id: 'x', title: 'OP', subtitle: null, stage: 'producao', owner: null, owner_name: null, due_date: null, amount_minor: '0', progress: 0, flag: 'normal', tags: null, custom: null,
   product: null, station: null, qty: 0, produced_qty: 0, scrap_qty: 0, overdue: false,
-  number: null, customer: null, planned_start: null, planned_end: null, actual_start: null, actual_end: null, bom_id: null, bom: null, ...p,
+  number: null, customer: null, planned_start: null, planned_end: null, actual_start: null, actual_end: null, bom_id: null, bom: null,
+  sales_order_line_id: null, stock_synced_at: null, ...p,
 });
 
 describe('production model', () => {

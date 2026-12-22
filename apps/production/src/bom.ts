@@ -60,3 +60,22 @@ export function requiredMaterials(bom: BomSnapshot | null | undefined, orderQty:
 }
 
 export const formatQty = (qty: number) => qtyFmt.format(qty);
+
+export type StockLine = { sku: string; qty: number; kind: 'consume' | 'output' };
+
+/** Inventory movements for a completed manual work order from its BOM snapshot and produced qty. */
+export function stockLines(row: { bom: BomSnapshot | null; produced_qty: number }): { lines: StockLine[]; skipped: number } {
+  const bom = row.bom;
+  const produced = n(row.produced_qty);
+  if (!bom || !(produced > 0)) return { lines: [], skipped: 0 };
+  const materials = requiredMaterials(bom, produced);
+  const lines: StockLine[] = [];
+  let skipped = 0;
+  for (const m of materials) {
+    if (m.sku === '—') { skipped++; continue; }
+    lines.push({ sku: m.sku, qty: m.qty, kind: 'consume' });
+  }
+  const outSku = bom.sku?.trim();
+  if (outSku) lines.push({ sku: outSku, qty: produced, kind: 'output' });
+  return { lines, skipped };
+}

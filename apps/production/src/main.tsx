@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from 'react';
-import { App, Button, ConfigProvider, theme } from 'antd';
+import { useCallback, useMemo, useState } from 'react';
+import { App, Button, ConfigProvider, Switch, theme } from 'antd';
 import { BarChartOutlined, ContainerOutlined, DashboardOutlined, DownloadOutlined, PrinterOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
@@ -8,11 +8,12 @@ import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, day, fmtDate, usePhone, type Item, type Noun } from './kit/workspace';
 import { exportCsv } from './exportCsv';
 import { PrintSheet, PRINT_CSS } from './PrintSheet';
-import { useBoard, useConfig } from './kit/backend';
+import { run, useBoard, useConfig } from './kit/backend';
 import { downtimeRows, lateOrders, orderApi, scrapByOrder, scrapPct, toStation, type DowntimeRow, type OrderRow, type StationRow } from './model';
 import { Floor } from './Hero';
 import { StationEditor } from './Stations';
 import { BomsPanel, OrdersBomToolbar, WorkOrderBomSelect } from './Boms';
+import { syncWorkOrderStock, WorkOrderStockSync } from './StockSync';
 import type { BomRow } from './bom';
 import { ptBR } from './kit/locale';
 
@@ -33,6 +34,11 @@ const TABS = [
   { path: '/customize', label: 'Personalizar', icon: <SlidersOutlined /> },
 ];
 const WO_CSV_HEADER = ['Número', 'Título', 'Produto', 'Etapa', 'Responsável', 'Prazo', 'Planejado', 'Produzido', 'Refugo', 'Estação'];
+const AUTO_STOCK_KEY = 'production:autoStockSync';
+
+const readAutoStock = () => {
+  try { return localStorage.getItem(AUTO_STOCK_KEY) !== '0'; } catch { return true; }
+};
 
 export default function ProductionApp() {
   const { token } = theme.useToken();
@@ -41,7 +47,19 @@ export default function ProductionApp() {
   const { config, update, reset, refetch: reloadConfig } = useConfig('work_orders');
   // A mistyped id must not reach the uuid query arg, which would fail the whole board.
   const focusId = path.match(/^\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
-  const store = useBoard(orderApi, focusId);
+  const baseStore = useBoard(orderApi, focusId);
+  const [autoStock, setAutoStock] = useState(readAutoStock);
+  const move = useCallback(async (id: string, stage: string, label: string) => {
+    const row = (baseStore.rows as OrderRow[]).find((r) => r.id === id);
+    const done = await run('move_work_order', { id, stage }, `Movido para ${label}`);
+    if (done) {
+      await baseStore.refetch();
+      if (autoStock && stage === 'concluida' && row && !row.sales_order_line_id) {
+        await syncWorkOrderStock(row, () => baseStore.refetch());
+      }
+    }
+  }, [autoStock, baseStore.rows, baseStore.refetch]);
+  const store = { ...baseStore, move };
   const bomsQ = useQuery<BomRow>('boms_list', {});
   const stationsQ = useQuery<StationRow>('stations_status', {});
   const downtimeQ = useQuery<DowntimeRow>('downtime_by_cause', {});
@@ -144,16 +162,29 @@ export default function ProductionApp() {
               phone={phone}
               doneStage="concluida"
               toolbar={(shown) => (
-                <OrdersBomToolbar boms={boms} firstStage={firstStage} onCreated={() => store.refetch()}>
-                  <Button
-                    icon={<DownloadOutlined />}
-                    aria-label="Exportar CSV"
-                    disabled={!shown.length}
-                    onClick={() => exportCsv(`work-orders-${dayjs().format('YYYY-MM-DD')}.csv`, WO_CSV_HEADER, woCsvRows(shown))}
-                  >
-                    Exportar CSV
-                  </Button>
-                </OrdersBomToolbar>
+                <div className="pr-orders-toolbar">
+                  <OrdersBomToolbar boms={boms} firstStage={firstStage} onCreated={() => store.refetch()}>
+                    <Button
+                      icon={<DownloadOutlined />}
+                      aria-label="Exportar CSV"
+                      disabled={!shown.length}
+                      onClick={() => exportCsv(`work-orders-${dayjs().format('YYYY-MM-DD')}.csv`, WO_CSV_HEADER, woCsvRows(shown))}
+                    >
+                      Exportar CSV
+                    </Button>
+                  </OrdersBomToolbar>
+                  <label className="pr-auto-stock">
+                    <Switch
+                      size="small"
+                      checked={autoStock}
+                      onChange={(on) => {
+                        setAutoStock(on);
+                        try { localStorage.setItem(AUTO_STOCK_KEY, on ? '1' : '0'); } catch { /* ponytail: private mode */ }
+                      }}
+                    />
+                    Atualizar estoque automaticamente
+                  </label>
+                </div>
               )}
               extra={(item) => {
                 const row = rows.find((r) => r.id === item.id);
@@ -161,6 +192,7 @@ export default function ProductionApp() {
                 return (
                   <>
                     {row && <WorkOrderBomSelect row={row} boms={boms} locked={locked} onChanged={() => store.refetch()} />}
+                    {row && <WorkOrderStockSync row={row} onChanged={() => store.refetch()} />}
                     <Button icon={<PrinterOutlined />} onClick={() => window.print()} style={{ marginTop: 12 }}>Imprimir</Button>
                     <PrintSheet row={row} stageLabel={stageLabel(item.stage)} />
                   </>
@@ -192,6 +224,9 @@ export default function ProductionApp() {
 }
 
 const css = `
+.pr-orders-toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.pr-auto-stock { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; margin: 0; }
+.pr-stock-sync { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pr-stations { margin-bottom: 20px; } .pr-stations .k-addfield { margin-top: 14px; }
 .pr-floor { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }
 .pr-lane { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 14px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.09); }

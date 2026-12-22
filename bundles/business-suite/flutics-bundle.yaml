@@ -31,7 +31,7 @@ apps:
   - flutics/people@0.2.2
   - flutics/roadmap@0.2.5
   - flutics/shipping@0.3.6
-  - flutics/production@0.4.10
+  - flutics/production@0.4.11
   - flutics/sales@0.11.19
   - flutics/inbox@0.9.12
   - flutics/billing@0.7.21
