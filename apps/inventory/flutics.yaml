@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.32
+version: 0.5.33
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -2898,6 +2898,22 @@ actions:
         error: { code: IMPORT_FAILED, message: Envie de 1 a 500 linhas. }
     rate_limit: 30/min
 
+  - id: import_items_v1
+    description: Importa itens de estoque a partir de um lote JSON (contrato v1, até 500 linhas por chamada).
+    kind: transaction
+    args:
+      import_id: { type: uuid, required: true, description: "Id novo por lote; repetir o mesmo id não importa duas vezes." }
+      rows: { type: json, required: true, description: 'Array JSON (1–500 objetos) com sku, name e campos opcionais; cada objeto pode incluir row (número da linha no arquivo).' }
+      mode: { type: text, required: true, description: "skip = ignorar SKUs já cadastrados; update = atualizar cadastros existentes com campos informados." }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: IMPORT_DENIED, message: Sem permissão para importar itens de estoque. }
+      - id: imported
+        sql: "select inventory_import_items(:import_id, :rows::jsonb, :mode)"
+        error: { code: IMPORT_FAILED, message: Envie de 1 a 500 linhas. }
+    rate_limit: 30/min
+
   - id: delete_item
     description: Exclui um item sem movimentos de estoque.
     kind: transaction
@@ -3403,10 +3419,30 @@ exports:
     visibility: protected
     share_with: [app:sales]
 
+  - name: item_imports_v1
+    description: Resultados de importação de itens para apps consumidores.
+    visibility: protected
+    share_with: [app:import]
+    sql: |
+      select id, mode, imported, updated, skipped, errors
+      from item_imports where deleted_at is null
+    columns:
+      id: uuid
+      mode: text
+      imported: int
+      updated: int
+      skipped: int
+      errors: json
+
+  - name: import_items_v1
+    kind: action
+    visibility: protected
+    share_with: [app:import]
+
   - name: ensure_item_v1
     kind: action
     visibility: protected
-    share_with: [app:sales, app:import]
+    share_with: [app:sales, app:import] # import@0.1.15 still calls it
 
   - name: post_work_order_stock_v1
     kind: action
