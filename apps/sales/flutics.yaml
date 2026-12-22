@@ -473,15 +473,21 @@ tables:
         $seed$;
         create or replace function {schema}.vendas_clear_sample() returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
-        declare v_tbl text; v_id uuid; v_ids uuid[]; v_demo_fc int;
+        declare v_tbl text; v_id uuid; v_ids uuid[];
         begin
           -- Demo rows are the fixture ids; rows people created (or demo rows real data still points at) stay.
           v_ids := array['a0010000-0000-4000-8000-000000000001','a0010000-0000-4000-8000-000000000002','a0010000-0000-4000-8000-000000000003','a0010000-0000-4000-8000-000000000004','a0010000-0000-4000-8000-000000000005','a0010000-0000-4000-8000-000000000006','a0010000-0000-4000-8000-000000000007','a0010000-0000-4000-8000-000000000008','c0010000-0000-4000-8000-000000000001','c0010000-0000-4000-8000-000000000002','c0010000-0000-4000-8000-000000000003','c0010000-0000-4000-8000-000000000004','c0010000-0000-4000-8000-000000000005','c0010000-0000-4000-8000-000000000006','c0010000-0000-4000-8000-000000000007','c0010000-0000-4000-8000-000000000008','c0010000-0000-4000-8000-000000000009','c0010000-0000-4000-8000-000000000010','d0010000-0000-4000-8000-000000000001','d0010000-0000-4000-8000-000000000002','d0010000-0000-4000-8000-000000000003','d0010000-0000-4000-8000-000000000004','d0010000-0000-4000-8000-000000000005','d0010000-0000-4000-8000-000000000006','d0010000-0000-4000-8000-000000000007','d0010000-0000-4000-8000-000000000008','d0010000-0000-4000-8000-000000000009','d0010000-0000-4000-8000-000000000010','d0010000-0000-4000-8000-000000000011','d0010000-0000-4000-8000-000000000012','0a010000-0000-4000-8000-000000000001','0a010000-0000-4000-8000-000000000002','0a010000-0000-4000-8000-000000000003','0a010000-0000-4000-8000-000000000004','0a010000-0000-4000-8000-000000000005','0a010000-0000-4000-8000-000000000006','0a010000-0000-4000-8000-000000000007','0a010000-0000-4000-8000-000000000008','0a010000-0000-4000-8000-000000000009','0a010000-0000-4000-8000-000000000010','0a010000-0000-4000-8000-000000000011','0a010000-0000-4000-8000-000000000012','0a010000-0000-4000-8000-000000000013','1ead0000-0000-4000-8000-000000000001','1ead0000-0000-4000-8000-000000000002','1ead0000-0000-4000-8000-000000000003','1ead0000-0000-4000-8000-000000000004','1ead0000-0000-4000-8000-000000000005','1ead0000-0000-4000-8000-000000000006','1ead0000-0000-4000-8000-000000000007','1ead0000-0000-4000-8000-000000000008','1ead0000-0000-4000-8000-000000000009','1ead0000-0000-4000-8000-000000000010','1ead0000-0000-4000-8000-000000000011','1ead0000-0000-4000-8000-000000000012','1ead0000-0000-4000-8000-000000000013','1ead0000-0000-4000-8000-000000000014','1ead0000-0000-4000-8000-000000000015','1ead0000-0000-4000-8000-000000000016','f0010000-0000-4000-8000-000000000001','f0010000-0000-4000-8000-000000000002','f0010000-0000-4000-8000-000000000003','f0010000-0000-4000-8000-000000000004','f0010000-0000-4000-8000-000000000005','f0010000-0000-4000-8000-000000000006','f0010000-0000-4000-8000-000000000007','f0010000-0000-4000-8000-000000000008','f0010000-0000-4000-8000-000000000009','f0010000-0000-4000-8000-000000000010','f0010000-0000-4000-8000-000000000011','b0010000-0000-4000-8000-000000000001','b0010000-0000-4000-8000-000000000002','b0010000-0000-4000-8000-000000000003','b0010000-0000-4000-8000-000000000004','b0010000-0000-4000-8000-000000000005','b0010000-0000-4000-8000-000000000006','b0010000-0000-4000-8000-000000000007','b0010000-0000-4000-8000-000000000008','b0010000-0000-4000-8000-000000000009','b0010000-0000-4000-8000-000000000010']::uuid[];
-          v_demo_fc := 0;
-          select count(*) into v_demo_fc from {schema}.fixed_costs fc
-          where fc.deleted_at is null
-            and fc.created_at = (select sample_at from {schema}.settings where singleton = 'main' and deleted_at is null)
-            and (select sample_at from {schema}.settings where singleton = 'main' and deleted_at is null) is not null;
+          -- Allocations of the demo fixed costs (same period and kind) go with them; finance re-runs metrics.cost_run for real costs.
+          with gone as (
+            delete from {schema}.cost_entries ce
+            where ce.kind in ('fixed', 'overhead') and exists (
+              select 1 from {schema}.fixed_costs fc
+              where fc.deleted_at is null and fc.period = ce.period and fc.kind = ce.kind
+                and fc.created_at = (select sample_at from {schema}.settings where singleton = 'main' and deleted_at is null))
+            returning ce.run_id
+          )
+          delete from {schema}.cost_runs cr
+          where cr.run_id in (select run_id from gone) and not exists (select 1 from {schema}.cost_entries ce where ce.run_id = cr.run_id);
           foreach v_tbl in array array['deliveries','order_events','order_line_requirements','order_payments','sales_order_lines','sales_orders',
             'quote_lines','quotes','activities','leads','opportunities','account_contacts','addresses','bom_lines','contacts','accounts','products','fixed_costs'] loop
             for v_id in execute format('select id from {schema}.%I where deleted_at is null and (id = any($1) or created_at = (select sample_at from {schema}.settings where singleton = ''main'' and deleted_at is null) or %s)', v_tbl,
@@ -498,17 +504,7 @@ tables:
             end loop;
           end loop;
           delete from {schema}.line_facts lf
-          where not exists (
-            select 1 from {schema}.sales_order_lines l
-            where l.id = lf.order_line_id and l.deleted_at is null);
-          if v_demo_fc > 0 then
-            with deleted as (
-              delete from {schema}.cost_entries where kind in ('fixed', 'overhead') returning run_id
-            )
-            delete from {schema}.cost_runs cr
-            where cr.run_id in (select distinct run_id from deleted)
-              and not exists (select 1 from {schema}.cost_entries ce where ce.run_id = cr.run_id);
-          end if;
+          where not exists (select 1 from {schema}.sales_order_lines l where l.id = lf.order_line_id and l.deleted_at is null);
           insert into {schema}.settings (singleton, demo_mode) values ('main', false)
           on conflict (singleton) where deleted_at is null do update set demo_mode = false, sample_at = null;
           return true;

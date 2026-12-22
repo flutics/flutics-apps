@@ -113,6 +113,7 @@ ${od.lines.map((l, i) => `  ('${f.orderLineId(od.n, i + 1)}', ${l.qty}, ${dt(od.
   ('${f.accId(5)}', '${f.contactId(5)}', '${f.oppId(13)}', 'note', 'Perdido por preço', 'Concorrente ofereceu 12% abaixo', ${ts(-15)}, ${ts(-15)});`);
   o.push(done());
   // sample_at is the legacy clear marker; the new rows are backdated, so clear uses sales_demo_ids() instead.
+  o.push(`perform {schema}.sales_seed_fixed_costs();`);
   o.push(`update {schema}.settings set sample_at = now() where singleton = 'main' and deleted_at is null;`);
   o.push('return true;');
   return fn('vendas_seed_sample', o.join('\n'));
@@ -133,8 +134,19 @@ declare v_tbl text; v_id uuid; v_ids uuid[];
 begin
   -- Demo rows are the fixture ids; rows people created (or demo rows real data still points at) stay.
   v_ids := array[${i.accounts},${i.contacts},${i.products},${i.opps},${i.leads},${i.quotes},${i.orders}]::uuid[];
+  -- Allocations of the demo fixed costs (same period and kind) go with them; finance re-runs metrics.cost_run for real costs.
+  with gone as (
+    delete from {schema}.cost_entries ce
+    where ce.kind in ('fixed', 'overhead') and exists (
+      select 1 from {schema}.fixed_costs fc
+      where fc.deleted_at is null and fc.period = ce.period and fc.kind = ce.kind
+        and fc.created_at = (select sample_at from {schema}.settings where singleton = 'main' and deleted_at is null))
+    returning ce.run_id
+  )
+  delete from {schema}.cost_runs cr
+  where cr.run_id in (select run_id from gone) and not exists (select 1 from {schema}.cost_entries ce where ce.run_id = cr.run_id);
   foreach v_tbl in array array['deliveries','order_events','order_line_requirements','order_payments','sales_order_lines','sales_orders',
-    'quote_lines','quotes','activities','leads','opportunities','account_contacts','addresses','bom_lines','contacts','accounts','products'] loop
+    'quote_lines','quotes','activities','leads','opportunities','account_contacts','addresses','bom_lines','contacts','accounts','products','fixed_costs'] loop
     for v_id in execute format('select id from {schema}.%I where deleted_at is null and (id = any($1) or created_at = (select sample_at from {schema}.settings where singleton = ''main'' and deleted_at is null) or %s)', v_tbl,
       case v_tbl
         when 'sales_order_lines' then 'order_id = any($1)' when 'sales_orders' then 'false' when 'quote_lines' then 'quote_id = any($1)'
@@ -148,6 +160,8 @@ begin
       end;
     end loop;
   end loop;
+  delete from {schema}.line_facts lf
+  where not exists (select 1 from {schema}.sales_order_lines l where l.id = lf.order_line_id and l.deleted_at is null);
   insert into {schema}.settings (singleton, demo_mode) values ('main', false)
   on conflict (singleton) where deleted_at is null do update set demo_mode = false, sample_at = null;
   return true;
