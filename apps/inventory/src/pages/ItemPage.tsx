@@ -49,12 +49,17 @@ export function ItemPage({ itemId }: { itemId: string }) {
 
   const saveLot = async () => {
     const v = await lotForm.validateFields();
+    const code = String(v.lot_code).trim();
+    if (lots.rows.some((l) => l.lot_code === code)) {
+      lotForm.setFields([{ name: 'lot_code', errors: ['Já existe um lote com este código'] }]);
+      return;
+    }
     const expires = v.expires_on ? (v.expires_on as dayjs.Dayjs).format('YYYY-MM-DD') : undefined;
     const res = await run(
       'save_lot',
       {
         item_id: itemId,
-        lot_code: String(v.lot_code).trim(),
+        lot_code: code,
         expires_on: expires ?? null,
         notes: v.notes ? String(v.notes).trim() : null,
       },
@@ -157,7 +162,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
         okText="Salvar"
         cancelText="Cancelar"
         onOk={saveLot}
-        onCancel={() => setLotModal(false)}
+        onCancel={() => { lotForm.resetFields(); setLotModal(false); }}
         confirmLoading={busy === 'save_lot'}
         destroyOnHidden
       >

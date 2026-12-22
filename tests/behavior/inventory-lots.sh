@@ -46,5 +46,15 @@ expect "receive_draft_line with lot_id posts balance" "$(balance "$RI" "PO-$T")"
 act inventory post_count_sheet "{\"location_id\":\"$LOC\",\"reason\":\"Lotes $T\",\"lines\":[{\"item_id\":\"$ITEM\",\"lot_key\":\"$CODE\",\"qty\":6}],\"client_ref\":\"$(uuid)\"}" >/dev/null
 expect "count sheet with lot_key adjusts balance" "$(balance "$ITEM" "$CODE")" "6"
 
-echo "skip: no alternate persona in lib.sh for save_lot forbidden test"
+refused "a lot code with surrounding spaces is refused" act inventory save_lot "{\"item_id\":\"$ITEM\",\"lot_code\":\" SP-$T \",\"notes\":null}"
+refused "a lot of an unknown item is refused" act inventory save_lot "{\"item_id\":\"$(uuid)\",\"lot_code\":\"NI-$T\",\"notes\":null}"
+# Role guard (RLS): a user outside warehouse/ops-admin cannot create lots. Needs FLUTICS_OTHER_EMAIL, a user with inventory access but neither group.
+if [[ -n ${FLUTICS_OTHER_EMAIL:-} ]]; then
+  ADMIN_EMAIL=$FLUTICS_EMAIL; FLUTICS_EMAIL=$FLUTICS_OTHER_EMAIL; login
+  expect "that user can read lots" "$(qry inventory lots_list "{\"item_id\":\"$ITEM\"}" | jq -s 'length')" "1"
+  refused "a user without warehouse/ops-admin cannot save_lot" act inventory save_lot "{\"item_id\":\"$ITEM\",\"lot_code\":\"NO-$T\",\"notes\":null}"
+  FLUTICS_EMAIL=$ADMIN_EMAIL; login
+else
+  echo "skip: set FLUTICS_OTHER_EMAIL for the save_lot role-guard check"
+fi
 finish

@@ -8,6 +8,7 @@ import { tabular } from './ui';
 
 type LotRow = {
   id: string;
+  item_id: string;
   lot_code: string;
   balance: number;
   expires_on?: string | null;
@@ -25,6 +26,8 @@ type Props = {
 
 export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
   const lots = useQuery<LotRow>('lots_list', { item_id: itemId, limit: 200 }, { enabled: Boolean(itemId) });
+  // useQuery keeps the previous item's rows while the new item loads.
+  const rows = lots.rows.filter((l) => l.item_id === itemId);
   const { run, busy } = useRun();
   const [creating, setCreating] = useState(false);
   const [form] = Form.useForm();
@@ -37,12 +40,17 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
   const createLot = async () => {
     if (!itemId) return;
     const v = await form.validateFields();
+    const code = String(v.lot_code).trim();
+    if (rows.some((l) => l.lot_code === code)) {
+      form.setFields([{ name: 'lot_code', errors: ['Já existe um lote com este código'] }]);
+      return;
+    }
     const expires = v.expires_on ? (v.expires_on as dayjs.Dayjs).format('YYYY-MM-DD') : undefined;
     const res = await run(
       'save_lot',
       {
         item_id: itemId,
-        lot_code: String(v.lot_code).trim(),
+        lot_code: code,
         expires_on: expires ?? null,
         notes: v.notes ? String(v.notes).trim() : null,
       },
@@ -52,8 +60,8 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
     const row = res.rows[0] as { id?: string } | undefined;
     const id =
       row?.id ??
-      lots.rows.find((l) => l.lot_code === String(v.lot_code).trim())?.id ??
-      (await lots.refetch())?.rows.find((l) => l.lot_code === String(v.lot_code).trim())?.id;
+      rows.find((l) => l.lot_code === code)?.id ??
+      (await lots.refetch())?.rows.find((l) => l.lot_code === code)?.id;
     if (id) onChange?.(id);
     setCreating(false);
   };
@@ -71,12 +79,12 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
         placeholder="Sem lote"
         value={value}
         onChange={(id) => onChange?.(id)}
-        options={lots.rows.map((l) => ({
+        options={rows.map((l) => ({
           value: l.id,
           label: l.lot_code,
         }))}
         optionRender={(o) => {
-          const l = lots.rows.find((x) => x.id === o.value);
+          const l = rows.find((x) => x.id === o.value);
           if (!l) return o.label;
           return (
             <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
@@ -102,7 +110,7 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
         okText="Salvar"
         cancelText="Cancelar"
         onOk={createLot}
-        onCancel={() => setCreating(false)}
+        onCancel={() => { form.resetFields(); setCreating(false); }}
         confirmLoading={busy === 'save_lot'}
         destroyOnHidden
       >
