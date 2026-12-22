@@ -95,3 +95,16 @@ describe('recurring invoice schedule manifest', () => {
     expect(yaml).toMatch(/name: billing_recurring_invoices[\s\S]*action: generate_due_invoice_templates/);
   });
 });
+
+describe('purchase receipt payables', () => {
+  it('stores po reference on bills and backfills from receipts', () => {
+    expect(yaml).toMatch(/po_id: \{ type: uuid \}/);
+    expect(yaml).toMatch(/po_number: \{ type: text, max_length: 32 \}/);
+    expect(yaml).toMatch(/insert into \{schema\}\.bills \([^)]*po_id, po_number\)/);
+    expect(yaml).toMatch(
+      /jsonb_to_recordset\(p_receipts\) as r\([^)]*po_id uuid, po_number text\)/,
+    );
+    expect(yaml).toMatch(/update \{schema\}\.bills b set po_id = r\.po_id, po_number = nullif\(r\.po_number, ''\)/);
+    expect(yaml).toMatch(/bills_list[\s\S]*po_id, po_number/);
+  });
+});

@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.22
+version: 0.7.23
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -573,6 +573,8 @@ tables:
       decided_at: { type: timestamp }
       decision_reason: { type: text, max_length: 400 }
       receipt_reversed: { type: boolean, default: false }
+      po_id: { type: uuid }
+      po_number: { type: text, max_length: 32 }
     indexes: [[status, due_date]]
     hooks:
       - "create unique index if not exists bills_source_key_uq on {schema}.bills (source_key) where source_key is not null and deleted_at is null"
@@ -591,11 +593,14 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rcpt$
         begin
           -- One bill per receipt movement: a repeated call finds the key and does nothing. A reversed receipt opens no bill.
-          insert into {schema}.bills (supplier, document, category, due_date, amount_minor, currency, source_key, issued_on)
-          select r.supplier, nullif(r.document, ''), 'Compras', r.due_date, r.amount_minor, coalesce(nullif(r.currency, ''), 'BRL'), 'rcv:' || r.movement_id, (r.received_at at time zone 'America/Sao_Paulo')::date
-          from jsonb_to_recordset(p_receipts) as r(movement_id uuid, supplier text, document text, currency text, amount_minor bigint, due_date date, received_at timestamptz)
+          insert into {schema}.bills (supplier, document, category, due_date, amount_minor, currency, source_key, issued_on, po_id, po_number)
+          select r.supplier, nullif(r.document, ''), 'Compras', r.due_date, r.amount_minor, coalesce(nullif(r.currency, ''), 'BRL'), 'rcv:' || r.movement_id, (r.received_at at time zone 'America/Sao_Paulo')::date, r.po_id, nullif(r.po_number, '')
+          from jsonb_to_recordset(p_receipts) as r(movement_id uuid, supplier text, document text, currency text, amount_minor bigint, due_date date, received_at timestamptz, po_id uuid, po_number text)
           where not exists (select 1 from jsonb_array_elements_text(p_reversed) x where x = r.movement_id::text) and not exists (select 1 from {schema}.bills b where b.source_key = 'rcv:' || r.movement_id)
           on conflict (source_key) where source_key is not null and deleted_at is null do nothing;
+          update {schema}.bills b set po_id = r.po_id, po_number = nullif(r.po_number, '')
+          from jsonb_to_recordset(p_receipts) as r(movement_id uuid, po_id uuid, po_number text)
+          where b.po_number is null and b.source_key = 'rcv:' || r.movement_id and b.deleted_at is null;
           -- Stock reversed after the bill was opened: an open bill is cancelled; a paid one is flagged so finance recovers the money.
           -- shortcut: Inventory cannot see Billing (import direction), so the reversal itself is never blocked; the flag shows on the next pull.
           update {schema}.bills b set status = 'void', notes = left(concat_ws(E'\n', b.notes, 'Cancelada: recebimento estornado.'), 2000)
@@ -1869,13 +1874,22 @@ queries:
     description: Contas a pagar de fornecedores e despesas, por vencimento.
     sql: |
       select id, supplier, document, category, due_date as due, issued_on, amount_minor, currency, status, paid_on, notes,
-             approval, decided_at, decision_reason, billing_bill_needs_approval(amount_minor) as needs_approval, receipt_reversed
+             approval, decided_at, decision_reason, billing_bill_needs_approval(amount_minor) as needs_approval, receipt_reversed,
+             po_id, po_number
       from bills where deleted_at is null
         and (status = 'open' or paid_on >= (now() at time zone 'America/Sao_Paulo')::date - 90)
       order by due_date, created_at
       limit coalesce(:limit, 500)
     args:
       limit: { type: int, optional: true, default: 500, min: 1, max: 1000 }
+    rate_limit: 60/min
+
+  - id: payables_open
+    description: Total a pagar em contas abertas e não rejeitadas (BRL); vazio para quem não vê contas a pagar.
+    sql: |
+      select case when has_group('finance') or has_group('viewer') or has_group('ops-admin') then coalesce(sum(amount_minor), 0)::bigint end as total_minor
+      from bills where deleted_at is null and status = 'open' and approval <> 'rejected' and coalesce(currency, 'BRL') = 'BRL'
+      order by 1
     rate_limit: 60/min
 
   - id: can_approve_bills
