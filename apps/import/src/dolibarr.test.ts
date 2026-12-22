@@ -370,6 +370,21 @@ describe('buildPlan', () => {
     expect(plan.rows[1].messages.some((m) => /200/.test(m.text))).toBe(true);
   });
 
+  it('rejects negative min_qty and invalid product cost', () => {
+    const prod = parseCsv(
+      'ref;label;seuil_stock_alerte;pmp\nA;Um;-1;10,00\nB;Dois;2;foo\nC;Tres;1;5,00',
+    );
+    const plan = buildPlan({ preset: 'dolibarr', tables: { products: prod }, refs: emptyRefBundle() });
+    expect(plan.stats.products.errors).toBe(2);
+    expect(
+      plan.rows.find((r) => r.externalRef.endsWith(':A'))?.messages.some((m) => /mínimo negativo/i.test(m.text)),
+    ).toBe(true);
+    expect(plan.rows.find((r) => r.externalRef.endsWith(':B'))?.messages.some((m) => /inválido/i.test(m.text))).toBe(
+      true,
+    );
+    expect(plan.rows.find((r) => r.externalRef.endsWith(':C'))?.classification).toBe('new');
+  });
+
   it('rejects external_ref longer than 200 characters', () => {
     const stable = `x${'0'.repeat(200)}`;
     const raw = parseCsv(`id;nome\n${stable};Empresa`);
@@ -530,6 +545,57 @@ describe('runImport', () => {
     expect(res.errors[0].line).toBe(2);
     expect(io.action).not.toHaveBeenCalled();
   });
+
+  it('imports products via inventory.import_items_v1 with chunking and itemMode', async () => {
+    const importActions: { import_id: string; rows: unknown[]; mode: string }[] = [];
+    const io: ImportIo = {
+      action: vi.fn(async (id, args) => {
+        if (id === 'inventory.import_items_v1') {
+          importActions.push({
+            import_id: String(args.import_id),
+            rows: args.rows as unknown[],
+            mode: String(args.mode),
+          });
+          return { row_count: 1 };
+        }
+        if (id === 'sales.upsert_product_v1') return { row_count: 1 };
+        return { row_count: 1 };
+      }),
+      query: vi.fn(async (id, args) => {
+        if (id === 'item_import_lookup') {
+          const importId = String(args?.import_id ?? '');
+          const batch = importActions.find((a) => a.import_id === importId);
+          const n = batch?.rows.length ?? 0;
+          return {
+            rows: [
+              {
+                imported: n,
+                updated: 0,
+                skipped: 0,
+                errors: [{ row: 3, message: 'SKU obrigatório' }],
+              },
+            ],
+          };
+        }
+        return { rows: [] };
+      }),
+    };
+    const lines = ['ref;label'];
+    for (let i = 1; i <= 501; i += 1) lines.push(`P${i};Item ${i}`);
+    const products = parseCsv(lines.join('\n'));
+    const plan = buildPlan({ preset: 'dolibarr', tables: { products }, refs: emptyRefBundle() });
+    const res = await runImport(plan, io, undefined, emptyRefBundle(), { itemMode: 'skip' });
+    expect(io.action).not.toHaveBeenCalledWith('inventory.ensure_item_v1', expect.anything());
+    const invCalls = importActions;
+    expect(invCalls).toHaveLength(2);
+    expect(invCalls[0].rows).toHaveLength(500);
+    expect(invCalls[1].rows).toHaveLength(1);
+    expect(invCalls[0].mode).toBe('skip');
+    expect(res.items.created).toBe(501);
+    expect(res.items.failed).toBe(2);
+    expect(res.errors.filter((e) => e.text.startsWith('Estoque: '))).toHaveLength(2);
+    expect(res.errors.some((e) => e.entity === 'products' && e.line === 3)).toBe(true);
+  });
 });
 
 describe('errorsToCsv', () => {
@@ -616,6 +682,9 @@ describe('Dolibarr export fixtures (EN)', () => {
     expect(productMap.sku).toBe('Ref.');
     expect(productMap.name).toBe('Label');
     expect(productMap.price).toBe('Unit price (excl.)');
+    expect(productMap.category).toBe('Category');
+    expect(productMap.min_qty).toBe('Stock alert limit');
+    expect(productMap.cost).toBe('PMP');
     const payMap = buildColumnMap('dolibarr', 'payments', t.payments.headers);
     expect(payMap.amount).toBe('Payment amount distributed on invoice');
     expect(payMap.paid_date).toBe('Date of payment');
@@ -639,6 +708,9 @@ describe('Dolibarr export fixtures (EN)', () => {
     expect(gama?.payload?.line1).toBe('Rua C literal');
     const prod = plan.rows.find((r) => r.entity === 'products' && r.classification === 'new');
     expect(prod?.payload?.list_price_minor).toBe('123456');
+    expect(prod?.payload?.category).toBe('Hardware');
+    expect(prod?.payload?.min_qty).toBe(5);
+    expect(prod?.payload?.std_cost_minor).toBe('9950');
     const split = plan.rows.filter((r) => r.entity === 'payments' && String(r.externalRef).includes(`502${S}:`));
     expect(split).toHaveLength(2);
     expect(plan.rows.some((r) => r.messages.some((m) => /duplicada/i.test(m.text)))).toBe(true);
@@ -819,6 +891,9 @@ describe('Dolibarr export fixtures (PT-BR)', () => {
     expect(productMap.sku).toBe('Ref.');
     expect(productMap.name).toBe('Label');
     expect(productMap.price).toBe('Preço Unit. (liq.)');
+    expect(productMap.category).toBe('Categoria');
+    expect(productMap.min_qty).toBe('Limite para alerta de estoque');
+    expect(productMap.cost).toBe('Preço de custo');
     const payMap = buildColumnMap('dolibarr', 'payments', t.payments.headers);
     expect(payMap.amount).toBe('Valor do pagamento distribuído na fatura');
     expect(payMap.paid_date).toBe('Date of payment');
@@ -828,6 +903,9 @@ describe('Dolibarr export fixtures (PT-BR)', () => {
     expect(plan.stats.products.new).toBe(1);
     const prod = plan.rows.find((r) => r.entity === 'products');
     expect(prod?.payload?.list_price_minor).toBe('123456');
+    expect(prod?.payload?.category).toBe('Ferragens');
+    expect(prod?.payload?.min_qty).toBe(3);
+    expect(prod?.payload?.std_cost_minor).toBe('9950');
     const inv = plan.rows.find((r) => r.entity === 'invoices' && r.externalRef.endsWith(`:302${S}`));
     expect(inv?.payload?.total_minor).toBe(55000);
     expect(inv?.payload?.issued_at).toMatch(/^2024-01-12/);
