@@ -11,7 +11,7 @@ import { InstallmentStatusChip, InvoiceStatusChip } from '../components/InvoiceS
 import { PaymentsTable, type PayRow } from '../components/PaymentsTable';
 import { EmptyState, Field, PageHeader, Panel, StatGrid, tabular } from '../components/ui';
 import { formatMinor } from '../utils/formatMoney';
-import { invoiceEmailSummary } from '../utils/invoiceEmail';
+import { invoiceEmailSendFailure, invoiceEmailSummary } from '../utils/invoiceEmail';
 import { formatDatePt } from '../utils/labels';
 import { buildPixPayload } from '../utils/pix';
 import { invoiceLinesToFormItems } from '../utils/invoiceDuplicateForm';
@@ -118,9 +118,12 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           const summary = invoiceEmailSummary({ number: inv.number, client_name: inv.client_name, currency: inv.currency, total_minor: Number(inv.total_minor), balance_minor: Number(doc.balance_minor ?? 0) }, lines.rows);
           await action('email_invoice', { invoice_id: inv.id, to_email: to, number: inv.number, summary });
         } catch (err) {
-          // The failed call rolled back, so record the failure with a second call.
-          await action('log_invoice_email_failure', { invoice_id: inv.id, to_email: to, detail: (err instanceof Error ? err.message : String(err)).slice(0, 400) }).catch(() => undefined);
-          throw err;
+          const mapped = invoiceEmailSendFailure(err);
+          if (mapped.logFailure) {
+            // The failed call rolled back, so record the failure with a second call.
+            await action('log_invoice_email_failure', { invoice_id: inv.id, to_email: to, detail: mapped.message.slice(0, 400) }).catch(() => undefined);
+          }
+          throw new Error(mapped.message);
         }
       },
       'E-mail na fila de envio',

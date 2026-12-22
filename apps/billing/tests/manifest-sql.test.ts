@@ -87,3 +87,11 @@ describe('billing action SQL vs billing_* function signatures', () => {
     expect(mismatches).toEqual([]);
   });
 });
+
+describe('recurring invoice schedule manifest', () => {
+  it('declares generate_due_invoice_templates and billing_recurring_invoices', () => {
+    expect(yaml).toContain('id: generate_due_invoice_templates');
+    expect(yaml).toContain('billing_generate_due_templates()');
+    expect(yaml).toMatch(/name: billing_recurring_invoices[\s\S]*action: generate_due_invoice_templates/);
+  });
+});

@@ -81,7 +81,13 @@ export function useAction(_id?: string) {
   return { run: async () => table([{ id: INVOICE_ID }]), loading: false, error: null };
 }
 
-export function toast() {}
+export function toast(message?: string) {
+  const el = document.createElement('div');
+  el.setAttribute('role', 'status');
+  el.textContent = message ?? '';
+  el.style.cssText = 'position:fixed;bottom:8px;left:8px;z-index:9999;background:#fff;color:#000;padding:4px 8px';
+  document.body.appendChild(el);
+}
 
 export const config = { app: 'billing', app_id: 'billing', name: 'Flutics', version: '0.1.0', toolchain: '2026.10' };
 
@@ -123,7 +129,10 @@ export async function query<T = unknown>(id: string, args?: Record<string, unkno
   const rows = (STATE === 'empty' && !KEEP_WHEN_EMPTY.has(id) ? [] : queryRows(id, args)) as T[];
   return table(rows);
 }
-export async function action(_id?: string, _args?: Record<string, unknown>) {
+export async function action(id?: string, _args?: Record<string, unknown>) {
+  if (id === 'email_invoice' && new URLSearchParams(location.search).get('mail') === 'unconfigured') {
+    throw Object.assign(new Error('email from address is not configured'), { status: 503, code: 'email_from_unconfigured' });
+  }
   return { columns: [], rows: [], row_count: 0, ms: 1 };
 }
 

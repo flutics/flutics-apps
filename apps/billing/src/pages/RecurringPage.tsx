@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Button, DatePicker, Form, Input, InputNumber, Popconfirm, Select, Space, Table } from 'antd';
+import { Button, DatePicker, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, toast, useQuery } from '@flutics/sdk';
@@ -103,6 +103,9 @@ export function RecurringPage() {
           </Button>
         }
       />
+      <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+        Modelos com data vencida geram faturas automaticamente todos os dias às 6h. Para gerar já, use &quot;Gerar fatura agora&quot;.
+      </Typography.Text>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         <Table<typeof rows[number]>
           size="middle"

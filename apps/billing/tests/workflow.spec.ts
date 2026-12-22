@@ -114,3 +114,18 @@ test('empty workspace CTA on invoices', async ({ page }) => {
   await expect(page.getByText('Nenhuma fatura')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Nova fatura' }).first()).toBeVisible();
 });
+
+for (const width of [1280, 390]) {
+  test(`recurring note and unconfigured mailer toast at ${width}`, async ({ page }) => {
+    const errors = await load(page, width, '#/recorrentes');
+    await expect(page.getByText('geram faturas automaticamente todos os dias')).toBeVisible();
+    await assertNoHorizontalOverflow(page);
+    await page.goto(`${base}?theme=light&mail=unconfigured#/faturas/${INVOICE_ID}`);
+    await page.reload();
+    await page.waitForTimeout(400);
+    await page.getByRole('button', { name: /Mais|Ações/ }).first().click();
+    await page.getByText('Enviar por e-mail').click();
+    await expect(page.getByRole('status').filter({ hasText: 'Configure um remetente de e-mail na célula' })).toBeVisible();
+    expect(errors.filter((e) => !/503|email from address/.test(e))).toEqual([]);
+  });
+}
