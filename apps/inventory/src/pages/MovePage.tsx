@@ -3,6 +3,7 @@ import { Button, Col, Form, Input, InputNumber, Row, Select, theme } from 'antd'
 import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, ControlOutlined, NumberOutlined, SwapOutlined } from '@ant-design/icons';
 import { Link, useAppRoute, useQuery } from '@flutics/sdk';
 import { FirstLocation } from '../components/FirstLocation';
+import { LotSelect } from '../components/LotSelect';
 import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular, toneColors } from '../components/ui';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
@@ -61,7 +62,7 @@ export function MovePage() {
   const pick = (id: string) => {
     const hit = options.find((r) => r.id === id) ?? null;
     setPicked(hit);
-    form.setFieldValue('item_id', id);
+    form.setFieldsValue({ item_id: id, lot_id: undefined });
   };
 
   const fallback = queryFallback(locations, 'Movimentar');
@@ -76,22 +77,24 @@ export function MovePage() {
   }
 
   const onFinish = async (v: Record<string, unknown>) => {
+    const payload: Record<string, unknown> = {
+      kind: v.kind,
+      item_id: v.item_id,
+      from_location_id: meta.from ? v.from_location_id : undefined,
+      to_location_id: meta.to ? v.to_location_id : undefined,
+      qty: v.qty,
+      reason: v.reason ? String(v.reason).trim() : undefined,
+      client_ref: crypto.randomUUID(),
+    };
+    if (v.lot_id) payload.lot_id = v.lot_id;
     const res = await run(
       'post_movement',
-      {
-        kind: v.kind,
-        item_id: v.item_id,
-        from_location_id: meta.from ? v.from_location_id : undefined,
-        to_location_id: meta.to ? v.to_location_id : undefined,
-        qty: v.qty,
-        reason: v.reason ? String(v.reason).trim() : undefined,
-        client_ref: crypto.randomUUID(),
-      },
+      payload,
       { success: 'Movimentação registrada', flushAlerts: true, refetch: [recent, items] },
     );
     if (res) {
       setLast(`${MOVEMENT_KIND[String(v.kind)]?.label ?? ''} de ${formatQty(Number(v.qty), item?.uom)} · ${item?.sku ?? ''}`);
-      form.setFieldsValue({ qty: undefined, reason: undefined });
+      form.setFieldsValue({ qty: undefined, reason: undefined, lot_id: undefined });
     }
   };
 
@@ -214,6 +217,10 @@ export function MovePage() {
                   </Col>
                 )}
               </Row>
+
+              <Form.Item name="lot_id" label="Lote (opcional)">
+                <LotSelect itemId={itemId} uom={item?.uom} />
+              </Form.Item>
 
               <Row gutter={12}>
                 <Col xs={24} sm={10}>

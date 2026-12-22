@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Select, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { FirstLocation } from '../components/FirstLocation';
+import { LotSelect } from '../components/LotSelect';
 import { PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { useRefetchOnChange, useRun } from '../hooks/useRun';
 import { formatQty } from '../utils/labels';
@@ -20,6 +21,7 @@ export function ReceivingPage() {
   const [target, setTarget] = useState<Line | null>(null);
   const [qty, setQty] = useState<number | null>(null);
   const [locationId, setLocationId] = useState<string | undefined>();
+  const [lotId, setLotId] = useState<string | undefined>();
   const qtyRef = useRef<ComponentRef<typeof InputNumber>>(null);
 
   const rows: Line[] = lines.rows.map((r) => ({ ...(r as Line), ordered: Number(r.ordered), received: Number(r.received) }));
@@ -36,12 +38,19 @@ export function ReceivingPage() {
   const openLine = (l: Line) => {
     setQty(remaining(l) || null);
     setLocationId(settings.rows[0]?.default_location_id ?? undefined);
+    setLotId(undefined);
     setTarget(l);
   };
 
   const confirm = async () => {
     if (!target || !qty || blocked || !locationId) return;
-    const res = await run('receive_draft_line', { line_id: target.id, item_id: target.item_id, qty, location_id: locationId }, { success: over ? 'Recebimento registrado com excedente' : 'Recebimento registrado', flushAlerts: true, refetch: [lines] });
+    const payload: Record<string, unknown> = { line_id: target.id, item_id: target.item_id, qty, location_id: locationId };
+    if (lotId) payload.lot_id = lotId;
+    const res = await run(
+      'receive_draft_line',
+      payload,
+      { success: over ? 'Recebimento registrado com excedente' : 'Recebimento registrado', flushAlerts: true, refetch: [lines] },
+    );
     if (!res) return;
     setTarget(null);
   };
@@ -100,6 +109,9 @@ export function ReceivingPage() {
             </Form.Item>
             <Form.Item label="Local de destino">
               <Select value={locationId} onChange={setLocationId} options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />
+            </Form.Item>
+            <Form.Item label="Lote (opcional)">
+              <LotSelect itemId={target.item_id} value={lotId} onChange={setLotId} uom={target.uom} />
             </Form.Item>
             {blocked ? (
               <Alert type="error" showIcon message={`Acima da tolerância de ${saved}%`} description={`Máximo aceito: ${formatQty(Math.max(0, max(target) - target.received), target.uom)}`} />

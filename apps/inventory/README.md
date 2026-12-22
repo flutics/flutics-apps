@@ -51,6 +51,8 @@ On an empty install the Move, Receiving, Count and Assembly screens ask for a fi
 Fresh installs start empty (`demo_mode` default false); the settings row `main` is created on install. Load demo stock with `seed_sample_data` (ops-admin).
 
 - `save_item` / `save_items`: upsert by SKU; `kind` is optional on create (defaults to `finished_good`); `std_cost_minor` is integer cents.
+- `save_lot`: upsert by `(item_id, lot_code)` (`warehouse` or `ops-admin`); send at least one of `expires_on`, `received_on`, `notes` (null clears); the code cannot have surrounding spaces. Enforced by `lots` RLS (insert/update: `warehouse`, `ops-admin`). Query `lots_list` lists active lots with balance and expiry flags.
+- `post_movement` and `receive_draft_line` accept optional `lot_id`; a missing or mismatched lot is refused.
 - `import_items` / `import_items_v1` (v1 exportável para `app:import`): lote JSON (`import_id` novo por lote, `rows` 1–500, `mode` = `skip` | `update`); idempotente pelo `import_id`. Resultado via query `item_import_result` ou view exportada `item_imports_v1` (`imported`, `updated`, `skipped`, `errors: [{ row, message }]`). SKU duplicado no arquivo ou já cadastrado: em `skip` conta como ignorado; em `update` atualiza campos não vazios do cadastro.
 
 ### Importar itens (CSV)
