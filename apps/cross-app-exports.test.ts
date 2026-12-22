@@ -51,11 +51,26 @@ const bundles = readdirSync(new URL('bundles/', ROOT)).filter((dir) =>
   existsSync(new URL(`bundles/${dir}/flutics-bundle.yaml`, ROOT)),
 );
 
-describe('inventory receipts_v1 export', () => {
+describe('inventory receipts exports', () => {
   const inventoryYaml = read('apps/inventory/flutics.yaml');
-  const block = inventoryYaml.slice(inventoryYaml.indexOf('\n  - name: receipts_v1\n'));
 
-  it('exposes purchase order reference for Billing', () => {
+  function exportBlock(name: string): string {
+    const start = inventoryYaml.indexOf(`\n  - name: ${name}\n`);
+    const next = inventoryYaml.indexOf('\n  - name: ', start + 1);
+    return next === -1 ? inventoryYaml.slice(start) : inventoryYaml.slice(start, next);
+  }
+
+  it('receipts_v1 keeps the published contract without purchase order columns', () => {
+    const block = exportBlock('receipts_v1');
+    const sql = block.split('    columns:')[0]!;
+    expect(sql).not.toMatch(/\bpo_id\b/);
+    expect(sql).not.toMatch(/\bpo_number\b/);
+    expect(block).not.toMatch(/^\s+po_id: uuid$/m);
+    expect(block).not.toMatch(/^\s+po_number: text$/m);
+  });
+
+  it('receipts_v2 exposes purchase order reference for Billing', () => {
+    const block = exportBlock('receipts_v2');
     const sql = block.split('    columns:')[0]!;
     expect(sql).toMatch(/\bpo_id\b/);
     expect(sql).toMatch(/\bpo_number\b/);
