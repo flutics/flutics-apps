@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.21
+version: 0.11.22
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -1411,15 +1411,16 @@ tables:
     hooks:
       - "create unique index if not exists order_payments_order_uq on {schema}.order_payments (sales_order_id) where deleted_at is null"
       - |
-        -- Closes a delivered (or shipped) order whose paid total covers its total, so the API and the screens end the same way. A reversal after closing does not reopen it (closed is terminal).
+        -- Closes a delivered order whose paid total covers its total, so the API and the screens end the same way. A shipped order waits for its delivery (closing earlier would drop the delivery and its stock issue). A reversal after closing does not reopen it (closed is terminal).
         create or replace function {schema}.sales_close_if_settled(p_order uuid) returns void
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
-          if exists (select 1 from {schema}.sales_orders o join {schema}.order_payments p on p.sales_order_id = o.id and p.deleted_at is null
-                     where o.id = p_order and o.deleted_at is null and o.status in ('shipped', 'delivered') and o.total_minor > 0 and p.paid_minor >= o.total_minor) then
-            update {schema}.sales_orders set status = 'closed' where id = p_order;
-            insert into {schema}.order_events (order_id, kind) values (p_order, 'closed');
-          end if;
+          -- Lock first: the next statement then sees the latest committed status and payment, so a concurrent delivery and payment cannot both skip.
+          perform 1 from {schema}.sales_orders where id = p_order and deleted_at is null for update;
+          update {schema}.sales_orders o set status = 'closed'
+          where o.id = p_order and o.deleted_at is null and o.status = 'delivered' and o.total_minor > 0
+            and exists (select 1 from {schema}.order_payments p where p.sales_order_id = o.id and p.deleted_at is null and p.paid_minor >= o.total_minor);
+          if found then insert into {schema}.order_events (order_id, kind) values (p_order, 'closed'); end if;
         end; $$;
       - |
         -- Billing reports the per-order payment total through set_order_payment_v1 (it imports Sales, not the other way round).

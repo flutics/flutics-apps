@@ -78,6 +78,20 @@ deliver
 wait_for closed status
 expect "delivery of a paid order closes it" "$(status)" "closed"
 
+echo "== paid after dispatch, before delivery: the order waits for delivery, then closes"
+new_order 1
+act shipping create_shipment "{\"title\":\"Remessa $N\",\"sales_order_ref\":\"$N\",\"client_ref\":\"$(uuid)\"}" >/dev/null
+SHID=$(qry shipping shipments_list | jq -r "select(.sales_order_ref==\"$N\")|.id")
+act shipping dispatch_shipment "{\"id\":\"$SHID\"}" >/dev/null
+wait_for shipped status
+pay_all
+wait_for 5000 paid
+expect "a shipped order is not closed by payment" "$(status)" "shipped"
+act shipping move_shipment "{\"id\":\"$SHID\",\"stage\":\"entregue\"}" >/dev/null
+wait_for closed status
+wait_for 6/0 stock
+expect "its delivery then closes it and issues the stock" "$(status)/$(stock)" "closed/6/0"
+
 echo "== a reversed payment keeps a delivered order open"
 new_order 1
 pay_all
