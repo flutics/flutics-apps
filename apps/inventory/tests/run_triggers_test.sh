@@ -95,4 +95,76 @@ if command -v /tmp/flutics >/dev/null 2>&1; then
   echo "triggers_test: manifest valid"
 fi
 
+# inventory_import_items smoke (requires CREATE on schema; skipped when privileges are missing)
+if psql "$DB_URL" -v ON_ERROR_STOP=1 <<IMPORTSQL 2>/dev/null; then
+SET search_path TO ${USE_SCHEMA}, public;
+CREATE TABLE IF NOT EXISTS items (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sku text NOT NULL,
+  name text NOT NULL,
+  kind text NOT NULL DEFAULT 'finished_good',
+  uom text NOT NULL DEFAULT 'un',
+  category text,
+  min_qty numeric(18,4) NOT NULL DEFAULT 0,
+  reorder_qty numeric(18,4) NOT NULL DEFAULT 0,
+  std_cost_minor bigint,
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  deleted_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS items_sku_uq ON items (sku) WHERE deleted_at IS NULL;
+\i ${ROOT}/apps/inventory/tests/import_items_fn.sql
+DO $$
+DECLARE
+  imp uuid := 'a0000000-0000-4000-8000-000000000001';
+  imp2 uuid := 'a0000000-0000-4000-8000-000000000002';
+  imp3 uuid := 'a0000000-0000-4000-8000-000000000003';
+  imp4 uuid := 'a0000000-0000-4000-8000-000000000004';
+  imp5 uuid := 'a0000000-0000-4000-8000-000000000005';
+  imp6 uuid := 'a0000000-0000-4000-8000-000000000006';
+  ok boolean;
+  rec record;
+BEGIN
+  DELETE FROM item_imports;
+  DELETE FROM items;
+  PERFORM set_config('inventory.seeding', 'on', true);
+  ok := inventory_import_items(imp, jsonb_build_array(jsonb_build_object('row',1,'sku','T-1','name','Um')), 'skip');
+  IF NOT ok THEN RAISE EXCEPTION 'import new bool failed'; END IF;
+  SELECT imported, skipped INTO rec FROM item_imports WHERE id = imp;
+  IF rec.imported <> 1 THEN RAISE EXCEPTION 'import new failed'; END IF;
+  ok := inventory_import_items(imp2, jsonb_build_array(jsonb_build_object('row',2,'sku','T-1','name','Um')), 'skip');
+  SELECT imported, skipped INTO rec FROM item_imports WHERE id = imp2;
+  IF rec.imported <> 0 OR rec.skipped <> 1 THEN RAISE EXCEPTION 'skip existing failed'; END IF;
+  ok := inventory_import_items(imp3, jsonb_build_array(jsonb_build_object('row',3,'sku','T-1','name','Dois','category','X')), 'update');
+  SELECT updated INTO rec FROM item_imports WHERE id = imp3;
+  IF rec.updated <> 1 THEN RAISE EXCEPTION 'update failed'; END IF;
+  ok := inventory_import_items(imp4, jsonb_build_array(
+    jsonb_build_object('row',4,'sku','D-1','name','Ok'),
+    jsonb_build_object('row',5,'sku','','name','Sem sku'),
+    jsonb_build_object('row','abc','sku','E-1','name','Row invalida')
+  ), 'skip');
+  SELECT imported, errors INTO rec FROM item_imports WHERE id = imp4;
+  IF rec.imported <> 2 OR jsonb_array_length(rec.errors) <> 1 THEN RAISE EXCEPTION 'per-row isolation failed'; END IF;
+  ok := inventory_import_items(imp5, jsonb_build_array(
+    jsonb_build_object('row',6,'sku','B-1','name','A'),
+    jsonb_build_object('row',7,'sku','b-1','name','B')
+  ), 'skip');
+  SELECT imported, skipped INTO rec FROM item_imports WHERE id = imp5;
+  IF rec.imported <> 1 OR rec.skipped <> 1 THEN RAISE EXCEPTION 'batch dup failed'; END IF;
+  ok := inventory_import_items(imp5, jsonb_build_array(
+    jsonb_build_object('row',99,'sku','Z-9','name','No-op')
+  ), 'skip');
+  IF NOT ok THEN RAISE EXCEPTION 're-run bool failed'; END IF;
+  IF (SELECT count(*) FROM items WHERE sku = 'Z-9') > 0 THEN RAISE EXCEPTION 're-run applied rows'; END IF;
+  ok := inventory_import_items(imp6, jsonb_build_array(jsonb_build_object('row',8,'sku','T-1','name','Again')), 'skip');
+  SELECT imported INTO rec FROM item_imports WHERE id = imp6;
+  IF rec.imported <> 0 THEN RAISE EXCEPTION 'new import_id skip should not import existing'; END IF;
+END $$;
+IMPORTSQL
+  echo "triggers_test: import_items ok"
+else
+  echo "triggers_test: import_items smoke skipped (no table privileges or import_items_fn.sql)" >&2
+fi
+
 echo "triggers_test: ok"

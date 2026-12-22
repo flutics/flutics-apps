@@ -6,6 +6,7 @@ import {
   DatabaseOutlined,
   DeleteOutlined,
   DownloadOutlined,
+  UploadOutlined,
   EllipsisOutlined,
   FileTextOutlined,
   ArrowDownOutlined,
@@ -17,6 +18,7 @@ import {
 import { Link, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { EmptyState, Meter, PageHeader, Panel, Pill, RowCard, Sku, StatGrid, StatTile, queryFallback, tabular, toneColors } from '../components/ui';
 import { ItemFormModal } from '../components/ItemFormModal';
+import { ItemImportModal } from '../components/ItemImportModal';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { exportCsv } from '../utils/exportCsv';
@@ -57,6 +59,7 @@ export function StockPage() {
   const q = useDebounced(term.trim());
   const [locationId, setLocationId] = useState<string | undefined>();
   const [creating, setCreating] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [modal, modalCtx] = Modal.useModal();
   const kpis = useQuery<KpiRow>('stock_kpis');
   const locations = useQuery<LocRow>('locations_list');
@@ -124,9 +127,14 @@ export function StockPage() {
         extra={
           <>
             {!mobile && (
-              <Button icon={<DownloadOutlined />} onClick={onExportCsv} disabled={!list.rows.length}>
-                Exportar CSV
-              </Button>
+              <>
+                <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>
+                  Importar CSV
+                </Button>
+                <Button icon={<DownloadOutlined />} onClick={onExportCsv} disabled={!list.rows.length}>
+                  Exportar CSV
+                </Button>
+              </>
             )}
             <Button icon={<FileTextOutlined />} loading={busy === 'generate_purchase_drafts'} onClick={async () => {
               const res = await run('generate_purchase_drafts', { scope: 'low_stock', client_ref: crypto.randomUUID() }, { success: 'Minutas de reposição geradas', refetch: [list, kpis] });
@@ -141,7 +149,12 @@ export function StockPage() {
               trigger={['click']}
               menu={{
                 items: [
-                  ...(mobile ? [{ key: 'csv', icon: <DownloadOutlined />, label: 'Exportar CSV', disabled: !list.rows.length, onClick: onExportCsv }] : []),
+                  ...(mobile
+                    ? [
+                        { key: 'import', icon: <UploadOutlined />, label: 'Importar CSV', onClick: () => setImportOpen(true) },
+                        { key: 'csv', icon: <DownloadOutlined />, label: 'Exportar CSV', disabled: !list.rows.length, onClick: onExportCsv },
+                      ]
+                    : []),
                   ...(canSeed ? [
                     { key: 'seed', icon: <DatabaseOutlined />, label: 'Carregar dados de exemplo', onClick: seed },
                     { key: 'clear', icon: <DeleteOutlined />, label: 'Remover dados de exemplo', danger: true, onClick: clear },
@@ -209,6 +222,7 @@ export function StockPage() {
               title="Seu estoque está vazio"
               description="Cadastre itens para ver saldos, alertas e minutas de compra."
               action={{ label: 'Novo item', onClick: () => setCreating(true) }}
+              secondary={{ label: 'Importar CSV', onClick: () => setImportOpen(true) }}
             />
           )
         ) : mobile ? (
@@ -289,6 +303,14 @@ export function StockPage() {
       </Panel>
 
       <ItemFormModal open={creating} onClose={() => setCreating(false)} refetch={[list, kpis]} />
+      <ItemImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onDone={() => {
+          void list.refetch();
+          void kpis.refetch();
+        }}
+      />
     </>
   );
 }

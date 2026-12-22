@@ -57,6 +57,7 @@ export async function action() {
 }
 
 export async function query<T = unknown>(id: string) {
+  if (id === 'item_import_result') return table([{ imported: 2, updated: 1, skipped: 1, errors: [{ row: 4, message: 'SKU obrigatório' }] }] as T[]);
   return table((QUERY_MAP[id] as T[]) ?? []);
 }
 
