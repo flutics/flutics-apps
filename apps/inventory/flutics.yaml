@@ -1812,7 +1812,7 @@ tables:
           if p_mode not in ('skip', 'update') then return false; end if;
           for r in select * from jsonb_array_elements(p_rows) loop
             i := i + 1;
-            v_row := coalesce(nullif(r->>'row', '')::int, i);
+            v_row := case when r->>'row' ~ '^[0-9]{1,9}$' then (r->>'row')::int else i end;
             begin
               v_sku := trim(coalesce(r->>'sku', ''));
               if v_sku = '' then raise exception 'SKU obrigatório'; end if;
@@ -1827,6 +1827,7 @@ tables:
               if v_uom = '' then v_uom := 'un'; end if;
               if length(v_uom) > 16 then raise exception 'Unidade deve ter no máximo 16 caracteres'; end if;
               v_category := nullif(trim(coalesce(r->>'category', '')), '');
+              if length(v_category) > 80 then raise exception 'Categoria deve ter no máximo 80 caracteres'; end if;
               if r ? 'min_qty' and coalesce(r->>'min_qty', '') <> '' then
                 v_min := (r->>'min_qty')::numeric;
                 if v_min < 0 then raise exception 'Estoque mínimo não pode ser negativo'; end if;
@@ -1855,7 +1856,7 @@ tables:
                     name = v_name,
                     kind = case when r ? 'kind' and nullif(trim(r->>'kind'), '') is not null then v_kind else kind end,
                     uom = case when r ? 'uom' and nullif(trim(r->>'uom'), '') is not null then v_uom else uom end,
-                    category = case when r ? 'category' then v_category else category end,
+                    category = coalesce(v_category, category),
                     min_qty = case when v_min is not null then v_min else min_qty end,
                     reorder_qty = case when v_reorder is not null then v_reorder else reorder_qty end,
                     std_cost_minor = case when v_cost is not null then v_cost else std_cost_minor end,
@@ -2895,7 +2896,7 @@ actions:
       - id: imported
         sql: "select inventory_import_items(:import_id, :rows::jsonb, :mode)"
         error: { code: IMPORT_FAILED, message: Envie de 1 a 500 linhas. }
-    rate_limit: 10/min
+    rate_limit: 30/min
 
   - id: delete_item
     description: Exclui um item sem movimentos de estoque.

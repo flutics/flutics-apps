@@ -41,7 +41,7 @@ BEGIN
   IF p_mode NOT IN ('skip', 'update') THEN RETURN false; END IF;
   FOR r IN SELECT * FROM jsonb_array_elements(p_rows) LOOP
     i := i + 1;
-    v_row := coalesce(nullif(r->>'row', '')::int, i);
+    v_row := case when r->>'row' ~ '^[0-9]{1,9}$' then (r->>'row')::int else i end;
     BEGIN
       v_sku := trim(coalesce(r->>'sku', ''));
       IF v_sku = '' THEN RAISE EXCEPTION 'SKU obrigatório'; END IF;
@@ -56,6 +56,7 @@ BEGIN
       IF v_uom = '' THEN v_uom := 'un'; END IF;
       IF length(v_uom) > 16 THEN RAISE EXCEPTION 'Unidade deve ter no máximo 16 caracteres'; END IF;
       v_category := nullif(trim(coalesce(r->>'category', '')), '');
+    IF length(v_category) > 80 THEN RAISE EXCEPTION 'Categoria deve ter no máximo 80 caracteres'; END IF;
       IF r ? 'min_qty' AND coalesce(r->>'min_qty', '') <> '' THEN
         v_min := (r->>'min_qty')::numeric;
         IF v_min < 0 THEN RAISE EXCEPTION 'Estoque mínimo não pode ser negativo'; END IF;
@@ -84,7 +85,7 @@ BEGIN
             name = v_name,
             kind = CASE WHEN r ? 'kind' AND nullif(trim(r->>'kind'), '') IS NOT NULL THEN v_kind ELSE kind END,
             uom = CASE WHEN r ? 'uom' AND nullif(trim(r->>'uom'), '') IS NOT NULL THEN v_uom ELSE uom END,
-            category = CASE WHEN r ? 'category' THEN v_category ELSE category END,
+            category = coalesce(v_category, category),
             min_qty = CASE WHEN v_min IS NOT NULL THEN v_min ELSE min_qty END,
             reorder_qty = CASE WHEN v_reorder IS NOT NULL THEN v_reorder ELSE reorder_qty END,
             std_cost_minor = CASE WHEN v_cost IS NOT NULL THEN v_cost ELSE std_cost_minor END,

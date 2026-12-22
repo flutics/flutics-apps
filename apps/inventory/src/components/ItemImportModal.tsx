@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button, Modal, Segmented, Select, Space, Steps, Table, Typography, Upload, theme } from 'antd';
 import { DownloadOutlined, InboxOutlined } from '@ant-design/icons';
 import { action, query, toast } from '@flutics/sdk';
@@ -34,6 +34,7 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
   const [mapping, setMapping] = useState<Record<string, ItemImportField | null>>({});
   const [mode, setMode] = useState<ImportMode>('skip');
   const [running, setRunning] = useState(false);
+  const idsRef = useRef<{ sig: string; ids: string[] }>({ sig: '', ids: [] });
   const [result, setResult] = useState<ItemImportActionResult | null>(null);
 
   const headers = useMemo(() => Object.keys(csvRows[0] ?? {}), [csvRows]);
@@ -69,6 +70,7 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
   };
 
   const close = () => {
+    if (running) return;
     const done = step === 2 && result;
     reset();
     onClose();
@@ -79,9 +81,13 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
     if (!built.rows.length) return;
     setRunning(true);
     try {
+      const batches = chunk(built.rows, 500);
+      // Same ids on retry so batches that already committed are not applied twice.
+      const sig = JSON.stringify([mode, built.rows]);
+      if (idsRef.current.sig !== sig) idsRef.current = { sig, ids: batches.map(() => crypto.randomUUID()) };
       const parts: ItemImportActionResult[] = [];
-      for (const batch of chunk(built.rows, 500)) {
-        const importId = crypto.randomUUID();
+      for (const [bi, batch] of batches.entries()) {
+        const importId = idsRef.current.ids[bi];
         await action('import_items', { import_id: importId, rows: batch, mode });
         const res = await query('item_import_result', { import_id: importId });
         const row = res.rows[0];
@@ -93,8 +99,8 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
       setResult(mergeImportResults(parts));
       setStep(2);
     } catch (err) {
-      // ponytail: friendlyError via toast would need import; parent uses labels — inline message
-      Modal.error({ title: 'Importação não concluída', content: friendlyError(err) });
+      onDone(); // some batches may already be saved; refresh the list
+      Modal.error({ title: 'Importação não concluída', content: `${friendlyError(err)} Tentar de novo é seguro: lotes já gravados não são repetidos.` });
     } finally {
       setRunning(false);
     }
@@ -110,6 +116,9 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
       style={mobile ? { top: 8, maxWidth: '100vw', paddingBottom: 0 } : undefined}
       styles={{ body: { maxHeight: mobile ? 'calc(100vh - 120px)' : 'min(75vh, 720px)', overflowY: 'auto' } }}
       onCancel={close}
+      closable={!running}
+      maskClosable={!running}
+      keyboard={!running}
       footer={null}
       destroyOnClose
     >

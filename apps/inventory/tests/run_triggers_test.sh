@@ -141,10 +141,11 @@ BEGIN
   IF rec.updated <> 1 THEN RAISE EXCEPTION 'update failed'; END IF;
   ok := inventory_import_items(imp4, jsonb_build_array(
     jsonb_build_object('row',4,'sku','D-1','name','Ok'),
-    jsonb_build_object('row',5,'sku','','name','Sem sku')
+    jsonb_build_object('row',5,'sku','','name','Sem sku'),
+    jsonb_build_object('row','abc','sku','E-1','name','Row invalida')
   ), 'skip');
   SELECT imported, errors INTO rec FROM item_imports WHERE id = imp4;
-  IF rec.imported <> 1 OR jsonb_array_length(rec.errors) <> 1 THEN RAISE EXCEPTION 'per-row isolation failed'; END IF;
+  IF rec.imported <> 2 OR jsonb_array_length(rec.errors) <> 1 THEN RAISE EXCEPTION 'per-row isolation failed'; END IF;
   ok := inventory_import_items(imp5, jsonb_build_array(
     jsonb_build_object('row',6,'sku','B-1','name','A'),
     jsonb_build_object('row',7,'sku','b-1','name','B')
