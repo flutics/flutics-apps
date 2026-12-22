@@ -11,6 +11,7 @@ export interface OrderRow {
   product: string | null; station: string | null; qty: number; produced_qty: number; scrap_qty: number; overdue: boolean;
   number: string | null; customer: string | null; planned_start: string | null; planned_end: string | null; actual_start: string | null; actual_end: string | null;
   bom_id: string | null; bom: BomSnapshot | null;
+  sales_order_line_id: string | null; stock_synced_at: string | null;
 }
 
 export const orderApi: BoardApi<OrderRow> = {

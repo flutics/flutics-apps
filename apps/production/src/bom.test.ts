@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQty, parseComponentQty, requiredMaterials, type BomSnapshot } from './bom';
+import { formatQty, parseComponentQty, requiredMaterials, stockLines, type BomSnapshot } from './bom';
 
 const bom: BomSnapshot = {
   product: 'Luminária',
@@ -61,5 +61,31 @@ describe('requiredMaterials', () => {
     expect(formatQty(80)).toBe('80');
     expect(formatQty(7.5)).toBe('7,5');
     expect(formatQty(1234.5)).toBe('1.234,5');
+  });
+});
+
+describe('stockLines', () => {
+  it('builds consume and output lines from produced qty, skipping components without SKU', () => {
+    const { lines, skipped } = stockLines({
+      produced_qty: 20,
+      bom: { product: 'Luminária', sku: 'LUM-1', output_qty: 10, components: bom.components },
+    });
+    expect(skipped).toBe(1);
+    expect(lines).toEqual([
+      { sku: 'CB-1', qty: 4, kind: 'consume' },
+      { sku: 'LUM-1', qty: 20, kind: 'output' },
+    ]);
+  });
+
+  it('merges components that repeat a SKU', () => {
+    const { lines } = stockLines({
+      produced_qty: 2,
+      bom: { product: 'P', output_qty: 1, components: [{ name: 'A', sku: 'X-1', qty: 1 }, { name: 'B', sku: 'x-1', qty: 2 }] },
+    });
+    expect(lines).toEqual([{ sku: 'X-1', qty: 6, kind: 'consume' }]);
+  });
+
+  it('returns no lines when there is no production', () => {
+    expect(stockLines({ produced_qty: 0, bom })).toEqual({ lines: [], skipped: 0 });
   });
 });
