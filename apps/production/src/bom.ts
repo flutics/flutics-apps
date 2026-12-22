@@ -71,9 +71,14 @@ export function stockLines(row: { bom: BomSnapshot | null; produced_qty: number 
   const materials = requiredMaterials(bom, produced);
   const lines: StockLine[] = [];
   let skipped = 0;
+  // A BOM may repeat a SKU; Inventory needs one line per item.
+  const bySku = new Map<string, StockLine>();
   for (const m of materials) {
     if (m.sku === '—') { skipped++; continue; }
-    lines.push({ sku: m.sku, qty: m.qty, kind: 'consume' });
+    const key = m.sku.toLowerCase();
+    const line = bySku.get(key);
+    if (line) line.qty = Math.round((line.qty + m.qty) * 1000) / 1000;
+    else { const l: StockLine = { sku: m.sku, qty: m.qty, kind: 'consume' }; bySku.set(key, l); lines.push(l); }
   }
   const outSku = bom.sku?.trim();
   if (outSku) lines.push({ sku: outSku, qty: produced, kind: 'output' });

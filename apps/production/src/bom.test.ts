@@ -77,6 +77,14 @@ describe('stockLines', () => {
     ]);
   });
 
+  it('merges components that repeat a SKU', () => {
+    const { lines } = stockLines({
+      produced_qty: 2,
+      bom: { product: 'P', output_qty: 1, components: [{ name: 'A', sku: 'X-1', qty: 1 }, { name: 'B', sku: 'x-1', qty: 2 }] },
+    });
+    expect(lines).toEqual([{ sku: 'X-1', qty: 6, kind: 'consume' }]);
+  });
+
   it('returns no lines when there is no production', () => {
     expect(stockLines({ produced_qty: 0, bom })).toEqual({ lines: [], skipped: 0 });
   });
