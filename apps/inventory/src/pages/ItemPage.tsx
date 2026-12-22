@@ -1,4 +1,6 @@
-import { Button, Popconfirm, Table, Tabs, Tooltip, theme } from 'antd';
+import { useState } from 'react';
+import { Button, DatePicker, Form, Input, Modal, Popconfirm, Table, Tabs, Tooltip, theme } from 'antd';
+import dayjs from 'dayjs';
 import { RollbackOutlined, StarFilled, StarOutlined, SwapOutlined } from '@ant-design/icons';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
 import { EmptyState, Meter, PageHeader, Panel, Pill, Sku, StatGrid, StatTile, queryFallback, tabular } from '../components/ui';
@@ -18,7 +20,10 @@ export function ItemPage({ itemId }: { itemId: string }) {
   const movements = useQuery<Row>('item_movements', { item_id: itemId });
   const reservations = useQuery<Row>('item_reservations', { item_id: itemId });
   const suppliers = useQuery<Row>('item_suppliers', { item_id: itemId });
+  const lots = useQuery<Row>('lots_list', { item_id: itemId, limit: 200 });
   const { run, busy } = useRun();
+  const [lotModal, setLotModal] = useState(false);
+  const [lotForm] = Form.useForm();
   const row = detail.rows[0];
 
   const fallback = queryFallback(detail, 'Item');
@@ -41,6 +46,31 @@ export function ItemPage({ itemId }: { itemId: string }) {
   const reversed = new Set(movements.rows.map((m) => m.reverses_id).filter(Boolean));
   const activeRes = reservations.rows.filter((r) => r.status === 'active').length;
   const qtyCell = (v: unknown) => <span style={tabular}>{formatQty(Number(v))}</span>;
+
+  const saveLot = async () => {
+    const v = await lotForm.validateFields();
+    const expires = v.expires_on ? (v.expires_on as dayjs.Dayjs).format('YYYY-MM-DD') : undefined;
+    const res = await run(
+      'save_lot',
+      {
+        item_id: itemId,
+        lot_code: String(v.lot_code).trim(),
+        expires_on: expires ?? null,
+        notes: v.notes ? String(v.notes).trim() : null,
+      },
+      { success: 'Lote salvo', refetch: [lots, balances] },
+    );
+    if (res) {
+      lotForm.resetFields();
+      setLotModal(false);
+    }
+  };
+
+  const lotExpiryPill = (r: Row) => {
+    if (r.expired) return <Pill tone="danger">vencido</Pill>;
+    if (r.expiring_soon) return <Pill tone="warning">vence em breve</Pill>;
+    return null;
+  };
 
   return (
     <>
@@ -80,6 +110,69 @@ export function ItemPage({ itemId }: { itemId: string }) {
           />
         )}
       </StatGrid>
+
+      <Panel
+        title="Lotes"
+        extra={
+          <Button size="small" type="primary" onClick={() => setLotModal(true)} loading={busy === 'save_lot'}>
+            Novo lote
+          </Button>
+        }
+      >
+        {lots.error ? (
+          <EmptyState title="Não foi possível carregar os lotes" description="Tente novamente em instantes." />
+        ) : lots.loading && !lots.rows.length ? (
+          <div style={{ color: token.colorTextSecondary, fontSize: 13 }}>Carregando…</div>
+        ) : lots.rows.length === 0 ? (
+          <EmptyState title="Nenhum lote" description="Cadastre um lote para rastrear validade e saldo por código." action={{ label: 'Novo lote', onClick: () => setLotModal(true) }} />
+        ) : (
+          <Table<Row>
+            rowKey="id"
+            size="small"
+            pagination={false}
+            dataSource={lots.rows}
+            scroll={mobile ? undefined : { x: 520 }}
+            columns={[
+              { title: 'Código', dataIndex: 'lot_code', render: (v) => <span style={{ fontWeight: 600 }}>{String(v)}</span> },
+              {
+                title: 'Validade',
+                dataIndex: 'expires_on',
+                render: (v, r) => (
+                  <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
+                    {v ? String(v).slice(0, 10).split('-').reverse().join('/') : '—'}
+                    {lotExpiryPill(r)}
+                  </span>
+                ),
+              },
+              { title: 'Saldo', dataIndex: 'balance', align: 'right', render: (v) => <b style={tabular}>{formatQty(Number(v), uom)}</b> },
+              { title: 'Observações', dataIndex: 'notes', responsive: ['md'], ellipsis: true, render: (v) => (v ? String(v) : '—') },
+            ]}
+          />
+        )}
+      </Panel>
+
+      <Modal
+        open={lotModal}
+        title="Novo lote"
+        okText="Salvar"
+        cancelText="Cancelar"
+        onOk={saveLot}
+        onCancel={() => setLotModal(false)}
+        confirmLoading={busy === 'save_lot'}
+        destroyOnHidden
+      >
+        <Form form={lotForm} layout="vertical" style={{ marginTop: 16 }}>
+          <Form.Item name="lot_code" label="Código" rules={[{ required: true, whitespace: true, message: 'Informe o código' }]}>
+            <Input maxLength={80} placeholder="Ex.: L2025-042" />
+          </Form.Item>
+          <Form.Item name="expires_on" label="Validade (opcional)">
+            <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
+          </Form.Item>
+          <Form.Item name="notes" label="Observações (opcional)">
+            <Input.TextArea maxLength={400} rows={2} />
+          </Form.Item>
+        </Form>
+      </Modal>
 
       <Panel padded={false}>
         <Tabs

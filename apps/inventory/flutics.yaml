@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.34
+version: 0.5.35
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -814,10 +814,25 @@ tables:
       item_id: { type: ref, table: items, on_delete: cascade, required: true }
       lot_code: { type: text, required: true, max_length: 80 }
       received_on: { type: date }
+      expires_on: { type: date }
       supplier_id: { type: ref, table: suppliers }
       notes: { type: text, max_length: 400 }
     hooks:
       - "create unique index if not exists lots_item_code_uq on {schema}.lots (item_id, lot_code) where deleted_at is null"
+      - |
+        create or replace function {schema}.trg_lots_biu() returns trigger language plpgsql as $$
+        begin
+          if new.lot_code is not null then
+            new.lot_code := nullif(btrim(new.lot_code), '');
+          end if;
+          if coalesce(new.lot_code, '') = '' then
+            raise exception 'lot_code required';
+          end if;
+          return new;
+        end;
+        $$;
+        drop trigger if exists trg_trg_lots_biu on {schema}.lots;
+        create trigger trg_trg_lots_biu before insert or update of lot_code on {schema}.lots for each row execute function {schema}.trg_lots_biu();
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin')"
@@ -1069,7 +1084,13 @@ tables:
         v_number text;
         begin
         if new.lot_id is not null then
-        select coalesce(lot_code, '') into v_lot_key from {schema}.lots where id = new.lot_id;
+        select lot_code into v_lot_key from {schema}.lots where id = new.lot_id and item_id = new.item_id and deleted_at is null;
+        if v_lot_key is null then
+        if exists (select 1 from {schema}.lots where id = new.lot_id and deleted_at is null) then
+        raise exception 'lot does not belong to item';
+        end if;
+        raise exception 'unknown lot';
+        end if;
         end if;
         
         if new.kind in ('receipt', 'assembly_output') then
@@ -2017,6 +2038,29 @@ queries:
       item_id: { type: uuid, required: true, description: Id do item. }
     rate_limit: 120/min
 
+  - id: lots_list
+    description: Lotes ativos com saldo agregado e alertas de validade.
+    sql: |
+      select l.id, l.item_id, i.sku, i.name as item_name, l.lot_code, l.received_on, l.expires_on, l.notes,
+             coalesce((
+               select sum(b.on_hand) from stock_balances b
+               where b.item_id = l.item_id and b.lot_key = l.lot_code and b.deleted_at is null
+             ), 0) as balance,
+             (l.expires_on is not null and l.expires_on <= current_date + 30) as expiring_soon,
+             (l.expires_on is not null and l.expires_on < current_date) as expired
+      from lots l
+      join items i on i.id = l.item_id and i.deleted_at is null
+      where l.deleted_at is null
+        and (:item_id is null or l.item_id = :item_id)
+        and (:q is null or l.lot_code ilike '%' || :q || '%' or i.sku ilike '%' || :q || '%' or i.name ilike '%' || :q || '%')
+      order by l.expires_on nulls last, l.lot_code, l.id
+      limit :limit
+    args:
+      item_id: { type: uuid, optional: true, description: Filtrar por item. }
+      q: { type: text, optional: true, max_length: 80, description: "Busca por código, SKU ou nome." }
+      limit: { type: int, default: 200, min: 1, max: 500, description: Quantidade de linhas. }
+    rate_limit: 120/min
+
   - id: item_movements
     description: Histórico de movimentações do item.
     sql: |
@@ -2788,6 +2832,7 @@ actions:
       item_id: { type: uuid, required: true, description: Item da linha. }
       qty: { type: number, required: true, description: Quantidade recebida. }
       location_id: { type: uuid, required: true, description: Local de destino. }
+      lot_id: { type: uuid, optional: true, description: Lote de destino. }
     assertions:
       - id: line_item
         sql: "select item_id = :item_id from purchase_draft_lines where id = :line_id and deleted_at is null"
@@ -2804,6 +2849,7 @@ actions:
           kind: receipt
           item_id: ":item_id"
           to_location_id: ":location_id"
+          lot_id: ":lot_id"
           qty: ":qty"
           purchase_draft_line_id: ":line_id"
           reason: "Recebimento de minuta"
@@ -3056,6 +3102,27 @@ actions:
       lead_time_days: { optional: true, description: Prazo de entrega em dias. }
       price_valid_until: { optional: true, description: Validade do preço (AAAA-MM-DD). }
       preferred: { optional: true, description: Preferido. }
+    rate_limit: 60/min
+
+  - id: save_lot
+    description: "Cria ou atualiza lote de item por código (idempotente por item e código). Envie ao menos um de validade, recebimento ou observações (null limpa), pois a atualização exige um campo."
+    kind: merge_data
+    table: lots
+    key: [item_id, lot_code]
+    upsert: true
+    args:
+      item_id: { type: uuid, required: true, description: Item do lote. }
+      lot_code: { type: text, required: true, max_length: 80, description: Código do lote. }
+      expires_on: { type: date, optional: true, description: Validade. }
+      received_on: { type: date, optional: true, description: Data de recebimento. }
+      notes: { type: text, optional: true, max_length: 400, description: Observações. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para cadastrar lotes. }
+      - id: item_ok
+        sql: "select exists(select 1 from items where id = :item_id and deleted_at is null)"
+        error: { code: ITEM_INVALID, message: Item não encontrado. }
     rate_limit: 60/min
 
   - id: save_location
