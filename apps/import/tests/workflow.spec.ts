@@ -48,7 +48,7 @@ test('CSV template download buttons', async ({ page }) => {
   await page.goto(`${base}?theme=light`);
   await page.waitForTimeout(400);
   await assertPageRendered(page, errors);
-  await expect(page.getByRole('button', { name: 'Baixar modelo CSV' })).toHaveCount(7);
+  await expect(page.getByRole('button', { name: 'Baixar modelo CSV' })).toHaveCount(10);
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Baixar modelo CSV' }).first().click();
   const file = await download;

@@ -57,7 +57,10 @@ const ENTITY_LABEL: Record<EntityId, string> = {
   customers: 'Clientes',
   contacts: 'Contatos',
   products: 'Produtos',
+  stockBalances: 'Estoque inicial',
   suppliers: 'Fornecedores',
+  quotes: 'Propostas',
+  orders: 'Pedidos',
   invoices: 'Faturas',
   payments: 'Pagamentos',
   supplierBills: 'Contas a pagar',
@@ -67,7 +70,10 @@ const ENTITIES: EntityId[] = [
   'customers',
   'contacts',
   'products',
+  'stockBalances',
   'suppliers',
+  'quotes',
+  'orders',
   'invoices',
   'payments',
   'supplierBills',
@@ -91,7 +97,10 @@ const MAPPING_KEY_FIELDS: Partial<Record<EntityId, FieldId[]>> = {
   customers: ['name'],
   contacts: ['name'],
   products: ['sku', 'name'],
+  stockBalances: ['sku', 'qty'],
   suppliers: ['name'],
+  quotes: ['customer_name', 'sku', 'qty'],
+  orders: ['customer_name', 'sku', 'qty'],
   invoices: ['total'],
   payments: ['amount'],
   supplierBills: ['total', 'supplier_name', 'due_date'],
@@ -121,7 +130,10 @@ function emptyCsv(): Record<EntityId, string> {
     customers: '',
     contacts: '',
     products: '',
+    stockBalances: '',
     suppliers: '',
+    quotes: '',
+    orders: '',
     invoices: '',
     payments: '',
     supplierBills: '',
@@ -526,6 +538,10 @@ function ImportAppBody() {
                 ]}
               />
             </div>
+            <Typography.Text type="secondary" style={{ display: 'block', fontSize: 13 }}>
+              Ordem sugerida: Clientes → Contatos → Produtos → Estoque inicial → Fornecedores → Propostas → Pedidos →
+              Faturas → Pagamentos → Contas a pagar
+            </Typography.Text>
             <Row gutter={[12, 16]}>
               {ENTITIES.map((entity) => (
                 <Col xs={24} md={12} key={entity}>
