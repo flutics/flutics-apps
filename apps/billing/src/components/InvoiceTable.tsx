@@ -19,6 +19,7 @@ export type InvoiceRow = {
   sales_order_number: string | null;
   order_cancelled_at?: string | null;
   overdue_minor?: number | string | null;
+  credited_minor?: number | string | null;
 };
 
 export function InvoiceTable({ rows, loading, showClient = true }: { rows: InvoiceRow[]; loading: boolean; showClient?: boolean }) {
@@ -59,6 +60,12 @@ export function InvoiceTable({ rows, loading, showClient = true }: { rows: Invoi
                 <>
                   {' '}
                   <Pill tone="danger">Vencida · {formatMinor(Number(r.overdue_minor), r.currency)}</Pill>
+                </>
+              )}
+              {Number(r.credited_minor) > 0 && (
+                <>
+                  {' '}
+                  <Pill tone="neutral">Crédito</Pill>
                 </>
               )}
               {r.order_cancelled_at && s !== 'void' && (

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert, Button, Dropdown, Modal, Table, Typography } from 'antd';
 import type { MenuProps } from 'antd';
-import { CopyOutlined, DollarOutlined, MailOutlined, MoreOutlined, PrinterOutlined } from '@ant-design/icons';
+import { CopyOutlined, DollarOutlined, FileTextOutlined, MailOutlined, MoreOutlined, PrinterOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DownloadPdf, Link, action, navigateApp, useQuery } from '@flutics/sdk';
 import { InlineField, notifyChanged, openApp, openRecordTab, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
@@ -9,7 +9,8 @@ import { EmailLog, type EmailRow } from '../components/EmailLog';
 import { InvoiceForm, PaymentForm } from '../components/forms';
 import { InstallmentStatusChip, InvoiceStatusChip } from '../components/InvoiceStatusChip';
 import { PaymentsTable, type PayRow } from '../components/PaymentsTable';
-import { EmptyState, Field, PageHeader, Panel, StatGrid, tabular } from '../components/ui';
+import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, tabular } from '../components/ui';
+import { NewCreditDrawer } from './CreditNotesPage';
 import { formatMinor } from '../utils/formatMoney';
 import { invoiceEmailSendFailure, invoiceEmailSummary } from '../utils/invoiceEmail';
 import { formatDatePt } from '../utils/labels';
@@ -44,6 +45,7 @@ type Inv = {
 type Line = { id: string; line_no: number; product_code: string | null; description: string | null; qty: number; unit_price_minor: number; line_total_minor: number; sales_order_line_id: string | null; sales_order_id: string | null };
 type Inst = { id: string; seq: number; due_date: string; amount_minor: number; open_minor: number; status: string };
 type Company = DocCompany & { currency: string; locale: string };
+type CreditRow = { id: string; number: string; status: string; reason: string; amount_minor: number; issued_on: string | null };
 
 export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const detail = useQuery<Inv>('invoice_detail', { invoice_id: invoiceId });
@@ -52,9 +54,11 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const payments = useQuery<PayRow>('payments_list', { invoice_id: invoiceId, limit: 200 });
   const settings = useQuery<Company>('get_settings');
   const emails = useQuery<EmailRow>('invoice_emails_list', { invoice_id: invoiceId });
-  useRefetchOnChange(detail, lines, installments, payments, settings, emails);
+  const credits = useQuery<CreditRow>('invoice_credits_list', { invoice_id: invoiceId });
+  useRefetchOnChange(detail, lines, installments, payments, settings, emails, credits);
   const [paying, setPaying] = useState(false);
   const [duplicating, setDuplicating] = useState(false);
+  const [crediting, setCrediting] = useState(false);
   const [modal, modalCtx] = Modal.useModal();
   const { run, runTask, busy } = useRun();
   const inv = detail.rows[0];
@@ -64,10 +68,12 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   if (!inv) return <EmptyState title="Fatura não encontrada" description="Ela pode ter sido removida." action={{ label: 'Ver faturas', onClick: () => navigateApp('/faturas') }} />;
 
   const paid = payments.rows.reduce((s, p) => s + Number(p.amount_minor), 0);
+  const creditMinor = credits.rows.filter((c) => c.status === 'issued').reduce((s, c) => s + Number(c.amount_minor), 0);
+  const canCredit = ['issued', 'partial', 'paid'].includes(inv.status);
   const anyOpenInstallment = installments.rows.some((i) => i.status === 'open' || i.status === 'overdue');
   const openFromInstallments = installments.rows.reduce((s, i) => s + (i.status === 'void' ? 0 : Number(i.open_minor ?? 0)), 0);
   // open_minor already nets payments and credit notes; fall back to the total when the query is missing.
-  const balance = inv.status === 'void' || (inv.order_cancelled_at && !anyOpenInstallment) ? 0 : installments.rows.length ? openFromInstallments : Math.max(0, Number(inv.total_minor) - paid);
+  const balance = inv.status === 'void' || (inv.order_cancelled_at && !anyOpenInstallment) ? 0 : installments.rows.length ? openFromInstallments : Math.max(0, Number(inv.total_minor) - paid - creditMinor);
   const open = ['issued', 'partial'].includes(inv.status) && anyOpenInstallment;
   const next = installments.rows.find((i) => i.status === 'open' || i.status === 'overdue');
   const suggested = next ? Math.min(balance, Number(next.open_minor ?? next.amount_minor)) : balance;
@@ -214,6 +220,11 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             >
               <Button icon={<MoreOutlined />}>Mais ações</Button>
             </Dropdown>
+            {canCredit && (
+              <Button icon={<FileTextOutlined />} onClick={() => setCrediting(true)}>
+                Emitir nota de crédito
+              </Button>
+            )}
             {open && (
               <Button type="primary" icon={<DollarOutlined />} onClick={() => setPaying(true)} disabled={payments.loading || !!payments.error}>
                 Registrar pagamento
@@ -249,6 +260,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           <StatGrid min={150}>
             <Field label="Total">{money(inv.total_minor)}</Field>
             <Field label="Recebido">{payments.error ? '—' : money(paid)}</Field>
+            <Field label="Créditos">{credits.error ? '—' : money(creditMinor)}</Field>
             <Field label="Saldo">{payments.error ? '—' : money(inv.status === 'void' ? 0 : balance)}</Field>
             <Field label="Emitida">{formatDatePt(inv.issued_at)}</Field>
             {inv.sales_order_number && (
@@ -349,6 +361,26 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           <div>Saldo {money(inv.status === 'void' ? 0 : balance)}</div>
           {next && balance > 0 ? <div>Vencimento {formatDatePt(next.due_date)}</div> : null}
         </section>
+        {credits.rows.length > 0 && (
+          <div className="no-print" style={{ minWidth: 0 }}>
+            <Panel title="Notas de crédito" padded={false} style={{ overflow: 'hidden' }}>
+              <Table<CreditRow>
+                rowKey="id"
+                pagination={false}
+                loading={credits.loading}
+                dataSource={credits.rows}
+                scroll={{ x: 640 }}
+                columns={[
+                  { title: 'Número', dataIndex: 'number', render: (n: string, r) => <>{n}{r.status === 'void' && <> <Pill tone="neutral">Anulada</Pill></>}</> },
+                  { title: 'Data', dataIndex: 'issued_on', render: (d: string | null) => formatDatePt(d) },
+                  { title: 'Motivo', dataIndex: 'reason' },
+                  { title: 'Valor', dataIndex: 'amount_minor', align: 'right', render: (v: number) => <span style={tabular}>{money(v)}</span> },
+                  { title: 'Status', dataIndex: 'status', render: (s: string) => (s === 'void' ? 'Anulada' : 'Emitida') },
+                ]}
+              />
+            </Panel>
+          </div>
+        )}
         <div className="no-print" style={{ minWidth: 0 }}>
           <Panel title="Pagamentos" padded={false} style={{ overflow: 'hidden' }}>
             <PaymentsTable rows={payments.rows} loading={payments.loading} />
@@ -356,6 +388,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
         </div>
       </div>
       <PaymentForm open={paying} onClose={() => setPaying(false)} invoiceId={inv.id} currency={inv.currency} balance={balance} suggested={suggested} />
+      <NewCreditDrawer open={crediting} onClose={() => setCrediting(false)} invoice={{ id: inv.id, number: inv.number, client_name: inv.client_name, total_minor: Number(inv.total_minor), settled_minor: Number(inv.total_minor) - balance, credited_minor: creditMinor }} />
       <InvoiceForm
         open={duplicating}
         onClose={() => setDuplicating(false)}
