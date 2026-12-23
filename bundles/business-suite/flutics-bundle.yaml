@@ -25,14 +25,14 @@ groups:
   - name: exec
     description: Aprovações executivas
 apps:
-  - flutics/inventory@0.5.38
+  - flutics/inventory@0.5.39
   - flutics/legal@0.1.7
   - flutics/marketing@0.2.2
   - flutics/people@0.2.2
   - flutics/roadmap@0.2.5
   - flutics/shipping@0.3.7
   - flutics/production@0.4.13
-  - flutics/sales@0.11.25
+  - flutics/sales@0.11.26
   - flutics/inbox@0.9.13
   - flutics/billing@0.7.28
   - flutics/import@0.1.17

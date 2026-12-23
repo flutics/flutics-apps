@@ -55,6 +55,13 @@ Screenshots come from a Vite harness with a mocked `@flutics/sdk` (`tests/harnes
 
 Screenshot fixtures predate the live wiring; verify behaviour against a published app, not the harness.
 
+## Import v1 (manifest exports for `app:import`)
+
+Published with `share_with: [app:import]`:
+
+- `upsert_account_v1`, `upsert_contact_v1`, `upsert_product_v1` — cadastros por `external_ref` ou chave alternativa; mapa `sales_external_refs_v1`.
+- `upsert_quote_v1`, `upsert_order_v1` — orçamento/pedido por `external_ref` obrigatório, linhas JSON (`lines`, 1–500) com `sku` ou `product_external_ref`; empresa por `account_id` / `account_external_ref` (inclui `merges`); pedido opcionalmente vincula orçamento por `quote_external_ref`. Mapa `sales_document_refs_v1` (`kind` `quote` | `order`). Pedido em rascunho aceita substituição de linhas; status só avança após confirmação.
+
 ## Sequences
 
 - Quotes: `OR-{yy}-{0000}`
