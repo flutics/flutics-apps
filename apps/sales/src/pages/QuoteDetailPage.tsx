@@ -49,10 +49,10 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
       'accept',
       async () => {
         await action('accept_quote', { quote_id: quoteId, client_ref: crypto.randomUUID() });
-        const orders = await query<{ id: string; quote_id: string | null }>('orders_list', { account_id: row.account_id, status: 'draft', limit: 200 });
-        const order = orders.rows.find((o) => o.quote_id === quoteId);
+        const refreshed = await query<{ order_id: string | null; order_number: string | null }>('quote_detail', { quote_id: quoteId });
+        const orderId = refreshed.rows[0]?.order_id;
         toast('Orçamento aceito. Pedido em rascunho criado.');
-        navigateApp(order ? `/pedidos/${order.id}` : '/');
+        navigateApp(orderId ? `/pedidos/${orderId}` : '/');
       },
     );
   const accountId = row.account_id as string | undefined;
@@ -94,6 +94,11 @@ export function QuoteDetailPage({ quoteId }: { quoteId: string }) {
         }
         extra={
           <>
+            {row.order_id ? (
+              <Button type="primary" onClick={() => navigateApp(`/pedidos/${row.order_id}`)}>
+                Ver pedido {String(row.order_number)}
+              </Button>
+            ) : null}
             <Button data-testid="print-btn" icon={<PrinterOutlined />} onClick={() => window.print()}>
               Imprimir / PDF
             </Button>
