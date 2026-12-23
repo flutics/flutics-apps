@@ -305,7 +305,7 @@ tables:
         begin
           update {schema}.invoices
           set last_reminded_at = now(), reminder_count = coalesce(reminder_count, 0) + 1
-          where id = p_invoice_id and deleted_at is null
+          where id = p_invoice_id and deleted_at is null and status in ('issued', 'partial')
             and (last_reminded_at is null or last_reminded_at <= now() - interval '24 hours');
           return found;
         end;
@@ -2339,7 +2339,7 @@ actions:
               and exists (
                 select 1 from installments t
                 where t.invoice_id = i.id and t.deleted_at is null
-                  and t.status in ('open', 'overdue') and t.due_date < current_date
+                  and t.status in ('open', 'overdue') and t.due_date < (now() at time zone 'America/Sao_Paulo')::date
               )
           )
         error: { code: NOT_OVERDUE, message: Fatura sem saldo vencido ou já quitada. }

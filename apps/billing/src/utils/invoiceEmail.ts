@@ -13,6 +13,8 @@ export function invoiceEmailSendFailure(err: unknown): { message: string; logFai
   if (e?.status === 429) {
     return { message: 'Muitos envios em pouco tempo. Aguarde um minuto e tente de novo.', logFailure: false };
   }
+  // Refusals by the action's own assertions mean nothing was sent, so they are not e-mail failures.
+  if (['ALREADY_REMINDED', 'NOT_OVERDUE', 'BAD_RECIPIENT', 'REMINDER_FAILED'].includes(e?.code ?? '')) return { message: raw, logFailure: false };
   return { message: raw, logFailure: true };
 }
 
