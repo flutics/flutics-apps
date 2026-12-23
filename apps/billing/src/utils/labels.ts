@@ -1,5 +1,7 @@
 import type { Tone } from '../flutics-ui';
 
+export const todaySaoPaulo = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
 export function formatDatePt(iso: string | null | undefined, locale = 'pt-BR'): string {
   if (!iso) return '—';
   // A bare date is a calendar day: formatting it in local time would show the day before.
