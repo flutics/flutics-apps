@@ -1,8 +1,8 @@
 manifest: 1
 name: Importação
 slug: import
-version: 0.1.16
-description: Importa exportações CSV do Dolibarr para Vendas, Faturamento e Estoque.
+version: 0.1.17
+description: Importa exportações CSV do Dolibarr para Vendas, Faturamento e Estoque (inclui fornecedores e contas a pagar).
 category: Platform
 color: "#475569"
 toolchain: "2026.10"
@@ -23,6 +23,10 @@ imports:
   - billing.billing_external_refs_v1
   - inventory.import_items_v1
   - inventory.item_imports_v1
+  - inventory.upsert_supplier_v1
+  - inventory.supplier_external_refs_v1
+  - billing.upsert_bill_v1
+  - billing.bill_external_refs_v1
 
 tables:
   import_runs:
@@ -103,6 +107,28 @@ queries:
     sql: |
       select entity, external_ref, id from billing_external_refs_v1
       order by external_ref, entity, id
+      limit coalesce(:limit, 500) offset coalesce(:offset, 0)
+    args:
+      limit: { type: int, optional: true, default: 500, min: 1, max: 500 }
+      offset: { type: int, optional: true, default: 0, min: 0 }
+    rate_limit: 120/min
+
+  - id: supplier_refs_page
+    description: Página do mapa de external_ref de fornecedores (Estoque).
+    sql: |
+      select external_ref, id from supplier_external_refs_v1
+      order by external_ref, id
+      limit coalesce(:limit, 500) offset coalesce(:offset, 0)
+    args:
+      limit: { type: int, optional: true, default: 500, min: 1, max: 500 }
+      offset: { type: int, optional: true, default: 0, min: 0 }
+    rate_limit: 120/min
+
+  - id: bill_refs_page
+    description: Página do mapa de external_ref de contas a pagar.
+    sql: |
+      select external_ref, id from bill_external_refs_v1
+      order by external_ref, id
       limit coalesce(:limit, 500) offset coalesce(:offset, 0)
     args:
       limit: { type: int, optional: true, default: 500, min: 1, max: 500 }

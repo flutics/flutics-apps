@@ -3,7 +3,14 @@
  */
 
 export type PresetId = 'dolibarr' | 'generic';
-export type EntityId = 'customers' | 'contacts' | 'products' | 'invoices' | 'payments';
+export type EntityId =
+  | 'customers'
+  | 'contacts'
+  | 'products'
+  | 'suppliers'
+  | 'invoices'
+  | 'payments'
+  | 'supplierBills';
 
 export type CsvTable = {
   headers: string[];
@@ -55,7 +62,9 @@ export type FieldId =
   | 'invoice_ref'
   | 'amount'
   | 'paid_date'
-  | 'method';
+  | 'method'
+  | 'payment_terms'
+  | 'supplier_name';
 
 export type ColumnOverrides = Partial<Record<EntityId, Partial<Record<FieldId, string>>>>;
 
@@ -66,6 +75,8 @@ export type RefBundle = {
   billingClient: Record<string, string>;
   billingInvoice: Record<string, string>;
   billingPayment: Record<string, string>;
+  inventorySupplier: Record<string, string>;
+  billingBill: Record<string, string>;
 };
 
 export type RowMessage = { level: 'error' | 'warning'; text: string };
@@ -114,14 +125,24 @@ export type RunImportOptions = {
   itemMode?: 'skip' | 'update';
 };
 
-const ENTITY_ORDER: EntityId[] = ['customers', 'contacts', 'products', 'invoices', 'payments'];
+const ENTITY_ORDER: EntityId[] = [
+  'customers',
+  'contacts',
+  'products',
+  'suppliers',
+  'invoices',
+  'payments',
+  'supplierBills',
+];
 
 const ENTITY_NS: Record<EntityId, string> = {
   customers: 'customer',
   contacts: 'contact',
   products: 'product',
+  suppliers: 'supplier',
   invoices: 'invoice',
   payments: 'payment',
+  supplierBills: 'supplier_bill',
 };
 
 const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, string[]>>>> = {
@@ -289,6 +310,85 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'forma',
       ],
     },
+    suppliers: {
+      id: ['id', 'rowid'],
+      code: [
+        'supplier code',
+        'codigo de fornecedor',
+        'código de fornecedor',
+        'code fournisseur',
+        'code_fournisseur',
+        'ref',
+        'ref fornecedor',
+        'referencia',
+        'referência',
+      ],
+      name: [
+        'company name',
+        'terceiro',
+        'fornecedor',
+        'nom',
+        'nome',
+        'name',
+        'razao social',
+        'razão social',
+        'third party name',
+        'nome do terceiro',
+      ],
+      tax_id: [
+        'professional id 1',
+        'id profissional 1',
+        'cnpj cpf',
+        'prof id 1',
+        'idprof1',
+        'siren',
+        'siret',
+        'cnpj',
+        'cpf',
+        'documento',
+        'vat number',
+      ],
+      email: ['email', 'e mail', 'e-mail'],
+      phone: ['phone', 'phone pro', 'phone_pro', 'telefone', 'telephone', 'téléfone', 'tel'],
+      status: ['status', 'estado', 'statut', 'situacao', 'situação'],
+      payment_terms: [
+        'condicoes de pagamento',
+        'condições de pagamento',
+        'payment terms',
+        'conditions de reglement',
+        'condicoes reglement',
+      ],
+    },
+    supplierBills: {
+      id: ['id', 'rowid', 'id fatura fornecedor'],
+      code: [
+        'ref. fornecedor',
+        'ref fornecedor',
+        'ref. fatura fornecedor',
+        'ref fatura fornecedor',
+        'ref',
+        'referencia',
+        'referência',
+      ],
+      number: [
+        'supplier invoice number',
+        'numero fatura fornecedor',
+        'número fatura fornecedor',
+        'numero nota',
+        'número nota',
+        'invoice number',
+        'number',
+        'numero',
+        'número',
+      ],
+      supplier_name: ['company name', 'fornecedor', 'terceiro', 'socname', 'nome', 'name'],
+      total: ['total inc. tax', 'total', 'total ttc', 'valor com impostos', 'montant ttc', 'total incl tax'],
+      status: ['status', 'estado', 'statut', 'situacao', 'situação', 'invoice status', 'status da fatura'],
+      paid: ['paid completely', 'pago completamente', 'pago', 'paye', 'paid'],
+      issue_date: ['invoice date', 'data da fatura', 'datef', 'date invoice', 'data', 'date', 'data emissao', 'data emissão'],
+      due_date: ['due date', 'data vencimento', 'data de vencimento', 'date_lim_reglement', 'vencimento'],
+      close_date: ['date cloture', 'date clôture', 'close date', 'closing date', 'data pagamento'],
+    },
   },
   generic: {
     customers: {
@@ -353,6 +453,28 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       paid_date: ['paid_date', 'paid_at'],
       method: ['method'],
     },
+    suppliers: {
+      id: ['id'],
+      code: ['code', 'ref'],
+      name: ['name', 'legal_name', 'nome'],
+      tax_id: ['tax_id', 'tax id', 'document'],
+      email: ['email'],
+      phone: ['phone'],
+      status: ['status', 'active'],
+      payment_terms: ['payment_terms', 'payment terms'],
+    },
+    supplierBills: {
+      id: ['id'],
+      code: ['code', 'ref'],
+      number: ['number', 'document'],
+      supplier_name: ['supplier_name', 'supplier', 'vendor_name'],
+      total: ['total', 'amount'],
+      status: ['status'],
+      paid: ['paid'],
+      issue_date: ['issue_date', 'issued_on'],
+      due_date: ['due_date', 'due_on'],
+      close_date: ['close_date', 'paid_at'],
+    },
   },
 };
 
@@ -360,8 +482,10 @@ const ENTITY_FIELDS: Record<EntityId, FieldId[]> = {
   customers: ['id', 'code', 'name', 'trade_name', 'tax_id', 'email', 'phone', 'line1', 'city', 'region', 'postal_code', 'country'],
   contacts: ['id', 'code', 'name', 'email', 'phone', 'account_id', 'account_code', 'account_name', 'job_title', 'role'],
   products: ['id', 'code', 'sku', 'name', 'price', 'uom', 'category', 'min_qty', 'cost'],
+  suppliers: ['id', 'code', 'name', 'tax_id', 'email', 'phone', 'status', 'payment_terms'],
   invoices: ['id', 'code', 'number', 'customer_id', 'customer_code', 'customer_name', 'total', 'subtotal', 'tax', 'status', 'paid', 'issue_date', 'due_date', 'close_date'],
   payments: ['id', 'code', 'invoice_id', 'invoice_ref', 'amount', 'paid_date', 'method'],
+  supplierBills: ['id', 'code', 'number', 'supplier_name', 'total', 'status', 'paid', 'issue_date', 'due_date', 'close_date'],
 };
 
 export const FIELD_LABEL: Record<FieldId, string> = {
@@ -405,6 +529,8 @@ export const FIELD_LABEL: Record<FieldId, string> = {
   amount: 'Valor',
   paid_date: 'Data do pagamento',
   method: 'Forma de pagamento',
+  payment_terms: 'Condições de pagamento',
+  supplier_name: 'Nome do fornecedor',
 };
 
 export function stripBom(text: string): string {
@@ -811,6 +937,8 @@ function emptyStats(): ImportPlan['stats'] {
     products: { new: 0, existing: 0, warnings: 0, errors: 0 },
     invoices: { new: 0, existing: 0, warnings: 0, errors: 0 },
     payments: { new: 0, existing: 0, warnings: 0, errors: 0 },
+    suppliers: { new: 0, existing: 0, warnings: 0, errors: 0 },
+    supplierBills: { new: 0, existing: 0, warnings: 0, errors: 0 },
   };
 }
 
@@ -847,6 +975,62 @@ export function mapInvoiceStatus(raw: string, paidFlag: string): { dolibarr_stat
   for (const [code, labels] of Object.entries(INVOICE_STATUS_LABEL)) {
     if (labels.has(n)) return { dolibarr_status: +code };
   }
+  return { error: `Status não reconhecido: ${raw}` };
+}
+
+const SUPPLIER_ACTIVE_TRUE = new Set(['active', 'ativo', '1', 'open', 'aberta', 'aberto']);
+const SUPPLIER_ACTIVE_FALSE = new Set(['inactive', 'inativo', '0', 'closed', 'encerrado', 'encerrada']);
+
+export function mapSupplierActive(raw: string): { active?: boolean; error?: string } {
+  const n = normLabel(raw);
+  if (!n) return { active: true };
+  if (SUPPLIER_ACTIVE_TRUE.has(n)) return { active: true };
+  if (SUPPLIER_ACTIVE_FALSE.has(n)) return { active: false };
+  return { error: `Status não reconhecido: ${raw}` };
+}
+
+const SUPPLIER_BILL_DRAFT = new Set(['rascunho', 'draft', 'brouillon']);
+const SUPPLIER_BILL_CANCELLED = new Set([
+  'abandonada',
+  'abandoned',
+  'cancelada',
+  'cancelled',
+  'canceled',
+  'void',
+  'anulada',
+]);
+const SUPPLIER_BILL_PAID = new Set(['pago', 'paga', 'paid', 'paye', 'payee', 'closed', 'encerrada']);
+const SUPPLIER_BILL_OPEN = new Set([
+  'nao pago',
+  'nao paga',
+  'unpaid',
+  'validada',
+  'validated',
+  'aberta',
+  'open',
+  'em aberto',
+  'issued',
+]);
+
+export function mapSupplierBillStatus(raw: string, paidFlag: string): { status?: 'open' | 'paid'; error?: string } {
+  const p = paidFlag.trim().toLowerCase();
+  const paid = ['1', 'yes', 'sim', 's', 'y', 'true', 'pago', 'paid', 'oui'].includes(p);
+  const t = raw.trim();
+  const n = normLabel(t);
+  if (/^\d+$/.test(t)) {
+    const num = +t;
+    if (num === 0) return { error: 'Rascunho não suportado' };
+    if (num === 3) return { error: 'Conta cancelada não suportada' };
+    if (paid || num === 2) return { status: 'paid' };
+    if (num === 1) return { status: 'open' };
+    return { error: 'Status numérico inválido (use 0–3)' };
+  }
+  if (!n && paid) return { status: 'paid' };
+  if (!n) return { error: 'Status da conta ausente' };
+  if (SUPPLIER_BILL_DRAFT.has(n)) return { error: 'Rascunho não suportado' };
+  if (SUPPLIER_BILL_CANCELLED.has(n)) return { error: 'Conta cancelada não suportada' };
+  if (SUPPLIER_BILL_PAID.has(n) || paid) return { status: 'paid' };
+  if (SUPPLIER_BILL_OPEN.has(n)) return { status: 'open' };
   return { error: `Status não reconhecido: ${raw}` };
 }
 
@@ -958,6 +1142,8 @@ export function buildPlan(input: BuildInput): ImportPlan {
     products: new Map(),
     invoices: new Map(),
     payments: new Map(),
+    suppliers: new Map(),
+    supplierBills: new Map(),
   };
   const runCustomerById: Record<string, string> = {};
   const runCustomerByCode: Record<string, string> = {};
@@ -1021,8 +1207,12 @@ export function buildPlan(input: BuildInput): ImportPlan {
       }
 
       let stable: string | null;
-      if (entity === 'payments' && isDistributedAmountColumn(map.amount)) {
-        const payBase = (fields.id.trim() || fields.code.trim());
+      if (entity === 'supplierBills') {
+        const id = fields.id.trim();
+        const code = fields.code.trim();
+        stable = id || code || null;
+      } else if (entity === 'payments' && isDistributedAmountColumn(map.amount)) {
+        const payBase = fields.id.trim() || fields.code.trim();
         if (payBase) {
           const invPart = fields.invoice_id.trim() || fields.invoice_ref.trim();
           stable = invPart ? `${payBase}:${invPart}` : payBase;
@@ -1054,8 +1244,11 @@ export function buildPlan(input: BuildInput): ImportPlan {
             ? !!input.refs.billingInvoice[externalRef]
             : entity === 'payments'
               ? !!input.refs.billingPayment[externalRef]
-              : false;
-      if (existsSales || existsBilling) classification = 'existing';
+              : entity === 'supplierBills'
+                ? !!input.refs.billingBill[externalRef]
+                : false;
+      const existsInventory = entity === 'suppliers' ? !!input.refs.inventorySupplier[externalRef] : false;
+      if (existsSales || existsBilling || existsInventory) classification = 'existing';
 
       let payload: Record<string, string | number> | undefined;
 
@@ -1148,6 +1341,30 @@ export function buildPlan(input: BuildInput): ImportPlan {
           ...(minQty.ok && minQty.qty != null ? { min_qty: minQty.qty } : {}),
           ...(cost.ok && fields.cost ? { std_cost_minor: String(cost.minor) } : {}),
         };
+      } else if (entity === 'suppliers') {
+        const name = fields.name.trim();
+        if (!name) messages.push({ level: 'error', text: 'Nome obrigatório' });
+        if (name.length > 200) messages.push({ level: 'error', text: 'Nome longo demais (máx. 200)' });
+        const tax = fields.tax_id.trim();
+        if (tax.length > 32) messages.push({ level: 'error', text: 'Documento longo demais (máx. 32)' });
+        if (fields.email.length > 200) messages.push({ level: 'error', text: 'E-mail longo demais (máx. 200)' });
+        pushEmailFormatError(fields.email, messages);
+        if (fields.phone.length > 40) messages.push({ level: 'error', text: 'Telefone longo demais (máx. 40)' });
+        if (fields.payment_terms.length > 120) {
+          messages.push({ level: 'error', text: 'Condições de pagamento longas demais (máx. 120)' });
+        }
+        const activeMap = mapSupplierActive(fields.status);
+        if (activeMap.error) messages.push({ level: 'error', text: activeMap.error });
+        payload = {
+          external_ref: externalRef,
+          name,
+          tax_id: tax,
+          tax_id_type: tax ? taxIdType(tax) : '',
+          email: fields.email,
+          phone: fields.phone,
+          payment_terms: fields.payment_terms,
+          active: (activeMap.active ?? true) ? 1 : 0,
+        };
       } else if (entity === 'invoices') {
         const total = parseMoneyToMinor(fields.total);
         if (!total.ok) messages.push({ level: 'error', text: total.reason });
@@ -1208,6 +1425,43 @@ export function buildPlan(input: BuildInput): ImportPlan {
           amount_minor: amount.ok ? amount.minor : 0,
           method: mapPayMethod(fields.method),
           paid_at: pd.ok ? pd.iso : '',
+        };
+      } else if (entity === 'supplierBills') {
+        const supplierName = fields.supplier_name.trim();
+        if (!supplierName) messages.push({ level: 'error', text: 'Nome do fornecedor obrigatório' });
+        if (supplierName.length > 240) {
+          messages.push({ level: 'error', text: 'Nome do fornecedor longo demais (máx. 240)' });
+        }
+        const total = parseMoneyToMinor(fields.total);
+        if (!total.ok) messages.push({ level: 'error', text: total.reason });
+        else if (total.minor < 0) messages.push({ level: 'error', text: 'Total negativo (nota de crédito não suportada)' });
+        else if (total.minor === 0) messages.push({ level: 'error', text: 'Valor deve ser positivo' });
+        const st = mapSupplierBillStatus(fields.status, fields.paid);
+        if (st.error) messages.push({ level: 'error', text: st.error });
+        const issue = fields.issue_date ? parseDate(fields.issue_date) : { ok: false as const, reason: '' };
+        const due = fields.due_date ? parseDate(fields.due_date) : { ok: false as const, reason: '' };
+        const close = fields.close_date ? parseDate(fields.close_date) : { ok: false as const, reason: '' };
+        if (fields.issue_date && !issue.ok) messages.push({ level: 'error', text: issue.reason });
+        if (!fields.due_date) messages.push({ level: 'error', text: 'Vencimento obrigatório' });
+        else if (!due.ok) messages.push({ level: 'error', text: due.reason });
+        if (fields.close_date && !close.ok) messages.push({ level: 'error', text: close.reason });
+        const document = (fields.number || fields.code).trim();
+        if (document.length > 120) messages.push({ level: 'error', text: 'Documento longo demais (máx. 120)' });
+        let paidAt = '';
+        if (st.status === 'paid') {
+          if (close.ok) paidAt = close.iso.slice(0, 10);
+          else if (issue.ok) paidAt = issue.iso.slice(0, 10);
+        }
+        payload = {
+          external_ref: externalRef,
+          supplier_name: supplierName,
+          document,
+          issued_on: issue.ok ? issue.iso.slice(0, 10) : '',
+          due_on: due.ok ? due.iso.slice(0, 10) : '',
+          amount_minor: total.ok ? total.minor : 0,
+          status: st.status ?? 'open',
+          paid_at: paidAt,
+          notes: '',
         };
       }
 
@@ -1295,10 +1549,17 @@ export function emptyRefBundle(): RefBundle {
     billingClient: {},
     billingInvoice: {},
     billingPayment: {},
+    inventorySupplier: {},
+    billingBill: {},
   };
 }
 
-export function refBundleFromRows(sales: Record<string, unknown>[], billing: Record<string, unknown>[]): RefBundle {
+export function refBundleFromRows(
+  sales: Record<string, unknown>[],
+  billing: Record<string, unknown>[],
+  suppliers: Record<string, unknown>[] = [],
+  bills: Record<string, unknown>[] = [],
+): RefBundle {
   const refs = emptyRefBundle();
   for (const r of sales) {
     const kind = String(r.kind ?? '');
@@ -1318,6 +1579,16 @@ export function refBundleFromRows(sales: Record<string, unknown>[], billing: Rec
     if (entity === 'invoice') refs.billingInvoice[ref] = id;
     if (entity === 'payment') refs.billingPayment[ref] = id;
   }
+  for (const r of suppliers) {
+    const ref = String(r.external_ref ?? '');
+    const id = String(r.id ?? '');
+    if (ref && id) refs.inventorySupplier[ref] = id;
+  }
+  for (const r of bills) {
+    const ref = String(r.external_ref ?? '');
+    const id = String(r.id ?? '');
+    if (ref && id) refs.billingBill[ref] = id;
+  }
   return refs;
 }
 
@@ -1336,6 +1607,8 @@ async function lookupSalesAccountId(io: ImportIo, refs: RefBundle, externalRef: 
 async function loadAllRefs(io: ImportIo): Promise<RefBundle> {
   const sales: Record<string, unknown>[] = [];
   const billing: Record<string, unknown>[] = [];
+  const suppliers: Record<string, unknown>[] = [];
+  const bills: Record<string, unknown>[] = [];
   let offset = 0;
   for (;;) {
     const res = await queryWithRetry(io, 'sales_refs_page', { limit: 500, offset });
@@ -1350,7 +1623,21 @@ async function loadAllRefs(io: ImportIo): Promise<RefBundle> {
     if (res.rows.length < 500) break;
     offset += 500;
   }
-  return refBundleFromRows(sales, billing);
+  offset = 0;
+  for (;;) {
+    const res = await queryWithRetry(io, 'supplier_refs_page', { limit: 500, offset });
+    suppliers.push(...res.rows);
+    if (res.rows.length < 500) break;
+    offset += 500;
+  }
+  offset = 0;
+  for (;;) {
+    const res = await queryWithRetry(io, 'bill_refs_page', { limit: 500, offset });
+    bills.push(...res.rows);
+    if (res.rows.length < 500) break;
+    offset += 500;
+  }
+  return refBundleFromRows(sales, billing, suppliers, bills);
 }
 
 export async function fetchAllRefs(io: ImportIo): Promise<RefBundle> {
@@ -1558,6 +1845,27 @@ export async function runImport(
       } catch (e) {
         fail(row, String((e as Error).message ?? e));
       }
+    } else if (row.entity === 'suppliers' && row.payload) {
+      const p = row.payload;
+      try {
+        const had = !!refs.inventorySupplier[String(p.external_ref)];
+        await withRateRetry(() =>
+          io.action('inventory.upsert_supplier_v1', {
+            external_ref: String(p.external_ref),
+            name: String(p.name),
+            tax_id_type: String(p.tax_id_type ?? ''),
+            tax_id: String(p.tax_id ?? ''),
+            email: String(p.email ?? ''),
+            phone: String(p.phone ?? ''),
+            payment_terms: String(p.payment_terms ?? ''),
+            active: Number(p.active) !== 0,
+          }),
+        );
+        if (!had) result.created += 1;
+        else result.updated += 1;
+      } catch (e) {
+        fail(row, String((e as Error).message ?? e));
+      }
     } else if (row.entity === 'invoices' && row.payload) {
       const p = row.payload;
       try {
@@ -1590,6 +1898,28 @@ export async function runImport(
             amount_minor: Number(p.amount_minor),
             method: String(p.method ?? ''),
             paid_at: String(p.paid_at ?? ''),
+          }),
+        );
+        if (!had) result.created += 1;
+        else result.updated += 1;
+      } catch (e) {
+        fail(row, String((e as Error).message ?? e));
+      }
+    } else if (row.entity === 'supplierBills' && row.payload) {
+      const p = row.payload;
+      try {
+        const had = !!refs.billingBill[String(p.external_ref)];
+        await withRateRetry(() =>
+          io.action('billing.upsert_bill_v1', {
+            external_ref: String(p.external_ref),
+            supplier_name: String(p.supplier_name),
+            document: String(p.document ?? ''),
+            issued_on: String(p.issued_on ?? ''),
+            due_on: String(p.due_on ?? ''),
+            amount_minor: Number(p.amount_minor),
+            status: String(p.status ?? ''),
+            paid_at: String(p.paid_at ?? ''),
+            notes: String(p.notes ?? ''),
           }),
         );
         if (!had) result.created += 1;
