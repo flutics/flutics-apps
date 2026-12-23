@@ -382,7 +382,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'número',
       ],
       supplier_name: ['company name', 'fornecedor', 'terceiro', 'socname', 'nome', 'name'],
-      total: ['total', 'total ttc', 'valor com impostos', 'montant ttc', 'total incl tax'],
+      total: ['total inc. tax', 'total', 'total ttc', 'valor com impostos', 'montant ttc', 'total incl tax'],
       status: ['status', 'estado', 'statut', 'situacao', 'situação', 'invoice status', 'status da fatura'],
       paid: ['paid completely', 'pago completamente', 'pago', 'paye', 'paid'],
       issue_date: ['invoice date', 'data da fatura', 'datef', 'date invoice', 'data', 'date', 'data emissao', 'data emissão'],
@@ -1442,7 +1442,8 @@ export function buildPlan(input: BuildInput): ImportPlan {
         const due = fields.due_date ? parseDate(fields.due_date) : { ok: false as const, reason: '' };
         const close = fields.close_date ? parseDate(fields.close_date) : { ok: false as const, reason: '' };
         if (fields.issue_date && !issue.ok) messages.push({ level: 'error', text: issue.reason });
-        if (fields.due_date && !due.ok) messages.push({ level: 'error', text: due.reason });
+        if (!fields.due_date) messages.push({ level: 'error', text: 'Vencimento obrigatório' });
+        else if (!due.ok) messages.push({ level: 'error', text: due.reason });
         if (fields.close_date && !close.ok) messages.push({ level: 'error', text: close.reason });
         const document = (fields.number || fields.code).trim();
         if (document.length > 120) messages.push({ level: 'error', text: 'Documento longo demais (máx. 120)' });

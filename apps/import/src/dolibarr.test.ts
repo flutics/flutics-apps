@@ -1012,13 +1012,29 @@ describe('suppliers and supplier bills', () => {
     expect(plan.stats.supplierBills.existing).toBe(1);
   });
 
+  it('rejects a supplier bill without due date and maps EN total header', () => {
+    const noDue = buildPlan({
+      preset: 'dolibarr',
+      tables: { supplierBills: billCsv('sb3;FF-003;Fornecedor Alfa Ltda;NF-3;10/03/2024;;50,00;0;Não pago') },
+      refs: emptyRefBundle(),
+    });
+    expect(noDue.rows.find((r) => r.externalRef.endsWith(':sb3'))!.messages.map((m) => m.text)).toContain('Vencimento obrigatório');
+    const en = buildPlan({
+      preset: 'dolibarr',
+      tables: { supplierBills: parseCsv('Id;Company name;Due date;Total (inc. tax);Status\nx1;Fornecedor Alfa Ltda;2024-04-10;10.00;Unpaid') },
+      refs: emptyRefBundle(),
+    });
+    expect(en.stats.supplierBills.new).toBe(1);
+  });
+
   it('isolates bad rows in plan and runImport', async () => {
     const tables = {
-      suppliers: supplierCsv(';;;Sem nome;;;'),
+      suppliers: supplierCsv('s9;;;;;;'),
       supplierBills: billCsv('sb2;FF-002;Fornecedor Alfa Ltda;NF-2;10/03/2024;10/04/2024;-10,00;0;Não pago'),
     };
     const plan = buildPlan({ preset: 'dolibarr', tables, refs: emptyRefBundle() });
     expect(plan.stats.suppliers.errors).toBe(1);
+    expect(plan.rows.find((r) => r.entity === 'suppliers' && r.classification === 'error')!.messages[0].text).toBe('Nome obrigatório');
     expect(plan.stats.supplierBills.errors).toBe(1);
     expect(plan.stats.suppliers.new).toBe(1);
     const supplierRows: Record<string, unknown>[] = [];

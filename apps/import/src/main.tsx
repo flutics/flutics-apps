@@ -94,7 +94,7 @@ const MAPPING_KEY_FIELDS: Partial<Record<EntityId, FieldId[]>> = {
   suppliers: ['name'],
   invoices: ['total'],
   payments: ['amount'],
-  supplierBills: ['total', 'supplier_name'],
+  supplierBills: ['total', 'supplier_name', 'due_date'],
 };
 
 function mappingPanelLabel(entity: EntityId, map: Record<FieldId, string | null>): string {
