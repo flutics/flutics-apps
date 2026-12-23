@@ -10,9 +10,9 @@ Em **Recorrentes** (`/recorrentes`), cadastre modelos com itens e periodicidade 
 
 ## Contrato do importador (v1)
 
-Ações protegidas `upsert_client_v1`, `upsert_invoice_v1` e `upsert_payment_v1` (600/min, grupos `finance` ou `ops-admin`). Cada resposta traz `row_count`: **1** se o registro foi criado nesta chamada, **0** se já existia (reimport ou vínculo por `sales_account_id` / `tax_id`). `external_ref` é obrigatório e único por entidade.
+Ações protegidas `upsert_client_v1`, `upsert_invoice_v1`, `upsert_payment_v1` e `upsert_bill_v1` (600/min, grupos `finance` ou `ops-admin`). Cada resposta traz `row_count`: **1** se o registro foi criado nesta chamada, **0** se já existia (reimport ou vínculo por `sales_account_id` / `tax_id`). `external_ref` é obrigatório e único por entidade.
 
-Resolva ids com a exportação `external_refs_v1` (ou, dentro do billing, a query `external_refs`; `entity` = `client` | `invoice` | `payment`, `external_ref`, `id`).
+Resolva ids com a exportação `external_refs_v1` / `billing_external_refs_v1` (ou, dentro do billing, a query `external_refs`; `entity` = `client` | `invoice` | `payment` | `bill`, `external_ref`, `id`). Contas a pagar importadas também publicam `bill_external_refs_v1` (`external_ref`, `id`).
 
 Mapeamento Dolibarr → fatura (`dolibarr_status`, alternativa ao `status`):
 

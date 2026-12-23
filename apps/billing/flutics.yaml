@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.24
+version: 0.7.25
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -575,9 +575,11 @@ tables:
       receipt_reversed: { type: boolean, default: false }
       po_id: { type: uuid }
       po_number: { type: text, max_length: 32 }
+      external_ref: { type: text, max_length: 200 }
     indexes: [[status, due_date]]
     hooks:
       - "create unique index if not exists bills_source_key_uq on {schema}.bills (source_key) where source_key is not null and deleted_at is null"
+      - "create unique index if not exists bills_external_ref_uq on {schema}.bills (external_ref) where external_ref is not null and deleted_at is null"
       - |
         -- Issue date: today (Brasília) unless given; bills made before the column existed take their creation day.
         create or replace function {schema}.trg_bill_issued_on() returns trigger language plpgsql as $io$
@@ -702,6 +704,55 @@ tables:
           perform set_config('billing.decision', '', true);
           return n > 0;
         end; $thr$;
+      - |
+        create or replace function {schema}.billing_upsert_bill(
+          p_external_ref text, p_supplier text,
+          p_document text default '', p_issued_on text default '', p_due_on text default '',
+          p_amount_minor bigint default null, p_status text default 'open', p_paid_at text default '', p_notes text default ''
+        ) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ub$
+        declare
+          v_id uuid; v_st text; v_ap text; v_status text; v_final text; v_due date; v_paid_on date; v_issued date;
+        begin
+          if nullif(btrim(p_external_ref), '') is null then raise exception 'external_ref é obrigatório.'; end if;
+          if nullif(btrim(p_supplier), '') is null then raise exception 'Fornecedor é obrigatório.'; end if;
+          if p_amount_minor is null or p_amount_minor <= 0 then raise exception 'amount_minor precisa ser maior que zero.'; end if;
+          v_status := coalesce(nullif(btrim(p_status), ''), 'open');
+          if v_status not in ('open', 'paid') then raise exception 'status inválido.'; end if;
+          if nullif(btrim(p_due_on), '') is null then raise exception 'due_on é obrigatório.'; end if;
+          begin v_due := p_due_on::date; exception when others then raise exception 'due_on inválido.'; end;
+          v_paid_on := case when v_status = 'paid' then coalesce(nullif(p_paid_at, '')::date, (now() at time zone 'America/Sao_Paulo')::date) else null end;
+          v_issued := nullif(p_issued_on, '')::date;
+          perform pg_advisory_xact_lock(hashtext('{schema}.billing_bill_import'));
+          select id, status, approval into v_id, v_st, v_ap from {schema}.bills where external_ref = p_external_ref and deleted_at is null limit 1;
+          if v_id is not null and v_st = 'void' then return v_id; end if;
+          v_final := case when v_st = 'paid' and v_status = 'open' then 'paid' else v_status end;
+          if v_id is not null then
+            -- Re-imports never decide approval: a paid transition over the threshold still needs an approver, and a rejected bill stays unpaid.
+            if v_final = 'paid' and v_st <> 'paid' and v_ap = 'rejected' then raise exception 'Conta rejeitada não pode ser paga.'; end if;
+            update {schema}.bills set
+              supplier = p_supplier,
+              document = nullif(p_document, ''),
+              issued_on = coalesce(v_issued, issued_on),
+              due_date = v_due,
+              amount_minor = p_amount_minor,
+              notes = coalesce(nullif(p_notes, ''), notes),
+              status = v_final,
+              paid_on = case when v_final = 'paid' then coalesce(v_paid_on, paid_on) else paid_on end
+            where id = v_id;
+            return v_id;
+          end if;
+          insert into {schema}.bills (external_ref, supplier, document, issued_on, due_date, amount_minor, status, notes)
+          values (p_external_ref, p_supplier, nullif(p_document, ''), v_issued, v_due, p_amount_minor, 'open', nullif(p_notes, ''))
+          returning id into v_id;
+          if v_final = 'paid' then
+            -- Histórico já pago (dinheiro já saiu): entra aprovado; só a criação, nunca a reimportação.
+            perform set_config('billing.decision', 'on', true);
+            update {schema}.bills set status = 'paid', paid_on = v_paid_on, approval = 'approved' where id = v_id;
+            perform set_config('billing.decision', '', true);
+          end if;
+          return v_id;
+        end; $ub$;
     rls:
       select: "has_group('finance') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('finance') or has_group('ops-admin')"
@@ -1429,13 +1480,14 @@ search:
 
 queries:
   - id: external_refs
-    description: Id de um registro importado, pelo external_ref (entity client, invoice ou payment).
+    description: Id de um registro importado, pelo external_ref (entity client, invoice, payment ou bill).
     args:
       external_ref: { type: text, required: true, max_length: 200 }
     sql: |
       select 'client' as entity, id from clients where external_ref = :external_ref and deleted_at is null
       union all select 'invoice', id from invoices where external_ref = :external_ref and deleted_at is null
       union all select 'payment', id from payments where external_ref = :external_ref and deleted_at is null
+      union all select 'bill', id from bills where external_ref = :external_ref and deleted_at is null
   - id: search_all
     description: Busca única do workspace (Flutics Search); roda como a pessoa, então as regras de acesso valem.
     sql: |
@@ -2696,6 +2748,36 @@ actions:
           external_ref: ":external_ref"
     rate_limit: 600/min
 
+  - id: upsert_bill_v1
+    description: Contrato v1 para importar ou atualizar conta a pagar de fornecedor por external_ref.
+    kind: transaction
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+      supplier_name: { type: text, required: true, max_length: 240 }
+      document: { type: text, optional: true, default: "", max_length: 120 }
+      issued_on: { type: text, optional: true, default: "" }
+      due_on: { type: text, optional: true, default: "" }
+      amount_minor: { type: bigint, required: true, min: 1 }
+      status: { type: text, optional: true, default: "", max_length: 16 }
+      paid_at: { type: text, optional: true, default: "" }
+      notes: { type: text, optional: true, default: "", max_length: 2000 }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para importar contas a pagar. }
+      - id: upserted
+        sql: |
+          select billing_upsert_bill(:external_ref, :supplier_name, :document, :issued_on, :due_on, :amount_minor, :status, :paid_at, :notes) is not null
+        error: { code: UPSERT_FAILED, message: Não foi possível gravar a conta a pagar. }
+    mutations:
+      - kind: update
+        optional: true
+        table: bills
+        where: "external_ref = :external_ref and deleted_at is null and created_at = now()"
+        set:
+          external_ref: ":external_ref"
+    rate_limit: 600/min
+
   - id: bill_receipts
     description: "Abre a conta a pagar de cada recebimento de compra ainda sem conta (a chave é o movimento de estoque, então repetir não duplica). Se o recebimento foi estornado, cancela a conta aberta ou marca a já paga."
     kind: transaction
@@ -2825,6 +2907,21 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:import]
+
+  - name: upsert_bill_v1
+    kind: action
+    visibility: protected
+    share_with: [app:import]
+
+  - name: bill_external_refs_v1
+    description: Mapa external_ref/id de contas a pagar importadas.
+    visibility: protected
+    share_with: [app:import]
+    sql: |
+      select external_ref, id::text as id from bills where deleted_at is null and external_ref is not null
+    columns:
+      external_ref: text
+      id: text
 
   - name: external_refs_v1
     description: Mapa entity/external_ref/id para resolver registros importados.
