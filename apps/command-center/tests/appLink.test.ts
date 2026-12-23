@@ -7,9 +7,8 @@ vi.mock('@flutics/sdk', () => ({
 import { appHref, subsystemToAppSlug } from '../src/appLink';
 
 describe('subsystemToAppSlug', () => {
-  it('maps purchasing and hr', () => {
+  it('maps purchasing to inventory', () => {
     expect(subsystemToAppSlug('purchasing')).toBe('inventory');
-    expect(subsystemToAppSlug('hr')).toBe('people');
     expect(subsystemToAppSlug('sales')).toBe('sales');
   });
 });

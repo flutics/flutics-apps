@@ -1,11 +1,11 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
-import { alertText, describe, FLOWS, stateText, type Overview, type Slug } from './data';
+import { alertText, describe, FLOWS, NODES, stateText, type Overview, type Slug } from './data';
 import { StatusGlyph } from './status';
 
 const C = 500;
 const RING = 345;
 const ARC = 468;
-const STEP = 360 / 9;
+const STEP = 360 / NODES.length;
 
 function point(deg: number, r: number) {
   const a = ((deg - 90) * Math.PI) / 180;

@@ -1,7 +1,7 @@
 import { shellHref } from '@flutics/sdk';
 import type { Slug } from './data';
 
-const SUBSYSTEM_APP: Partial<Record<Slug, string>> = { purchasing: 'inventory', hr: 'people' };
+const SUBSYSTEM_APP: Partial<Record<Slug, string>> = { purchasing: 'inventory' };
 
 export function subsystemToAppSlug(subsystem: Slug): string {
   return SUBSYSTEM_APP[subsystem] ?? subsystem;

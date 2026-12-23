@@ -1,8 +1,8 @@
 export type Status = 'healthy' | 'warning' | 'critical' | 'unknown';
 
 export type Slug =
-  | 'marketing' | 'sales' | 'billing' | 'purchasing' | 'inventory'
-  | 'production' | 'shipping' | 'hr' | 'legal';
+  | 'sales' | 'billing' | 'purchasing' | 'inventory'
+  | 'production' | 'shipping';
 
 export type Counts = { active: number; overdue: number; dueSoon: number };
 
@@ -37,19 +37,15 @@ const node = (slug: Slug, label: string, short: string, group: string, color: st
 
 // Ring order, clockwise from the top.
 export const NODES: Node[] = [
-  node('marketing', 'Marketing', 'Marketing', 'Comercial', '#6D5BD0', 'Marketing'),
   node('sales', 'Vendas e atendimento', 'Vendas', 'Comercial', '#3157C9', 'Vendas'),
   node('billing', 'Faturamento', 'Faturamento', 'Financeiro', '#8A7543', 'Faturamento'),
   node('purchasing', 'Compras', 'Compras', 'Operações', '#C0508B', 'Estoque'),
   node('inventory', 'Estoque', 'Estoque', 'Operações', '#2D746B', 'Estoque'),
   node('production', 'Produção', 'Produção', 'Operações', '#8C5A3C', 'Produção'),
   node('shipping', 'Expedição', 'Expedição', 'Operações', '#477A9E', 'Expedição'),
-  node('hr', 'Pessoas', 'Pessoas', 'Pessoas e jurídico', '#7A5A8C', 'Pessoas'),
-  node('legal', 'Jurídico', 'Jurídico', 'Pessoas e jurídico', '#5E7A3A', 'Jurídico'),
 ];
 
 export const FLOWS: { from: Slug; to: Slug; both?: boolean }[] = [
-  { from: 'marketing', to: 'sales' },
   { from: 'sales', to: 'billing' },
   { from: 'sales', to: 'inventory' },
   { from: 'purchasing', to: 'inventory', both: true },
@@ -90,7 +86,7 @@ export function summarize(items: Subsystem[]) {
     bandLabel: { healthy: 'Estável', warning: 'Atenção', critical: 'Crítica', unknown: 'Desconhecida' }[band],
     known: scores.length,
     total: items.length,
-    partial: scores.length < 6,
+    partial: scores.length < items.length,
     alerts: items.reduce((a, s) => a + s.alerts, 0),
     critical: items.reduce((a, s) => a + s.critical, 0),
   };
@@ -103,7 +99,7 @@ export function worstFirst(items: Subsystem[]) {
 }
 
 export function defaultSelection(items: Subsystem[]): Slug {
-  return worstFirst(items.filter((s) => s.critical > 0))[0]?.slug ?? items.find((s) => s.score !== null)?.slug ?? 'marketing';
+  return worstFirst(items.filter((s) => s.critical > 0))[0]?.slug ?? items.find((s) => s.score !== null)?.slug ?? 'sales';
 }
 
 export function updatedText(s: Health) {
