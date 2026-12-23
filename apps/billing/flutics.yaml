@@ -1647,8 +1647,9 @@ queries:
         select 'out'::text as side, b.id, b.id as ref_id, coalesce(b.document, '') as doc, b.supplier as party, b.due_date, b.amount_minor as open_minor
         from bills b
         where b.deleted_at is null and b.status = 'open' and b.approval <> 'rejected' and coalesce(b.currency, 'BRL') = 'BRL'
-          and (has_group('finance') or has_group('viewer') or has_group('ops-admin'))
       ) items
+      -- Bills are hidden from sales managers by RLS; without this gate they would see receivables with zero payables.
+      where has_group('finance') or has_group('viewer') or has_group('ops-admin')
       order by due_date, side, id
       limit coalesce(:limit, 5000)
     args:

@@ -1,5 +1,5 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { Button, Segmented, Table } from 'antd';
+import { Alert, Button, Segmented, Table } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel } from '../components/ui';
@@ -49,6 +49,7 @@ export function CashFlowPage() {
   );
   const agingSummary = useMemo(() => summarize(agingItems, today), [agingItems, today]);
   const topRows = useMemo(() => topOverdue(agingItems, topSide, today), [agingItems, topSide, today]);
+  const truncated = aging.rows.length >= 5000;
   const canExport = !aging.loading && agingItems.length > 0;
 
   // A month is "past" until it is the current one; the current month shows both what happened and what is still due.
@@ -122,6 +123,7 @@ export function CashFlowPage() {
           ]}
         />
       </Panel>
+      {showAging && truncated ? <Alert type="warning" showIcon style={{ marginTop: 16 }} message="Mais de 5.000 itens em aberto: inadimplência e previsão estão incompletas." /> : null}
       {showAging ? (
         <div style={{ display: 'grid', gap: 16, marginTop: 16 }}>
           <Panel title="Inadimplência" padded={false} style={{ overflow: 'hidden' }}>
@@ -131,7 +133,7 @@ export function CashFlowPage() {
               loading={aging.loading && !agingItems.length}
               scroll={{ x: 520 }}
               rowKey="bucket"
-              dataSource={OVERDUE_BUCKETS.map((bucket) => ({ bucket, ...agingSummary.overdue[bucket] }))}
+              dataSource={agingItems.length ? OVERDUE_BUCKETS.map((bucket) => ({ bucket, ...agingSummary.overdue[bucket] })) : []}
               locale={{ emptyText: <EmptyState title="Nenhum vencido em aberto" description="Parcelas e contas em dia ou a vencer não entram aqui." /> }}
               columns={[
                 { title: 'Faixa', dataIndex: 'bucket', render: (b: string) => AGING_LABELS[b] ?? b },
@@ -149,7 +151,7 @@ export function CashFlowPage() {
               loading={aging.loading && !agingItems.length}
               scroll={{ x: 420 }}
               rowKey="window"
-              dataSource={FORECAST_WINDOWS.map((window) => ({ window, ...agingSummary.forecast[window] }))}
+              dataSource={agingItems.length ? FORECAST_WINDOWS.map((window) => ({ window, ...agingSummary.forecast[window] })) : []}
               locale={{ emptyText: <EmptyState title="Nada a vencer no horizonte" description="Sem entradas ou saídas previstas nos próximos 90 dias." /> }}
               columns={[
                 { title: 'Período', dataIndex: 'window', render: (w: (typeof FORECAST_WINDOWS)[number]) => FORECAST_LABELS[w] },
