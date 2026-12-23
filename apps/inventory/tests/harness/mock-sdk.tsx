@@ -40,7 +40,7 @@ const STATE = new URLSearchParams(window.location.search).get('state');
 const MOCK_ERROR = Object.assign(new Error('Falha de rede ao consultar o servidor.'), { name: 'FluticsError', code: 'network' });
 
 // Actions mutate in-memory drafts so flows that create a draft can be followed to its detail page.
-const dyn = { drafts: [] as Record<string, unknown>[], lines: [] as Record<string, unknown>[] };
+const dyn = { drafts: [] as Record<string, unknown>[], lines: [] as Record<string, unknown>[], countSessions: [] as Record<string, unknown>[] };
 (window as unknown as { __actions: unknown[] }).__actions = [];
 
 export function useQuery<T = unknown>(id: string, args?: Record<string, unknown>) {
@@ -61,6 +61,12 @@ export function useQuery<T = unknown>(id: string, args?: Record<string, unknown>
     const l = dyn.lines.filter((x) => x.draft_id === args.draft_id);
     if (l.length) rows = l as T[];
   }
+  if (id === 'count_sessions_list') rows = [...rows, ...(dyn.countSessions as T[])];
+  if (id === 'count_session_lines_list' && args?.session_id) {
+    const sid = String(args.session_id);
+    if (sid !== 'cs1' && sid !== 'cs2') rows = [];
+    else if (args.only_diff) rows = rows.filter((r) => { const x = r as { counted: number | null; expected: number }; return x.counted != null && x.counted !== x.expected; });
+  }
   if (id === 'item_detail' && args?.item_id) {
     rows = rows.filter((r) => (r as { id: string }).id === args.item_id);
   }
@@ -76,6 +82,23 @@ export async function action(id: string, args: Record<string, unknown> = {}) {
   if (id === 'create_purchase_draft') {
     const sup = (SAMPLE.suppliers_list as { id: string; name: string }[]).find((x) => x.id === args.supplier_id);
     dyn.drafts.push({ id: args.id, number: 'MC-26-0099', status: 'draft', origin: 'manual', currency: 'BRL', total_minor: 0, supplier_id: args.supplier_id, supplier: sup?.name, updated_at: new Date().toISOString(), created_at: new Date().toISOString() });
+  }
+  if (id === 'create_count_session') {
+    const loc = (SAMPLE.locations_list as { id: string; name: string }[]).find((x) => x.id === args.location_id);
+    const sid = `cs-dyn-${dyn.countSessions.length}`;
+    dyn.countSessions.push({
+      id: sid,
+      reference: args.reference,
+      status: 'draft',
+      location: loc?.name ?? 'Todos os locais',
+      category: args.category ?? null,
+      created_at: new Date().toISOString(),
+      finalized_at: null,
+      lines_counted: 0,
+      lines_total: 3,
+      changed: null,
+    });
+    return { ...table([]), session_id: sid };
   }
   if (id === 'add_draft_line') {
     const it = (SAMPLE.stock_list as { id: string; sku: string; name: string; uom: string }[]).find((x) => x.id === args.item_id);

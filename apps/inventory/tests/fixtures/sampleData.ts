@@ -101,6 +101,15 @@ export const SAMPLE = {
     { sales_order_line_id: 'so1', order_number: 'PV-24088', item_id: 'i6', sku: 'CB-PP-2X075', name: 'Cabo PP 2×0,75 mm² preto', reserved_qty: 24, reserved_pct: 100, assembly_started_at: ago(50) },
     { sales_order_line_id: 'so2', order_number: 'PV-24091', item_id: 'i1', sku: 'DV-LIS', name: 'Difusor vidro opalino Lis', reserved_qty: 10, reserved_pct: 62, assembly_started_at: null },
   ],
+  count_sessions_list: [
+    { id: 'cs1', reference: 'Inventário ciclo Q4', status: 'draft', location: 'Matriz — expedição', category: null, created_at: ago(120), finalized_at: null, lines_counted: 2, lines_total: 5, changed: null },
+    { id: 'cs2', reference: 'Contagem WIP nov/26', status: 'finalized', location: 'WIP montagem', category: null, created_at: ago(60 * 24 * 3), finalized_at: ago(60 * 24 * 3), lines_counted: 4, lines_total: 4, changed: 1 },
+  ],
+  count_session_lines_list: [
+    { id: 'csl1', sku: 'DV-LIS', name: 'Difusor vidro opalino Lis', uom: 'un', lot_key: '', location_name: 'Matriz — expedição', expected: 22, counted: 20, reserved: 22 },
+    { id: 'csl2', sku: 'LG-CUSN10', name: 'Lingote bronze CuSn10', uom: 'kg', lot_key: '', location_name: 'Matriz — expedição', expected: 412, counted: null, reserved: 0 },
+    { id: 'csl3', sku: 'EMB-CX-LUM', name: 'Caixa de papelão LUM-80 com berço', uom: 'un', lot_key: '', location_name: 'Matriz — expedição', expected: 86, counted: 86, reserved: 2 },
+  ],
   search: [
     { kind: 'item', id: 'i1', label: 'DV-LIS', subtitle: 'Difusor vidro opalino Lis', ref: 'i1' },
     { kind: 'item', id: 'i4', label: 'DV-38', subtitle: 'Difusor vidro jateado Ø38', ref: 'i4' },

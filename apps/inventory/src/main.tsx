@@ -10,6 +10,7 @@ import { ReorderPage } from './pages/ReorderPage';
 import { ReceivingPage } from './pages/ReceivingPage';
 import { ReversalsPage } from './pages/ReversalsPage';
 import { CountSheetPage } from './pages/CountSheetPage';
+import { StocktakePage } from './pages/StocktakePage';
 import { useAppRoute } from '@flutics/sdk';
 
 function Router() {
@@ -20,6 +21,7 @@ function Router() {
   if (p.startsWith('/item/')) return <ItemPage itemId={decodeURIComponent(p.slice('/item/'.length))} />;
   if (p === '/movimentar') return <MovePage />;
   if (p === '/contagem') return <CountSheetPage />;
+  if (p === '/inventario') return <StocktakePage />;
   if (p === '/minimos') return <ReorderPage />;
   if (p === '/recebimento') return <ReceivingPage />;
   if (p === '/estornos') return <ReversalsPage />;
