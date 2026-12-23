@@ -1319,9 +1319,14 @@ tables:
         insert into {schema}.settings (singleton) values ('main') on conflict do nothing;
         -- E11: a receipt may pass the ordered quantity only up to the tolerance (percent of the line quantity).
         create or replace function {schema}.trg_receipt_tolerance() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rt$
-        declare v_qty numeric; v_recv numeric; v_tol numeric;
+        declare v_qty numeric; v_recv numeric; v_tol numeric; v_status text;
         begin
           if new.kind <> 'receipt' or new.purchase_draft_line_id is null or new.reverses_id is not null then return new; end if;
+          -- Lock the PO so a concurrent cancel cannot slip in; receipts only land on open POs.
+          select d.status into v_status from {schema}.purchase_drafts d join {schema}.purchase_draft_lines l on l.draft_id = d.id where l.id = new.purchase_draft_line_id for update of d;
+          if v_status is null or v_status not in ('sent', 'partially_received') then
+            raise exception 'Só é possível receber minutas enviadas ou parcialmente recebidas.';
+          end if;
           select qty, received_qty into v_qty, v_recv from {schema}.purchase_draft_lines where id = new.purchase_draft_line_id for update;
           select coalesce(receipt_tolerance_pct, 0) into v_tol from {schema}.settings where singleton = 'main' and deleted_at is null limit 1;
           if v_qty is not null and v_recv + new.qty > v_qty * (1 + coalesce(v_tol, 0) / 100) then
