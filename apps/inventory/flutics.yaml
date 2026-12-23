@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.39
+version: 0.5.40
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -2484,6 +2484,22 @@ queries:
       draft_id: { type: uuid, required: true, description: Id da minuta. }
     rate_limit: 120/min
 
+  - id: draft_receipts
+    description: Histórico de recebimentos de uma minuta de compra.
+    sql: |
+      select m.id, m.number, m.created_at, m.qty, m.reason, i.sku, i.name as item_name, l.uom, loc.name as location,
+             exists (select 1 from stock_movements r where r.reverses_id = m.id and r.deleted_at is null) as reversed
+      from stock_movements m
+      join purchase_draft_lines l on l.id = m.purchase_draft_line_id and l.deleted_at is null
+      join items i on i.id = m.item_id
+      left join locations loc on loc.id = m.to_location_id and loc.deleted_at is null
+      where l.draft_id = :draft_id
+        and m.kind = 'receipt' and m.reverses_id is null and m.deleted_at is null
+      order by m.created_at desc, m.id desc
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+    rate_limit: 120/min
+
   - id: suppliers_list
     description: Lista de fornecedores com filtros.
     sql: |
@@ -3255,6 +3271,14 @@ actions:
     kind: transaction
     args:
       draft_id: { type: uuid, required: true, description: Id da minuta. }
+    assertions:
+      - id: no_receipts
+        sql: |
+          select not exists (
+            select 1 from purchase_draft_lines l
+            where l.draft_id = :draft_id and l.deleted_at is null and l.received_qty > 0
+          )
+        error: { code: PO_HAS_RECEIPTS, message: Minuta com recebimentos não pode ser cancelada; estorne os recebimentos antes. }
     mutations:
       - kind: transition
         machine: purchase_draft
@@ -3272,10 +3296,23 @@ actions:
       qty: { type: number, required: true, description: Quantidade recebida. }
       location_id: { type: uuid, required: true, description: Local de destino. }
       lot_id: { type: uuid, optional: true, description: Lote de destino. }
+      reason: { type: text, optional: true, max_length: 400, default: "Recebimento de minuta", description: Motivo gravado no movimento. }
     assertions:
       - id: line_item
         sql: "select item_id = :item_id from purchase_draft_lines where id = :line_id and deleted_at is null"
         error: { code: LINE_MISMATCH, message: Linha da minuta não corresponde ao item. }
+      - id: po_receivable
+        sql: |
+          select exists (
+            select 1 from purchase_draft_lines l
+            join purchase_drafts d on d.id = l.draft_id
+            where l.id = :line_id and l.deleted_at is null and d.deleted_at is null
+              and d.status in ('sent', 'partially_received')
+          )
+        error: { code: PO_NOT_RECEIVABLE, message: Só é possível receber minutas enviadas ou parcialmente recebidas. }
+      - id: qty_positive
+        sql: "select :qty > 0"
+        error: { code: QTY_INVALID, message: A quantidade recebida deve ser maior que zero. }
     mutations:
       - kind: sequence.next
         sequence: mv
@@ -3291,7 +3328,7 @@ actions:
           lot_id: ":lot_id"
           qty: ":qty"
           purchase_draft_line_id: ":line_id"
-          reason: "Recebimento de minuta"
+          reason: ":reason"
     rate_limit: 60/min
 
   - id: acknowledge_alert
@@ -3807,6 +3844,33 @@ exports:
       received_at: timestamp
       po_id: uuid
       po_number: text
+
+  - name: purchase_order_receiving_v1
+    description: Pedidos de compra com quantidades e valores encomendados vs recebidos, para Billing.
+    visibility: protected
+    share_with: [app:billing]
+    sql: |
+      select d.id as po_id, d.number as po_number, s.name as supplier, d.status, coalesce(d.currency, 'BRL') as currency,
+             coalesce(sum(l.qty), 0) as ordered_qty,
+             coalesce(sum(l.received_qty), 0) as received_qty,
+             coalesce(sum(l.line_total_minor), 0)::bigint as ordered_minor,
+             coalesce(sum(round(l.received_qty * l.unit_price_minor))::bigint, 0) as received_minor
+      from purchase_drafts d
+      join suppliers s on s.id = d.supplier_id
+      join purchase_draft_lines l on l.draft_id = d.id and l.deleted_at is null
+      where d.deleted_at is null and d.status not in ('draft', 'cancelled')
+      group by d.id, d.number, s.name, d.status, d.currency
+      order by d.updated_at desc, d.id desc
+    columns:
+      po_id: uuid
+      po_number: text
+      supplier: text
+      status: text
+      currency: text
+      ordered_qty: number
+      received_qty: number
+      ordered_minor: bigint
+      received_minor: bigint
 
   - name: receipt_reversals_v1
     description: Recebimentos de compra já estornados, para Billing cancelar ou sinalizar a conta a pagar.
