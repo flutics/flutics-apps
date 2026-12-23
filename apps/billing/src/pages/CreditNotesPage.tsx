@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from 'react';
-import { Button, Form, Input, InputNumber, Popconfirm, Select, Table } from 'antd';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button, DatePicker, Form, Input, InputNumber, Popconfirm, Select, Table } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
+import dayjs, { type Dayjs } from 'dayjs';
 import { action, toast, useQuery } from '@flutics/sdk';
 import { FormDrawer, friendlyError, notifyChanged, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
@@ -13,7 +14,7 @@ type Credit = {
   invoice_number: string; client_name: string; total_minor: number; settled_minor: number;
 };
 type InvoiceOpt = { id: string; number: string; client_name: string; total_minor: number; settled_minor: number; credited_minor: number };
-type FormValues = { invoice_id: string; amount: number; reason: string };
+type FormValues = { invoice_id: string; amount: number; reason: string; issued_on: Dayjs };
 
 export function CreditNotesPage() {
   const result = useQuery<Credit>('credit_notes_list');
@@ -84,17 +85,31 @@ export function CreditNotesPage() {
   );
 }
 
-function NewCreditDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function NewCreditDrawer({ open, onClose, invoiceId }: { open: boolean; onClose: () => void; invoiceId?: string }) {
   const invoices = useQuery<InvoiceOpt>('credit_note_invoices', {}, { enabled: open });
   const [form] = Form.useForm<FormValues>();
   const ref = useRef<string>(crypto.randomUUID()); // one key per drawer session so a double submit issues one note
-  const invoiceId = Form.useWatch('invoice_id', form);
+  const invoiceIdWatch = Form.useWatch('invoice_id', form);
   const amount = Form.useWatch('amount', form);
   const opts = useMemo(() => invoices.rows.map((i) => ({ ...i, total_minor: Number(i.total_minor), settled_minor: Number(i.settled_minor), credited_minor: Number(i.credited_minor) })), [invoices.rows]);
-  const inv = opts.find((i) => i.id === invoiceId);
+  const inv = opts.find((i) => i.id === invoiceIdWatch);
   const balance = inv ? inv.total_minor - inv.settled_minor : null;
   const after = balance != null ? balance - Math.round((amount ?? 0) * 100) : null;
   const maxCredit = inv ? (inv.total_minor - inv.credited_minor) / 100 : undefined;
+  const locked = Boolean(invoiceId);
+
+  useEffect(() => {
+    if (!open) return;
+    form.setFieldsValue({ issued_on: dayjs(), ...(invoiceId ? { invoice_id: invoiceId } : {}) });
+  }, [open, invoiceId, form]);
+
+  useEffect(() => {
+    if (!open || !invoiceId || invoices.loading) return;
+    const row = opts.find((i) => i.id === invoiceId);
+    if (!row) return;
+    const remaining = (row.total_minor - row.credited_minor) / 100;
+    if (remaining > 0) form.setFieldValue('amount', remaining);
+  }, [open, invoiceId, invoices.loading, opts, form]);
 
   return (
     <FormDrawer<FormValues>
@@ -105,7 +120,13 @@ function NewCreditDrawer({ open, onClose }: { open: boolean; onClose: () => void
       form={form}
       onSubmit={async (v) => {
         try {
-          await action('issue_credit_note', { invoice_id: v.invoice_id, amount_minor: Math.round(v.amount * 100), reason: v.reason.trim(), client_ref: ref.current });
+          await action('issue_credit_note', {
+            invoice_id: v.invoice_id,
+            amount_minor: Math.round(v.amount * 100),
+            reason: v.reason.trim(),
+            client_ref: ref.current,
+            issued_on: v.issued_on.format('YYYY-MM-DD'),
+          });
         } finally {
           notifyChanged();
         }
@@ -115,7 +136,10 @@ function NewCreditDrawer({ open, onClose }: { open: boolean; onClose: () => void
       }}
     >
       <Form.Item name="invoice_id" label="Fatura" rules={[{ required: true, message: 'Escolha a fatura' }]}>
-        <Select loading={invoices.loading} options={opts.map((i) => ({ value: i.id, label: `${i.number} · ${i.client_name}` }))} showSearch optionFilterProp="label" />
+        <Select disabled={locked} loading={invoices.loading} options={opts.map((i) => ({ value: i.id, label: `${i.number} · ${i.client_name}` }))} showSearch optionFilterProp="label" />
+      </Form.Item>
+      <Form.Item name="issued_on" label="Data" rules={[{ required: true, message: 'Informe a data' }]}>
+        <DatePicker format="DD/MM/YYYY" allowClear={false} disabledDate={(d) => d.isAfter(dayjs(), 'day')} style={{ width: '100%' }} />
       </Form.Item>
       <Form.Item
         name="amount"

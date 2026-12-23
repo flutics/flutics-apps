@@ -4,7 +4,7 @@ App Flutics v1 para faturas, parcelas e recebíveis da demo **Lumina Bronze Ilum
 
 Integração opcional com **Vendas** (`sales.order_lines_v2`, `sales.accounts_v1`). O app funciona standalone com clientes locais.
 
-A lista de faturas exporta CSV (BOM UTF-8, `;`, valores em pt-BR), filtra **Vencidas** na própria lista e permite **Duplicar** no detalhe para emitir nova fatura com os mesmos itens; use **Imprimir / PDF** para imprimir itens, parcelas e totais em A4.
+A lista de faturas exporta CSV (BOM UTF-8, `;`, valores em pt-BR), filtra **Vencidas** na própria lista e permite **Duplicar** no detalhe para emitir nova fatura com os mesmos itens; use **Imprimir / PDF** para imprimir itens, parcelas e totais em A4. **Notas de crédito** (`/notas-credito` ou **Emitir nota de crédito** no detalhe da fatura) reduzem o saldo como um pagamento; a data de emissão é opcional (padrão hoje, sem datas futuras) e o total creditado não pode passar o valor da fatura.
 
 **Fluxo de caixa** (`/caixa`, grupos `finance`, `viewer` ou `ops-admin`) soma, além dos meses, a **Inadimplência** (vencidos em 1–30, 31–60, 61–90 e 90+ dias, a receber e a pagar), a **Previsão de caixa** (7, 30, 60 e 90 dias, acumulada, com líquido) e os **Maiores atrasos**. Usa a query `cash_aging_items` (só BRL, saldo em aberto após pagamentos; limite de 5.000 itens, com aviso se atingido) e exporta resumo e itens em CSV.
 

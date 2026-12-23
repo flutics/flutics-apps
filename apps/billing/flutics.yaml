@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.26
+version: 0.7.27
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -1198,10 +1198,15 @@ tables:
       - "create unique index if not exists credit_notes_client_ref_uq on {schema}.credit_notes (client_ref) where client_ref is not null and deleted_at is null"
       - |
         -- Credit notes (E9): a credit lowers the open balance like a payment does; the total credited never passes the invoice total.
-        create or replace function {schema}.billing_issue_credit_note(p_invoice_id uuid, p_amount bigint, p_reason text, p_client_ref uuid) returns uuid
+        drop function if exists {schema}.billing_issue_credit_note(uuid,bigint,text,uuid);
+        create or replace function {schema}.billing_issue_credit_note(p_invoice_id uuid, p_amount bigint, p_reason text, p_client_ref uuid, p_issued_on date default null) returns uuid
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $icn$
-        declare v_inv record; v_id uuid; v_credited bigint;
+        declare v_inv record; v_id uuid; v_credited bigint; v_today date;
         begin
+          v_today := (now() at time zone 'America/Sao_Paulo')::date;
+          if p_issued_on is not null and p_issued_on > v_today then
+            raise exception 'A data da nota de crédito não pode ser no futuro.';
+          end if;
           select total_minor, status, closed_at into v_inv from {schema}.invoices where id = p_invoice_id and deleted_at is null for update;
           if p_client_ref is not null then
             select id into v_id from {schema}.credit_notes where client_ref = p_client_ref and deleted_at is null limit 1;
@@ -1220,7 +1225,7 @@ tables:
           end if;
           insert into {schema}.credit_notes (number, invoice_id, amount_minor, reason, issued_on, client_ref)
           values ('NC-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_nc')::text, 4, '0'), p_invoice_id, p_amount, trim(p_reason),
-                  (now() at time zone 'America/Sao_Paulo')::date, p_client_ref)
+                  coalesce(p_issued_on, v_today), p_client_ref)
           returning id into v_id;
           perform {schema}.billing_apply_payments(p_invoice_id);
           return v_id;
@@ -1707,7 +1712,8 @@ queries:
                coalesce((select sum(t.amount_minor) from installments t where t.invoice_id = i.id and t.deleted_at is null and t.status <> 'void'
                          and t.due_date < (now() at time zone 'America/Sao_Paulo')::date), 0)
                - billing_net_paid(i.id)
-             ) else 0 end::bigint as overdue_minor
+             ) else 0 end::bigint as overdue_minor,
+             (select coalesce(sum(x.amount_minor), 0) from credit_notes x where x.invoice_id = i.id and x.status = 'issued' and x.deleted_at is null)::bigint as credited_minor
       from invoices i
       join clients c on c.id = i.client_id and c.deleted_at is null
       where i.deleted_at is null
@@ -2009,6 +2015,17 @@ queries:
       limit coalesce(:limit, 200)
     args:
       limit: { type: int, optional: true, default: 200, min: 1, max: 500 }
+    rate_limit: 60/min
+
+  - id: invoice_credits_list
+    description: Notas de crédito de uma fatura.
+    sql: |
+      select n.id, n.number, n.status, n.reason, n.amount_minor, n.issued_on
+      from credit_notes n
+      where n.deleted_at is null and n.invoice_id = :invoice_id
+      order by n.created_at desc, n.id desc
+    args:
+      invoice_id: { type: uuid, required: true }
     rate_limit: 60/min
 
   - id: invoice_templates_list
@@ -2603,9 +2620,10 @@ actions:
       amount_minor: { type: bigint, required: true, min: 1 }
       reason: { type: text, required: true, max_length: 400 }
       client_ref: { type: text, optional: true, default: "" }
+      issued_on: { type: text, optional: true, default: "" }
     assertions:
       - id: issued
-        sql: "select billing_issue_credit_note(:invoice_id, :amount_minor, :reason, nullif(:client_ref, '')::uuid) is not null"
+        sql: "select billing_issue_credit_note(:invoice_id, :amount_minor, :reason, nullif(:client_ref, '')::uuid, nullif(:issued_on, '')::date) is not null"
         error: { code: CREDIT_FAILED, message: Não foi possível emitir a nota de crédito. }
     rate_limit: 60/min
 

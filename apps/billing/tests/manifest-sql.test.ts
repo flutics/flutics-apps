@@ -96,6 +96,35 @@ describe('recurring invoice schedule manifest', () => {
   });
 });
 
+describe('credit notes manifest', () => {
+  it('drops the 4-arg issuer, accepts optional issued_on and rejects bad amounts and future dates', () => {
+    expect(yaml).toMatch(/drop function if exists \{schema\}\.billing_issue_credit_note\(uuid,bigint,text,uuid\)/);
+    expect(yaml).toMatch(
+      /billing_issue_credit_note\(p_invoice_id uuid, p_amount bigint, p_reason text, p_client_ref uuid, p_issued_on date default null\)/,
+    );
+    expect(yaml).toMatch(/p_issued_on is not null and p_issued_on > v_today[\s\S]*A data da nota de crédito não pode ser no futuro/);
+    expect(yaml).toMatch(/v_inv\.status is null or v_inv\.status not in \('issued', 'partial', 'paid'\)[\s\S]*Esta fatura não aceita notas de crédito/);
+    expect(yaml).toMatch(/p_amount <= 0 or p_amount > v_inv\.total_minor - v_credited[\s\S]*O crédito precisa ser maior que zero/);
+    expect(yaml).toMatch(/coalesce\(p_issued_on, v_today\)/);
+    expect(yaml).toMatch(
+      /issue_credit_note[\s\S]*issued_on: \{ type: text, optional: true, default: "" \}[\s\S]*billing_issue_credit_note\(:invoice_id, :amount_minor, :reason, nullif\(:client_ref, ''\)::uuid, nullif\(:issued_on, ''\)::date\)/,
+    );
+  });
+
+  it('declares invoice_credits_list and credits on invoices_list', () => {
+    expect(yaml).toContain('id: invoice_credits_list');
+    expect(yaml).toMatch(/invoice_credits_list[\s\S]*invoice_id: \{ type: uuid, required: true \}/);
+    expect(yaml).toMatch(/invoice_credits_list[\s\S]*n\.deleted_at is null and n\.invoice_id = :invoice_id/);
+    expect(yaml).toMatch(/invoices_list[\s\S]*credited_minor/);
+  });
+
+  it('nets issued credit notes in billing_net_paid and aging or cashflow queries', () => {
+    expect(yaml).toMatch(/billing_net_paid[\s\S]*credit_notes[\s\S]*status = 'issued'/);
+    expect(yaml).toMatch(/cash_aging_items[\s\S]*billing_net_paid/);
+    expect(yaml).toMatch(/credits_accrual[\s\S]*credit_notes/);
+  });
+});
+
 describe('purchase receipt payables', () => {
   it('stores po reference on bills and backfills from receipts', () => {
     expect(yaml).toMatch(/po_id: \{ type: uuid \}/);
