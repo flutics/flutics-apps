@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.35
+version: 0.5.36
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -587,8 +587,74 @@ tables:
       rating: { type: int, min: 0, max: 5 }
       status: { type: enum, values: [active, evaluating, inactive], default: active }
       active: { type: boolean, default: true }
+      external_ref: { type: text, max_length: 200 }
     hooks:
       - "create unique index if not exists suppliers_tax_id_uq on {schema}.suppliers (tax_id_type, tax_id) where tax_id is not null and deleted_at is null"
+      - "create unique index if not exists suppliers_external_ref_uq on {schema}.suppliers (external_ref) where external_ref is not null and deleted_at is null"
+      - |
+        create or replace function {schema}.inventory_upsert_supplier(
+          p_external_ref text, p_name text,
+          p_tax_id_type text default '', p_tax_id text default '',
+          p_email text default '', p_phone text default '', p_payment_terms text default '',
+          p_active boolean default true
+        ) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $us$
+        declare
+          v_id uuid; v_link uuid; v_other_ref text;
+          v_tax text; v_tax_type text;
+        begin
+          if nullif(btrim(p_external_ref), '') is null then raise exception 'external_ref é obrigatório.'; end if;
+          if nullif(btrim(p_name), '') is null then raise exception 'Nome é obrigatório.'; end if;
+          v_tax := nullif(btrim(p_tax_id), '');
+          if v_tax is null then
+            v_tax_type := 'none';
+          else
+            v_tax_type := coalesce(nullif(btrim(p_tax_id_type), ''), 'none');
+            if v_tax_type = 'none' then raise exception 'tax_id_type é obrigatório quando tax_id informado.'; end if;
+          end if;
+          if v_tax_type not in ('cnpj', 'cpf', 'ein', 'vat', 'other', 'none') then
+            raise exception 'tax_id_type inválido.';
+          end if;
+          perform pg_advisory_xact_lock(hashtext('{schema}.inventory_supplier'));
+          select id into v_id from {schema}.suppliers where external_ref = p_external_ref and deleted_at is null limit 1;
+          if v_id is not null then
+            update {schema}.suppliers set
+              name = p_name,
+              tax_id_type = v_tax_type,
+              tax_id = v_tax,
+              email = coalesce(nullif(p_email, ''), email),
+              phone = coalesce(nullif(p_phone, ''), phone),
+              payment_terms = coalesce(nullif(p_payment_terms, ''), payment_terms),
+              active = p_active,
+              status = case when p_active then 'active' else 'inactive' end
+            where id = v_id;
+            return v_id;
+          end if;
+          if v_tax is not null then
+            select id, external_ref into v_link, v_other_ref from {schema}.suppliers
+            where tax_id = v_tax and tax_id_type = v_tax_type and deleted_at is null limit 1;
+            if v_link is not null then
+              if v_other_ref is not null and v_other_ref <> p_external_ref then
+                raise exception 'Fornecedor já vinculado a outro external_ref (%).', v_other_ref;
+              end if;
+              update {schema}.suppliers set
+                external_ref = p_external_ref,
+                name = p_name,
+                email = coalesce(nullif(email, ''), nullif(p_email, '')),
+                phone = coalesce(nullif(phone, ''), nullif(p_phone, '')),
+                payment_terms = coalesce(nullif(payment_terms, ''), nullif(p_payment_terms, '')),
+                active = p_active,
+                status = case when p_active then 'active' else 'inactive' end
+              where id = v_link;
+              return v_link;
+            end if;
+          end if;
+          insert into {schema}.suppliers (external_ref, name, tax_id_type, tax_id, email, phone, payment_terms, active, status)
+          values (p_external_ref, p_name, v_tax_type, v_tax, nullif(p_email, ''), nullif(p_phone, ''), nullif(p_payment_terms, ''),
+            p_active, case when p_active then 'active' else 'inactive' end)
+          returning id into v_id;
+          return v_id;
+        end; $us$;
       - |
         do $trgm$
         declare ns text;
@@ -1912,6 +1978,13 @@ search:
   query: search_all
 
 queries:
+  - id: supplier_external_ref
+    description: Id do fornecedor importado, pelo external_ref.
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+    sql: select id from suppliers where external_ref = :external_ref and deleted_at is null
+    rate_limit: 120/min
+
   - id: search_all
     description: Busca única do workspace (Flutics Search); roda como a pessoa, então as regras de acesso valem.
     sql: |
@@ -2944,6 +3017,35 @@ actions:
         error: { code: IMPORT_FAILED, message: Envie de 1 a 500 linhas. }
     rate_limit: 30/min
 
+  - id: upsert_supplier_v1
+    description: Contrato v1 para importar ou atualizar fornecedor por external_ref.
+    kind: transaction
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+      name: { type: text, required: true, max_length: 200 }
+      tax_id_type: { type: text, optional: true, default: "", max_length: 16 }
+      tax_id: { type: text, optional: true, default: "", max_length: 32 }
+      email: { type: text, optional: true, default: "", max_length: 200 }
+      phone: { type: text, optional: true, default: "", max_length: 40 }
+      payment_terms: { type: text, optional: true, default: "", max_length: 120 }
+      active: { type: boolean, optional: true, default: true }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para importar fornecedores. }
+      - id: upserted
+        sql: |
+          select inventory_upsert_supplier(:external_ref, :name, :tax_id_type, :tax_id, :email, :phone, :payment_terms, :active) is not null
+        error: { code: UPSERT_FAILED, message: Não foi possível gravar o fornecedor. }
+    mutations:
+      - kind: update
+        optional: true
+        table: suppliers
+        where: "external_ref = :external_ref and deleted_at is null and created_at = now()"
+        set:
+          external_ref: ":external_ref"
+    rate_limit: 600/min
+
   - id: import_items_v1
     description: Importa itens de estoque a partir de um lote JSON (contrato v1, até 500 linhas por chamada).
     kind: transaction
@@ -3523,6 +3625,21 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:import]
+
+  - name: upsert_supplier_v1
+    kind: action
+    visibility: protected
+    share_with: [app:import]
+
+  - name: supplier_external_refs_v1
+    description: Mapa external_ref/id de fornecedores importados.
+    visibility: protected
+    share_with: [app:import]
+    sql: |
+      select external_ref, id::text as id from suppliers where deleted_at is null and external_ref is not null
+    columns:
+      external_ref: text
+      id: text
 
   - name: ensure_item_v1
     kind: action
