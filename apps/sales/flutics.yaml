@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.25
+version: 0.11.26
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -1130,8 +1130,10 @@ tables:
       quote_date: { type: date }
       owner: { type: user, default: $user_id }
       client_ref: { type: uuid, unique: true }
+      external_ref: { type: text, max_length: 200 }
     indexes: [[status, account_id]]
     hooks:
+      - "create unique index if not exists quotes_external_ref_uq on {schema}.quotes (external_ref) where external_ref is not null and deleted_at is null"
       - |
         create or replace function {schema}.trg_quote_number() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
@@ -1269,8 +1271,10 @@ tables:
       notes: { type: text, max_length: 4000 }
       owner: { type: user, default: $user_id }
       client_ref: { type: uuid, unique: true }
+      external_ref: { type: text, max_length: 200 }
     indexes: [[status, reservation_state], [account_id], [owner]]
     hooks:
+      - "create unique index if not exists sales_orders_external_ref_uq on {schema}.sales_orders (external_ref) where external_ref is not null and deleted_at is null"
       - |
         create or replace function {schema}.trg_order_confirm_bom() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         declare v_line record; v_pol text; v_fg uuid; v_rev int; v_use_item boolean;
@@ -2604,6 +2608,292 @@ tables:
           return true;
         end; $up$;
       - |
+        -- Document import validators and upserts for integrations (hooks cannot read imported views).
+        create or replace function {schema}.sales_import_json_text(p jsonb, p_key text) returns text
+        language sql immutable as $$
+          select trim(both from case jsonb_typeof(p->p_key)
+            when 'number' then p->>p_key when 'string' then p->>p_key else '' end);
+        $$;
+        create or replace function {schema}.sales_import_lines_valid(p_lines jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $lv$
+        declare r jsonb; n int;
+          v_qty text; v_price text; v_disc text; v_desc text; v_uom text;
+          v_pref text; v_sku text;
+        begin
+          if p_lines is null or jsonb_typeof(p_lines) <> 'array' then return false; end if;
+          n := jsonb_array_length(p_lines);
+          if n < 1 or n > 500 then return false; end if;
+          for r in select * from jsonb_array_elements(p_lines) loop
+            v_pref := nullif({schema}.sales_import_json_text(r, 'product_external_ref'), '');
+            v_sku := nullif({schema}.sales_import_json_text(r, 'sku'), '');
+            if v_pref is null and v_sku is null then return false; end if;
+            if not (r ? 'qty') then return false; end if;
+            v_qty := {schema}.sales_import_json_text(r, 'qty');
+            if v_qty = '' or v_qty !~ '^[0-9]+(\.[0-9]{1,4})?$' or v_qty::numeric <= 0 then return false; end if;
+            if r ? 'unit_price_minor' and coalesce({schema}.sales_import_json_text(r, 'unit_price_minor'), '') <> '' then
+              v_price := {schema}.sales_import_json_text(r, 'unit_price_minor');
+              if v_price !~ '^[0-9]+$' then return false; end if;
+            end if;
+            if r ? 'discount_bp' and coalesce({schema}.sales_import_json_text(r, 'discount_bp'), '') <> '' then
+              v_disc := {schema}.sales_import_json_text(r, 'discount_bp');
+              if v_disc !~ '^[0-9]+$' or v_disc::int < 0 or v_disc::int > 10000 then return false; end if;
+            end if;
+            v_desc := coalesce({schema}.sales_import_json_text(r, 'description'), '');
+            if length(v_desc) > 400 then return false; end if;
+            v_uom := coalesce({schema}.sales_import_json_text(r, 'uom'), '');
+            if length(v_uom) > 16 then return false; end if;
+          end loop;
+          return true;
+        end; $lv$;
+        create or replace function {schema}.sales_import_resolve_account(p_account_id text, p_account_external_ref text) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ra$
+        declare v_acc uuid; v_merged uuid;
+        begin
+          if nullif(trim(p_account_id), '') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then
+            v_acc := trim(p_account_id)::uuid;
+          elsif nullif(trim(p_account_external_ref), '') is not null then
+            select a.id into v_acc from {schema}.accounts a where a.deleted_at is null and a.external_ref = trim(p_account_external_ref) limit 1;
+            if v_acc is null then
+              select into_id into v_merged from {schema}.merges where kind = 'account' and external_ref = trim(p_account_external_ref) and deleted_at is null limit 1;
+              v_acc := v_merged;
+            end if;
+          end if;
+          select a.id into v_acc from {schema}.accounts a where a.id = v_acc and a.deleted_at is null;
+          return v_acc;
+        end; $ra$;
+        create or replace function {schema}.sales_import_account_ok(p_account_id text, p_account_external_ref text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if coalesce(nullif(trim(p_account_id), ''), nullif(trim(p_account_external_ref), '')) is null then return false; end if;
+          return {schema}.sales_import_resolve_account(p_account_id, p_account_external_ref) is not null;
+        end; $$;
+        create or replace function {schema}.sales_import_resolve_contact(p_contact_external_ref text) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rc$
+        declare v_id uuid; v_merged uuid;
+        begin
+          if nullif(trim(p_contact_external_ref), '') is null then return null; end if;
+          select into_id into v_merged from {schema}.merges where kind = 'contact' and external_ref = trim(p_contact_external_ref) and deleted_at is null limit 1;
+          if v_merged is not null then return v_merged; end if;
+          select c.id into v_id from {schema}.contacts c where c.deleted_at is null and c.external_ref = trim(p_contact_external_ref) limit 1;
+          return v_id;
+        end; $rc$;
+        create or replace function {schema}.sales_import_line_product_id(p_line jsonb) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $lp$
+        declare v_ref text; v_sku text; v_id uuid;
+        begin
+          v_ref := nullif({schema}.sales_import_json_text(p_line, 'product_external_ref'), '');
+          v_sku := nullif({schema}.sales_import_json_text(p_line, 'sku'), '');
+          if v_ref is null and v_sku is null then return null; end if;
+          if v_ref is not null then
+            select p.id into v_id from {schema}.products p where p.deleted_at is null and p.external_ref = v_ref limit 1;
+            if v_id is not null then return v_id; end if;
+          end if;
+          if v_sku is not null then
+            select p.id into v_id from {schema}.products p where p.deleted_at is null and lower(p.code) = lower(v_sku)
+              and (p.code = v_sku or (select count(*) from {schema}.products x where x.deleted_at is null and lower(x.code) = lower(v_sku)) = 1)
+              order by (p.code = v_sku) desc, p.id limit 1;
+          end if;
+          return v_id;
+        end; $lp$;
+        create or replace function {schema}.sales_import_products_ok(p_lines jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare r jsonb;
+        begin
+          for r in select * from jsonb_array_elements(p_lines) loop
+            if {schema}.sales_import_line_product_id(r) is null then return false; end if;
+          end loop;
+          return true;
+        end; $$;
+        create or replace function {schema}.sales_import_quote_ok(p_quote_external_ref text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if nullif(trim(p_quote_external_ref), '') is null then return true; end if;
+          return exists (select 1 from {schema}.quotes q where q.external_ref = trim(p_quote_external_ref) and q.deleted_at is null);
+        end; $$;
+        create or replace function {schema}.sales_order_status_rank(p_status text) returns int
+        language sql immutable as $$
+          select case p_status
+            when 'draft' then 1 when 'confirmed' then 2 when 'in_fulfillment' then 3
+            when 'shipped' then 4 when 'delivered' then 5 when 'closed' then 6 else 0 end;
+        $$;
+        create or replace function {schema}.sales_import_quote_lines(p_quote uuid, p_lines jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ql$
+        declare r jsonb; v_i int := 0; v_prod uuid; v_qty numeric(18,4); v_price bigint; v_disc int; v_desc text; v_uom text; v_pt text;
+        begin
+          perform set_config('sales.keep_price', '1', true);
+          for r in select * from jsonb_array_elements(p_lines) loop
+            v_i := v_i + 1;
+            v_prod := {schema}.sales_import_line_product_id(r);
+            if v_prod is null then return false; end if;
+            v_qty := {schema}.sales_import_json_text(r, 'qty')::numeric;
+            v_pt := {schema}.sales_import_json_text(r, 'unit_price_minor');
+            if v_pt = '' then v_price := 0; else v_price := v_pt::bigint; end if;
+            v_pt := {schema}.sales_import_json_text(r, 'discount_bp');
+            v_disc := case when v_pt = '' then 0 else v_pt::int end;
+            v_desc := nullif({schema}.sales_import_json_text(r, 'description'), '');
+            v_uom := coalesce(nullif({schema}.sales_import_json_text(r, 'uom'), ''), 'un');
+            insert into {schema}.quote_lines (quote_id, line_no, product_id, description, qty, uom, unit_price_minor, discount_bp)
+            values (p_quote, v_i, v_prod, v_desc, v_qty, v_uom, v_price, v_disc);
+          end loop;
+          return true;
+        end; $ql$;
+        create or replace function {schema}.sales_import_order_lines(p_order uuid, p_lines jsonb) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ol$
+        declare r jsonb; v_i int := 0; v_prod uuid; v_qty numeric(18,4); v_price bigint; v_disc int; v_desc text; v_uom text; v_pt text;
+        begin
+          for r in select * from jsonb_array_elements(p_lines) loop
+            v_i := v_i + 1;
+            v_prod := {schema}.sales_import_line_product_id(r);
+            if v_prod is null then return false; end if;
+            v_qty := {schema}.sales_import_json_text(r, 'qty')::numeric;
+            v_pt := {schema}.sales_import_json_text(r, 'unit_price_minor');
+            if v_pt = '' then v_price := 0; else v_price := v_pt::bigint; end if;
+            v_pt := {schema}.sales_import_json_text(r, 'discount_bp');
+            v_disc := case when v_pt = '' then 0 else v_pt::int end;
+            v_desc := nullif({schema}.sales_import_json_text(r, 'description'), '');
+            v_uom := coalesce(nullif({schema}.sales_import_json_text(r, 'uom'), ''), 'un');
+            insert into {schema}.sales_order_lines (order_id, line_no, product_id, description, qty, uom, unit_price_minor, discount_bp)
+            values (p_order, v_i, v_prod, v_desc, v_qty, v_uom, v_price, v_disc);
+          end loop;
+          return true;
+        end; $ol$;
+        create or replace function {schema}.sales_upsert_quote(
+          p_id text, p_external_ref text, p_number text, p_account_id text, p_account_external_ref text, p_contact_external_ref text,
+          p_status text, p_quote_date text, p_valid_until text, p_currency text, p_discount_minor text, p_tax_minor text, p_notes text, p_lines jsonb
+        ) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $uq$
+        declare
+          v_ref text := nullif(trim(p_external_ref), ''); v_id uuid; v_acc uuid; v_contact uuid; v_stat text; v_now timestamptz := now();
+          v_disc bigint := 0; v_tax bigint := 0; v_num text := nullif(trim(p_number), '');
+        begin
+          if v_ref is null or not {schema}.sales_import_lines_valid(p_lines) then return false; end if;
+          v_acc := {schema}.sales_import_resolve_account(p_account_id, p_account_external_ref);
+          if v_acc is null then return false; end if;
+          if nullif(trim(p_contact_external_ref), '') is not null then
+            v_contact := {schema}.sales_import_resolve_contact(p_contact_external_ref);
+            if v_contact is null then return false; end if;
+          else v_contact := null; end if;
+          v_stat := coalesce(nullif(trim(p_status), ''), 'draft');
+          if v_stat <> all (array['draft','sent','accepted','declined','revised']) then return false; end if;
+          if nullif(trim(p_quote_date), '') is not null and trim(p_quote_date) !~ '^\d{4}-\d{2}-\d{2}$' then return false; end if;
+          if nullif(trim(p_valid_until), '') is not null and trim(p_valid_until) !~ '^\d{4}-\d{2}-\d{2}$' then return false; end if;
+          if nullif(trim(p_discount_minor), '') is not null then
+            if trim(p_discount_minor) !~ '^[0-9]+$' then return false; end if;
+            v_disc := trim(p_discount_minor)::bigint;
+          end if;
+          if nullif(trim(p_tax_minor), '') is not null then
+            if trim(p_tax_minor) !~ '^[0-9]+$' then return false; end if;
+            v_tax := trim(p_tax_minor)::bigint;
+          end if;
+          select q.id into v_id from {schema}.quotes q where q.external_ref = v_ref and q.deleted_at is null limit 1;
+          if v_id is null and v_num is not null then
+            if exists (select 1 from {schema}.quotes q where q.number = v_num and q.deleted_at is null and q.external_ref is not null and q.external_ref <> v_ref) then
+              return false;
+            end if;
+            select q.id into v_id from {schema}.quotes q where q.number = v_num and q.deleted_at is null and q.external_ref is null limit 1;
+          end if;
+          if v_id is null then
+            insert into {schema}.quotes (id, external_ref, number, account_id, contact_id, status, quote_date, valid_until, currency, discount_minor, tax_minor, notes, owner)
+            values (
+              coalesce(nullif(trim(p_id), '')::uuid, gen_random_uuid()), v_ref, coalesce(v_num, ''), v_acc, v_contact, 'draft',
+              nullif(trim(p_quote_date), '')::date, nullif(trim(p_valid_until), '')::date,
+              coalesce(nullif(trim(p_currency), ''), 'BRL'), v_disc, v_tax, nullif(trim(p_notes), ''), flutics_rt.current_user_id()
+            ) returning id into v_id;
+            if not {schema}.sales_import_quote_lines(v_id, p_lines) then return false; end if;
+            if v_stat <> 'draft' then update {schema}.quotes set status = v_stat where id = v_id; end if;
+            return true;
+          end if;
+          perform 1 from {schema}.quotes where id = v_id for update;
+          update {schema}.quotes set status = 'draft' where id = v_id;
+          update {schema}.quote_lines set deleted_at = v_now, updated_at = v_now where quote_id = v_id and deleted_at is null;
+          update {schema}.quotes set
+            account_id = v_acc,
+            contact_id = coalesce(v_contact, contact_id),
+            quote_date = coalesce(nullif(trim(p_quote_date), '')::date, quote_date),
+            valid_until = coalesce(nullif(trim(p_valid_until), '')::date, valid_until),
+            currency = coalesce(nullif(trim(p_currency), ''), currency),
+            discount_minor = v_disc,
+            tax_minor = v_tax,
+            notes = coalesce(nullif(trim(p_notes), ''), notes),
+            external_ref = coalesce(external_ref, v_ref)
+          where id = v_id;
+          if not {schema}.sales_import_quote_lines(v_id, p_lines) then return false; end if;
+          update {schema}.quotes set status = v_stat where id = v_id;
+          return true;
+        end; $uq$;
+        create or replace function {schema}.sales_upsert_order(
+          p_id text, p_external_ref text, p_number text, p_account_id text, p_account_external_ref text, p_quote_external_ref text,
+          p_status text, p_promised_date text, p_currency text, p_payment_terms text, p_discount_minor text, p_tax_minor text, p_notes text, p_lines jsonb
+        ) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $uo$
+        declare
+          v_ref text := nullif(trim(p_external_ref), ''); v_id uuid; v_acc uuid; v_quote uuid; v_cur text; v_want text; v_final text;
+          v_now timestamptz := now(); v_disc bigint := 0; v_tax bigint := 0; v_num text := nullif(trim(p_number), '');
+        begin
+          if v_ref is null or not {schema}.sales_import_lines_valid(p_lines) then return false; end if;
+          v_acc := {schema}.sales_import_resolve_account(p_account_id, p_account_external_ref);
+          if v_acc is null then return false; end if;
+          if nullif(trim(p_quote_external_ref), '') is not null then
+            select q.id into v_quote from {schema}.quotes q where q.external_ref = trim(p_quote_external_ref) and q.deleted_at is null limit 1;
+            if v_quote is null then return false; end if;
+          else v_quote := null; end if;
+          v_want := coalesce(nullif(trim(p_status), ''), 'draft');
+          if v_want <> all (array['draft','confirmed','in_fulfillment','shipped','delivered','closed','cancelled']) then return false; end if;
+          if nullif(trim(p_promised_date), '') is not null and trim(p_promised_date) !~ '^\d{4}-\d{2}-\d{2}$' then return false; end if;
+          if nullif(trim(p_discount_minor), '') is not null then
+            if trim(p_discount_minor) !~ '^[0-9]+$' then return false; end if;
+            v_disc := trim(p_discount_minor)::bigint;
+          end if;
+          if nullif(trim(p_tax_minor), '') is not null then
+            if trim(p_tax_minor) !~ '^[0-9]+$' then return false; end if;
+            v_tax := trim(p_tax_minor)::bigint;
+          end if;
+          select o.id into v_id from {schema}.sales_orders o where o.external_ref = v_ref and o.deleted_at is null limit 1;
+          if v_id is null and v_num is not null then
+            if exists (select 1 from {schema}.sales_orders o where o.number = v_num and o.deleted_at is null and o.external_ref is not null and o.external_ref <> v_ref) then
+              return false;
+            end if;
+            select o.id into v_id from {schema}.sales_orders o where o.number = v_num and o.deleted_at is null and o.external_ref is null limit 1;
+          end if;
+          if v_id is null then
+            insert into {schema}.sales_orders (id, external_ref, number, account_id, quote_id, status, promised_date, currency, payment_terms, discount_minor, tax_minor, notes, owner)
+            values (
+              coalesce(nullif(trim(p_id), '')::uuid, gen_random_uuid()), v_ref, coalesce(v_num, ''), v_acc, v_quote, 'draft',
+              nullif(trim(p_promised_date), '')::date, coalesce(nullif(trim(p_currency), ''), 'BRL'),
+              nullif(trim(p_payment_terms), ''), v_disc, v_tax, nullif(trim(p_notes), ''), flutics_rt.current_user_id()
+            ) returning id into v_id;
+            if not {schema}.sales_import_order_lines(v_id, p_lines) then return false; end if;
+            -- status confirmed runs the normal confirmation hook (requirements).
+            if v_want <> 'draft' then update {schema}.sales_orders set status = v_want where id = v_id; end if;
+            return true;
+          end if;
+          perform 1 from {schema}.sales_orders where id = v_id for update;
+          select status into v_cur from {schema}.sales_orders where id = v_id;
+          v_final := v_want;
+          if v_want = 'cancelled' then
+            if v_cur = 'closed' then return false; end if;
+          elsif {schema}.sales_order_status_rank(v_want) < {schema}.sales_order_status_rank(v_cur) then
+            v_final := v_cur;
+          end if;
+          if v_cur = 'draft' then
+            update {schema}.sales_order_lines set deleted_at = v_now, updated_at = v_now where order_id = v_id and deleted_at is null;
+            if not {schema}.sales_import_order_lines(v_id, p_lines) then return false; end if;
+          end if;
+          update {schema}.sales_orders set
+            account_id = v_acc,
+            quote_id = coalesce(v_quote, quote_id),
+            promised_date = coalesce(nullif(trim(p_promised_date), '')::date, promised_date),
+            currency = coalesce(nullif(trim(p_currency), ''), currency),
+            payment_terms = coalesce(nullif(trim(p_payment_terms), ''), payment_terms),
+            discount_minor = v_disc,
+            tax_minor = v_tax,
+            notes = coalesce(nullif(trim(p_notes), ''), notes),
+            external_ref = coalesce(external_ref, v_ref)
+          where id = v_id;
+          if v_final is distinct from v_cur then
+            update {schema}.sales_orders set status = v_final where id = v_id;
+          end if;
+          return true;
+        end; $uo$;
+      - |
         create or replace function {schema}.sales_delete_account(p_id uuid) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $da$
         declare v_now timestamptz := now();
@@ -3273,6 +3563,8 @@ queries:
         select 'account'::text as kind, external_ref, id from accounts where deleted_at is null
         union all select 'contact', external_ref, id from contacts where deleted_at is null
         union all select 'product', external_ref, id from products where deleted_at is null
+        union all select 'quote'::text, external_ref, id from quotes where deleted_at is null and external_ref is not null
+        union all select 'order', external_ref, id from sales_orders where deleted_at is null and external_ref is not null
         union all select kind, external_ref, into_id from merges where deleted_at is null
       ) r
       where external_ref = :external_ref
@@ -5346,6 +5638,81 @@ actions:
         error: { code: UPSERT_FAILED, message: "Informe external_ref ou SKU; vincule um item do Estoque." }
     rate_limit: 600/min
 
+  - id: upsert_quote_v1
+    description: Cria ou atualiza orçamento por external_ref com linhas JSON (contrato v1 para integrações).
+    kind: transaction
+    require: sales
+    args:
+      id: { type: text, optional: true, default: "", description: "UUID usado só na criação." }
+      external_ref: { type: text, required: true, max_length: 200, description: Chave externa. }
+      number: { type: text, optional: true, default: "", max_length: 32, description: "Número interno; vazio gera sequência." }
+      account_id: { type: text, optional: true, default: "", max_length: 36, description: Empresa existente. }
+      account_external_ref: { type: text, optional: true, default: "", max_length: 200, description: Empresa por external_ref. }
+      contact_external_ref: { type: text, optional: true, default: "", max_length: 200, description: Contato por external_ref. }
+      status: { type: text, optional: true, default: "", max_length: 16, description: "draft, sent, accepted, declined ou revised." }
+      quote_date: { type: text, optional: true, default: "", description: "Data yyyy-mm-dd." }
+      valid_until: { type: text, optional: true, default: "", description: "Validade yyyy-mm-dd." }
+      currency: { type: text, optional: true, default: "", max_length: 3, description: Moeda. }
+      discount_minor: { type: text, optional: true, default: "", description: Desconto em centavos. }
+      tax_minor: { type: text, optional: true, default: "", description: Imposto em centavos. }
+      notes: { type: text, optional: true, default: "", max_length: 4000, description: Observações. }
+      lines: { type: json, required: true, description: "Array JSON (1–500 linhas) com sku ou product_external_ref, qty e preço." }
+    assertions:
+      - id: lines_valid
+        sql: "select sales_import_lines_valid(:lines::jsonb)"
+        error: { code: INVALID_LINES, message: "Linhas inválidas: confira quantidade, preço e campos das linhas." }
+      - id: account_found
+        sql: "select sales_import_account_ok(:account_id, :account_external_ref)"
+        error: { code: ACCOUNT_NOT_FOUND, message: "Empresa não encontrada pelo id ou external_ref informado." }
+      - id: products_found
+        sql: "select sales_import_products_ok(:lines::jsonb)"
+        error: { code: PRODUCT_NOT_FOUND, message: "Produto de uma linha não encontrado por SKU ou external_ref." }
+      - id: upserted
+        sql: |
+          select sales_upsert_quote(:id, :external_ref, :number, :account_id, :account_external_ref, :contact_external_ref,
+            :status, :quote_date, :valid_until, :currency, :discount_minor, :tax_minor, :notes, :lines::jsonb)
+        error: { code: UPSERT_FAILED, message: "Não foi possível gravar o orçamento; confira número e chave externa." }
+    rate_limit: 600/min
+
+  - id: upsert_order_v1
+    description: Cria ou atualiza pedido por external_ref com linhas JSON (contrato v1 para integrações).
+    kind: transaction
+    require: sales
+    args:
+      id: { type: text, optional: true, default: "", description: "UUID usado só na criação." }
+      external_ref: { type: text, required: true, max_length: 200, description: Chave externa. }
+      number: { type: text, optional: true, default: "", max_length: 32, description: "Número interno; vazio gera sequência." }
+      account_id: { type: text, optional: true, default: "", max_length: 36, description: Empresa existente. }
+      account_external_ref: { type: text, optional: true, default: "", max_length: 200, description: Empresa por external_ref. }
+      quote_external_ref: { type: text, optional: true, default: "", max_length: 200, description: Orçamento de origem por external_ref. }
+      status: { type: text, optional: true, default: "", max_length: 20, description: Status do pedido; avanço apenas para frente após rascunho. }
+      promised_date: { type: text, optional: true, default: "", description: "Entrega prometida yyyy-mm-dd." }
+      currency: { type: text, optional: true, default: "", max_length: 3, description: Moeda. }
+      payment_terms: { type: text, optional: true, default: "", max_length: 120, description: Condições de pagamento. }
+      discount_minor: { type: text, optional: true, default: "", description: Desconto em centavos. }
+      tax_minor: { type: text, optional: true, default: "", description: Imposto em centavos. }
+      notes: { type: text, optional: true, default: "", max_length: 4000, description: Observações. }
+      lines: { type: json, required: true, description: "Array JSON (1–500 linhas) com sku ou product_external_ref, qty e preço." }
+    assertions:
+      - id: lines_valid
+        sql: "select sales_import_lines_valid(:lines::jsonb)"
+        error: { code: INVALID_LINES, message: "Linhas inválidas: confira quantidade, preço e campos das linhas." }
+      - id: account_found
+        sql: "select sales_import_account_ok(:account_id, :account_external_ref)"
+        error: { code: ACCOUNT_NOT_FOUND, message: "Empresa não encontrada pelo id ou external_ref informado." }
+      - id: products_found
+        sql: "select sales_import_products_ok(:lines::jsonb)"
+        error: { code: PRODUCT_NOT_FOUND, message: "Produto de uma linha não encontrado por SKU ou external_ref." }
+      - id: quote_found
+        sql: "select sales_import_quote_ok(:quote_external_ref)"
+        error: { code: QUOTE_NOT_FOUND, message: "Orçamento de origem não encontrado pelo external_ref informado." }
+      - id: upserted
+        sql: |
+          select sales_upsert_order(:id, :external_ref, :number, :account_id, :account_external_ref, :quote_external_ref,
+            :status, :promised_date, :currency, :payment_terms, :discount_minor, :tax_minor, :notes, :lines::jsonb)
+        error: { code: UPSERT_FAILED, message: "Não foi possível gravar o pedido; confira número, chave externa e status." }
+    rate_limit: 600/min
+
   - id: merge_contacts
     description: "Mescla dois contatos: o principal fica com os valores escolhidos, o outro é arquivado e seus vínculos passam para o principal."
     kind: transaction
@@ -5945,6 +6312,29 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:import]
+
+  - name: upsert_quote_v1
+    kind: action
+    visibility: protected
+    share_with: [app:import]
+
+  - name: upsert_order_v1
+    kind: action
+    visibility: protected
+    share_with: [app:import]
+
+  - name: sales_document_refs_v1
+    description: Mapa kind/external_ref/id para orçamentos e pedidos importados.
+    visibility: protected
+    share_with: [app:import]
+    sql: |
+      select 'quote'::text as kind, external_ref, id from quotes where deleted_at is null and external_ref is not null
+      union all
+      select 'order', external_ref, id from sales_orders where deleted_at is null and external_ref is not null
+    columns:
+      kind: text
+      external_ref: text
+      id: uuid
 
   - name: sales_external_refs_v1
     description: Mapa kind/external_ref/id para o app Importação (nome distinto para não colidir no search_path).

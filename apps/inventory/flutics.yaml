@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.38
+version: 0.5.39
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -2015,6 +2015,91 @@ tables:
       delete: "false"
     hooks: []
 
+  stock_balance_imports:
+    columns:
+      external_ref: { type: text, required: true, unique: true, max_length: 200 }
+      item_id: { type: ref, table: items, required: true }
+      location_id: { type: ref, table: locations, required: true }
+      qty: { type: "numeric(18,4)", required: true }
+      movement_id: { type: uuid, required: true }
+    hooks:
+      - |
+        create or replace function {schema}.inventory_import_resolve_item(p_sku text) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ri$
+        declare v_sku text := nullif(trim(p_sku), ''); v_id uuid;
+        begin
+          if v_sku is null then return null; end if;
+          select id into v_id from {schema}.items where deleted_at is null and sku = v_sku limit 1;
+          if v_id is not null then return v_id; end if;
+          select i.id into v_id from {schema}.items i where i.deleted_at is null and lower(i.sku) = lower(v_sku)
+            and (i.sku = v_sku or (select count(*) from {schema}.items x where x.deleted_at is null and lower(x.sku) = lower(v_sku)) = 1)
+            order by (i.sku = v_sku) desc, i.id limit 1;
+          return v_id;
+        end; $ri$;
+        create or replace function {schema}.inventory_import_stock_balance_valid(p_qty text, p_unit_cost_minor text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_qty text := trim(coalesce(p_qty, '')); v_cost text := trim(coalesce(p_unit_cost_minor, ''));
+        begin
+          if v_qty = '' or v_qty !~ '^[0-9]+(\.[0-9]{1,4})?$' or v_qty::numeric <= 0 then return false; end if;
+          if v_cost <> '' and v_cost !~ '^[0-9]+$' then return false; end if;
+          return true;
+        end; $$;
+        create or replace function {schema}.inventory_import_stock_balance_item_ok(p_sku text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          return {schema}.inventory_import_resolve_item(p_sku) is not null;
+        end; $$;
+        create or replace function {schema}.inventory_import_stock_balance_location_ok(p_location_code text) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $lo$
+        declare v_loc uuid; v_code text := nullif(trim(p_location_code), '');
+        begin
+          if v_code is not null then
+            select id into v_loc from {schema}.locations where code = v_code and deleted_at is null limit 1;
+            return v_loc is not null;
+          end if;
+          select default_location_id into v_loc from {schema}.settings where singleton = 'main' and deleted_at is null limit 1;
+          return v_loc is not null;
+        end; $lo$;
+        create or replace function {schema}.inventory_import_stock_balance(
+          p_external_ref text, p_sku text, p_location_code text, p_qty text, p_unit_cost_minor text, p_reason text
+        ) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $sb$
+        declare
+          v_ref text := nullif(trim(p_external_ref), ''); v_item uuid; v_loc uuid; v_qty numeric(18,4);
+          v_cost bigint; v_reason text; v_mv uuid; v_reg record;
+        begin
+          if v_ref is null or not {schema}.inventory_import_stock_balance_valid(p_qty, p_unit_cost_minor) then return false; end if;
+          v_item := {schema}.inventory_import_resolve_item(p_sku);
+          if v_item is null then return false; end if;
+          if nullif(trim(p_location_code), '') is not null then
+            select id into v_loc from {schema}.locations where code = trim(p_location_code) and deleted_at is null limit 1;
+          else
+            select default_location_id into v_loc from {schema}.settings where singleton = 'main' and deleted_at is null limit 1;
+          end if;
+          if v_loc is null then return false; end if;
+          v_qty := trim(p_qty)::numeric(18,4);
+          v_cost := case when trim(coalesce(p_unit_cost_minor, '')) = '' then null else trim(p_unit_cost_minor)::bigint end;
+          v_reason := coalesce(nullif(trim(p_reason), ''), 'Saldo inicial (importação) ' || v_ref);
+          perform pg_advisory_xact_lock(hashtext(v_ref));
+          perform 1 from {schema}.items where id = v_item for update;
+          select * into v_reg from {schema}.stock_balance_imports where external_ref = v_ref and deleted_at is null limit 1;
+          if v_reg.id is not null then
+            return v_reg.item_id = v_item and v_reg.location_id = v_loc and v_reg.qty = v_qty;
+          end if;
+          insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, unit_cost_minor, reason, client_ref)
+          values (
+            'MV-' || to_char(now(), 'YY') || '-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'),
+            'adjustment', v_item, v_loc, v_qty, v_cost, v_reason, md5(v_ref)::uuid
+          ) returning id into v_mv;
+          insert into {schema}.stock_balance_imports (external_ref, item_id, location_id, qty, movement_id)
+          values (v_ref, v_item, v_loc, v_qty, v_mv);
+          return true;
+        end; $sb$;
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('viewer')"
+      insert: "false"
+      update: "false"
+      delete: "false"
+
   item_imports:
     columns:
       mode: { type: text, required: true }
@@ -3327,6 +3412,35 @@ actions:
           external_ref: ":external_ref"
     rate_limit: 600/min
 
+  - id: import_stock_balance_v1
+    description: Importa saldo inicial de estoque por external_ref (contrato v1, idempotente).
+    kind: transaction
+    args:
+      external_ref: { type: text, required: true, max_length: 200, description: Chave externa do saldo importado. }
+      sku: { type: text, required: true, max_length: 64, description: SKU do item. }
+      qty: { type: text, required: true, description: "Quantidade positiva (até 4 decimais)." }
+      location_code: { type: text, optional: true, default: "", max_length: 24, description: "Código do local; vazio usa o local padrão." }
+      unit_cost_minor: { type: text, optional: true, default: "", description: "Custo unitário em centavos." }
+      reason: { type: text, optional: true, default: "", max_length: 240, description: Motivo do ajuste. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para importar saldos de estoque. }
+      - id: valid
+        sql: "select inventory_import_stock_balance_valid(:qty, :unit_cost_minor)"
+        error: { code: INVALID_QTY, message: "Quantidade ou custo em formato inválido." }
+      - id: item_found
+        sql: "select inventory_import_stock_balance_item_ok(:sku)"
+        error: { code: ITEM_NOT_FOUND, message: "Item não encontrado pelo SKU informado." }
+      - id: location_found
+        sql: "select inventory_import_stock_balance_location_ok(:location_code)"
+        error: { code: LOCATION_NOT_FOUND, message: "Local não encontrado; confira o código ou o padrão do workspace." }
+      - id: imported
+        sql: |
+          select inventory_import_stock_balance(:external_ref, :sku, :location_code, :qty, :unit_cost_minor, :reason)
+        error: { code: IMPORT_FAILED, message: "Não foi possível importar o saldo; saldo já importado com outra quantidade." }
+    rate_limit: 600/min
+
   - id: import_items_v1
     description: Importa itens de estoque a partir de um lote JSON (contrato v1, até 500 linhas por chamada).
     kind: transaction
@@ -3906,6 +4020,23 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:import]
+
+  - name: import_stock_balance_v1
+    kind: action
+    visibility: protected
+    share_with: [app:import]
+
+  - name: stock_balance_import_refs_v1
+    description: Mapa external_ref/id de saldos importados.
+    visibility: protected
+    share_with: [app:import]
+    sql: |
+      select external_ref, id::text as id, item_id::text as item_id
+      from stock_balance_imports where deleted_at is null
+    columns:
+      external_ref: text
+      id: text
+      item_id: text
 
   - name: upsert_supplier_v1
     kind: action
