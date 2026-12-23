@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.23
+version: 0.11.24
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -3375,7 +3375,9 @@ queries:
              (q.status = 'sent' and q.valid_until < sales_today()) as expired,
              (select p.number from quotes p where p.id = q.revises_id) as revises_number,
              (select n.id from quotes n where n.revises_id = q.id and n.deleted_at is null limit 1) as revised_by_id,
-             (select n.number from quotes n where n.revises_id = q.id and n.deleted_at is null limit 1) as revised_by_number
+             (select n.number from quotes n where n.revises_id = q.id and n.deleted_at is null limit 1) as revised_by_number,
+             (select o.id from sales_orders o where o.quote_id = q.id and o.deleted_at is null order by o.created_at limit 1) as order_id,
+             (select o.number from sales_orders o where o.quote_id = q.id and o.deleted_at is null order by o.created_at limit 1) as order_number
       from quotes q
       join accounts a on a.id = q.account_id
       left join contacts c on c.id = q.contact_id
