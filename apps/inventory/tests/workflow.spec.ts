@@ -86,3 +86,30 @@ test('error state retry on key list routes', async ({ page }) => {
     expect(errors).toEqual([]);
   }
 });
+for (const [name, width, height] of [['desktop', 1280, 800], ['mobile', 390, 844]] as const) {
+  test(`low-stock items generate a draft purchase order (${name})`, async ({ page }) => {
+    // Dev-only React/antd deprecation warnings from untouched screens are not failures here.
+    const errors = attachWorkflowHealth(page);
+    const real = () => errors.filter((e) => !e.startsWith('Warning:'));
+    await page.setViewportSize({ width, height });
+    await page.goto(`${base}?theme=light#/`);
+    await page.waitForTimeout(500);
+    await page.getByText('Estoque baixo', { exact: true }).first().click();
+    await expect(page.getByText('Driver LED 24V 60W dimerizável')).toBeVisible();
+    await expect(page.getByText('Difusor vidro opalino Lis')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Gerar pedido de compra' })).toBeDisabled();
+    if (width < 768) await page.getByRole('checkbox').nth(1).check();
+    else await page.getByRole('row', { name: /DRV-LED-24V/ }).getByRole('checkbox').check();
+    await page.getByRole('button', { name: /Gerar pedido de compra \(1\)/ }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Em estoque')).toBeVisible();
+    await expect(dialog.getByText('Em pedido')).toBeVisible();
+    await expect(dialog.getByLabel('Quantidade')).toHaveValue('100');
+    await dialog.getByRole('button', { name: 'Gerar minuta' }).click();
+    await expect(page).toHaveURL(/#\/minutas\/.+/);
+    await expect(page.getByText('DRV-LED-24V').first()).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { __actions: { id: string }[] }).__actions.map((a) => a.id))).toEqual(['create_purchase_draft', 'add_draft_line']);
+    if (width < 768) await assertNoHorizontalOverflow(page);
+    expect(real()).toEqual([]);
+  });
+}

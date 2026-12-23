@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.36
+version: 0.5.37
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -2046,6 +2046,7 @@ queries:
       select i.id, i.sku, i.name, i.kind, i.uom, i.min_qty, i.reorder_qty, i.std_cost_minor,
              coalesce(bal.on_hand,0) as on_hand, coalesce(bal.reserved,0) as reserved,
              coalesce(bal.available,0) as available, coalesce(inc.incoming_qty,0) as incoming_qty,
+             coalesce(i.preferred_supplier_id, (select si.supplier_id from supplier_items si where si.item_id = i.id and si.active and si.deleted_at is null order by si.preferred desc, si.updated_at desc limit 1)) as supplier_id,
              a.severity as alert_severity,
              case
                when exists (select 1 from shortages s where s.item_id = i.id and s.status = 'open') then 'shortage'
@@ -2065,12 +2066,13 @@ queries:
           or (:filter = 'semi_finished' and i.kind = 'semi_finished')
           or (:filter = 'finished_good' and i.kind = 'finished_good')
           or (:filter = 'packaging' and i.kind = 'packaging')
-          or (:filter = 'consumable' and i.kind = 'consumable'))
+          or (:filter = 'consumable' and i.kind = 'consumable')
+          or (:filter = 'low_stock' and i.min_qty > 0 and coalesce(bal.available,0) + coalesce(inc.incoming_qty,0) < i.min_qty))
         and (:q is null or i.sku ilike '%' || :q || '%' or i.name ilike '%' || :q || '%')
       order by i.name, i.id
       limit :limit offset :offset
     args:
-      filter: { type: enum, values: [all, attention, raw_material, component, semi_finished, finished_good, packaging, consumable], optional: true, description: Filtro por tipo ou atenção. }
+      filter: { type: enum, values: [all, attention, low_stock, raw_material, component, semi_finished, finished_good, packaging, consumable], optional: true, description: Filtro por tipo ou atenção. }
       location_id: { type: uuid, optional: true, description: Restringe saldos a um local. }
       q: { type: text, optional: true, max_length: 80, description: Busca por SKU ou nome. }
       limit: { type: int, default: 50, min: 1, max: 200, description: Tamanho da página. }

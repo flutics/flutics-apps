@@ -39,9 +39,28 @@ const QUERY_MAP: Record<string, unknown> = { ...SAMPLE, stock_kpis: [SAMPLE.stoc
 const STATE = new URLSearchParams(window.location.search).get('state');
 const MOCK_ERROR = Object.assign(new Error('Falha de rede ao consultar o servidor.'), { name: 'FluticsError', code: 'network' });
 
+// Actions mutate in-memory drafts so flows that create a draft can be followed to its detail page.
+const dyn = { drafts: [] as Record<string, unknown>[], lines: [] as Record<string, unknown>[] };
+(window as unknown as { __actions: unknown[] }).__actions = [];
+
 export function useQuery<T = unknown>(id: string, args?: Record<string, unknown>) {
   if (STATE === 'error') return { data: null, rows: [] as T[], loading: false, error: MOCK_ERROR, refetch: async () => null };
   let rows = (STATE === 'empty' ? [] : (QUERY_MAP[id] as T[]) ?? []) as T[];
+  if (id === 'stock_list' && args?.filter === 'low_stock') {
+    rows = rows.filter((r) => {
+      const x = r as { min_qty: number; available: number; incoming_qty: number };
+      return x.min_qty > 0 && x.available + x.incoming_qty <= x.min_qty;
+    });
+  }
+  if (id === 'drafts_list') rows = [...rows, ...(dyn.drafts as T[])];
+  if (id === 'draft_detail' && args?.draft_id) {
+    const d = dyn.drafts.find((x) => x.id === args.draft_id);
+    if (d) rows = [d as T];
+  }
+  if (id === 'draft_lines' && args?.draft_id) {
+    const l = dyn.lines.filter((x) => x.draft_id === args.draft_id);
+    if (l.length) rows = l as T[];
+  }
   if (id === 'item_detail' && args?.item_id) {
     rows = rows.filter((r) => (r as { id: string }).id === args.item_id);
   }
@@ -52,7 +71,16 @@ export function useAction() {
   return { run: async () => table([]), loading: false, error: null };
 }
 
-export async function action() {
+export async function action(id: string, args: Record<string, unknown> = {}) {
+  (window as unknown as { __actions: unknown[] }).__actions.push({ id, args });
+  if (id === 'create_purchase_draft') {
+    const sup = (SAMPLE.suppliers_list as { id: string; name: string }[]).find((x) => x.id === args.supplier_id);
+    dyn.drafts.push({ id: args.id, number: 'MC-26-0099', status: 'draft', origin: 'manual', currency: 'BRL', total_minor: 0, supplier_id: args.supplier_id, supplier: sup?.name, updated_at: new Date().toISOString(), created_at: new Date().toISOString() });
+  }
+  if (id === 'add_draft_line') {
+    const it = (SAMPLE.stock_list as { id: string; sku: string; name: string; uom: string }[]).find((x) => x.id === args.item_id);
+    dyn.lines.push({ id: `nl${dyn.lines.length}`, draft_id: args.draft_id, item_id: args.item_id, sku: it?.sku, item_name: it?.name, reason: 'manual', qty_suggested: args.qty, qty: args.qty, qty_locked: true, uom: it?.uom, unit_price_minor: 0, line_total_minor: 0, received_qty: 0 });
+  }
   return table([]);
 }
 

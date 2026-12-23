@@ -3,9 +3,9 @@ const ago = (min: number) => new Date(now - min * 60_000).toISOString();
 
 const stock_list = [
   { id: 'i1', sku: 'DV-LIS', name: 'Difusor vidro opalino Lis', kind: 'component', uom: 'un', min_qty: 40, on_hand: 22, reserved: 22, available: 0, incoming_qty: 60, situation: 'shortage' },
-  { id: 'i2', sku: 'LG-CUSN10', name: 'Lingote bronze CuSn10', kind: 'raw_material', uom: 'kg', min_qty: 500, on_hand: 412, reserved: 0, available: 412, incoming_qty: 0, situation: 'below_min' },
-  { id: 'i4', sku: 'DV-38', name: 'Difusor vidro jateado Ø38', kind: 'component', uom: 'un', min_qty: 30, on_hand: 18, reserved: 6, available: 12, incoming_qty: 24, situation: 'below_min' },
-  { id: 'i5', sku: 'DRV-LED-24V', name: 'Driver LED 24V 60W dimerizável', kind: 'component', uom: 'un', min_qty: 20, on_hand: 0, reserved: 0, available: 0, incoming_qty: 0, situation: 'stockout' },
+  { id: 'i2', sku: 'LG-CUSN10', name: 'Lingote bronze CuSn10', kind: 'raw_material', uom: 'kg', min_qty: 500, on_hand: 412, reserved: 0, available: 412, incoming_qty: 0, reorder_qty: 100, supplier_id: 's2', situation: 'below_min' },
+  { id: 'i4', sku: 'DV-38', name: 'Difusor vidro jateado Ø38', kind: 'component', uom: 'un', min_qty: 30, on_hand: 18, reserved: 6, available: 12, incoming_qty: 24, reorder_qty: 100, supplier_id: 's1', situation: 'below_min' },
+  { id: 'i5', sku: 'DRV-LED-24V', name: 'Driver LED 24V 60W dimerizável', kind: 'component', uom: 'un', min_qty: 20, on_hand: 0, reserved: 0, available: 0, incoming_qty: 0, reorder_qty: 100, supplier_id: 's3', situation: 'stockout' },
   { id: 'i3', sku: 'PA-LUM80', name: 'Luminária pendente LUM-80', kind: 'finished_good', uom: 'un', min_qty: 8, on_hand: 14, reserved: 2, available: 12, incoming_qty: 0, situation: 'ok' },
   { id: 'i6', sku: 'CB-PP-2X075', name: 'Cabo PP 2×0,75 mm² preto', kind: 'raw_material', uom: 'm', min_qty: 200, on_hand: 1240, reserved: 120, available: 1120, incoming_qty: 0, situation: 'ok' },
   { id: 'i7', sku: 'EMB-CX-LUM', name: 'Caixa de papelão LUM-80 com berço', kind: 'packaging', uom: 'un', min_qty: 50, on_hand: 86, reserved: 2, available: 84, incoming_qty: 0, situation: 'ok' },

@@ -4,6 +4,8 @@ App Flutics de estoque, compras e fornecedores (`toolchain: 2026.10`). **Estoque
 
 Em **Minutas**, **Novo pedido** abre um pedido de compra manual para um fornecedor (ou a minuta já aberta dele); no rascunho, **Adicionar item** inclui linhas com quantidade e preço opcional.
 
+Em **Estoque**, o filtro **Estoque baixo** lista itens com saldo disponível + em pedido abaixo do mínimo (`min_qty` > 0). Selecione linhas e use **Gerar pedido de compra** para abrir ou reutilizar uma minuta em rascunho do fornecedor, com quantidades sugeridas editáveis (`stock_list` expõe `supplier_id` e `reorder_qty`).
+
 ## Pós-instalação do Sales
 
 Este pacote publica sem `imports:` de `app:sales` para permitir instalação standalone.
