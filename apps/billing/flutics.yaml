@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.27
+version: 0.7.28
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -300,6 +300,16 @@ tables:
           return true;
         end;
         $void$;
+        create or replace function {schema}.billing_stamp_invoice_reminder(p_invoice_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $remind$
+        begin
+          update {schema}.invoices
+          set last_reminded_at = now(), reminder_count = coalesce(reminder_count, 0) + 1
+          where id = p_invoice_id and deleted_at is null and status in ('issued', 'partial')
+            and (last_reminded_at is null or last_reminded_at <= now() - interval '24 hours');
+          return found;
+        end;
+        $remind$;
         create or replace function {schema}.billing_cancel_for_order(p_order_id uuid) returns boolean
         language plpgsql as $cancel$
         declare v_inv record; v_delivered boolean; v_paid bigint; v_note text;
@@ -903,6 +913,8 @@ tables:
       pix_copy_paste: { type: text, max_length: 512 }
       boleto_barcode: { type: text, max_length: 120 }
       boleto_linha_digitavel: { type: text, max_length: 120 }
+      last_reminded_at: { type: timestamp }
+      reminder_count: { type: int, default: 0, min: 0 }
     indexes: [[client_id, status], [status, issued_at]]
     hooks:
       - "create unique index if not exists invoices_client_ref_uq on {schema}.invoices (client_ref) where client_ref is not null and deleted_at is null"
@@ -2295,6 +2307,74 @@ actions:
             {{args.summary}}
 
             Qualquer dúvida, responda este e-mail.
+    rate_limit: 30/min
+
+  - id: send_overdue_reminder
+    description: Envia lembrete de pagamento para fatura com parcela vencida e registra o envio.
+    kind: transaction
+    require: finance
+    agent: { enabled: false }
+    args:
+      invoice_id: { type: uuid, required: true }
+      to_email: { type: text, required: true, max_length: 320, description: Destinatário; deve ser o e-mail do cliente da fatura. }
+      number: { type: text, required: true, max_length: 32, description: Número do documento para o assunto. }
+      due_date: { type: text, required: true, max_length: 16, description: Vencimento original da parcela em atraso (pt-BR). }
+      days_overdue: { type: int, required: true, min: 1, description: Dias em atraso desde o vencimento. }
+      balance: { type: text, required: true, max_length: 32, description: Saldo em aberto formatado (BRL). }
+    assertions:
+      - id: recipient
+        sql: |
+          select exists (
+            select 1 from invoices i join clients c on c.id = i.client_id and c.deleted_at is null
+            where i.id = :invoice_id and i.deleted_at is null and i.status in ('issued', 'partial')
+              and lower(btrim(c.email)) = lower(btrim(:to_email))
+          )
+        error: { code: BAD_RECIPIENT, message: "Fatura em rascunho, anulada ou destinatário diferente do e-mail do cliente." }
+      - id: overdue_balance
+        sql: |
+          select exists (
+            select 1 from invoices i
+            where i.id = :invoice_id and i.deleted_at is null and i.status in ('issued', 'partial')
+              and billing_net_paid(i.id) < i.total_minor
+              and exists (
+                select 1 from installments t
+                where t.invoice_id = i.id and t.deleted_at is null
+                  and t.status in ('open', 'overdue') and t.due_date < (now() at time zone 'America/Sao_Paulo')::date
+              )
+          )
+        error: { code: NOT_OVERDUE, message: Fatura sem saldo vencido ou já quitada. }
+      - id: cooldown
+        sql: |
+          select exists (
+            select 1 from invoices i
+            where i.id = :invoice_id and i.deleted_at is null
+              and (i.last_reminded_at is null or i.last_reminded_at <= now() - interval '24 hours')
+          )
+        error: { code: ALREADY_REMINDED, message: Já enviamos um lembrete para esta fatura nas últimas 24 horas. }
+      - id: stamp
+        sql: "select billing_stamp_invoice_reminder(:invoice_id)"
+        error: { code: REMINDER_FAILED, message: Não foi possível registrar o lembrete. }
+    mutations:
+      - kind: insert
+        table: invoice_emails
+        args:
+          invoice_id: ":invoice_id"
+          to_email: ":to_email"
+          status: queued
+    after_commit:
+      - email:
+          to: ["{{args.to_email}}"]
+          subject: "Lembrete de pagamento — Fatura {{args.number}}"
+          text: |
+            Olá,
+
+            Este é um lembrete sobre a fatura {{args.number}}.
+
+            Vencimento original: {{args.due_date}}
+            Dias em atraso: {{args.days_overdue}}
+            Saldo em aberto: {{args.balance}}
+
+            Se o pagamento já foi feito, desconsidere este aviso. Qualquer dúvida, responda este e-mail.
     rate_limit: 30/min
 
   - id: log_invoice_email_failure

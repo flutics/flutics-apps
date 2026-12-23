@@ -1,6 +1,7 @@
 /** Lumina Bronze Iluminação — fictional demo data for screenshot harness. */
 
 export const INVOICE_ID = 'a1000000-0000-4000-8000-000000000201';
+export const OVERDUE_INVOICE_ID = 'a1000000-0000-4000-8000-000000000202';
 export const CLIENT_ID = 'c1000000-0000-4000-8000-000000000001';
 export const ORDER_ID = 'a1000000-0000-4000-8000-000000000142';
 export const LINE1_ID = 'b1000000-0000-4000-8000-000000000001';
@@ -127,6 +128,29 @@ export const SAMPLE = {
       sales_order_number: 'PV-26-0142',
       pix_copy_paste: '00020126580014br.gov.bcb.pix0136123e4567-e12b-12d1-a456-426655440000',
       boleto_linha_digitavel: '23793.38128 60000.000003 00000.000400 1 84370000028900',
+      last_reminded_at: null,
+      reminder_count: 0,
+    },
+    {
+      id: OVERDUE_INVOICE_ID,
+      number: 'NF-26-0002',
+      status: 'issued',
+      currency: 'BRL',
+      total_minor: 2890000,
+      issued_at: '2026-10-10T10:00:00Z',
+      client_id: CLIENT_ID,
+      client_name: 'Hotel Serra Azul',
+      client_country: 'BR',
+      tax_id: '12.345.678/0001-90',
+      tax_id_type: 'cnpj',
+      client_email: 'financeiro@example.com',
+      client_phone: '+55 41 98888-2100',
+      sales_order_id: 'a1000000-0000-4000-8000-000000000088',
+      sales_order_number: 'PV-26-0088',
+      pix_copy_paste: null,
+      boleto_linha_digitavel: null,
+      last_reminded_at: null,
+      reminder_count: 0,
     },
   ],
   invoice_lines_list: [
@@ -154,9 +178,10 @@ export const SAMPLE = {
     },
   ],
   installments_list: [
-    { id: 'p1', seq: 1, due_date: '2026-11-10', amount_minor: 2312000, open_minor: 0, status: 'paid' },
-    { id: 'p2', seq: 2, due_date: '2026-12-28', amount_minor: 2312000, open_minor: 2312000, status: 'open' },
-    { id: 'p3', seq: 3, due_date: '2027-01-27', amount_minor: 2312000, open_minor: 2312000, status: 'open' },
+    { id: 'p1', invoice_id: INVOICE_ID, seq: 1, due_date: '2026-11-10', amount_minor: 2312000, open_minor: 0, status: 'paid' },
+    { id: 'p2', invoice_id: INVOICE_ID, seq: 2, due_date: '2026-12-28', amount_minor: 2312000, open_minor: 2312000, status: 'open' },
+    { id: 'p3', invoice_id: INVOICE_ID, seq: 3, due_date: '2027-01-27', amount_minor: 2312000, open_minor: 2312000, status: 'open' },
+    { id: 'p4', invoice_id: OVERDUE_INVOICE_ID, seq: 1, due_date: '2026-10-01', amount_minor: 2890000, open_minor: 2890000, status: 'overdue' },
   ],
   payments_list: [
     {

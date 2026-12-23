@@ -9,6 +9,7 @@ describe('invoiceEmailSendFailure', () => {
     expect(invoiceEmailSendFailure({ message: 'email from address is not configured' }).logFailure).toBe(false);
     expect(invoiceEmailSendFailure({ status: 429 }).message).toContain('minuto');
     expect(invoiceEmailSendFailure({ status: 429 }).logFailure).toBe(false);
+    expect(invoiceEmailSendFailure({ code: 'ALREADY_REMINDED', message: 'x' }).logFailure).toBe(false);
     expect(invoiceEmailSendFailure(new Error('smtp down')).logFailure).toBe(true);
   });
 });

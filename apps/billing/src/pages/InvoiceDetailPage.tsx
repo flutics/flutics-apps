@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Alert, Button, Dropdown, Modal, Table, Typography } from 'antd';
+import { Alert, Button, Dropdown, Modal, Table, Tooltip, Typography } from 'antd';
 import type { MenuProps } from 'antd';
-import { CopyOutlined, DollarOutlined, FileTextOutlined, MailOutlined, MoreOutlined, PrinterOutlined } from '@ant-design/icons';
+import { BellOutlined, CopyOutlined, DollarOutlined, FileTextOutlined, MailOutlined, MoreOutlined, PrinterOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { DownloadPdf, Link, action, navigateApp, useQuery } from '@flutics/sdk';
 import { InlineField, notifyChanged, openApp, openRecordTab, queryFallback, useRefetchOnChange, useRun } from '../flutics-ui';
@@ -14,6 +14,7 @@ import { NewCreditDrawer } from './CreditNotesPage';
 import { formatMinor } from '../utils/formatMoney';
 import { invoiceEmailSendFailure, invoiceEmailSummary } from '../utils/invoiceEmail';
 import { formatDatePt } from '../utils/labels';
+import { canRemind, daysOverdue, firstOverdueInstallment, formatDueDatePtBr, formatReminderDate } from '../utils/overdueReminder';
 import { buildPixPayload } from '../utils/pix';
 import { invoiceLinesToFormItems } from '../utils/invoiceDuplicateForm';
 import { saveCarneHtml, saveInstallmentHtml, saveInvoiceHtml, type DocCompany, type DocInstallment, type DocLine, type InvoiceDoc } from '../utils/invoiceDocument';
@@ -41,6 +42,8 @@ type Inv = {
   notes: string | null;
   client_email: string | null;
   client_phone: string | null;
+  last_reminded_at: string | null;
+  reminder_count: number | null;
 };
 type Line = { id: string; line_no: number; product_code: string | null; description: string | null; qty: number; unit_price_minor: number; line_total_minor: number; sales_order_line_id: string | null; sales_order_id: string | null };
 type Inst = { id: string; seq: number; due_date: string; amount_minor: number; open_minor: number; status: string };
@@ -116,6 +119,15 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const pixCode = generatedPix ?? (open && brazil ? inv.pix_copy_paste : null);
   const carneRows = docInstallments.filter((i) => i.status === 'open' || i.status === 'overdue');
   const to = inv.client_email?.trim() || null;
+  const overdueInst = firstOverdueInstallment(installments.rows);
+  const remindEligibility = canRemind({
+    status: inv.status,
+    clientEmail: inv.client_email,
+    lastRemindedAt: inv.last_reminded_at,
+    installments: installments.rows,
+    hasPositiveBalance: balance > 0,
+  });
+  const showReminder = open && !!overdueInst;
   const sendEmail = () =>
     runTask(
       'email',
@@ -134,6 +146,49 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
       },
       'E-mail na fila de envio',
     );
+  const sendOverdueReminder = () => {
+    if (!to || !overdueInst) return;
+    const dueLabel = formatDueDatePtBr(overdueInst.due_date);
+    const balanceLabel = money(balance);
+    modal.confirm({
+      title: 'Enviar lembrete de pagamento?',
+      content: (
+        <div>
+          <div>
+            Para: <Typography.Text strong>{to}</Typography.Text>
+          </div>
+          <div>
+            Saldo em aberto: <Typography.Text strong>{balanceLabel}</Typography.Text>
+          </div>
+        </div>
+      ),
+      okText: 'Enviar lembrete',
+      cancelText: 'Voltar',
+      onOk: () =>
+        runTask(
+          'reminder',
+          async () => {
+            try {
+              await action('send_overdue_reminder', {
+                invoice_id: inv.id,
+                to_email: to,
+                number: inv.number,
+                due_date: dueLabel,
+                days_overdue: daysOverdue(overdueInst.due_date),
+                balance: balanceLabel,
+              });
+            } catch (err) {
+              const mapped = invoiceEmailSendFailure(err);
+              if (mapped.logFailure) {
+                await action('log_invoice_email_failure', { invoice_id: inv.id, to_email: to, detail: mapped.message.slice(0, 400) }).catch(() => undefined);
+              }
+              throw new Error(mapped.message);
+            }
+          },
+          'Lembrete enviado',
+        ),
+    });
+  };
   const saveBoleto = async (value: string | null) => {
     await action('set_invoice_payment_details', { invoice_id: inv.id, boleto_linha_digitavel: value ?? '' });
     notifyChanged();
@@ -225,6 +280,19 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
                 Emitir nota de crédito
               </Button>
             )}
+            {showReminder && (
+              <Tooltip title={!remindEligibility.ok ? remindEligibility.reason : undefined}>
+                <span>
+                  <Button
+                    icon={<BellOutlined />}
+                    onClick={sendOverdueReminder}
+                    disabled={!!busy || !remindEligibility.ok}
+                  >
+                    Enviar lembrete
+                  </Button>
+                </span>
+              </Tooltip>
+            )}
             {open && (
               <Button type="primary" icon={<DollarOutlined />} onClick={() => setPaying(true)} disabled={payments.loading || !!payments.error}>
                 Registrar pagamento
@@ -261,7 +329,14 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             <Field label="Total">{money(inv.total_minor)}</Field>
             <Field label="Recebido">{payments.error ? '—' : money(paid)}</Field>
             <Field label="Créditos">{credits.error ? '—' : money(creditMinor)}</Field>
-            <Field label="Saldo">{payments.error ? '—' : money(inv.status === 'void' ? 0 : balance)}</Field>
+            <Field label="Saldo">
+              {payments.error ? '—' : money(inv.status === 'void' ? 0 : balance)}
+              {inv.last_reminded_at ? (
+                <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
+                  Último lembrete: {formatReminderDate(inv.last_reminded_at)}
+                </Typography.Text>
+              ) : null}
+            </Field>
             <Field label="Emitida">{formatDatePt(inv.issued_at)}</Field>
             {inv.sales_order_number && (
               <Field label="Pedido">

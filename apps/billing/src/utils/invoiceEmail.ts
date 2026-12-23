@@ -8,11 +8,13 @@ export function invoiceEmailSendFailure(err: unknown): { message: string; logFai
   const raw = e?.message ?? (err instanceof Error ? err.message : String(err));
   const lower = raw.toLowerCase();
   if (e?.status === 503 || e?.code === 'email_from_unconfigured' || lower.includes('email from address is not configured')) {
-    return { message: 'Configure um remetente de e-mail na célula para enviar faturas', logFailure: false };
+    return { message: 'Configure um remetente de e-mail na célula para enviar faturas e lembretes', logFailure: false };
   }
   if (e?.status === 429) {
     return { message: 'Muitos envios em pouco tempo. Aguarde um minuto e tente de novo.', logFailure: false };
   }
+  // Refusals by the action's own assertions mean nothing was sent, so they are not e-mail failures.
+  if (['ALREADY_REMINDED', 'NOT_OVERDUE', 'BAD_RECIPIENT', 'REMINDER_FAILED'].includes(e?.code ?? '')) return { message: raw, logFailure: false };
   return { message: raw, logFailure: true };
 }
 
