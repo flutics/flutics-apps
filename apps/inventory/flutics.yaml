@@ -620,8 +620,8 @@ tables:
           if v_id is not null then
             update {schema}.suppliers set
               name = p_name,
-              tax_id_type = v_tax_type,
-              tax_id = v_tax,
+              tax_id_type = case when v_tax is null then tax_id_type else v_tax_type end,
+              tax_id = coalesce(v_tax, tax_id),
               email = coalesce(nullif(p_email, ''), email),
               phone = coalesce(nullif(p_phone, ''), phone),
               payment_terms = coalesce(nullif(p_payment_terms, ''), payment_terms),

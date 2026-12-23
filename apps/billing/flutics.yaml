@@ -712,7 +712,7 @@ tables:
         ) returns uuid
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ub$
         declare
-          v_id uuid; v_st text; v_status text; v_final text; v_due date; v_paid_on date; v_issued date;
+          v_id uuid; v_st text; v_ap text; v_status text; v_final text; v_due date; v_paid_on date; v_issued date;
         begin
           if nullif(btrim(p_external_ref), '') is null then raise exception 'external_ref é obrigatório.'; end if;
           if nullif(btrim(p_supplier), '') is null then raise exception 'Fornecedor é obrigatório.'; end if;
@@ -724,11 +724,12 @@ tables:
           v_paid_on := case when v_status = 'paid' then coalesce(nullif(p_paid_at, '')::date, (now() at time zone 'America/Sao_Paulo')::date) else null end;
           v_issued := nullif(p_issued_on, '')::date;
           perform pg_advisory_xact_lock(hashtext('{schema}.billing_bill_import'));
-          select id, status into v_id, v_st from {schema}.bills where external_ref = p_external_ref and deleted_at is null limit 1;
+          select id, status, approval into v_id, v_st, v_ap from {schema}.bills where external_ref = p_external_ref and deleted_at is null limit 1;
           if v_id is not null and v_st = 'void' then return v_id; end if;
           v_final := case when v_st = 'paid' and v_status = 'open' then 'paid' else v_status end;
           if v_id is not null then
-            if v_final = 'paid' then perform set_config('billing.decision', 'on', true); end if;
+            -- Re-imports never decide approval: a paid transition over the threshold still needs an approver, and a rejected bill stays unpaid.
+            if v_final = 'paid' and v_st <> 'paid' and v_ap = 'rejected' then raise exception 'Conta rejeitada não pode ser paga.'; end if;
             update {schema}.bills set
               supplier = p_supplier,
               document = nullif(p_document, ''),
@@ -737,17 +738,15 @@ tables:
               amount_minor = p_amount_minor,
               notes = coalesce(nullif(p_notes, ''), notes),
               status = v_final,
-              paid_on = case when v_final = 'paid' then coalesce(v_paid_on, paid_on) else paid_on end,
-              approval = case when v_final = 'paid' then 'approved' else approval end
+              paid_on = case when v_final = 'paid' then coalesce(v_paid_on, paid_on) else paid_on end
             where id = v_id;
-            if v_final = 'paid' then perform set_config('billing.decision', '', true); end if;
             return v_id;
           end if;
           insert into {schema}.bills (external_ref, supplier, document, issued_on, due_date, amount_minor, status, notes)
           values (p_external_ref, p_supplier, nullif(p_document, ''), v_issued, v_due, p_amount_minor, 'open', nullif(p_notes, ''))
           returning id into v_id;
           if v_final = 'paid' then
-            -- Contas importadas já pagas dispensam aprovação manual (trg_bill_approval).
+            -- Histórico já pago (dinheiro já saiu): entra aprovado; só a criação, nunca a reimportação.
             perform set_config('billing.decision', 'on', true);
             update {schema}.bills set status = 'paid', paid_on = v_paid_on, approval = 'approved' where id = v_id;
             perform set_config('billing.decision', '', true);
