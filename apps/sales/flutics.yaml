@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.24
+version: 0.11.25
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -157,9 +157,9 @@ tables:
         begin
           perform 1 from {schema}.quotes where id = p_quote_id and status in ('sent','accepted') and deleted_at is null for update;
           if not found then return false; end if;
-          -- Without a client_ref the quote itself is the key: a retry finds its order instead of making a second one.
+          -- The quote is the key, whatever client_ref a retry carries: it finds its order instead of making a second one.
           if exists (
-            select 1 from {schema}.sales_orders where quote_id = p_quote_id and deleted_at is null and (p_client_ref is null or client_ref = p_client_ref)
+            select 1 from {schema}.sales_orders where quote_id = p_quote_id and deleted_at is null
           ) then
             return true;
           end if;
