@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.25
+version: 0.7.26
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -1622,6 +1622,38 @@ queries:
       left join exp_in ei on ei.month = m.month
       left join exp_out eo on eo.month = m.month
       order by m.month
+    rate_limit: 60/min
+
+  - id: cash_aging_items
+    description: Itens em aberto (recebíveis e contas a pagar em BRL) para inadimplência e previsão de caixa na página Fluxo de caixa.
+    sql: |
+      -- shortcut: totais na UI são calculados no cliente a partir de no máximo :limit linhas.
+      with owed as (
+        select inst.id, inst.invoice_id, inst.due_date, least(inst.amount_minor, greatest(0,
+                 sum(inst.amount_minor) over (partition by inst.invoice_id order by inst.seq, inst.id)
+                 - billing_net_paid(inst.invoice_id)
+               ))::bigint as open_minor
+        from installments inst
+        where inst.deleted_at is null and inst.status <> 'void'
+      )
+      select * from (
+        select 'in'::text as side, inst.id, inst.invoice_id as ref_id, i.number as doc,
+               coalesce(c.trade_name, c.legal_name) as party, inst.due_date, inst.open_minor
+        from owed inst
+        join invoices i on i.id = inst.invoice_id and i.deleted_at is null
+        join clients c on c.id = i.client_id and c.deleted_at is null
+        where inst.open_minor > 0 and i.status in ('issued','partial') and i.currency = 'BRL'
+        union all
+        select 'out'::text as side, b.id, b.id as ref_id, coalesce(b.document, '') as doc, b.supplier as party, b.due_date, b.amount_minor as open_minor
+        from bills b
+        where b.deleted_at is null and b.status = 'open' and b.approval <> 'rejected' and coalesce(b.currency, 'BRL') = 'BRL'
+      ) items
+      -- Bills are hidden from sales managers by RLS; without this gate they would see receivables with zero payables.
+      where has_group('finance') or has_group('viewer') or has_group('ops-admin')
+      order by due_date, side, id
+      limit coalesce(:limit, 5000)
+    args:
+      limit: { type: int, optional: true, default: 5000, min: 1, max: 5000 }
     rate_limit: 60/min
 
   - id: income_statement

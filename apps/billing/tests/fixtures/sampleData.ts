@@ -31,6 +31,17 @@ export const SAMPLE = {
     { id: 'b1', supplier: 'Metalúrgica Aurora', document: 'PO-26-0007', category: 'Compras', due: '2026-12-30', issued_on: '2026-12-15', amount_minor: 1850000, currency: 'BRL', status: 'open', paid_on: null, po_id: 'c1d2e3f4-0000-4000-8000-000000000007', po_number: 'PO-26-0007' },
     { id: 'b2', supplier: 'Energia Sul', document: 'Fatura 1182', category: 'Utilidades', due: '2026-12-10', issued_on: '2026-12-01', amount_minor: 420000, currency: 'BRL', status: 'open', paid_on: null, po_id: null, po_number: null },
   ],
+  cash_flow: [
+    { month: '2026-11-01', in_actual: 3200000, out_actual: 1100000, in_expected: 0, out_expected: 0 },
+    { month: '2026-12-01', in_actual: 1500000, out_actual: 420000, in_expected: 4624000, out_expected: 1850000 },
+  ],
+  cash_aging_items: [
+    { side: 'in', id: 'ci1', ref_id: INVOICE_ID, doc: 'NF-26-0001', party: 'Studio Aurora', due_date: '2026-12-10', open_minor: 2312000 },
+    { side: 'in', id: 'ci2', ref_id: INVOICE_ID, doc: 'NF-26-0002', party: 'Casa Lumen', due_date: '2026-09-01', open_minor: 2890000 },
+    { side: 'in', id: 'ci3', ref_id: INVOICE_ID, doc: 'NF-26-0003', party: 'Casa Lumen', due_date: '2027-01-05', open_minor: 1000000 },
+    { side: 'out', id: 'ci4', ref_id: 'ci4', doc: 'Fatura 1182', party: 'Energia Sul', due_date: '2026-12-10', open_minor: 420000 },
+    { side: 'out', id: 'ci5', ref_id: 'ci5', doc: 'PO-26-0007', party: 'Metalúrgica Aurora', due_date: '2027-01-10', open_minor: 1850000 },
+  ],
   payables_open: [{ total_minor: 1850000 }],
   receivables_aging: [
     { bucket: 'a_vencer', parcelas: 2, total_minor: 4624000, currency: 'BRL' },
