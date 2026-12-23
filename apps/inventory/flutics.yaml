@@ -557,6 +557,8 @@ tables:
           update {schema}.reservations set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.shortages set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.stock_movements set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.count_session_lines set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
+          update {schema}.count_sessions set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.stock_balances set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.count_sheets set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
           update {schema}.lots set deleted_at = now() where deleted_at is null; get diagnostics x = row_count; n := n + x;
@@ -1498,6 +1500,7 @@ tables:
                 and not exists (
                   select 1 from {schema}.stock_balances b
                   where b.item_id = i.id and b.location_id = new.location_id and b.deleted_at is null
+                    and (b.on_hand > 0 or b.reserved > 0)
                 )
             ) x;
           else
@@ -1537,6 +1540,9 @@ tables:
             loop
               v_n_counted := v_n_counted + 1;
               v_lot_key := coalesce(v_row.lot_key, '');
+              -- Lock the balance so a concurrent movement waits and the target is computed on the committed stock.
+              perform 1 from {schema}.stock_balances
+              where item_id = v_row.item_id and location_id = v_row.location_id and lot_key = v_lot_key and deleted_at is null for update;
               select coalesce(sum(on_hand), 0), coalesce(sum(reserved), 0) into v_live, v_res
               from {schema}.stock_balances
               where item_id = v_row.item_id and location_id = v_row.location_id and lot_key = v_lot_key and deleted_at is null;
@@ -1594,8 +1600,8 @@ tables:
         create or replace function {schema}.trg_count_session_line_bu() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         declare v_st text;
         begin
-          if tg_op = 'UPDATE' then
-            select s.status into v_st from {schema}.count_sessions s where s.id = new.session_id and s.deleted_at is null;
+          if tg_op = 'UPDATE' and new.counted is distinct from old.counted then
+            select s.status into v_st from {schema}.count_sessions s where s.id = new.session_id and s.deleted_at is null for share;
             if v_st is distinct from 'draft' then raise exception 'session is not draft'; end if;
             if new.counted is not null and new.counted < 0 then raise exception 'counted quantity must be 0 or more'; end if;
           end if;
@@ -2614,7 +2620,7 @@ queries:
         and (nullif(btrim(:q), '') is null or i.sku ilike '%'||:q||'%' or i.name ilike '%'||:q||'%')
         and (coalesce(:only_diff, false) = false or (csl.counted is not null and csl.counted is distinct from csl.expected))
       order by i.sku, i.id, csl.lot_key, csl.id
-      limit 500
+      limit 1000
     args:
       session_id: { type: uuid, required: true, description: Id da sessão. }
       q: { type: text, optional: true, max_length: 80, description: Busca por SKU ou nome. }

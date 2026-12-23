@@ -150,12 +150,9 @@ function SessionDetail({
   const [term, setTerm] = useState('');
   const [onlyDiff, setOnlyDiff] = useState(false);
   const [draftCounts, setDraftCounts] = useState<Record<string, number | null>>({});
-  const q = useDebounced(term.trim());
-  const lines = useQuery<LineRow>(
-    'count_session_lines_list',
-    { session_id: sessionId, q: q || undefined, only_diff: onlyDiff || undefined },
-    { enabled: Boolean(sessionId) },
-  );
+  const q = useDebounced(term.trim()).toLowerCase();
+  // All lines are loaded once: stats and the finalize count must not depend on the search or the filter.
+  const lines = useQuery<LineRow>('count_session_lines_list', { session_id: sessionId }, { enabled: Boolean(sessionId) });
 
   const lineRows = useMemo(
     () =>
@@ -169,10 +166,16 @@ function SessionDetail({
     [lines.rows],
   );
 
-  const stats = useMemo(() => summarize(lineRows.map((r) => ({ expected: r.expected, counted: draftCounts[r.id] ?? r.counted }))), [lineRows, draftCounts]);
+  // An explicit null draft (cleared input) must win over the saved count.
+  const countOf = (r: { id: string; counted: number | null }) => (r.id in draftCounts ? draftCounts[r.id] : r.counted);
+  const stats = useMemo(() => summarize(lineRows.map((r) => ({ expected: r.expected, counted: countOf(r) }))), [lineRows, draftCounts]);
   const adjustments = useMemo(
-    () => lineRows.filter((r) => { const c = draftCounts[r.id] ?? r.counted; return c != null && c !== r.expected; }).length,
+    () => lineRows.filter((r) => { const c = countOf(r); return c != null && c !== r.expected; }).length,
     [lineRows, draftCounts],
+  );
+  const visibleRows = useMemo(
+    () => lineRows.filter((r) => (!q || r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)) && (!onlyDiff || (countOf(r) != null && countOf(r) !== r.expected))),
+    [lineRows, draftCounts, q, onlyDiff],
   );
 
   const linesFallback = queryFallback(lines, 'Inventário');
@@ -261,7 +264,7 @@ function SessionDetail({
           size="middle"
           pagination={false}
           loading={lines.loading}
-          dataSource={lineRows}
+          dataSource={visibleRows}
           rowKey="id"
           scroll={{ x: 720 }}
           locale={{ emptyText: <EmptyState title="Nenhuma linha nesta sessão" /> }}
@@ -292,7 +295,7 @@ function SessionDetail({
               key: 'counted',
               align: 'right',
               render: (_: unknown, r) => {
-                const val = draftCounts[r.id] ?? r.counted;
+                const val = countOf(r);
                 if (readOnly) return <span style={tabular}>{val == null ? '—' : formatQty(val, r.uom)}</span>;
                 return (
                   <InputNumber
@@ -300,7 +303,7 @@ function SessionDetail({
                     aria-label={`Contagem de ${r.sku}`}
                     value={val}
                     onChange={(v) => setDraftCounts((d) => ({ ...d, [r.id]: v }))}
-                    onBlur={() => void commitLine(r.id, draftCounts[r.id] ?? r.counted)}
+                    onBlur={() => void commitLine(r.id, countOf(r))}
                     disabled={busy === r.id}
                     style={{ width: 120 }}
                   />
@@ -313,7 +316,7 @@ function SessionDetail({
               align: 'right',
               onCell: () => ({ style: tabular }),
               render: (_: unknown, r) => {
-                const c = draftCounts[r.id] ?? r.counted;
+                const c = countOf(r);
                 const d = stocktakeDiff({ expected: r.expected, counted: c });
                 return d == null || d === 0 ? '—' : formatQty(d, r.uom);
               },

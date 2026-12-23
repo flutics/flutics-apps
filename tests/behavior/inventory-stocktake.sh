@@ -52,4 +52,7 @@ refused "a cancelled session cannot be finalized" act inventory finalize_count_s
 REF3="Vazia $T"; S3=$(mksession "$REF3")
 refused "finalizing with no counted line is refused" act inventory finalize_count_session "{\"session_id\":\"$S3\"}"
 expect "the refused session stays a draft" "$(status "$REF3")" "draft"
+
+REF4="Zerado $T"; S4=$(mksession "$REF4")
+expect "an item counted down to zero is listed again" "$(qry inventory count_session_lines_list "{\"session_id\":\"$S4\",\"q\":\"SB-$T\"}" | jq -r '.expected|tonumber')" "0"
 finish
