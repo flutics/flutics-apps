@@ -9,6 +9,8 @@ import {
   errorsToCsv,
   planErrors,
   mapInvoiceStatus,
+  mapSupplierActive,
+  mapSupplierBillStatus,
   mapPayMethod,
   mapRole,
   parseCountry,
@@ -82,6 +84,10 @@ function refsFromSuccessfulPlan(plan: ReturnType<typeof buildPlan>): RefBundle {
       refs.billingClient[row.externalRef] = id;
     } else if (row.entity === 'products') {
       refs.salesProduct[row.externalRef] = id;
+    } else if (row.entity === 'suppliers') {
+      refs.inventorySupplier[row.externalRef] = id;
+    } else if (row.entity === 'supplierBills') {
+      refs.billingBill[row.externalRef] = id;
     }
   }
   return refs;
@@ -652,7 +658,15 @@ describe('planErrors', () => {
   });
 });
 
-const TEMPLATE_ENTITIES = ['customers', 'contacts', 'products', 'invoices', 'payments'] as const;
+const TEMPLATE_ENTITIES = [
+  'customers',
+  'contacts',
+  'products',
+  'suppliers',
+  'invoices',
+  'payments',
+  'supplierBills',
+] as const;
 
 describe('templateCsv', () => {
   it('parses each entity template with one body row', () => {
@@ -936,6 +950,119 @@ describe('Dolibarr export fixtures (PT-BR)', () => {
     expect(pay?.payload?.method).toBe('transfer');
   });
 });
+describe('suppliers and supplier bills', () => {
+  const supplierCsv = (extra = '') =>
+    parseCsv(
+      [
+        'Id;Nome;Código de fornecedor;E-mail;ID profissional 1;Estado;Condições de pagamento',
+        `sp1;Fornecedor Alfa Ltda;FOR-ALF;compras@fornecedor-alfa.example;12.345.678/0001-90;Ativo;30 dias`,
+        extra,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+
+  const billCsv = (extra = '') =>
+    parseCsv(
+      [
+        'Id;Ref. fatura fornecedor;Fornecedor;Invoice number;Invoice date;Data Vencimento;Total;Pago completamente;Status',
+        `sb1;FF-001;Fornecedor Alfa Ltda;NF-889;10/03/2024;10/04/2024;1.234,56;0;Não pago`,
+        extra,
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+
+  it('maps PT headers, money, dates, and status', () => {
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { suppliers: supplierCsv(), supplierBills: billCsv() },
+      refs: emptyRefBundle(),
+    });
+    expect(plan.stats.suppliers.new).toBe(1);
+    expect(plan.stats.supplierBills.new).toBe(1);
+    const sup = plan.rows.find((r) => r.entity === 'suppliers')!;
+    expect(sup.externalRef).toBe('dolibarr:supplier:sp1');
+    expect(sup.payload?.active).toBe(1);
+    expect(sup.payload?.tax_id_type).toBe('cnpj');
+    const bill = plan.rows.find((r) => r.entity === 'supplierBills')!;
+    expect(bill.payload?.amount_minor).toBe(123456);
+    expect(bill.payload?.issued_on).toBe('2024-03-10');
+    expect(bill.payload?.due_on).toBe('2024-04-10');
+    expect(bill.payload?.status).toBe('open');
+    expect(mapSupplierActive('inativo')).toEqual({ active: false });
+    expect(mapSupplierBillStatus('pago', '0')).toEqual({ status: 'paid' });
+    expect(mapSupplierBillStatus('cancelada', '0').error).toMatch(/cancelada/i);
+  });
+
+  it('classifies existing refs and duplicate keys', () => {
+    const refs = emptyRefBundle();
+    refs.inventorySupplier['dolibarr:supplier:sp1'] = 'uuid-s';
+    refs.billingBill['dolibarr:supplier_bill:sb1'] = 'uuid-b';
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        suppliers: supplierCsv('sp1;Duplicado;DUP;;;Ativo;'),
+        supplierBills: billCsv(),
+      },
+      refs,
+    });
+    expect(plan.stats.suppliers.existing).toBe(1);
+    expect(plan.stats.suppliers.errors).toBe(1);
+    expect(plan.stats.supplierBills.existing).toBe(1);
+  });
+
+  it('isolates bad rows in plan and runImport', async () => {
+    const tables = {
+      suppliers: supplierCsv(';;;Sem nome;;;'),
+      supplierBills: billCsv('sb2;FF-002;Fornecedor Alfa Ltda;NF-2;10/03/2024;10/04/2024;-10,00;0;Não pago'),
+    };
+    const plan = buildPlan({ preset: 'dolibarr', tables, refs: emptyRefBundle() });
+    expect(plan.stats.suppliers.errors).toBe(1);
+    expect(plan.stats.supplierBills.errors).toBe(1);
+    expect(plan.stats.suppliers.new).toBe(1);
+    const supplierRows: Record<string, unknown>[] = [];
+    const billRows: Record<string, unknown>[] = [];
+    const io: ImportIo = {
+      action: vi.fn(async (id, args) => {
+        const ref = String(args.external_ref ?? '');
+        if (id === 'inventory.upsert_supplier_v1') {
+          if (ref.endsWith(':sp-fail')) throw new Error('falha simulada');
+          supplierRows.push({ external_ref: ref, id: `inv-${ref}` });
+        }
+        if (id === 'billing.upsert_bill_v1') {
+          billRows.push({ external_ref: ref, id: `bill-${ref}` });
+        }
+        return { row_count: 1 };
+      }),
+      query: vi.fn(async () => ({ rows: [] })),
+    };
+    const planRun = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        suppliers: parseCsv('Id;Nome\nsp-ok;Fornecedor Ok\nsp-fail;Fornecedor Falha\n'),
+        supplierBills: billCsv(),
+      },
+      refs: emptyRefBundle(),
+    });
+    const res1 = await runImport(planRun, io, undefined, emptyRefBundle());
+    expect(res1.failed).toBe(1);
+    expect(res1.created).toBeGreaterThanOrEqual(2);
+    const refs2 = refBundleFromRows([], [], supplierRows, billRows);
+    const plan2 = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        suppliers: parseCsv('Id;Nome\nsp-ok;Fornecedor Ok\n'),
+        supplierBills: billCsv(),
+      },
+      refs: refs2,
+    });
+    const res2 = await runImport(plan2, io, undefined, refs2);
+    expect(res2.created).toBe(0);
+    expect(res2.updated).toBeGreaterThan(0);
+  });
+});
+
 describe('parseDate hardening', () => {
   it('rejects out-of-range times/offsets and accepts fractional seconds', () => {
     for (const bad of ['2024-03-15T25:00:00+00:00', '2024-03-15T10:00:00+24:00', '2024-03-15T10:00:00+03:60', '2024-03-15T10:60:00Z', '0050-01-01']) {

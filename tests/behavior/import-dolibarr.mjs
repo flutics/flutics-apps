@@ -65,6 +65,11 @@ function qryBilling(id, args = {}) {
   return parseJson(out).rows ?? [];
 }
 
+function qryInventory(id, args = {}) {
+  const out = run(['query', 'inventory', id, '--args', JSON.stringify(args)]);
+  return parseJson(out).rows ?? [];
+}
+
 const io = {
   action: async (id, args) => act(id, args),
   query: async (id, args) => {
@@ -175,6 +180,60 @@ async function runExportFixturesScenario(suffix) {
     process.exit(1);
   }
   console.log('import-dolibarr-fixtures-ok', S);
+}
+
+async function runSupplierBillScenario(suffix) {
+  const S = `vb${suffix}`;
+  const supRef = `dolibarr:supplier:vs${S}`;
+  const billRef = `dolibarr:supplier_bill:vb${S}`;
+  const tables = {
+    suppliers: parseCsv(
+      csv([
+        'Id;Nome;Código de fornecedor;E-mail;Estado',
+        `vs${S};Fornecedor Vb ${S};VC-${S};vb.${S}@example.test;Ativo`,
+        `vsbad;;vb.bad@example.test;Ativo`,
+      ]),
+    ),
+    supplierBills: parseCsv(
+      csv([
+        'Id;Ref. fatura fornecedor;Fornecedor;Invoice number;Invoice date;Data Vencimento;Total;Pago completamente;Status',
+        `vb${S};REF-${S};Fornecedor Vb ${S};DOC-${S};01/02/2024;01/03/2024;999,99;0;Não pago`,
+        `vb-bad;REF-BAD;;;01/02/2024;01/03/2024;-1,00;0;Cancelada`,
+      ]),
+    ),
+  };
+  let refs = await fetchAllRefs(io);
+  let plan = buildPlan({ preset: 'dolibarr', tables, refs });
+  expectStats(plan, {
+    suppliers: { new: 1, errors: 1 },
+    supplierBills: { new: 1, errors: 1 },
+  });
+  const res1 = await runImport(plan, io, undefined, refs);
+  if (res1.failed) {
+    console.error('supplier/bill import failed', res1.errors);
+    process.exit(1);
+  }
+
+  const supId = qryInventory('supplier_external_ref', { external_ref: supRef })[0]?.id;
+  const billId = qryBilling('external_refs', { external_ref: billRef }).find((r) => r.entity === 'bill')?.id;
+  if (!supId || !billId) {
+    console.error('missing supplier/bill refs', { supId, billId });
+    process.exit(1);
+  }
+  const billMatch = qryBilling('bills_list', {}).find((r) => r.id === billId);
+  if (billMatch?.status !== 'open' || billMatch?.amount_minor !== 99999) {
+    console.error('bill row mismatch', billMatch);
+    process.exit(1);
+  }
+
+  refs = await fetchAllRefs(io);
+  plan = buildPlan({ preset: 'dolibarr', tables, refs });
+  const res2 = await runImport(plan, io, undefined, refs);
+  if (res2.failed) {
+    console.error('supplier/bill reimport failed', res2.errors);
+    process.exit(1);
+  }
+  console.log('import-dolibarr-supplier-bill-ok', S);
 }
 
 async function runExportFixturesPtScenario(suffix) {
@@ -321,6 +380,7 @@ async function main() {
   }
   console.log('import-dolibarr-ok', suffix);
 
+  await runSupplierBillScenario(suffix);
   await runExportFixturesScenario(suffix);
   await runExportFixturesPtScenario(suffix);
 }

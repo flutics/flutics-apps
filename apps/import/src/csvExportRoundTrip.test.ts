@@ -1,16 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { csvText as inventoryCsv } from '../../inventory/src/utils/exportCsv';
 import { csvText as salesCsv } from '../../sales/src/utils/exportCsv';
-import { buildPlan, parseCsv } from './dolibarr';
+import { buildPlan, emptyRefBundle, parseCsv } from './dolibarr';
 
-const emptyRefs = {
-  salesAccount: {},
-  salesContact: {},
-  salesProduct: {},
-  billingClient: {},
-  billingInvoice: {},
-  billingPayment: {},
-};
+const emptyRefs = emptyRefBundle();
 
 describe('app CSV export → import parse/map', () => {
   it('imports inventory stock export as products (generic) without row errors', () => {

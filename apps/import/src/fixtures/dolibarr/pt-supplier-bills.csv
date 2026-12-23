@@ -1,0 +1,2 @@
+Id;Ref. fatura fornecedor;Fornecedor;Invoice number;Invoice date;Data Vencimento;Total;Pago completamente;Status;
+bill{S};REF-{S};Fornecedor Demo {S};DOC-{S};15/02/2024;15/03/2024;1.234,56;0;Não pago;

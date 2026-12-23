@@ -10,8 +10,10 @@ const FILE: Record<EntityId, string> = {
   customers: 'pt-customers.csv',
   contacts: 'pt-contacts.csv',
   products: 'pt-products.csv',
+  suppliers: 'pt-suppliers.csv',
   invoices: 'pt-invoices.csv',
   payments: 'pt-payments.csv',
+  supplierBills: 'pt-supplier-bills.csv',
 };
 
 function load(name: string, suffix: string): string {

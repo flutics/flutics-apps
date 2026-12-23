@@ -57,11 +57,21 @@ const ENTITY_LABEL: Record<EntityId, string> = {
   customers: 'Clientes',
   contacts: 'Contatos',
   products: 'Produtos',
+  suppliers: 'Fornecedores',
   invoices: 'Faturas',
   payments: 'Pagamentos',
+  supplierBills: 'Contas a pagar',
 };
 
-const ENTITIES: EntityId[] = ['customers', 'contacts', 'products', 'invoices', 'payments'];
+const ENTITIES: EntityId[] = [
+  'customers',
+  'contacts',
+  'products',
+  'suppliers',
+  'invoices',
+  'payments',
+  'supplierBills',
+];
 
 const RUN_STATUS_LABEL: Record<string, string> = {
   completed: 'Concluída',
@@ -81,8 +91,10 @@ const MAPPING_KEY_FIELDS: Partial<Record<EntityId, FieldId[]>> = {
   customers: ['name'],
   contacts: ['name'],
   products: ['sku', 'name'],
+  suppliers: ['name'],
   invoices: ['total'],
   payments: ['amount'],
+  supplierBills: ['total', 'supplier_name'],
 };
 
 function mappingPanelLabel(entity: EntityId, map: Record<FieldId, string | null>): string {
@@ -105,7 +117,15 @@ async function readFileText(file: File): Promise<string> {
 }
 
 function emptyCsv(): Record<EntityId, string> {
-  return { customers: '', contacts: '', products: '', invoices: '', payments: '' };
+  return {
+    customers: '',
+    contacts: '',
+    products: '',
+    suppliers: '',
+    invoices: '',
+    payments: '',
+    supplierBills: '',
+  };
 }
 
 declare global {
