@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Form, InputNumber, Modal, Select, theme } from 'antd';
-import { navigateApp, useQuery } from '@flutics/sdk';
+import { navigateApp, query, useQuery } from '@flutics/sdk';
 import { Sku, tabular } from './ui';
 import { useRun } from '../hooks/useRun';
 import { defaultSupplierId, suggestReorderQty } from '../utils/reorder';
@@ -47,15 +47,22 @@ export function ReorderModal({
     [suppliers.rows],
   );
 
+  // Seed once per open: a refetch while editing must not wipe the user's quantities.
   useEffect(() => {
     if (!open) return;
     const initial: Record<string, number> = {};
-    for (const r of items) {
-      initial[r.id] = suggestReorderQty(r);
-    }
+    for (const r of items) initial[r.id] = suggestReorderQty(r);
     setQtyByItem(initial);
-    form.setFieldsValue({ supplier_id: defaultSupplierId(items) });
-  }, [open, items, form]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Default supplier only among selectable (active) suppliers; never overrides the user's pick.
+  useEffect(() => {
+    if (!open || form.getFieldValue('supplier_id')) return;
+    const d = defaultSupplierId(items);
+    if (d && supplierOptions.some((o) => o.value === d)) form.setFieldsValue({ supplier_id: d });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, supplierOptions]);
 
   const setQty = (itemId: string, value: number | null) => {
     setQtyByItem((prev) => ({ ...prev, [itemId]: Number(value ?? 0) }));
@@ -65,7 +72,7 @@ export function ReorderModal({
   const okDisabled = !items.length || invalidQty;
 
   const submit = async () => {
-    if (!items.length || invalidQty) return;
+    if (submitting || !items.length || invalidQty) return;
     const v = await form.validateFields().catch(() => null);
     if (!v) return;
     const supplier = suppliers.rows.find((s) => s.id === v.supplier_id);
@@ -86,7 +93,12 @@ export function ReorderModal({
         );
         if (!created) return;
       }
+      // A reused or half-filled draft already holds some items (unique per draft+item): skip those.
+      const present = new Set<string>();
+      const res = await query<{ item_id: string }>('draft_lines', { draft_id: draftId });
+      for (const l of res.rows) present.add(String(l.item_id));
       for (const r of items) {
+        if (present.has(r.id)) continue;
         const qty = Number(qtyByItem[r.id]);
         if (!(qty > 0)) continue;
         const res = await run('add_draft_line', { draft_id: draftId, item_id: r.id, qty }, { refetch: [refetch, drafts] });

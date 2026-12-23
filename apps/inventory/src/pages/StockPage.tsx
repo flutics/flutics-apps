@@ -78,7 +78,7 @@ export function StockPage() {
 
   useEffect(() => {
     setSelectedRowKeys([]);
-  }, [filter]);
+  }, [filter, q, locationId]);
 
   const selectedItems = useMemo(
     () => list.rows.filter((r) => selectedRowKeys.includes(r.id)) as ReorderStockRow[],
@@ -228,8 +228,8 @@ export function StockPage() {
 
         {lowStock && list.rows.length > 0 && (
           <div style={{ padding: '10px 14px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
-            <Button type="primary" disabled={!selectedRowKeys.length} onClick={() => setReorderOpen(true)}>
-              {selectedRowKeys.length ? `Gerar pedido de compra (${selectedRowKeys.length})` : 'Gerar pedido de compra'}
+            <Button type="primary" disabled={!selectedItems.length} onClick={() => setReorderOpen(true)}>
+              {selectedItems.length ? `Gerar pedido de compra (${selectedItems.length})` : 'Gerar pedido de compra'}
             </Button>
           </div>
         )}

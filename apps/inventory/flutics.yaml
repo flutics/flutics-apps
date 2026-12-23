@@ -2067,7 +2067,7 @@ queries:
           or (:filter = 'finished_good' and i.kind = 'finished_good')
           or (:filter = 'packaging' and i.kind = 'packaging')
           or (:filter = 'consumable' and i.kind = 'consumable')
-          or (:filter = 'low_stock' and i.min_qty > 0 and coalesce(bal.available,0) + coalesce(inc.incoming_qty,0) <= i.min_qty))
+          or (:filter = 'low_stock' and i.min_qty > 0 and coalesce(bal.available,0) + coalesce(inc.incoming_qty,0) < i.min_qty))
         and (:q is null or i.sku ilike '%' || :q || '%' or i.name ilike '%' || :q || '%')
       order by i.name, i.id
       limit :limit offset :offset
