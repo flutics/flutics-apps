@@ -10,6 +10,8 @@ A lista de faturas exporta CSV (BOM UTF-8, `;`, valores em pt-BR), filtra **Venc
 
 Em **Recorrentes** (`/recorrentes`), cadastre modelos com itens e periodicidade (mensal, trimestral ou anual); a geração manual usa a data prevista (`expected_run`) para evitar fatura duplicada no mesmo período e avança a próxima execução respeitando o dia âncora do mês. A agenda `billing_recurring_invoices` (diária, 06:00 UTC, grupo `finance`) executa `generate_due_invoice_templates` uma vez por dia para modelos com `next_run` vencido (um período por execução). O envio por e-mail no detalhe da fatura exige remetente configurado na célula; sem remetente ou com limite de taxa, a UI mostra mensagem em português e não registra falha de envio.
 
+No detalhe da fatura, **Enviar lembrete** envia um e-mail de cobrança por parcela vencida (`send_overdue_reminder`), com intervalo mínimo de 24 h entre lembretes da mesma fatura.
+
 ## Contrato do importador (v1)
 
 Ações protegidas `upsert_client_v1`, `upsert_invoice_v1`, `upsert_payment_v1` e `upsert_bill_v1` (600/min, grupos `finance` ou `ops-admin`). Cada resposta traz `row_count`: **1** se o registro foi criado nesta chamada, **0** se já existia (reimport ou vínculo por `sales_account_id` / `tax_id`). `external_ref` é obrigatório e único por entidade.

@@ -44,6 +44,9 @@ function queryRows(id: string, args?: Record<string, unknown>): unknown[] {
   if (id === 'invoice_detail' && args?.invoice_id) {
     return all.filter((r) => (r as { id: string }).id === args.invoice_id);
   }
+  if (id === 'installments_list' && args?.invoice_id) {
+    return all.filter((r) => (r as { invoice_id?: string }).invoice_id === args.invoice_id);
+  }
   if (id === 'client_detail' && args?.client_id) return all;
   if (id === 'search' && args?.q) {
     const q = String(args.q).toLowerCase().trim();
@@ -72,7 +75,11 @@ export function useQuery<T>(id: string, args?: Record<string, unknown>, opts?: {
     rows,
     loading,
     error: enabled && STATE === 'error' ? MOCK_ERROR : null,
-    refetch: async () => table(queryRows(id, args) as T[]),
+    refetch: async () => {
+      const next = queryRows(id, args) as T[];
+      setRows([...next]);
+      return table(next);
+    },
     data: null,
   };
 }
@@ -129,9 +136,18 @@ export async function query<T = unknown>(id: string, args?: Record<string, unkno
   const rows = (STATE === 'empty' && !KEEP_WHEN_EMPTY.has(id) ? [] : queryRows(id, args)) as T[];
   return table(rows);
 }
-export async function action(id?: string, _args?: Record<string, unknown>) {
-  if (id === 'email_invoice' && new URLSearchParams(location.search).get('mail') === 'unconfigured') {
+export async function action(id?: string, args?: Record<string, unknown>) {
+  const mailUnconfigured = new URLSearchParams(location.search).get('mail') === 'unconfigured';
+  if ((id === 'email_invoice' || id === 'send_overdue_reminder') && mailUnconfigured) {
     throw Object.assign(new Error('email from address is not configured'), { status: 503, code: 'email_from_unconfigured' });
+  }
+  if (id === 'send_overdue_reminder' && args?.invoice_id) {
+    const rows = SAMPLE.invoice_detail as { id: string; last_reminded_at?: string | null; reminder_count?: number }[];
+    const row = rows.find((r) => r.id === args.invoice_id);
+    if (row) {
+      row.last_reminded_at = new Date().toISOString();
+      row.reminder_count = (row.reminder_count ?? 0) + 1;
+    }
   }
   return { columns: [], rows: [], row_count: 0, ms: 1 };
 }

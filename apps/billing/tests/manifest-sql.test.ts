@@ -125,6 +125,19 @@ describe('credit notes manifest', () => {
   });
 });
 
+describe('send_overdue_reminder manifest', () => {
+  it('declares cooldown, balance checks, stamp and e-mail body fields', () => {
+    expect(yaml).toContain('id: send_overdue_reminder');
+    expect(yaml).toMatch(/send_overdue_reminder[\s\S]*id: recipient[\s\S]*id: overdue_balance[\s\S]*id: cooldown/);
+    expect(yaml).toMatch(/send_overdue_reminder[\s\S]*id: cooldown[\s\S]*interval '24 hours'[\s\S]*ALREADY_REMINDED/);
+    expect(yaml).toMatch(/send_overdue_reminder[\s\S]*billing_stamp_invoice_reminder\(:invoice_id\)/);
+    expect(yaml).toMatch(/last_reminded_at: \{ type: timestamp \}/);
+    expect(yaml).toMatch(/reminder_count: \{ type: int, default: 0, min: 0 \}/);
+    expect(yaml).toMatch(/billing_stamp_invoice_reminder[\s\S]*reminder_count = coalesce\(reminder_count, 0\) \+ 1/);
+    expect(yaml).toMatch(/send_overdue_reminder[\s\S]*Lembrete de pagamento[\s\S]*\{\{args\.due_date\}\}[\s\S]*\{\{args\.days_overdue\}\}[\s\S]*\{\{args\.balance\}\}/);
+  });
+});
+
 describe('purchase receipt payables', () => {
   it('stores po reference on bills and backfills from receipts', () => {
     expect(yaml).toMatch(/po_id: \{ type: uuid \}/);
