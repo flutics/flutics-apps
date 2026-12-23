@@ -31,7 +31,16 @@ export function useQuery<T = unknown>(id: string, _args?: Record<string, unknown
 
 export async function query(id: string, _args?: Record<string, unknown>) {
   failIfError();
-  if (id === 'sales_refs_page' || id === 'billing_refs_page') return table([]);
+  if (
+    id === 'sales_refs_page' ||
+    id === 'sales_document_refs_page' ||
+    id === 'stock_balance_refs_page' ||
+    id === 'billing_refs_page' ||
+    id === 'supplier_refs_page' ||
+    id === 'bill_refs_page'
+  ) {
+    return table([]);
+  }
   if (id === 'sales_ref_lookup') return table([{ kind: 'account', id: 'acc-harness-1' }]);
   if (id === 'billing_ref_lookup') return table([]);
   return table([]);

@@ -9,6 +9,16 @@ const CONTACTS = `ID do contato;Sobrenome;Primeiro nome;Cargo;EMail;Phone;Mobile
 const PRODUCTS = `Id;Ref.;Label;Type;Preço Unit. (liq.);Preço Unit. Total;
 301;SKU-AUR-01;Painel LED 40W;0;1.234,56;1.234,56;`;
 
+const STOCK_BALANCES = `Ref.;SKU;Quantidade;Armazém;Custo;
+STK-01;SKU-AUR-01;12,5;WH-01;99,90;`;
+
+const QUOTES = `Ref. proposta;Company name;Status;Data proposta;Data de validade;Ref. produto;Quantidade;Preço Unit. (liq.);
+PROP-2024-01;Comercial Aurora Ltda;1;15/03/2024;15/04/2024;SKU-AUR-01;10;1234,56;
+PROP-2024-01;Comercial Aurora Ltda;1;15/03/2024;15/04/2024;SKU-AUR-02;2;500,00;`;
+
+const ORDERS = `Ref. pedido;Company name;Ref. proposta;Status;Data de entrega;Ref. produto;Quantidade;Preço Unit. (liq.);
+PED-2024-01;Comercial Aurora Ltda;PROP-2024-01;1;20/04/2024;SKU-AUR-01;10;1234,56;`;
+
 const INVOICES = `ID da empresa;Company name;ID fatura;Ref. fatura;Invoice date;Data Vencimento;Total (sem imposto);Total;Total do ICMS;Pago completamente;Status da fatura;
 101;Comercial Aurora Ltda;401;FAT-2024-001;15/03/2024;15/04/2024;1.000,00;1.100,00;100,00;0;1;`;
 
@@ -25,7 +35,10 @@ const BY_ENTITY: Record<EntityId, string> = {
   customers: CUSTOMERS,
   contacts: CONTACTS,
   products: PRODUCTS,
+  stockBalances: STOCK_BALANCES,
   suppliers: SUPPLIERS,
+  quotes: QUOTES,
+  orders: ORDERS,
   invoices: INVOICES,
   payments: PAYMENTS,
   supplierBills: SUPPLIER_BILLS,

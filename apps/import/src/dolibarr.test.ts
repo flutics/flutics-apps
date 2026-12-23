@@ -12,8 +12,11 @@ import {
   mapSupplierActive,
   mapSupplierBillStatus,
   mapPayMethod,
+  mapOrderStatus,
+  mapQuoteStatus,
   mapRole,
   parseCountry,
+  parseImportQty,
   parseCsv,
   parseDate,
   parseMoneyToMinor,
@@ -662,7 +665,10 @@ const TEMPLATE_ENTITIES = [
   'customers',
   'contacts',
   'products',
+  'stockBalances',
   'suppliers',
+  'quotes',
+  'orders',
   'invoices',
   'payments',
   'supplierBills',
@@ -672,14 +678,16 @@ describe('templateCsv', () => {
   it('parses each entity template with one body row', () => {
     for (const entity of TEMPLATE_ENTITIES) {
       const table = parseCsv(templateCsv(entity));
-      expect(table.rows.length).toBe(1);
+      const expectedRows = entity === 'quotes' ? 2 : 1;
+      expect(table.rows.length).toBe(expectedRows);
     }
   });
 
   it('round-trips template bytes with BOM prefix', () => {
     for (const entity of TEMPLATE_ENTITIES) {
       const table = parseCsv(`\uFEFF${templateCsv(entity)}`);
-      expect(table.rows.length).toBe(1);
+      const expectedRows = entity === 'quotes' ? 2 : 1;
+      expect(table.rows.length).toBe(expectedRows);
     }
   });
 
@@ -1079,11 +1087,205 @@ describe('suppliers and supplier bills', () => {
   });
 });
 
+describe('stockBalances, quotes, orders', () => {
+  const S = 'docimp';
+
+  function baseRefs(): RefBundle {
+    const refs = emptyRefBundle();
+    refs.salesAccount['dolibarr:customer:101'] = 'acc-1';
+    refs.salesAccount['dolibarr:customer:EA-docimp'] = 'acc-1';
+    refs.salesAccount['dolibarr:customer:CLI-AUR'] = 'acc-1';
+    refs.salesProduct['dolibarr:product:SKU-AUR-01'] = 'prod-1';
+    refs.salesProduct['dolibarr:product:SKU-AUR-02'] = 'prod-2';
+    return refs;
+  }
+
+  it('auto-maps PT Dolibarr headers for new entities', () => {
+    const stock = parseCsv(loadFixture('pt-stock-balances.csv', S));
+    const sm = buildColumnMap('dolibarr', 'stockBalances', stock.headers);
+    expect(sm.sku).toBeTruthy();
+    expect(sm.qty).toBeTruthy();
+
+    const quotes = parseCsv(loadFixture('pt-quotes.csv', S));
+    const qm = buildColumnMap('dolibarr', 'quotes', quotes.headers);
+    expect(qm.code).toMatch(/proposta/i);
+    expect(qm.customer_name).toBeTruthy();
+    expect(qm.qty).toBeTruthy();
+
+    const orders = parseCsv(loadFixture('pt-orders.csv', S));
+    const om = buildColumnMap('dolibarr', 'orders', orders.headers);
+    expect(om.code).toMatch(/pedido/i);
+    expect(om.quote_ref).toBeTruthy();
+  });
+
+  it('validates stock qty and sku errors', () => {
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: { stockBalances: parseCsv('Ref.;SKU;Quantidade\n1;;0\n2;X;-1\n') },
+      refs: emptyRefBundle(),
+    });
+    expect(plan.stats.stockBalances.errors).toBe(2);
+    expect(parseImportQty('12,5').ok).toBe(true);
+  });
+
+  it('groups quote lines and flags header conflicts', () => {
+    const good = parseCsv(loadFixture('pt-quotes.csv', S));
+    const planOk = buildPlan({
+      preset: 'dolibarr',
+      tables: { quotes: good },
+      refs: baseRefs(),
+    });
+    const q = planOk.rows.find((r) => r.entity === 'quotes');
+    expect(q?.classification).toBe('new');
+    expect((q?.payload?.lines as unknown[])?.length).toBe(2);
+
+    const bad = parseCsv(
+      'Ref. proposta;Company name;Status;Ref. produto;Quantidade\nP1;Comercial Aurora Ltda;0;SKU-A;1\nP1;Comercial Aurora Ltda;1;SKU-B;2\n',
+    );
+    const planBad = buildPlan({ preset: 'dolibarr', tables: { quotes: bad }, refs: baseRefs() });
+    expect(planBad.rows[0].messages.some((m) => /dados diferentes/i.test(m.text))).toBe(true);
+  });
+
+  it('classifies existing stock and quotes from refs bundle', () => {
+    const refs = baseRefs();
+    refs.inventoryStockBalance['dolibarr:stock_balance:STK-X'] = 'sb-1';
+    refs.salesQuote['dolibarr:quote:PROP-Y'] = 'q-1';
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        stockBalances: parseCsv('Ref.;SKU;Quantidade\nSTK-X;SKU-AUR-01;1\n'),
+        quotes: parseCsv(
+          'Ref. proposta;Company name;Código de Cliente;Ref. produto;Quantidade\nPROP-Y;Comercial Aurora Ltda;CLI-AUR;SKU-AUR-01;1\n',
+        ),
+      },
+      refs,
+    });
+    expect(plan.rows.find((r) => r.entity === 'stockBalances')?.classification).toBe('existing');
+    expect(plan.rows.find((r) => r.entity === 'quotes')?.classification).toBe('existing');
+  });
+
+  it('maps quote and order statuses', () => {
+    expect(mapQuoteStatus('0').status).toBe('draft');
+    expect(mapQuoteStatus('validada').status).toBe('sent');
+    expect(mapOrderStatus('-1').status).toBe('cancelled');
+    expect(mapOrderStatus('entregue').status).toBe('delivered');
+    expect(mapQuoteStatus('???').error).toBeTruthy();
+  });
+
+  it('runImport calls stock/quote/order actions and resolves quote on order', async () => {
+    const actions: { id: string; args: Record<string, unknown> }[] = [];
+    const io: ImportIo = {
+      action: vi.fn(async (id, args) => {
+        actions.push({ id, args: { ...args } });
+        if (id === 'inventory.import_stock_balance_v1' && args.qty === '9') {
+          throw Object.assign(new Error('saldo já importado com outra quantidade'), { code: 'IMPORT_FAILED' });
+        }
+        return { row_count: 1 };
+      }),
+      query: vi.fn(async () => ({ rows: [] })),
+    };
+    const refs = baseRefs();
+    refs.inventoryStockBalance['dolibarr:stock_balance:STK-OLD'] = 'old';
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        customers: parseCsv('Id;Nome;Código de Cliente\n101;Comercial Aurora Ltda;CLI-AUR\n'),
+        products: parseCsv('Ref.;Label\nSKU-AUR-01;Painel\n'),
+        stockBalances: parseCsv('Ref.;SKU;Quantidade\nSTK-NEW;SKU-AUR-01;5\nSTK-OLD;SKU-AUR-01;5\nSTK-BAD;SKU-AUR-01;9\n'),
+        quotes: parseCsv('Ref. proposta;Company name;Ref. produto;Quantidade\nPROP-LINK;Comercial Aurora Ltda;SKU-AUR-01;2\n'),
+        orders: parseCsv(
+          'Ref. pedido;Company name;Ref. proposta;Ref. produto;Quantidade\nPED-LINK;Comercial Aurora Ltda;PROP-LINK;SKU-AUR-01;2\n',
+        ),
+      },
+      refs,
+    });
+    const res = await runImport(plan, io, undefined, refs);
+    expect(actions.some((a) => a.id === 'inventory.import_stock_balance_v1')).toBe(true);
+    expect(actions.find((a) => a.id === 'sales.upsert_quote_v1')?.args.lines).toEqual([
+      expect.objectContaining({ product_external_ref: 'dolibarr:product:SKU-AUR-01', qty: '2' }),
+    ]);
+    expect(actions.find((a) => a.id === 'sales.upsert_order_v1')?.args.quote_external_ref).toBe('dolibarr:quote:PROP-LINK');
+    expect(res.skipped).toBeGreaterThanOrEqual(1);
+    expect(res.errors.some((e) => e.entity === 'stockBalances' && /quantidade|saldo/i.test(e.text))).toBe(true);
+    const stockIdx = actions.findIndex((a) => a.id === 'inventory.import_items_v1');
+    const balIdx = actions.findIndex((a) => a.id === 'inventory.import_stock_balance_v1');
+    expect(stockIdx).toBeGreaterThanOrEqual(0);
+    expect(balIdx).toBeGreaterThan(stockIdx);
+  });
+
+  it('rejects order without quote ref when quote column set', () => {
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        orders: parseCsv(
+          'Ref. pedido;Company name;Ref. proposta;Ref. produto;Quantidade\nPED-1;Comercial Aurora Ltda;NOPE;SKU-AUR-01;1\n',
+        ),
+      },
+      refs: baseRefs(),
+    });
+    expect(plan.rows[0].messages.some((m) => /Proposta de origem/.test(m.text))).toBe(true);
+  });
+});
+
 describe('parseDate hardening', () => {
   it('rejects out-of-range times/offsets and accepts fractional seconds', () => {
     for (const bad of ['2024-03-15T25:00:00+00:00', '2024-03-15T10:00:00+24:00', '2024-03-15T10:00:00+03:60', '2024-03-15T10:60:00Z', '0050-01-01']) {
       expect(parseDate(bad).ok, bad).toBe(false);
     }
     expect(parseDate('2024-03-15T10:00:00.123Z')).toEqual({ ok: true, iso: '2024-03-15T10:00:00Z' });
+  });
+});
+
+describe('template headers and review regressions', () => {
+  it('maps SKU, number and unit price from the shipped templates', () => {
+    const sm = buildColumnMap('dolibarr', 'stockBalances', parseCsv(templateCsv('stockBalances')).headers);
+    expect(sm.sku).toBe('SKU');
+    const qm = buildColumnMap('dolibarr', 'quotes', parseCsv(templateCsv('quotes')).headers);
+    expect(qm.number).toBe('Ref. proposta');
+    expect(qm.unit_price).toBe('Preço Unit. (liq.)');
+    const om = buildColumnMap('dolibarr', 'orders', parseCsv(templateCsv('orders')).headers);
+    expect(om.number).toBe('Ref. pedido');
+    expect(om.unit_price).toBe('Preço Unit. (liq.)');
+  });
+
+  it('sends product ref as sku and keeps unit price and number', () => {
+    const refs = emptyRefBundle();
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        customers: parseCsv(templateCsv('customers')),
+        quotes: parseCsv(templateCsv('quotes')),
+      },
+      refs,
+    });
+    const q = plan.rows.find((r) => r.entity === 'quotes');
+    expect(q?.classification).toBe('new');
+    expect(q?.payload?.number).toBe('PROP-2024-01');
+    expect((q?.payload?.lines as Array<Record<string, string>>)[0]).toMatchObject({
+      sku: 'SKU-AUR-01',
+      unit_price_minor: '123456',
+    });
+  });
+
+  it('maps Dolibarr numeric statuses', () => {
+    expect(mapOrderStatus('3').status).toBe('delivered');
+    expect(mapQuoteStatus('-1').status).toBe('declined');
+  });
+
+  it('reports incomplete lines and missing document keys', () => {
+    const refs = emptyRefBundle();
+    refs.salesAccount['dolibarr:customer:CLI-AUR'] = 'acc-1';
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        quotes: parseCsv(
+          'Ref. proposta;Código de Cliente;Ref. produto;Quantidade\nP1;CLI-AUR;SKU-A;1\nP1;CLI-AUR;SKU-B;\n;CLI-AUR;SKU-A;1\n',
+        ),
+      },
+      refs,
+    });
+    const msgs = plan.rows.flatMap((r) => r.messages.map((m) => m.text));
+    expect(msgs).toContain('Linha incompleta (SKU e quantidade)');
+    expect(msgs).toContain('Chave estável ausente (id ou código)');
   });
 });

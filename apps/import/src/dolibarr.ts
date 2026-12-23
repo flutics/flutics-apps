@@ -7,7 +7,10 @@ export type EntityId =
   | 'customers'
   | 'contacts'
   | 'products'
+  | 'stockBalances'
   | 'suppliers'
+  | 'quotes'
+  | 'orders'
   | 'invoices'
   | 'payments'
   | 'supplierBills';
@@ -64,7 +67,25 @@ export type FieldId =
   | 'paid_date'
   | 'method'
   | 'payment_terms'
-  | 'supplier_name';
+  | 'supplier_name'
+  | 'qty'
+  | 'location'
+  | 'reason'
+  | 'quote_id'
+  | 'quote_ref'
+  | 'quote_date'
+  | 'valid_until'
+  | 'promised_date'
+  | 'currency'
+  | 'discount'
+  | 'notes'
+  | 'unit_price'
+  | 'line_discount'
+  | 'product_id'
+  | 'product_code'
+  | 'description'
+  | 'contact_id'
+  | 'contact_code';
 
 export type ColumnOverrides = Partial<Record<EntityId, Partial<Record<FieldId, string>>>>;
 
@@ -77,6 +98,9 @@ export type RefBundle = {
   billingPayment: Record<string, string>;
   inventorySupplier: Record<string, string>;
   billingBill: Record<string, string>;
+  salesQuote: Record<string, string>;
+  salesOrder: Record<string, string>;
+  inventoryStockBalance: Record<string, string>;
 };
 
 export type RowMessage = { level: 'error' | 'warning'; text: string };
@@ -87,7 +111,7 @@ export type PlannedRow = {
   externalRef: string;
   classification: 'new' | 'existing' | 'error';
   messages: RowMessage[];
-  payload?: Record<string, string | number>;
+  payload?: Record<string, unknown>;
 };
 
 export type ImportPlan = {
@@ -129,7 +153,10 @@ const ENTITY_ORDER: EntityId[] = [
   'customers',
   'contacts',
   'products',
+  'stockBalances',
   'suppliers',
+  'quotes',
+  'orders',
   'invoices',
   'payments',
   'supplierBills',
@@ -139,7 +166,10 @@ const ENTITY_NS: Record<EntityId, string> = {
   customers: 'customer',
   contacts: 'contact',
   products: 'product',
+  stockBalances: 'stock_balance',
   suppliers: 'supplier',
+  quotes: 'quote',
+  orders: 'order',
   invoices: 'invoice',
   payments: 'payment',
   supplierBills: 'supplier_bill',
@@ -255,6 +285,91 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'estoque mínimo',
       ],
       cost: ['pmp', 'weighted average price', 'preço de custo', 'preco de custo', 'cost price', 'cost_price', 'custo'],
+    },
+    stockBalances: {
+      id: ['id', 'rowid'],
+      code: ['ref.', 'ref', 'referencia', 'referência', 'code'],
+      sku: ['sku', 'product ref', 'ref produto', 'ref. produto', 'ref.', 'ref', 'code'],
+      qty: ['stock', 'qty', 'quantity', 'quantidade', 'estoque físico', 'estoque fisico', 'estoque'],
+      location: ['warehouse', 'armazém', 'armazem', 'depósito', 'deposito', 'location_code', 'local'],
+      cost: ['cost', 'custo', 'unit cost', 'pmp', 'preço de custo'],
+      reason: ['reason', 'motivo', 'note', 'nota', 'obs'],
+    },
+    quotes: {
+      id: ['id', 'rowid', 'id proposta'],
+      code: ['ref.', 'ref', 'réf.', 'ref. proposta', 'ref proposta', 'referencia', 'referência'],
+      number: ['ref. proposta', 'ref proposta', 'ref.', 'ref', 'numero', 'número', 'number'],
+      customer_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id cliente'],
+      customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'código cliente', 'code client'],
+      customer_name: ['company name', 'nome da empresa', 'terceiro', 'socname', 'cliente'],
+      contact_id: ['contact id', 'id contato', 'id do contato'],
+      contact_code: ['contact ref', 'ref contato', 'ref. contato'],
+      status: ['status', 'statut', 'estado', 'situação', 'situacao'],
+      quote_date: ['data proposta', 'quote date', 'date', 'date proposta', 'datep'],
+      valid_until: ['fin de validité', 'fin de validade', 'data de validade', 'valid until', 'date fin validite'],
+      currency: ['currency', 'moeda', 'devise'],
+      discount: ['desconto', 'discount', 'remise'],
+      tax: ['total tax', 'total tva', 'imposto', 'tax'],
+      subtotal: ['total ht', 'total (sem imposto)', 'total sem imposto', 'subtotal'],
+      total: ['total ttc', 'total inc. tax', 'total'],
+      notes: ['nota pública', 'nota publica', 'notes', 'note', 'observações', 'observacoes'],
+      product_id: ['product id', 'id produto', 'id product'],
+      product_code: ['product ref', 'ref produto', 'ref. produto', 'ref product'],
+      sku: ['sku', 'ref.', 'ref', 'code'],
+      qty: ['qty', 'quantity', 'quantidade', 'qte'],
+      unit_price: [
+        'unit price',
+        'preco unit.',
+        'preço unit.',
+        'prix unitaire',
+        'unit price (excl.)',
+        'preco unit. (liq.)',
+        'preço unit. (liq.)',
+        'pu_ht',
+        'price ht',
+      ],
+      line_discount: ['desconto linha', 'discount percent', 'desconto %', 'remise percent', 'remise %'],
+      description: ['description', 'descricao', 'descrição', 'label', 'libelle'],
+      uom: ['unit', 'unidade', 'uom'],
+    },
+    orders: {
+      id: ['id', 'rowid', 'id pedido'],
+      code: ['ref.', 'ref', 'réf.', 'ref. pedido', 'ref pedido', 'referencia', 'referência'],
+      number: ['ref. pedido', 'ref pedido', 'ref.', 'ref', 'numero', 'número', 'number'],
+      quote_id: ['quote id', 'id proposta', 'id orcamento', 'id orçamento', 'fk_propal'],
+      quote_ref: ['quote ref', 'ref proposta', 'ref. proposta', 'ref orcamento', 'ref orçamento'],
+      customer_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id cliente'],
+      customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'código cliente', 'code client'],
+      customer_name: ['company name', 'nome da empresa', 'terceiro', 'socname', 'cliente'],
+      contact_id: ['contact id', 'id contato', 'id do contato'],
+      contact_code: ['contact ref', 'ref contato', 'ref. contato'],
+      status: ['status', 'statut', 'estado', 'situação', 'situacao'],
+      promised_date: ['promised date', 'data de entrega', 'date livraison', 'delivery date', 'data entrega'],
+      payment_terms: ['condicoes de pagamento', 'condições de pagamento', 'payment terms', 'payment term'],
+      currency: ['currency', 'moeda', 'devise'],
+      discount: ['desconto', 'discount', 'remise'],
+      tax: ['total tax', 'total tva', 'imposto', 'tax'],
+      subtotal: ['total ht', 'total (sem imposto)', 'total sem imposto', 'subtotal'],
+      total: ['total ttc', 'total inc. tax', 'total'],
+      notes: ['nota pública', 'nota publica', 'notes', 'note', 'observações', 'observacoes'],
+      product_id: ['product id', 'id produto', 'id product'],
+      product_code: ['product ref', 'ref produto', 'ref. produto', 'ref product'],
+      sku: ['sku', 'ref.', 'ref', 'code'],
+      qty: ['qty', 'quantity', 'quantidade', 'qte'],
+      unit_price: [
+        'unit price',
+        'preco unit.',
+        'preço unit.',
+        'prix unitaire',
+        'unit price (excl.)',
+        'preco unit. (liq.)',
+        'preço unit. (liq.)',
+        'pu_ht',
+        'price ht',
+      ],
+      line_discount: ['desconto linha', 'discount percent', 'desconto %', 'remise percent', 'remise %'],
+      description: ['description', 'descricao', 'descrição', 'label', 'libelle'],
+      uom: ['unit', 'unidade', 'uom'],
     },
     invoices: {
       id: ['invoice id', 'id fatura', 'id', 'rowid'],
@@ -428,6 +543,71 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       min_qty: ['min_qty', 'min stock', 'min_qty_alert'],
       cost: ['cost', 'cost_price', 'std_cost'],
     },
+    stockBalances: {
+      id: ['id'],
+      code: ['code', 'ref'],
+      sku: ['sku'],
+      qty: ['qty', 'quantity', 'stock'],
+      location: ['location', 'location_code', 'warehouse'],
+      cost: ['cost', 'unit_cost'],
+      reason: ['reason', 'note'],
+    },
+    quotes: {
+      id: ['id'],
+      code: ['code', 'ref'],
+      number: ['number'],
+      customer_id: ['customer_id', 'account_id'],
+      customer_code: ['customer_code', 'account_code'],
+      customer_name: ['customer_name', 'account_name'],
+      contact_id: ['contact_id'],
+      contact_code: ['contact_code'],
+      status: ['status'],
+      quote_date: ['quote_date', 'issued_on'],
+      valid_until: ['valid_until', 'valid_until_date'],
+      currency: ['currency'],
+      discount: ['discount'],
+      tax: ['tax'],
+      subtotal: ['subtotal'],
+      total: ['total'],
+      notes: ['notes'],
+      product_id: ['product_id'],
+      product_code: ['product_code'],
+      sku: ['sku', 'line_sku'],
+      qty: ['qty', 'line_qty', 'quantity'],
+      unit_price: ['unit_price', 'price'],
+      line_discount: ['line_discount', 'discount_percent'],
+      description: ['description', 'line_description'],
+      uom: ['uom'],
+    },
+    orders: {
+      id: ['id'],
+      code: ['code', 'ref'],
+      number: ['number'],
+      quote_id: ['quote_id'],
+      quote_ref: ['quote_ref'],
+      customer_id: ['customer_id', 'account_id'],
+      customer_code: ['customer_code', 'account_code'],
+      customer_name: ['customer_name', 'account_name'],
+      contact_id: ['contact_id'],
+      contact_code: ['contact_code'],
+      status: ['status'],
+      promised_date: ['promised_date', 'delivery_date'],
+      payment_terms: ['payment_terms'],
+      currency: ['currency'],
+      discount: ['discount'],
+      tax: ['tax'],
+      subtotal: ['subtotal'],
+      total: ['total'],
+      notes: ['notes'],
+      product_id: ['product_id'],
+      product_code: ['product_code'],
+      sku: ['sku', 'line_sku'],
+      qty: ['qty', 'line_qty', 'quantity'],
+      unit_price: ['unit_price', 'price'],
+      line_discount: ['line_discount', 'discount_percent'],
+      description: ['description', 'line_description'],
+      uom: ['uom'],
+    },
     invoices: {
       id: ['id'],
       code: ['code', 'ref'],
@@ -482,7 +662,64 @@ const ENTITY_FIELDS: Record<EntityId, FieldId[]> = {
   customers: ['id', 'code', 'name', 'trade_name', 'tax_id', 'email', 'phone', 'line1', 'city', 'region', 'postal_code', 'country'],
   contacts: ['id', 'code', 'name', 'email', 'phone', 'account_id', 'account_code', 'account_name', 'job_title', 'role'],
   products: ['id', 'code', 'sku', 'name', 'price', 'uom', 'category', 'min_qty', 'cost'],
+  stockBalances: ['id', 'code', 'sku', 'qty', 'location', 'cost', 'reason'],
   suppliers: ['id', 'code', 'name', 'tax_id', 'email', 'phone', 'status', 'payment_terms'],
+  quotes: [
+    'id',
+    'code',
+    'number',
+    'customer_id',
+    'customer_code',
+    'customer_name',
+    'contact_id',
+    'contact_code',
+    'status',
+    'quote_date',
+    'valid_until',
+    'currency',
+    'discount',
+    'tax',
+    'subtotal',
+    'total',
+    'notes',
+    'product_id',
+    'product_code',
+    'sku',
+    'qty',
+    'unit_price',
+    'line_discount',
+    'description',
+    'uom',
+  ],
+  orders: [
+    'id',
+    'code',
+    'number',
+    'quote_id',
+    'quote_ref',
+    'customer_id',
+    'customer_code',
+    'customer_name',
+    'contact_id',
+    'contact_code',
+    'status',
+    'promised_date',
+    'payment_terms',
+    'currency',
+    'discount',
+    'tax',
+    'subtotal',
+    'total',
+    'notes',
+    'product_id',
+    'product_code',
+    'sku',
+    'qty',
+    'unit_price',
+    'line_discount',
+    'description',
+    'uom',
+  ],
   invoices: ['id', 'code', 'number', 'customer_id', 'customer_code', 'customer_name', 'total', 'subtotal', 'tax', 'status', 'paid', 'issue_date', 'due_date', 'close_date'],
   payments: ['id', 'code', 'invoice_id', 'invoice_ref', 'amount', 'paid_date', 'method'],
   supplierBills: ['id', 'code', 'number', 'supplier_name', 'total', 'status', 'paid', 'issue_date', 'due_date', 'close_date'],
@@ -531,6 +768,24 @@ export const FIELD_LABEL: Record<FieldId, string> = {
   method: 'Forma de pagamento',
   payment_terms: 'Condições de pagamento',
   supplier_name: 'Nome do fornecedor',
+  qty: 'Quantidade',
+  location: 'Local de estoque',
+  reason: 'Motivo',
+  quote_id: 'ID da proposta',
+  quote_ref: 'Ref. da proposta',
+  quote_date: 'Data da proposta',
+  valid_until: 'Validade',
+  promised_date: 'Data de entrega',
+  currency: 'Moeda',
+  discount: 'Desconto',
+  notes: 'Observações',
+  unit_price: 'Preço unitário (linha)',
+  line_discount: 'Desconto da linha (%)',
+  product_id: 'ID do produto (linha)',
+  product_code: 'Código do produto (linha)',
+  description: 'Descrição da linha',
+  contact_id: 'ID do contato',
+  contact_code: 'Código do contato',
 };
 
 export function stripBom(text: string): string {
@@ -550,7 +805,7 @@ function dolibarrCell(s: string): string {
   return s.replace(/\\n/g, ' ');
 }
 
-function payloadFingerprint(payload: Record<string, string | number> | undefined, fields: Record<string, string>): string {
+function payloadFingerprint(payload: Record<string, unknown> | undefined, fields: Record<string, string>): string {
   return JSON.stringify(payload ?? fields);
 }
 
@@ -935,9 +1190,12 @@ function emptyStats(): ImportPlan['stats'] {
     customers: { new: 0, existing: 0, warnings: 0, errors: 0 },
     contacts: { new: 0, existing: 0, warnings: 0, errors: 0 },
     products: { new: 0, existing: 0, warnings: 0, errors: 0 },
+    stockBalances: { new: 0, existing: 0, warnings: 0, errors: 0 },
+    suppliers: { new: 0, existing: 0, warnings: 0, errors: 0 },
+    quotes: { new: 0, existing: 0, warnings: 0, errors: 0 },
+    orders: { new: 0, existing: 0, warnings: 0, errors: 0 },
     invoices: { new: 0, existing: 0, warnings: 0, errors: 0 },
     payments: { new: 0, existing: 0, warnings: 0, errors: 0 },
-    suppliers: { new: 0, existing: 0, warnings: 0, errors: 0 },
     supplierBills: { new: 0, existing: 0, warnings: 0, errors: 0 },
   };
 }
@@ -1075,6 +1333,130 @@ function taxIdType(tax: string): string {
   return 'other';
 }
 
+const QTY_RE = /^(?:\d+)(?:\.\d{1,4})?$/;
+
+export function parseImportQty(raw: string | undefined): { ok: true; qty: string } | { ok: false; reason: string } {
+  const trimmed = (raw ?? '').trim().replace(',', '.');
+  if (!trimmed) return { ok: false, reason: 'Quantidade obrigatória' };
+  if (!QTY_RE.test(trimmed)) return { ok: false, reason: 'Quantidade inválida' };
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n <= 0) return { ok: false, reason: 'Quantidade deve ser positiva' };
+  const normalized = trimmed.includes('.') ? trimmed.replace(/\.?0+$/, '').replace(/\.$/, '') : trimmed;
+  return { ok: true, qty: normalized.includes('.') ? normalized : trimmed };
+}
+
+function parseDiscountBp(raw: string): { ok: true; bp: number } | { ok: false } {
+  const t = raw.trim().replace('%', '').replace(',', '.');
+  if (!t) return { ok: true, bp: 0 };
+  if (!/^\d+(\.\d+)?$/.test(t)) return { ok: false };
+  const pct = Number(t);
+  if (!Number.isFinite(pct) || pct < 0 || pct > 100) return { ok: false };
+  return { ok: true, bp: Math.round(pct * 100) };
+}
+
+function dateToYmd(iso: string): string {
+  return iso.slice(0, 10);
+}
+
+const QUOTE_STATUS_LABEL: Record<string, Set<string>> = {
+  draft: new Set(['rascunho', 'draft', 'brouillon']),
+  sent: new Set(['validada', 'enviada', 'sent', 'validated', 'validee']),
+  accepted: new Set(['assinada', 'aceita', 'accepted', 'faturada', 'signed']),
+  declined: new Set(['nao assinada', 'não assinada', 'recusada', 'declined', 'refused']),
+};
+
+export function mapQuoteStatus(raw: string): { status?: string; error?: string } {
+  const t = raw.trim();
+  const n = normLabel(t);
+  if (/^-?\d+$/.test(t)) {
+    const num = +t;
+    if (num === -1) return { status: 'declined' };
+    if (num === 0) return { status: 'draft' };
+    if (num === 1) return { status: 'sent' };
+    if (num === 2 || num === 4) return { status: 'accepted' };
+    if (num === 3) return { status: 'declined' };
+    return { error: 'Status numérico inválido' };
+  }
+  if (!n) return { status: 'draft' };
+  for (const [status, labels] of Object.entries(QUOTE_STATUS_LABEL)) {
+    if (labels.has(n)) return { status };
+  }
+  return { error: `Status não reconhecido: ${raw}` };
+}
+
+const ORDER_STATUS_LABEL: Record<string, Set<string>> = {
+  cancelled: new Set(['cancelada', 'cancelled', 'canceled', 'anulada']),
+  draft: new Set(['rascunho', 'draft', 'brouillon']),
+  confirmed: new Set(['validada', 'confirmada', 'confirmed', 'validated']),
+  in_fulfillment: new Set(['em processo', 'in process', 'in_fulfillment', 'processing', 'processamento']),
+  shipped: new Set(['enviada', 'enviado', 'shipped', 'expedida']),
+  delivered: new Set(['entregue', 'delivered', 'livree', 'livré']),
+  closed: new Set(['fechada', 'closed', 'fermee', 'fermé']),
+};
+
+export function mapOrderStatus(raw: string): { status?: string; error?: string } {
+  const t = raw.trim();
+  const n = normLabel(t);
+  if (/^-?\d+$/.test(t)) {
+    const num = +t;
+    if (num === -1) return { status: 'cancelled' };
+    if (num === 0) return { status: 'draft' };
+    if (num === 1) return { status: 'confirmed' };
+    if (num === 2) return { status: 'in_fulfillment' };
+    if (num === 3) return { status: 'delivered' };
+    return { error: 'Status numérico inválido' };
+  }
+  if (!n) return { status: 'draft' };
+  for (const [status, labels] of Object.entries(ORDER_STATUS_LABEL)) {
+    if (labels.has(n)) return { status };
+  }
+  return { error: `Status não reconhecido: ${raw}` };
+}
+
+function fieldTrim(fields: Record<string, string>, key: string): string {
+  return (fields[key] ?? '').trim();
+}
+
+function documentHeaderKey(entity: 'quotes' | 'orders', fields: Record<string, string>): string {
+  return JSON.stringify({
+    status: normLabel(fieldTrim(fields, 'status')),
+    customer_id: fieldTrim(fields, 'customer_id'),
+    customer_code: normLabel(fieldTrim(fields, 'customer_code')),
+    customer_name: normLabel(fieldTrim(fields, 'customer_name')),
+    quote_date: entity === 'quotes' ? fieldTrim(fields, 'quote_date') : '',
+    valid_until: entity === 'quotes' ? fieldTrim(fields, 'valid_until') : '',
+    promised_date: entity === 'orders' ? fieldTrim(fields, 'promised_date') : '',
+    currency: normLabel(fieldTrim(fields, 'currency')),
+    discount: fieldTrim(fields, 'discount'),
+    tax: fieldTrim(fields, 'tax'),
+    notes: fieldTrim(fields, 'notes'),
+    number: fieldTrim(fields, 'number'),
+    payment_terms: entity === 'orders' ? fieldTrim(fields, 'payment_terms') : '',
+    quote_id: entity === 'orders' ? fieldTrim(fields, 'quote_id') : '',
+    quote_ref: entity === 'orders' ? fieldTrim(fields, 'quote_ref') : '',
+  });
+}
+
+type SalesLine = Record<string, string>;
+
+function productLineRef(
+  refs: RefBundle,
+  fields: Record<string, string>,
+): { sku?: string; product_external_ref?: string } | null {
+  const skuRaw = fields.sku.trim();
+  const prodId = fields.product_id.trim();
+  const prodCode = fields.product_code.trim();
+  const keys = [prodId, prodCode, skuRaw].filter(Boolean);
+  for (const k of keys) {
+    const pref = makeExternalRef('products', k);
+    if (refs.salesProduct[pref]) return { product_external_ref: pref };
+  }
+  // Dolibarr product ref is the SKU of products imported by this app.
+  if (skuRaw || prodCode) return { sku: skuRaw || prodCode };
+  if (prodId) return { product_external_ref: makeExternalRef('products', prodId) };
+  return null;
+}
+
 type Resolver = {
   refs: RefBundle;
   runCustomerById: Record<string, string>;
@@ -1082,6 +1464,8 @@ type Resolver = {
   runCustomerByName: Record<string, string>;
   runInvoiceById: Record<string, string>;
   runInvoiceByRef: Record<string, string>;
+  runQuoteById: Record<string, string>;
+  runQuoteByRef: Record<string, string>;
 };
 
 function resolveAccountRef(r: Resolver, fields: Record<string, string>): string | null {
@@ -1125,6 +1509,38 @@ function resolveInvoiceRef(r: Resolver, fields: Record<string, string>): string 
   return null;
 }
 
+function resolveQuoteRef(r: Resolver, fields: Record<string, string>): string | null {
+  const qid = fields.quote_id?.trim();
+  if (qid) {
+    const key = makeExternalRef('quotes', qid);
+    if (r.refs.salesQuote[key]) return key;
+    const runKey = r.runQuoteById[qid];
+    if (runKey) return runKey;
+  }
+  const qref = fields.quote_ref?.trim();
+  if (qref) {
+    const runKey = r.runQuoteByRef[qref.toLowerCase()];
+    if (runKey) return runKey;
+    const key = makeExternalRef('quotes', qref);
+    if (r.refs.salesQuote[key]) return key;
+  }
+  return null;
+}
+
+function resolveContactRef(r: Resolver, fields: Record<string, string>): string | null {
+  const cid = fields.contact_id?.trim();
+  if (cid) {
+    const key = makeExternalRef('contacts', cid);
+    if (r.refs.salesContact[key]) return key;
+  }
+  const code = fields.contact_code?.trim();
+  if (code) {
+    const key = makeExternalRef('contacts', code);
+    if (r.refs.salesContact[key]) return key;
+  }
+  return null;
+}
+
 export type BuildInput = {
   preset: PresetId;
   tables: Partial<Record<EntityId, CsvTable>>;
@@ -1140,9 +1556,12 @@ export function buildPlan(input: BuildInput): ImportPlan {
     customers: new Map(),
     contacts: new Map(),
     products: new Map(),
+    stockBalances: new Map(),
+    suppliers: new Map(),
+    quotes: new Map(),
+    orders: new Map(),
     invoices: new Map(),
     payments: new Map(),
-    suppliers: new Map(),
     supplierBills: new Map(),
   };
   const runCustomerById: Record<string, string> = {};
@@ -1150,6 +1569,8 @@ export function buildPlan(input: BuildInput): ImportPlan {
   const runCustomerByName: Record<string, string> = {};
   const runInvoiceById: Record<string, string> = {};
   const runInvoiceByRef: Record<string, string> = {};
+  const runQuoteById: Record<string, string> = {};
+  const runQuoteByRef: Record<string, string> = {};
 
   const resolver: Resolver = {
     refs: input.refs,
@@ -1158,6 +1579,18 @@ export function buildPlan(input: BuildInput): ImportPlan {
     runCustomerByName,
     runInvoiceById,
     runInvoiceByRef,
+    runQuoteById,
+    runQuoteByRef,
+  };
+
+  const pushPlanned = (row: PlannedRow) => {
+    const { entity } = row;
+    const hasError = row.classification === 'error';
+    if (row.messages.some((m) => m.level === 'warning')) stats[entity].warnings += 1;
+    if (hasError) stats[entity].errors += 1;
+    else if (row.classification === 'existing') stats[entity].existing += 1;
+    else stats[entity].new += 1;
+    planned.push(row);
   };
 
   for (const entity of ENTITY_ORDER) {
@@ -1165,6 +1598,226 @@ export function buildPlan(input: BuildInput): ImportPlan {
     if (!table || !table.headers.length) continue;
     const map = buildColumnMap(input.preset, entity, table.headers, input.overrides?.[entity]);
     columnMap[entity] = map;
+
+    if (entity === 'quotes' || entity === 'orders') {
+      const groups = new Map<string, { lineNo: number; fields: Record<string, string>[] }>();
+      const docKeyMissing: number[] = [];
+      table.rows.forEach((line, idx) => {
+        const lineNo = table.rowLines[idx] ?? idx + 2;
+        const fields: Record<string, string> = {};
+        for (const f of ENTITY_FIELDS[entity]) {
+          let v = rowValue(table, map, f, line);
+          if (input.preset === 'dolibarr') v = dolibarrCell(v);
+          fields[f] = v;
+        }
+        const docKey = fields.id.trim() || fields.code.trim();
+        if (!docKey) {
+          docKeyMissing.push(lineNo);
+          return;
+        }
+        const g = groups.get(docKey) ?? { lineNo, fields: [] };
+        if (g.fields.length === 0) g.lineNo = lineNo;
+        g.fields.push(fields);
+        groups.set(docKey, g);
+      });
+
+      for (const lineNo of docKeyMissing) {
+        stats[entity].errors += 1;
+        planned.push({
+          entity,
+          line: lineNo,
+          externalRef: '',
+          classification: 'error',
+          messages: [{ level: 'error', text: 'Chave estável ausente (id ou código)' }],
+        });
+      }
+
+      for (const [stable, group] of groups) {
+        const messages: RowMessage[] = [];
+        const header0 = group.fields[0];
+        const headerFp = documentHeaderKey(entity, header0);
+        for (let i = 1; i < group.fields.length; i += 1) {
+          if (documentHeaderKey(entity, group.fields[i]) !== headerFp) {
+            messages.push({ level: 'error', text: 'Chave duplicada com dados diferentes' });
+            break;
+          }
+        }
+        const externalRef = makeExternalRef(entity, stable);
+        if (externalRef.length > 200) messages.push({ level: 'error', text: 'external_ref longo demais (máx. 200)' });
+
+        let classification: PlannedRow['classification'] =
+          entity === 'quotes'
+            ? input.refs.salesQuote[externalRef]
+              ? 'existing'
+              : 'new'
+            : input.refs.salesOrder[externalRef]
+              ? 'existing'
+              : 'new';
+
+        const clientRef = resolveAccountRef(resolver, {
+          customer_id: header0.customer_id,
+          customer_code: header0.customer_code,
+          customer_name: header0.customer_name,
+        });
+        if (!clientRef) {
+          if (header0.customer_id || header0.customer_code || header0.customer_name) {
+            messages.push({ level: 'error', text: 'Cliente não encontrado' });
+          } else {
+            messages.push({ level: 'error', text: 'Cliente não encontrado' });
+          }
+        }
+
+        const statusMap = entity === 'quotes' ? mapQuoteStatus(header0.status) : mapOrderStatus(header0.status);
+        if (statusMap.error) messages.push({ level: 'error', text: statusMap.error });
+
+        if (header0.number.length > 32) messages.push({ level: 'error', text: 'Número longo demais (máx. 32)' });
+        const currency = header0.currency.trim().toUpperCase();
+        if (currency && !/^[A-Z]{3}$/.test(currency)) messages.push({ level: 'error', text: 'Moeda inválida (use 3 letras)' });
+        if (header0.notes.length > 4000) messages.push({ level: 'error', text: 'Observações longas demais (máx. 4000)' });
+        if (entity === 'orders' && header0.payment_terms.length > 120) {
+          messages.push({ level: 'error', text: 'Condições de pagamento longas demais (máx. 120)' });
+        }
+
+        let quoteDateYmd = '';
+        let validUntilYmd = '';
+        let promisedYmd = '';
+        if (entity === 'quotes') {
+          if (header0.quote_date) {
+            const d = parseDate(header0.quote_date);
+            if (!d.ok) messages.push({ level: 'error', text: d.reason });
+            else quoteDateYmd = dateToYmd(d.iso);
+          }
+          if (header0.valid_until) {
+            const d = parseDate(header0.valid_until);
+            if (!d.ok) messages.push({ level: 'error', text: d.reason });
+            else validUntilYmd = dateToYmd(d.iso);
+          }
+        } else if (header0.promised_date) {
+          const d = parseDate(header0.promised_date);
+          if (!d.ok) messages.push({ level: 'error', text: d.reason });
+          else promisedYmd = dateToYmd(d.iso);
+        }
+
+        let quoteExt = '';
+        if (entity === 'orders' && (header0.quote_id || header0.quote_ref)) {
+          quoteExt = resolveQuoteRef(resolver, header0) ?? '';
+          if (!quoteExt) messages.push({ level: 'error', text: 'Proposta de origem não encontrada' });
+        }
+
+        const contactExt = resolveContactRef(resolver, header0) ?? '';
+
+        const discountMinor = parseMoneyToMinor(header0.discount);
+        if (header0.discount && !discountMinor.ok) messages.push({ level: 'error', text: discountMinor.reason });
+        else if (discountMinor.ok && discountMinor.minor < 0) messages.push({ level: 'error', text: 'Desconto negativo' });
+
+        const taxMinor = parseMoneyToMinor(header0.tax);
+        if (header0.tax && !taxMinor.ok) messages.push({ level: 'error', text: taxMinor.reason });
+        else if (taxMinor.ok && taxMinor.minor < 0) messages.push({ level: 'error', text: 'Imposto negativo' });
+
+        const lines: SalesLine[] = [];
+        for (const lf of group.fields) {
+          const prod = productLineRef(input.refs, lf);
+          const qtyP = parseImportQty(lf.qty);
+          const hasQty = !!lf.qty.trim();
+          if (!prod && !hasQty) continue;
+          if (!prod || !hasQty) {
+            messages.push({ level: 'error', text: 'Linha incompleta (SKU e quantidade)' });
+            continue;
+          }
+          if (!qtyP.ok) {
+            messages.push({ level: 'error', text: qtyP.reason });
+            continue;
+          }
+          const line: SalesLine = { qty: qtyP.qty };
+          if (prod.sku) line.sku = prod.sku;
+          if (prod.product_external_ref) line.product_external_ref = prod.product_external_ref;
+          const price = parseMoneyToMinor(lf.unit_price);
+          if (lf.unit_price && !price.ok) messages.push({ level: 'error', text: price.reason });
+          else if (price.ok && price.minor < 0) messages.push({ level: 'error', text: 'Preço negativo' });
+          else if (price.ok && lf.unit_price) line.unit_price_minor = String(price.minor);
+          const discBp = parseDiscountBp(lf.line_discount);
+          if (lf.line_discount && !discBp.ok) messages.push({ level: 'error', text: 'Desconto da linha inválido' });
+          else if (discBp.ok && discBp.bp > 0) line.discount_bp = String(discBp.bp);
+          const desc = lf.description.trim();
+          if (desc.length > 400) messages.push({ level: 'error', text: 'Descrição da linha longa demais (máx. 400)' });
+          else if (desc) line.description = desc;
+          const uom = lf.uom.trim();
+          if (uom.length > 16) messages.push({ level: 'error', text: 'Unidade longa demais (máx. 16)' });
+          else if (uom) line.uom = uom;
+          lines.push(line);
+        }
+        if (!lines.length && !messages.some((m) => m.level === 'error')) {
+          messages.push({ level: 'error', text: 'Linhas do documento ausentes (SKU e quantidade)' });
+        }
+        if (lines.length > 500) messages.push({ level: 'error', text: 'Documento com mais de 500 linhas' });
+
+        let payload: Record<string, unknown> | undefined;
+        if (!messages.some((m) => m.level === 'error')) {
+          payload = {
+            external_ref: externalRef,
+            number: header0.number,
+            account_external_ref: clientRef ?? '',
+            contact_external_ref: contactExt,
+            status: statusMap.status ?? (entity === 'quotes' ? 'draft' : 'draft'),
+            currency,
+            discount_minor: discountMinor.ok && header0.discount ? String(discountMinor.minor) : '',
+            tax_minor: taxMinor.ok && header0.tax ? String(taxMinor.minor) : '',
+            notes: header0.notes,
+            lines,
+          };
+          if (entity === 'quotes') {
+            Object.assign(payload, { quote_date: quoteDateYmd, valid_until: validUntilYmd });
+            if (stable) {
+              if (header0.id) runQuoteById[header0.id] = externalRef;
+              if (header0.code) runQuoteByRef[header0.code.toLowerCase()] = externalRef;
+            }
+          } else {
+            Object.assign(payload, {
+              promised_date: promisedYmd,
+              payment_terms: header0.payment_terms,
+              quote_external_ref: quoteExt,
+            });
+          }
+        }
+
+        let hasError = messages.some((m) => m.level === 'error');
+        const fp = payloadFingerprint(hasError ? undefined : payload, header0);
+        const prev = seenFingerprints[entity].get(stable);
+        if (prev !== undefined) {
+          if (prev === fp) continue;
+          messages.push({ level: 'error', text: 'Chave duplicada no arquivo' });
+          hasError = true;
+        } else {
+          seenFingerprints[entity].set(stable, fp);
+        }
+
+        pushPlanned({
+          entity,
+          line: group.lineNo,
+          externalRef,
+          classification: hasError ? 'error' : classification,
+          messages,
+          payload: hasError ? undefined : payload,
+        });
+      }
+
+      if (table.unclosedQuoteLine != null) {
+        stats[entity].errors += 1;
+        planned.push({
+          entity,
+          line: table.unclosedQuoteLine,
+          externalRef: '',
+          classification: 'error',
+          messages: [
+            {
+              level: 'error',
+              text: 'Aspas não fechadas: o restante do arquivo foi lido como um único campo',
+            },
+          ],
+        });
+      }
+      continue;
+    }
 
     table.rows.forEach((line, idx) => {
       const lineNo = table.rowLines[idx] ?? idx + 2;
@@ -1207,7 +1860,14 @@ export function buildPlan(input: BuildInput): ImportPlan {
       }
 
       let stable: string | null;
-      if (entity === 'supplierBills') {
+      if (entity === 'stockBalances') {
+        const id = fields.id.trim();
+        const code = fields.code.trim();
+        const sku = fields.sku.trim();
+        const base = id || code || sku;
+        const loc = fields.location.trim();
+        stable = base ? (loc ? `${base}|${loc}` : base) : null;
+      } else if (entity === 'supplierBills') {
         const id = fields.id.trim();
         const code = fields.code.trim();
         stable = id || code || null;
@@ -1247,10 +1907,15 @@ export function buildPlan(input: BuildInput): ImportPlan {
               : entity === 'supplierBills'
                 ? !!input.refs.billingBill[externalRef]
                 : false;
-      const existsInventory = entity === 'suppliers' ? !!input.refs.inventorySupplier[externalRef] : false;
+      const existsInventory =
+        entity === 'suppliers'
+          ? !!input.refs.inventorySupplier[externalRef]
+          : entity === 'stockBalances'
+            ? !!input.refs.inventoryStockBalance[externalRef]
+            : false;
       if (existsSales || existsBilling || existsInventory) classification = 'existing';
 
-      let payload: Record<string, string | number> | undefined;
+      let payload: Record<string, unknown> | undefined;
 
       if (entity === 'customers') {
         const legal = fields.name.trim();
@@ -1340,6 +2005,26 @@ export function buildPlan(input: BuildInput): ImportPlan {
           ...(category ? { category } : {}),
           ...(minQty.ok && minQty.qty != null ? { min_qty: minQty.qty } : {}),
           ...(cost.ok && fields.cost ? { std_cost_minor: String(cost.minor) } : {}),
+        };
+      } else if (entity === 'stockBalances') {
+        const sku = (fields.sku || fields.code).trim();
+        if (!sku) messages.push({ level: 'error', text: 'SKU obrigatório' });
+        if (sku.length > 64) messages.push({ level: 'error', text: 'SKU longo demais (máx. 64)' });
+        const qtyP = parseImportQty(fields.qty);
+        if (!qtyP.ok) messages.push({ level: 'error', text: qtyP.reason });
+        const loc = fields.location.trim();
+        if (loc.length > 24) messages.push({ level: 'error', text: 'Local longo demais (máx. 24)' });
+        const cost = parseMoneyToMinor(fields.cost);
+        if (fields.cost && !cost.ok) messages.push({ level: 'error', text: cost.reason });
+        else if (cost.ok && cost.minor < 0) messages.push({ level: 'error', text: 'Custo negativo' });
+        if (fields.reason.length > 240) messages.push({ level: 'error', text: 'Motivo longo demais (máx. 240)' });
+        payload = {
+          external_ref: externalRef,
+          sku,
+          qty: qtyP.ok ? qtyP.qty : '',
+          location_code: loc,
+          unit_cost_minor: cost.ok && fields.cost ? String(cost.minor) : '',
+          reason: fields.reason,
         };
       } else if (entity === 'suppliers') {
         const name = fields.name.trim();
@@ -1551,6 +2236,9 @@ export function emptyRefBundle(): RefBundle {
     billingPayment: {},
     inventorySupplier: {},
     billingBill: {},
+    salesQuote: {},
+    salesOrder: {},
+    inventoryStockBalance: {},
   };
 }
 
@@ -1559,6 +2247,8 @@ export function refBundleFromRows(
   billing: Record<string, unknown>[],
   suppliers: Record<string, unknown>[] = [],
   bills: Record<string, unknown>[] = [],
+  salesDocuments: Record<string, unknown>[] = [],
+  stockBalances: Record<string, unknown>[] = [],
 ): RefBundle {
   const refs = emptyRefBundle();
   for (const r of sales) {
@@ -1569,6 +2259,19 @@ export function refBundleFromRows(
     if (kind === 'account') refs.salesAccount[ref] = id;
     if (kind === 'contact') refs.salesContact[ref] = id;
     if (kind === 'product') refs.salesProduct[ref] = id;
+  }
+  for (const r of salesDocuments) {
+    const kind = String(r.kind ?? '');
+    const ref = String(r.external_ref ?? '');
+    const id = String(r.id ?? '');
+    if (!ref || !id) continue;
+    if (kind === 'quote') refs.salesQuote[ref] = id;
+    if (kind === 'order') refs.salesOrder[ref] = id;
+  }
+  for (const r of stockBalances) {
+    const ref = String(r.external_ref ?? '');
+    const id = String(r.id ?? '');
+    if (ref && id) refs.inventoryStockBalance[ref] = id;
   }
   for (const r of billing) {
     const entity = String(r.entity ?? '');
@@ -1609,10 +2312,26 @@ async function loadAllRefs(io: ImportIo): Promise<RefBundle> {
   const billing: Record<string, unknown>[] = [];
   const suppliers: Record<string, unknown>[] = [];
   const bills: Record<string, unknown>[] = [];
+  const salesDocuments: Record<string, unknown>[] = [];
+  const stockBalances: Record<string, unknown>[] = [];
   let offset = 0;
   for (;;) {
     const res = await queryWithRetry(io, 'sales_refs_page', { limit: 500, offset });
     sales.push(...res.rows);
+    if (res.rows.length < 500) break;
+    offset += 500;
+  }
+  offset = 0;
+  for (;;) {
+    const res = await queryWithRetry(io, 'sales_document_refs_page', { limit: 500, offset });
+    salesDocuments.push(...res.rows);
+    if (res.rows.length < 500) break;
+    offset += 500;
+  }
+  offset = 0;
+  for (;;) {
+    const res = await queryWithRetry(io, 'stock_balance_refs_page', { limit: 500, offset });
+    stockBalances.push(...res.rows);
     if (res.rows.length < 500) break;
     offset += 500;
   }
@@ -1637,7 +2356,7 @@ async function loadAllRefs(io: ImportIo): Promise<RefBundle> {
     if (res.rows.length < 500) break;
     offset += 500;
   }
-  return refBundleFromRows(sales, billing, suppliers, bills);
+  return refBundleFromRows(sales, billing, suppliers, bills, salesDocuments, stockBalances);
 }
 
 export async function fetchAllRefs(io: ImportIo): Promise<RefBundle> {
@@ -1661,7 +2380,7 @@ function emptyItemCounts(): ItemImportCounts {
   return { created: 0, updated: 0, skipped: 0, failed: 0 };
 }
 
-function itemRowFromProduct(row: PlannedRow, p: Record<string, string | number>): InventoryImportRow {
+function itemRowFromProduct(row: PlannedRow, p: Record<string, unknown>): InventoryImportRow {
   const out: InventoryImportRow = {
     row: row.line,
     externalRef: row.externalRef,
@@ -1842,6 +2561,88 @@ export async function runImport(
         if (!had) result.created += 1;
         else result.updated += 1;
         pendingItems.push(itemRowFromProduct(row, p));
+      } catch (e) {
+        fail(row, String((e as Error).message ?? e));
+      }
+    } else if (row.entity === 'stockBalances' && row.payload) {
+      const p = row.payload;
+      try {
+        const ref = String(p.external_ref);
+        const had = !!refs.inventoryStockBalance[ref];
+        await withRateRetry(() =>
+          io.action('inventory.import_stock_balance_v1', {
+            external_ref: ref,
+            sku: String(p.sku),
+            qty: String(p.qty),
+            location_code: String(p.location_code ?? ''),
+            unit_cost_minor: String(p.unit_cost_minor ?? ''),
+            reason: String(p.reason ?? ''),
+          }),
+        );
+        if (had) result.skipped += 1;
+        else {
+          result.created += 1;
+          refs.inventoryStockBalance[ref] = ref;
+        }
+      } catch (e) {
+        const msg = String((e as Error).message ?? e);
+        const pt =
+          /outra quantidade|IMPORT_FAILED/i.test(msg)
+            ? `Saldo inicial: importação rejeitada — ${msg.includes('quantidade') ? msg : 'saldo já importado com outra quantidade'}`
+            : msg;
+        fail(row, pt.startsWith('Saldo') ? pt : `Saldo inicial: ${msg}`);
+      }
+    } else if (row.entity === 'quotes' && row.payload) {
+      const p = row.payload;
+      try {
+        const ref = String(p.external_ref);
+        const had = !!refs.salesQuote[ref];
+        await withRateRetry(() =>
+          io.action('sales.upsert_quote_v1', {
+            external_ref: ref,
+            number: String(p.number ?? ''),
+            account_external_ref: String(p.account_external_ref ?? ''),
+            contact_external_ref: String(p.contact_external_ref ?? ''),
+            status: String(p.status ?? ''),
+            quote_date: String(p.quote_date ?? ''),
+            valid_until: String(p.valid_until ?? ''),
+            currency: String(p.currency ?? ''),
+            discount_minor: String(p.discount_minor ?? ''),
+            tax_minor: String(p.tax_minor ?? ''),
+            notes: String(p.notes ?? ''),
+            lines: p.lines,
+          }),
+        );
+        if (!had) result.created += 1;
+        else result.updated += 1;
+        refs.salesQuote[ref] = refs.salesQuote[ref] ?? ref;
+      } catch (e) {
+        fail(row, String((e as Error).message ?? e));
+      }
+    } else if (row.entity === 'orders' && row.payload) {
+      const p = row.payload;
+      try {
+        const ref = String(p.external_ref);
+        const had = !!refs.salesOrder[ref];
+        await withRateRetry(() =>
+          io.action('sales.upsert_order_v1', {
+            external_ref: ref,
+            number: String(p.number ?? ''),
+            account_external_ref: String(p.account_external_ref ?? ''),
+            quote_external_ref: String(p.quote_external_ref ?? ''),
+            status: String(p.status ?? ''),
+            promised_date: String(p.promised_date ?? ''),
+            currency: String(p.currency ?? ''),
+            payment_terms: String(p.payment_terms ?? ''),
+            discount_minor: String(p.discount_minor ?? ''),
+            tax_minor: String(p.tax_minor ?? ''),
+            notes: String(p.notes ?? ''),
+            lines: p.lines,
+          }),
+        );
+        if (!had) result.created += 1;
+        else result.updated += 1;
+        refs.salesOrder[ref] = refs.salesOrder[ref] ?? ref;
       } catch (e) {
         fail(row, String((e as Error).message ?? e));
       }
