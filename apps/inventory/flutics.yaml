@@ -2040,8 +2040,8 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         declare v_qty text := trim(coalesce(p_qty, '')); v_cost text := trim(coalesce(p_unit_cost_minor, ''));
         begin
-          if v_qty = '' or v_qty !~ '^[0-9]+(\.[0-9]{1,4})?$' or v_qty::numeric <= 0 then return false; end if;
-          if v_cost <> '' and v_cost !~ '^[0-9]+$' then return false; end if;
+          if v_qty = '' or v_qty !~ '^[0-9]{1,14}(\.[0-9]{1,4})?$' or v_qty::numeric <= 0 then return false; end if;
+          if v_cost <> '' and v_cost !~ '^[0-9]{1,15}$' then return false; end if;
           return true;
         end; $$;
         create or replace function {schema}.inventory_import_stock_balance_item_ok(p_sku text) returns boolean

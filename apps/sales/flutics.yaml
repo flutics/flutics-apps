@@ -2614,6 +2614,12 @@ tables:
           select trim(both from case jsonb_typeof(p->p_key)
             when 'number' then p->>p_key when 'string' then p->>p_key else '' end);
         $$;
+        create or replace function {schema}.sales_import_date_ok(p text) returns boolean language plpgsql immutable as $dk$
+        begin
+          if nullif(trim(p), '') is null then return true; end if;
+          return trim(p) ~ '^\d{4}-\d{2}-\d{2}$' and to_char(trim(p)::date, 'YYYY-MM-DD') = trim(p);
+        exception when others then return false;
+        end; $dk$;
         create or replace function {schema}.sales_import_lines_valid(p_lines jsonb) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $lv$
         declare r jsonb; n int;
@@ -2629,14 +2635,14 @@ tables:
             if v_pref is null and v_sku is null then return false; end if;
             if not (r ? 'qty') then return false; end if;
             v_qty := {schema}.sales_import_json_text(r, 'qty');
-            if v_qty = '' or v_qty !~ '^[0-9]+(\.[0-9]{1,4})?$' or v_qty::numeric <= 0 then return false; end if;
+            if v_qty = '' or v_qty !~ '^[0-9]{1,14}(\.[0-9]{1,4})?$' or v_qty::numeric <= 0 then return false; end if;
             if r ? 'unit_price_minor' and coalesce({schema}.sales_import_json_text(r, 'unit_price_minor'), '') <> '' then
               v_price := {schema}.sales_import_json_text(r, 'unit_price_minor');
-              if v_price !~ '^[0-9]+$' then return false; end if;
+              if v_price !~ '^[0-9]{1,15}$' then return false; end if;
             end if;
             if r ? 'discount_bp' and coalesce({schema}.sales_import_json_text(r, 'discount_bp'), '') <> '' then
               v_disc := {schema}.sales_import_json_text(r, 'discount_bp');
-              if v_disc !~ '^[0-9]+$' or v_disc::int < 0 or v_disc::int > 10000 then return false; end if;
+              if v_disc !~ '^[0-9]{1,5}$' or v_disc::int < 0 or v_disc::int > 10000 then return false; end if;
             end if;
             v_desc := coalesce({schema}.sales_import_json_text(r, 'description'), '');
             if length(v_desc) > 400 then return false; end if;
@@ -2714,7 +2720,7 @@ tables:
         language sql immutable as $$
           select case p_status
             when 'draft' then 1 when 'confirmed' then 2 when 'in_fulfillment' then 3
-            when 'shipped' then 4 when 'delivered' then 5 when 'closed' then 6 else 0 end;
+            when 'shipped' then 4 when 'delivered' then 5 when 'closed' then 6 when 'cancelled' then 7 else 0 end;
         $$;
         create or replace function {schema}.sales_import_quote_lines(p_quote uuid, p_lines jsonb) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ql$
@@ -2766,6 +2772,8 @@ tables:
           v_disc bigint := 0; v_tax bigint := 0; v_num text := nullif(trim(p_number), '');
         begin
           if v_ref is null or not {schema}.sales_import_lines_valid(p_lines) then return false; end if;
+          if nullif(trim(p_id), '') is not null and trim(p_id) !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return false; end if;
+          perform pg_advisory_xact_lock(hashtext('sales_import:' || v_ref));
           v_acc := {schema}.sales_import_resolve_account(p_account_id, p_account_external_ref);
           if v_acc is null then return false; end if;
           if nullif(trim(p_contact_external_ref), '') is not null then
@@ -2774,14 +2782,14 @@ tables:
           else v_contact := null; end if;
           v_stat := coalesce(nullif(trim(p_status), ''), 'draft');
           if v_stat <> all (array['draft','sent','accepted','declined','revised']) then return false; end if;
-          if nullif(trim(p_quote_date), '') is not null and trim(p_quote_date) !~ '^\d{4}-\d{2}-\d{2}$' then return false; end if;
-          if nullif(trim(p_valid_until), '') is not null and trim(p_valid_until) !~ '^\d{4}-\d{2}-\d{2}$' then return false; end if;
+          if not {schema}.sales_import_date_ok(p_quote_date) then return false; end if;
+          if not {schema}.sales_import_date_ok(p_valid_until) then return false; end if;
           if nullif(trim(p_discount_minor), '') is not null then
-            if trim(p_discount_minor) !~ '^[0-9]+$' then return false; end if;
+            if trim(p_discount_minor) !~ '^[0-9]{1,15}$' then return false; end if;
             v_disc := trim(p_discount_minor)::bigint;
           end if;
           if nullif(trim(p_tax_minor), '') is not null then
-            if trim(p_tax_minor) !~ '^[0-9]+$' then return false; end if;
+            if trim(p_tax_minor) !~ '^[0-9]{1,15}$' then return false; end if;
             v_tax := trim(p_tax_minor)::bigint;
           end if;
           select q.id into v_id from {schema}.quotes q where q.external_ref = v_ref and q.deleted_at is null limit 1;
@@ -2796,9 +2804,13 @@ tables:
             values (
               coalesce(nullif(trim(p_id), '')::uuid, gen_random_uuid()), v_ref, coalesce(v_num, ''), v_acc, v_contact, 'draft',
               nullif(trim(p_quote_date), '')::date, nullif(trim(p_valid_until), '')::date,
-              coalesce(nullif(trim(p_currency), ''), 'BRL'), v_disc, v_tax, nullif(trim(p_notes), ''), flutics_rt.current_user_id()
+              coalesce(nullif(trim(p_currency), ''), 'BRL'), 0, v_tax, nullif(trim(p_notes), ''), flutics_rt.current_user_id()
             ) returning id into v_id;
             if not {schema}.sales_import_quote_lines(v_id, p_lines) then return false; end if;
+            if v_disc > 0 then
+              update {schema}.quotes set discount_minor = v_disc, total_minor = subtotal_minor + tax_minor - v_disc where id = v_id and subtotal_minor + tax_minor >= v_disc;
+              if not found then return false; end if;
+            end if;
             if v_stat <> 'draft' then update {schema}.quotes set status = v_stat where id = v_id; end if;
             return true;
           end if;
@@ -2811,12 +2823,16 @@ tables:
             quote_date = coalesce(nullif(trim(p_quote_date), '')::date, quote_date),
             valid_until = coalesce(nullif(trim(p_valid_until), '')::date, valid_until),
             currency = coalesce(nullif(trim(p_currency), ''), currency),
-            discount_minor = v_disc,
+            discount_minor = 0,
             tax_minor = v_tax,
             notes = coalesce(nullif(trim(p_notes), ''), notes),
             external_ref = coalesce(external_ref, v_ref)
           where id = v_id;
           if not {schema}.sales_import_quote_lines(v_id, p_lines) then return false; end if;
+          if v_disc > 0 then
+            update {schema}.quotes set discount_minor = v_disc, total_minor = subtotal_minor + tax_minor - v_disc where id = v_id and subtotal_minor + tax_minor >= v_disc;
+            if not found then return false; end if;
+          end if;
           update {schema}.quotes set status = v_stat where id = v_id;
           return true;
         end; $uq$;
@@ -2829,6 +2845,8 @@ tables:
           v_now timestamptz := now(); v_disc bigint := 0; v_tax bigint := 0; v_num text := nullif(trim(p_number), '');
         begin
           if v_ref is null or not {schema}.sales_import_lines_valid(p_lines) then return false; end if;
+          if nullif(trim(p_id), '') is not null and trim(p_id) !~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' then return false; end if;
+          perform pg_advisory_xact_lock(hashtext('sales_import:' || v_ref));
           v_acc := {schema}.sales_import_resolve_account(p_account_id, p_account_external_ref);
           if v_acc is null then return false; end if;
           if nullif(trim(p_quote_external_ref), '') is not null then
@@ -2837,13 +2855,13 @@ tables:
           else v_quote := null; end if;
           v_want := coalesce(nullif(trim(p_status), ''), 'draft');
           if v_want <> all (array['draft','confirmed','in_fulfillment','shipped','delivered','closed','cancelled']) then return false; end if;
-          if nullif(trim(p_promised_date), '') is not null and trim(p_promised_date) !~ '^\d{4}-\d{2}-\d{2}$' then return false; end if;
+          if not {schema}.sales_import_date_ok(p_promised_date) then return false; end if;
           if nullif(trim(p_discount_minor), '') is not null then
-            if trim(p_discount_minor) !~ '^[0-9]+$' then return false; end if;
+            if trim(p_discount_minor) !~ '^[0-9]{1,15}$' then return false; end if;
             v_disc := trim(p_discount_minor)::bigint;
           end if;
           if nullif(trim(p_tax_minor), '') is not null then
-            if trim(p_tax_minor) !~ '^[0-9]+$' then return false; end if;
+            if trim(p_tax_minor) !~ '^[0-9]{1,15}$' then return false; end if;
             v_tax := trim(p_tax_minor)::bigint;
           end if;
           select o.id into v_id from {schema}.sales_orders o where o.external_ref = v_ref and o.deleted_at is null limit 1;
@@ -2858,9 +2876,13 @@ tables:
             values (
               coalesce(nullif(trim(p_id), '')::uuid, gen_random_uuid()), v_ref, coalesce(v_num, ''), v_acc, v_quote, 'draft',
               nullif(trim(p_promised_date), '')::date, coalesce(nullif(trim(p_currency), ''), 'BRL'),
-              nullif(trim(p_payment_terms), ''), v_disc, v_tax, nullif(trim(p_notes), ''), flutics_rt.current_user_id()
+              nullif(trim(p_payment_terms), ''), 0, v_tax, nullif(trim(p_notes), ''), flutics_rt.current_user_id()
             ) returning id into v_id;
             if not {schema}.sales_import_order_lines(v_id, p_lines) then return false; end if;
+            if v_disc > 0 then
+              update {schema}.sales_orders set discount_minor = v_disc, total_minor = subtotal_minor + tax_minor - v_disc where id = v_id and subtotal_minor + tax_minor >= v_disc;
+              if not found then return false; end if;
+            end if;
             -- status confirmed runs the normal confirmation hook (requirements).
             if v_want <> 'draft' then update {schema}.sales_orders set status = v_want where id = v_id; end if;
             return true;
@@ -2873,21 +2895,25 @@ tables:
           elsif {schema}.sales_order_status_rank(v_want) < {schema}.sales_order_status_rank(v_cur) then
             v_final := v_cur;
           end if;
-          if v_cur = 'draft' then
-            update {schema}.sales_order_lines set deleted_at = v_now, updated_at = v_now where order_id = v_id and deleted_at is null;
-            if not {schema}.sales_import_order_lines(v_id, p_lines) then return false; end if;
-          end if;
           update {schema}.sales_orders set
             account_id = v_acc,
             quote_id = coalesce(v_quote, quote_id),
             promised_date = coalesce(nullif(trim(p_promised_date), '')::date, promised_date),
             currency = coalesce(nullif(trim(p_currency), ''), currency),
             payment_terms = coalesce(nullif(trim(p_payment_terms), ''), payment_terms),
-            discount_minor = v_disc,
-            tax_minor = v_tax,
+            discount_minor = case when v_cur = 'draft' then 0 else discount_minor end,
+            tax_minor = case when v_cur = 'draft' then v_tax else tax_minor end,
             notes = coalesce(nullif(trim(p_notes), ''), notes),
             external_ref = coalesce(external_ref, v_ref)
           where id = v_id;
+          if v_cur = 'draft' then
+            update {schema}.sales_order_lines set deleted_at = v_now, updated_at = v_now where order_id = v_id and deleted_at is null;
+            if not {schema}.sales_import_order_lines(v_id, p_lines) then return false; end if;
+            if v_disc > 0 then
+              update {schema}.sales_orders set discount_minor = v_disc, total_minor = subtotal_minor + tax_minor - v_disc where id = v_id and subtotal_minor + tax_minor >= v_disc;
+              if not found then return false; end if;
+            end if;
+          end if;
           if v_final is distinct from v_cur then
             update {schema}.sales_orders set status = v_final where id = v_id;
           end if;
@@ -5694,6 +5720,9 @@ actions:
       notes: { type: text, optional: true, default: "", max_length: 4000, description: Observações. }
       lines: { type: json, required: true, description: "Array JSON (1–500 linhas) com sku ou product_external_ref, qty e preço." }
     assertions:
+      - id: status_allowed
+        sql: "select :status not in ('cancelled', 'closed') or has_group('sales-manager') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Só gerentes de vendas podem importar pedidos cancelados ou fechados. }
       - id: lines_valid
         sql: "select sales_import_lines_valid(:lines::jsonb)"
         error: { code: INVALID_LINES, message: "Linhas inválidas: confira quantidade, preço e campos das linhas." }

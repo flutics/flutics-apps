@@ -56,4 +56,18 @@ expect "order lines frozen after confirm" "$(qry sales order_lines "{\"order_id\
 expect "order unknown quote rejected" "$(fails sales upsert_order_v1 "{\"external_ref\":\"bad-ord-$T\",\"account_external_ref\":\"$AREF\",\"quote_external_ref\":\"no-quote-$T\",\"lines\":$LINES}")" "rejected"
 expect "order bad money rejected" "$(fails sales upsert_order_v1 "{\"external_ref\":\"bad-ord2-$T\",\"account_external_ref\":\"$AREF\",\"lines\":[{\"sku\":\"$SKU\",\"qty\":\"1\",\"unit_price_minor\":\"12.5\"}]}")" "rejected"
 
+expect "order bad date rejected" "$(fails sales upsert_order_v1 "{\"external_ref\":\"bad-ord3-$T\",\"account_external_ref\":\"$AREF\",\"promised_date\":\"2026-13-45\",\"lines\":$LINES}")" "rejected"
+expect "order overflow money rejected" "$(fails sales upsert_order_v1 "{\"external_ref\":\"bad-ord4-$T\",\"account_external_ref\":\"$AREF\",\"lines\":[{\"sku\":\"$SKU\",\"qty\":\"1\",\"unit_price_minor\":\"99999999999999999999\"}]}")" "rejected"
+expect "order bad id rejected" "$(fails sales upsert_order_v1 "{\"id\":\"abc\",\"external_ref\":\"bad-ord5-$T\",\"account_external_ref\":\"$AREF\",\"lines\":$LINES}")" "rejected"
+
+# Draft order: discount change retotals; cancelled never reopens.
+DREF="ord-disc-$T"
+act sales upsert_order_v1 "{\"external_ref\":\"$DREF\",\"account_external_ref\":\"$AREF\",\"lines\":$LINES}" >/dev/null
+act sales upsert_order_v1 "{\"external_ref\":\"$DREF\",\"account_external_ref\":\"$AREF\",\"discount_minor\":\"100\",\"lines\":$LINES}" >/dev/null
+DID=$(ref_id "$DREF")
+expect "order discount retotals" "$(qry sales order_detail "{\"order_id\":\"$DID\"}" | jq -r '.subtotal_minor - .total_minor')" "100"
+act sales upsert_order_v1 "{\"external_ref\":\"$DREF\",\"account_external_ref\":\"$AREF\",\"status\":\"cancelled\",\"lines\":$LINES}" >/dev/null
+act sales upsert_order_v1 "{\"external_ref\":\"$DREF\",\"account_external_ref\":\"$AREF\",\"status\":\"confirmed\",\"lines\":$LINES}" >/dev/null
+expect "cancelled order stays cancelled" "$(qry sales order_detail "{\"order_id\":\"$DID\"}" | jq -r .status)" "cancelled"
+
 finish
