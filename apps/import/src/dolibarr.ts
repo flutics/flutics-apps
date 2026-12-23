@@ -289,7 +289,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
     stockBalances: {
       id: ['id', 'rowid'],
       code: ['ref.', 'ref', 'referencia', 'referência', 'code'],
-      sku: ['ref.', 'ref', 'sku', 'code', 'product ref', 'ref produto'],
+      sku: ['sku', 'product ref', 'ref produto', 'ref. produto', 'ref.', 'ref', 'code'],
       qty: ['stock', 'qty', 'quantity', 'quantidade', 'estoque físico', 'estoque fisico', 'estoque'],
       location: ['warehouse', 'armazém', 'armazem', 'depósito', 'deposito', 'location_code', 'local'],
       cost: ['cost', 'custo', 'unit cost', 'pmp', 'preço de custo'],
@@ -298,7 +298,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
     quotes: {
       id: ['id', 'rowid', 'id proposta'],
       code: ['ref.', 'ref', 'réf.', 'ref. proposta', 'ref proposta', 'referencia', 'referência'],
-      number: ['ref.', 'ref', 'numero', 'número', 'number'],
+      number: ['ref. proposta', 'ref proposta', 'ref.', 'ref', 'numero', 'número', 'number'],
       customer_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id cliente'],
       customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'código cliente', 'code client'],
       customer_name: ['company name', 'nome da empresa', 'terceiro', 'socname', 'cliente'],
@@ -323,17 +323,19 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'preço unit.',
         'prix unitaire',
         'unit price (excl.)',
+        'preco unit. (liq.)',
+        'preço unit. (liq.)',
         'pu_ht',
         'price ht',
       ],
-      line_discount: ['discount', 'desconto linha', 'remise', 'discount percent', 'desconto %'],
+      line_discount: ['desconto linha', 'discount percent', 'desconto %', 'remise percent', 'remise %'],
       description: ['description', 'descricao', 'descrição', 'label', 'libelle'],
       uom: ['unit', 'unidade', 'uom'],
     },
     orders: {
       id: ['id', 'rowid', 'id pedido'],
       code: ['ref.', 'ref', 'réf.', 'ref. pedido', 'ref pedido', 'referencia', 'referência'],
-      number: ['ref.', 'ref', 'numero', 'número', 'number'],
+      number: ['ref. pedido', 'ref pedido', 'ref.', 'ref', 'numero', 'número', 'number'],
       quote_id: ['quote id', 'id proposta', 'id orcamento', 'id orçamento', 'fk_propal'],
       quote_ref: ['quote ref', 'ref proposta', 'ref. proposta', 'ref orcamento', 'ref orçamento'],
       customer_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id cliente'],
@@ -360,10 +362,12 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'preço unit.',
         'prix unitaire',
         'unit price (excl.)',
+        'preco unit. (liq.)',
+        'preço unit. (liq.)',
         'pu_ht',
         'price ht',
       ],
-      line_discount: ['discount', 'desconto linha', 'remise', 'discount percent', 'desconto %'],
+      line_discount: ['desconto linha', 'discount percent', 'desconto %', 'remise percent', 'remise %'],
       description: ['description', 'descricao', 'descrição', 'label', 'libelle'],
       uom: ['unit', 'unidade', 'uom'],
     },
@@ -1366,6 +1370,7 @@ export function mapQuoteStatus(raw: string): { status?: string; error?: string }
   const n = normLabel(t);
   if (/^-?\d+$/.test(t)) {
     const num = +t;
+    if (num === -1) return { status: 'declined' };
     if (num === 0) return { status: 'draft' };
     if (num === 1) return { status: 'sent' };
     if (num === 2 || num === 4) return { status: 'accepted' };
@@ -1398,7 +1403,7 @@ export function mapOrderStatus(raw: string): { status?: string; error?: string }
     if (num === 0) return { status: 'draft' };
     if (num === 1) return { status: 'confirmed' };
     if (num === 2) return { status: 'in_fulfillment' };
-    if (num === 3) return { status: 'shipped' };
+    if (num === 3) return { status: 'delivered' };
     return { error: 'Status numérico inválido' };
   }
   if (!n) return { status: 'draft' };
@@ -1446,11 +1451,9 @@ function productLineRef(
     const pref = makeExternalRef('products', k);
     if (refs.salesProduct[pref]) return { product_external_ref: pref };
   }
-  if (skuRaw) return { sku: skuRaw };
-  if (prodCode || prodId) {
-    const k = prodCode || prodId;
-    return { product_external_ref: makeExternalRef('products', k) };
-  }
+  // Dolibarr product ref is the SKU of products imported by this app.
+  if (skuRaw || prodCode) return { sku: skuRaw || prodCode };
+  if (prodId) return { product_external_ref: makeExternalRef('products', prodId) };
   return null;
 }
 
@@ -1598,6 +1601,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
 
     if (entity === 'quotes' || entity === 'orders') {
       const groups = new Map<string, { lineNo: number; fields: Record<string, string>[] }>();
+      const docKeyMissing: number[] = [];
       table.rows.forEach((line, idx) => {
         const lineNo = table.rowLines[idx] ?? idx + 2;
         const fields: Record<string, string> = {};
@@ -1607,12 +1611,26 @@ export function buildPlan(input: BuildInput): ImportPlan {
           fields[f] = v;
         }
         const docKey = fields.id.trim() || fields.code.trim();
-        if (!docKey) return;
+        if (!docKey) {
+          docKeyMissing.push(lineNo);
+          return;
+        }
         const g = groups.get(docKey) ?? { lineNo, fields: [] };
         if (g.fields.length === 0) g.lineNo = lineNo;
         g.fields.push(fields);
         groups.set(docKey, g);
       });
+
+      for (const lineNo of docKeyMissing) {
+        stats[entity].errors += 1;
+        planned.push({
+          entity,
+          line: lineNo,
+          externalRef: '',
+          classification: 'error',
+          messages: [{ level: 'error', text: 'Chave estável ausente (id ou código)' }],
+        });
+      }
 
       for (const [stable, group] of groups) {
         const messages: RowMessage[] = [];
@@ -1700,11 +1718,11 @@ export function buildPlan(input: BuildInput): ImportPlan {
         for (const lf of group.fields) {
           const prod = productLineRef(input.refs, lf);
           const qtyP = parseImportQty(lf.qty);
-          const hasLineCols = !!(prod && lf.qty.trim());
-          if (!hasLineCols) continue;
-          if (!prod) {
-            messages.push({ level: 'error', text: 'Linhas do documento ausentes (SKU e quantidade)' });
-            break;
+          const hasQty = !!lf.qty.trim();
+          if (!prod && !hasQty) continue;
+          if (!prod || !hasQty) {
+            messages.push({ level: 'error', text: 'Linha incompleta (SKU e quantidade)' });
+            continue;
           }
           if (!qtyP.ok) {
             messages.push({ level: 'error', text: qtyP.reason });

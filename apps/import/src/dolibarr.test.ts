@@ -1235,3 +1235,57 @@ describe('parseDate hardening', () => {
     expect(parseDate('2024-03-15T10:00:00.123Z')).toEqual({ ok: true, iso: '2024-03-15T10:00:00Z' });
   });
 });
+
+describe('template headers and review regressions', () => {
+  it('maps SKU, number and unit price from the shipped templates', () => {
+    const sm = buildColumnMap('dolibarr', 'stockBalances', parseCsv(templateCsv('stockBalances')).headers);
+    expect(sm.sku).toBe('SKU');
+    const qm = buildColumnMap('dolibarr', 'quotes', parseCsv(templateCsv('quotes')).headers);
+    expect(qm.number).toBe('Ref. proposta');
+    expect(qm.unit_price).toBe('Preço Unit. (liq.)');
+    const om = buildColumnMap('dolibarr', 'orders', parseCsv(templateCsv('orders')).headers);
+    expect(om.number).toBe('Ref. pedido');
+    expect(om.unit_price).toBe('Preço Unit. (liq.)');
+  });
+
+  it('sends product ref as sku and keeps unit price and number', () => {
+    const refs = emptyRefBundle();
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        customers: parseCsv(templateCsv('customers')),
+        quotes: parseCsv(templateCsv('quotes')),
+      },
+      refs,
+    });
+    const q = plan.rows.find((r) => r.entity === 'quotes');
+    expect(q?.classification).toBe('new');
+    expect(q?.payload?.number).toBe('PROP-2024-01');
+    expect((q?.payload?.lines as Array<Record<string, string>>)[0]).toMatchObject({
+      sku: 'SKU-AUR-01',
+      unit_price_minor: '123456',
+    });
+  });
+
+  it('maps Dolibarr numeric statuses', () => {
+    expect(mapOrderStatus('3').status).toBe('delivered');
+    expect(mapQuoteStatus('-1').status).toBe('declined');
+  });
+
+  it('reports incomplete lines and missing document keys', () => {
+    const refs = emptyRefBundle();
+    refs.salesAccount['dolibarr:customer:CLI-AUR'] = 'acc-1';
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        quotes: parseCsv(
+          'Ref. proposta;Código de Cliente;Ref. produto;Quantidade\nP1;CLI-AUR;SKU-A;1\nP1;CLI-AUR;SKU-B;\n;CLI-AUR;SKU-A;1\n',
+        ),
+      },
+      refs,
+    });
+    const msgs = plan.rows.flatMap((r) => r.messages.map((m) => m.text));
+    expect(msgs).toContain('Linha incompleta (SKU e quantidade)');
+    expect(msgs).toContain('Chave estável ausente (id ou código)');
+  });
+});
