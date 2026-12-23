@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.37
+version: 0.5.38
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -41,6 +41,11 @@ state_machines:
       approved: { send: sent, cancel: cancelled }
       sent: { receive_partial: partially_received, receive_full: received, cancel: cancelled }
       partially_received: { receive_full: received, cancel: cancelled }
+  count_session:
+    table: count_sessions
+    field: status
+    transitions:
+      draft: { finalize: finalized, cancel: cancelled }
 
 tables:
   settings:
@@ -1461,6 +1466,150 @@ tables:
       update: "false"
       delete: "false"
 
+  count_sessions:
+    columns:
+      reference: { type: text, required: true, max_length: 120 }
+      location_id: { type: ref, table: locations, on_delete: restrict }
+      category: { type: text, max_length: 80 }
+      notes: { type: text, max_length: 2000 }
+      status: { type: enum, values: [draft, finalized, cancelled], default: draft }
+      finalized_at: { type: timestamp }
+      result: { type: json }
+      client_ref: { type: uuid, required: true, unique: true }
+    hooks:
+      - |
+        create or replace function {schema}.trg_count_session_snapshot() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_n int;
+        begin
+          if new.location_id is not null then
+            insert into {schema}.count_session_lines (session_id, item_id, location_id, lot_key, expected)
+            select new.id, x.item_id, x.location_id, x.lot_key, x.on_hand from (
+              select b.item_id, b.location_id, coalesce(b.lot_key, '') as lot_key, coalesce(b.on_hand, 0) as on_hand
+              from {schema}.stock_balances b
+              join {schema}.items i on i.id = b.item_id and i.active and i.deleted_at is null
+              where b.deleted_at is null and b.location_id = new.location_id
+                and (b.on_hand > 0 or b.reserved > 0)
+                and (new.category is null or btrim(new.category) = '' or i.category = new.category)
+              union
+              select i.id, new.location_id, '', 0::numeric(18,4)
+              from {schema}.items i
+              where i.active and i.deleted_at is null
+                and (new.category is null or btrim(new.category) = '' or i.category = new.category)
+                and not exists (
+                  select 1 from {schema}.stock_balances b
+                  where b.item_id = i.id and b.location_id = new.location_id and b.deleted_at is null
+                )
+            ) x;
+          else
+            insert into {schema}.count_session_lines (session_id, item_id, location_id, lot_key, expected)
+            select new.id, b.item_id, b.location_id, coalesce(b.lot_key, ''), coalesce(b.on_hand, 0)
+            from {schema}.stock_balances b
+            join {schema}.items i on i.id = b.item_id and i.active and i.deleted_at is null
+            where b.deleted_at is null and (b.on_hand > 0 or b.reserved > 0)
+              and (new.category is null or btrim(new.category) = '' or i.category = new.category);
+          end if;
+          get diagnostics v_n = row_count;
+          if v_n = 0 then raise exception 'no stock lines to count'; end if;
+          if v_n > 1000 then raise exception 'too many lines (max 1000)'; end if;
+          return new;
+        end;
+        $$;
+        drop trigger if exists trg_trg_count_session_snapshot on {schema}.count_sessions;
+        create trigger trg_trg_count_session_snapshot after insert on {schema}.count_sessions for each row execute function {schema}.trg_count_session_snapshot();
+        create or replace function {schema}.trg_count_session_status() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare
+          v_row record;
+          v_live numeric(18,4);
+          v_res numeric(18,4);
+          v_target numeric(18,4);
+          v_lot uuid;
+          v_lot_key text;
+          v_reason text;
+          v_n_counted int := 0;
+          v_n_moved int := 0;
+        begin
+          if new.status = 'finalized' and old.status = 'draft' then
+            v_reason := 'Contagem ' || new.reference;
+            for v_row in
+              select l.id, l.item_id, l.location_id, l.lot_key, l.expected, l.counted
+              from {schema}.count_session_lines l
+              where l.session_id = new.id and l.deleted_at is null and l.counted is not null
+            loop
+              v_n_counted := v_n_counted + 1;
+              v_lot_key := coalesce(v_row.lot_key, '');
+              select coalesce(sum(on_hand), 0), coalesce(sum(reserved), 0) into v_live, v_res
+              from {schema}.stock_balances
+              where item_id = v_row.item_id and location_id = v_row.location_id and lot_key = v_lot_key and deleted_at is null;
+              v_target := v_live + (v_row.counted - v_row.expected);
+              if v_target < 0 then raise exception 'stock changed since snapshot'; end if;
+              continue when v_target = v_live;
+              if v_target < v_res then raise exception 'stock reserved'; end if;
+              v_lot := null;
+              if v_lot_key <> '' then
+                select id into v_lot from {schema}.lots where item_id = v_row.item_id and lot_code = v_lot_key and deleted_at is null;
+                if v_lot is null then raise exception 'unknown lot'; end if;
+              end if;
+              if v_target = 0 then
+                insert into {schema}.stock_movements (number, kind, item_id, from_location_id, lot_id, qty, reason)
+                values ('MV-CNT-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'issue', v_row.item_id, v_row.location_id, v_lot, v_live, v_reason);
+              else
+                insert into {schema}.stock_movements (number, kind, item_id, to_location_id, lot_id, qty, reason)
+                values ('MV-CNT-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'count', v_row.item_id, v_row.location_id, v_lot, v_target, v_reason);
+              end if;
+              v_n_moved := v_n_moved + 1;
+            end loop;
+            if v_n_counted = 0 then raise exception 'no counted lines to finalize'; end if;
+            new.finalized_at := now();
+            new.result := json_build_object('lines', v_n_counted, 'changed', v_n_moved);
+          end if;
+          return new;
+        end;
+        $$;
+        drop trigger if exists trg_trg_count_session_status on {schema}.count_sessions;
+        create trigger trg_trg_count_session_status before update of status on {schema}.count_sessions for each row execute function {schema}.trg_count_session_status();
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin') or has_group('viewer')"
+      insert: "has_group('warehouse') or has_group('ops-admin')"
+      update: "has_group('warehouse') or has_group('ops-admin')"
+      delete: "false"
+
+  count_session_lines:
+    columns:
+      session_id: { type: ref, table: count_sessions, on_delete: cascade, required: true }
+      item_id: { type: ref, table: items, on_delete: restrict, required: true }
+      location_id: { type: ref, table: locations, on_delete: restrict, required: true }
+      lot_key: { type: text, default: "", max_length: 80 }
+      expected: { type: "numeric(18,4)", required: true, default: 0 }
+      counted: { type: "numeric(18,4)", min: 0 }
+    hooks:
+      - "create unique index if not exists count_session_lines_uq on {schema}.count_session_lines (session_id, item_id, location_id, lot_key) where deleted_at is null"
+      - |
+        create or replace function {schema}.inventory_set_count_line(p_line_id uuid, p_counted numeric) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          update {schema}.count_session_lines set counted = p_counted where id = p_line_id and deleted_at is null;
+          return found;
+        end;
+        $$;
+        create or replace function {schema}.trg_count_session_line_bu() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_st text;
+        begin
+          if tg_op = 'UPDATE' then
+            select s.status into v_st from {schema}.count_sessions s where s.id = new.session_id and s.deleted_at is null;
+            if v_st is distinct from 'draft' then raise exception 'session is not draft'; end if;
+            if new.counted is not null and new.counted < 0 then raise exception 'counted quantity must be 0 or more'; end if;
+          end if;
+          return new;
+        end;
+        $$;
+        drop trigger if exists trg_trg_count_session_line_bu on {schema}.count_session_lines;
+        create trigger trg_trg_count_session_line_bu before update on {schema}.count_session_lines for each row execute function {schema}.trg_count_session_line_bu();
+    rls:
+      select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('ops-admin') or has_group('viewer')"
+      insert: "has_group('warehouse') or has_group('ops-admin')"
+      update: "has_group('warehouse') or has_group('ops-admin')"
+      delete: "false"
+
   reservation_requests:
     columns:
       sales_order_id: { type: uuid, required: true }
@@ -2435,6 +2584,43 @@ queries:
       limit 20
     rate_limit: 120/min
 
+  - id: count_sessions_list
+    description: Sessões de contagem de estoque (inventário).
+    sql: |
+      select cs.id, cs.reference, cs.status::text as status, coalesce(l.name, 'Todos os locais') as location, cs.category,
+             cs.created_at, cs.finalized_at,
+             (select count(*) from count_session_lines csl where csl.session_id = cs.id and csl.deleted_at is null and csl.counted is not null) as lines_counted,
+             (select count(*) from count_session_lines csl where csl.session_id = cs.id and csl.deleted_at is null) as lines_total,
+             (cs.result->>'changed')::int as changed
+      from count_sessions cs
+      left join locations l on l.id = cs.location_id and l.deleted_at is null
+      where cs.deleted_at is null
+      order by cs.created_at desc, cs.id desc
+      limit 100
+    rate_limit: 120/min
+
+  - id: count_session_lines_list
+    description: Linhas de uma sessão de contagem de estoque.
+    sql: |
+      select csl.id, i.sku, i.name, i.uom, csl.lot_key, loc.name as location_name, csl.expected, csl.counted,
+             coalesce((
+               select sum(b.reserved) from stock_balances b
+               where b.item_id = csl.item_id and b.location_id = csl.location_id and b.lot_key = csl.lot_key and b.deleted_at is null
+             ), 0) as reserved
+      from count_session_lines csl
+      join items i on i.id = csl.item_id and i.deleted_at is null
+      join locations loc on loc.id = csl.location_id and loc.deleted_at is null
+      where csl.session_id = :session_id and csl.deleted_at is null
+        and (nullif(btrim(:q), '') is null or i.sku ilike '%'||:q||'%' or i.name ilike '%'||:q||'%')
+        and (coalesce(:only_diff, false) = false or (csl.counted is not null and csl.counted is distinct from csl.expected))
+      order by i.sku, i.id, csl.lot_key, csl.id
+      limit 500
+    args:
+      session_id: { type: uuid, required: true, description: Id da sessão. }
+      q: { type: text, optional: true, max_length: 80, description: Busca por SKU ou nome. }
+      only_diff: { type: boolean, optional: true, description: Só linhas com divergência. }
+    rate_limit: 120/min
+
   - id: get_settings
     description: Configurações globais do app Estoque.
     sql: |
@@ -2559,6 +2745,93 @@ actions:
           lines: ":lines"
           client_ref: ":client_ref"
     rate_limit: 20/min
+
+  - id: create_count_session
+    description: Abre uma sessão de contagem de estoque em rascunho (linhas geradas do saldo atual).
+    kind: transaction
+    args:
+      reference: { type: text, required: true, max_length: 120, description: Referência da contagem. }
+      location_id: { type: uuid, optional: true, description: Local contado; vazio inclui todos os locais com saldo. }
+      category: { type: text, optional: true, max_length: 80, description: Filtrar itens por categoria. }
+      notes: { type: text, optional: true, max_length: 2000, description: Observações. }
+      client_ref: { type: uuid, required: true, description: Chave idempotente (UUID novo por sessão). }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para abrir contagem de estoque. }
+    mutations:
+      - kind: insert
+        table: count_sessions
+        into: session_id
+        args:
+          reference: ":reference"
+          location_id: ":location_id"
+          category: ":category"
+          notes: ":notes"
+          client_ref: ":client_ref"
+    rate_limit: 20/min
+
+  - id: set_count_line
+    description: Registra quantidade contada em uma linha da sessão.
+    kind: transaction
+    args:
+      line_id: { type: uuid, required: true, description: Id da linha. }
+      counted: { type: number, required: true, min: 0, description: Quantidade contada. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para registrar contagem. }
+      - id: set
+        sql: "select inventory_set_count_line(:line_id, :counted)"
+        error: { code: LINE_NOT_FOUND, message: Linha não encontrada. }
+    rate_limit: 120/min
+
+  - id: clear_count_line
+    description: Limpa a quantidade contada de uma linha da sessão (volta a "não contado").
+    kind: transaction
+    args:
+      line_id: { type: uuid, required: true, description: Id da linha. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para registrar contagem. }
+      - id: cleared
+        sql: "select inventory_set_count_line(:line_id, null)"
+        error: { code: LINE_NOT_FOUND, message: Linha não encontrada. }
+    rate_limit: 120/min
+
+  - id: finalize_count_session
+    description: Finaliza a contagem e ajusta o estoque pelas divergências preenchidas.
+    kind: transaction
+    agent: { enabled: true, confirm: true }
+    args:
+      session_id: { type: uuid, required: true, description: Id da sessão. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para finalizar contagem. }
+    mutations:
+      - kind: transition
+        machine: count_session
+        row: session_id
+        event: finalize
+    rate_limit: 20/min
+
+  - id: cancel_count_session
+    description: Cancela uma sessão de contagem em rascunho sem alterar estoque.
+    kind: transaction
+    args:
+      session_id: { type: uuid, required: true, description: Id da sessão. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para cancelar contagem. }
+    mutations:
+      - kind: transition
+        machine: count_session
+        row: session_id
+        event: cancel
+    rate_limit: 30/min
 
   - id: reverse_movement
     description: Estorna uma entrada, saída ou transferência com uma linha oposta no ledger.
