@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Button, Dropdown, Input, Modal, Segmented, Select, Table, theme } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
+import { Button, Checkbox, Dropdown, Input, Modal, Segmented, Select, Table, theme } from 'antd';
 import {
   AlertOutlined,
   AppstoreOutlined,
@@ -19,11 +19,13 @@ import { Link, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { EmptyState, Meter, PageHeader, Panel, Pill, RowCard, Sku, StatGrid, StatTile, queryFallback, tabular, toneColors } from '../components/ui';
 import { ItemFormModal } from '../components/ItemFormModal';
 import { ItemImportModal } from '../components/ItemImportModal';
+import { ReorderModal, type ReorderStockRow } from '../components/ReorderModal';
 import { useBreakpoint, useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
 import { exportCsv } from '../utils/exportCsv';
 import { stockReceiptMoveSearch } from '../utils/stockReceiptNav';
 import { ITEM_KIND, SITUATION, formatQty } from '../utils/labels';
+import { suggestReorderQty } from '../utils/reorder';
 
 type KpiRow = { active_items: number; below_min: number; stockouts: number; alerts_open: number; drafts_open: number };
 
@@ -34,6 +36,8 @@ type StockRow = {
   kind: string;
   uom: string;
   min_qty: number;
+  reorder_qty: number;
+  supplier_id?: string | null;
   on_hand: number;
   reserved: number;
   available: number;
@@ -46,6 +50,7 @@ type LocRow = { id: string; code: string; name: string };
 const FILTERS = [
   { value: 'all', label: 'Todos' },
   { value: 'attention', label: 'Precisa de atenção' },
+  { value: 'low_stock', label: 'Estoque baixo' },
   { value: 'raw_material', label: 'Matéria-prima' },
   { value: 'component', label: 'Componentes' },
   { value: 'finished_good', label: 'Acabados' },
@@ -60,6 +65,8 @@ export function StockPage() {
   const [locationId, setLocationId] = useState<string | undefined>();
   const [creating, setCreating] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [reorderOpen, setReorderOpen] = useState(false);
+  const [selectedRowKeys, setSelectedRowKeys] = useState<string[]>([]);
   const [modal, modalCtx] = Modal.useModal();
   const kpis = useQuery<KpiRow>('stock_kpis');
   const locations = useQuery<LocRow>('locations_list');
@@ -67,6 +74,16 @@ export function StockPage() {
   // ponytail: one 200-row page (query max) with client paging; add offset paging past 200 items.
   const list = useQuery<StockRow>('stock_list', { filter, q: q || undefined, location_id: locationId, limit: 200, offset: 0 });
   const { run, busy } = useRun();
+  const lowStock = filter === 'low_stock';
+
+  useEffect(() => {
+    setSelectedRowKeys([]);
+  }, [filter]);
+
+  const selectedItems = useMemo(
+    () => list.rows.filter((r) => selectedRowKeys.includes(r.id)) as ReorderStockRow[],
+    [list.rows, selectedRowKeys],
+  );
 
   const k = kpis.rows[0];
   const n = (v: unknown) => (k ? Number(v ?? 0) : '—');
@@ -209,6 +226,14 @@ export function StockPage() {
           />
         </div>
 
+        {lowStock && list.rows.length > 0 && (
+          <div style={{ padding: '10px 14px', borderBottom: `1px solid ${token.colorBorderSecondary}` }}>
+            <Button type="primary" disabled={!selectedRowKeys.length} onClick={() => setReorderOpen(true)}>
+              {selectedRowKeys.length ? `Gerar pedido de compra (${selectedRowKeys.length})` : 'Gerar pedido de compra'}
+            </Button>
+          </div>
+        )}
+
         {list.rows.length === 0 ? (
           filtered ? (
             <EmptyState
@@ -230,7 +255,19 @@ export function StockPage() {
             {list.rows.map((r) => (
               <RowCard key={r.id} onClick={() => navigateApp(`/item/${r.id}`)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
-                  <div style={{ minWidth: 0 }}>
+                  {lowStock && (
+                    <Checkbox
+                      checked={selectedRowKeys.includes(r.id)}
+                      onClick={(e) => e.stopPropagation()}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        setSelectedRowKeys((keys) =>
+                          e.target.checked ? [...keys, r.id] : keys.filter((k) => k !== r.id),
+                        );
+                      }}
+                    />
+                  )}
+                  <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ fontWeight: 600, lineHeight: 1.35 }}>{r.name}</div>
                     <div style={{ marginTop: 4 }}>
                       <Sku>{r.sku}</Sku>
@@ -247,6 +284,11 @@ export function StockPage() {
                   </span>
                   {Number(r.incoming_qty) > 0 && <span>+{formatQty(r.incoming_qty)} a receber</span>}
                 </div>
+                {lowStock && (
+                  <div style={{ marginTop: 6, fontSize: 12.5, color: token.colorTextSecondary }}>
+                    Sugestão: <b style={{ color: token.colorText }}>{formatQty(suggestReorderQty(r), r.uom)}</b>
+                  </div>
+                )}
                 {r.situation !== 'ok' && (
                   <Button size="small" type="primary" ghost icon={<ArrowDownOutlined />} style={{ marginTop: 10 }} onClick={(e) => restock(r.id, e)} onKeyDown={(e) => e.stopPropagation()}>
                     Repor estoque
@@ -262,8 +304,16 @@ export function StockPage() {
             loading={list.loading}
             dataSource={list.rows}
             pagination={list.rows.length > 50 ? { pageSize: 50, showSizeChanger: false } : false}
+            rowSelection={
+              lowStock
+                ? {
+                    selectedRowKeys,
+                    onChange: (keys) => setSelectedRowKeys(keys as string[]),
+                  }
+                : undefined
+            }
             onRow={(r) => ({ onClick: () => navigateApp(`/item/${r.id}`) })}
-            scroll={{ x: 960 }}
+            scroll={{ x: lowStock ? 1040 : 960 }}
             columns={[
               {
                 title: 'Item',
@@ -285,6 +335,17 @@ export function StockPage() {
               { title: 'Disponível', key: 'available', align: 'right', width: 150, render: (_, r) => availableCell(r, 110) },
               { title: 'Mínimo', dataIndex: 'min_qty', align: 'right', width: 100, render: (v: number, r) => <span style={{ ...tabular, color: token.colorTextSecondary }}>{formatQty(v, r.uom)}</span> },
               { title: 'A receber', dataIndex: 'incoming_qty', align: 'right', width: 100, render: (v: number) => <span style={{ ...tabular, color: Number(v) ? token.colorText : token.colorTextTertiary }}>{Number(v) ? `+${formatQty(v)}` : '—'}</span> },
+              ...(lowStock
+                ? [
+                    {
+                      title: 'Sugestão',
+                      key: 'suggest',
+                      align: 'right' as const,
+                      width: 100,
+                      render: (_: unknown, r: StockRow) => <span style={tabular}>{formatQty(suggestReorderQty(r), r.uom)}</span>,
+                    },
+                  ]
+                : []),
               { title: 'Situação', dataIndex: 'situation', width: 170, render: (v: string) => <Pill tone={situationTone(v)}>{SITUATION[v]?.label ?? v}</Pill> },
               {
                 title: 'Ações',
@@ -311,6 +372,7 @@ export function StockPage() {
           void kpis.refetch();
         }}
       />
+      <ReorderModal open={reorderOpen} onClose={() => setReorderOpen(false)} items={selectedItems} refetch={list} />
     </>
   );
 }
