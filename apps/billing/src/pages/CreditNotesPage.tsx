@@ -13,7 +13,9 @@ type Credit = {
   id: string; number: string; status: 'issued' | 'void'; reason: string; amount_minor: number; issued_on: string | null;
   invoice_number: string; client_name: string; total_minor: number; settled_minor: number;
 };
-type InvoiceOpt = { id: string; number: string; client_name: string; total_minor: number; settled_minor: number; credited_minor: number };
+export type InvoiceOpt = { id: string; number: string; client_name: string; total_minor: number; settled_minor: number; credited_minor: number };
+// The server validates the date in America/Sao_Paulo; use the same calendar day here.
+const saoPauloToday = () => dayjs(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date()));
 type FormValues = { invoice_id: string; amount: number; reason: string; issued_on: Dayjs };
 
 export function CreditNotesPage() {
@@ -85,13 +87,16 @@ export function CreditNotesPage() {
   );
 }
 
-export function NewCreditDrawer({ open, onClose, invoiceId }: { open: boolean; onClose: () => void; invoiceId?: string }) {
-  const invoices = useQuery<InvoiceOpt>('credit_note_invoices', {}, { enabled: open });
+// `invoice` locks the drawer to one invoice (detail page); it is not read from the 200-row picker query, so old invoices work too.
+export function NewCreditDrawer({ open, onClose, invoice }: { open: boolean; onClose: () => void; invoice?: InvoiceOpt }) {
+  const invoices = useQuery<InvoiceOpt>('credit_note_invoices', {}, { enabled: open && !invoice });
   const [form] = Form.useForm<FormValues>();
   const ref = useRef<string>(crypto.randomUUID()); // one key per drawer session so a double submit issues one note
   const invoiceIdWatch = Form.useWatch('invoice_id', form);
   const amount = Form.useWatch('amount', form);
-  const opts = useMemo(() => invoices.rows.map((i) => ({ ...i, total_minor: Number(i.total_minor), settled_minor: Number(i.settled_minor), credited_minor: Number(i.credited_minor) })), [invoices.rows]);
+  const invoiceId = invoice?.id;
+  const prefilled = useRef(false);
+  const opts = useMemo(() => (invoice ? [invoice] : invoices.rows).map((i) => ({ ...i, total_minor: Number(i.total_minor), settled_minor: Number(i.settled_minor), credited_minor: Number(i.credited_minor) })), [invoices.rows, invoice]);
   const inv = opts.find((i) => i.id === invoiceIdWatch);
   const balance = inv ? inv.total_minor - inv.settled_minor : null;
   const after = balance != null ? balance - Math.round((amount ?? 0) * 100) : null;
@@ -100,16 +105,16 @@ export function NewCreditDrawer({ open, onClose, invoiceId }: { open: boolean; o
 
   useEffect(() => {
     if (!open) return;
-    form.setFieldsValue({ issued_on: dayjs(), ...(invoiceId ? { invoice_id: invoiceId } : {}) });
+    form.setFieldsValue({ issued_on: saoPauloToday(), ...(invoiceId ? { invoice_id: invoiceId } : {}) });
   }, [open, invoiceId, form]);
 
   useEffect(() => {
-    if (!open || !invoiceId || invoices.loading) return;
-    const row = opts.find((i) => i.id === invoiceId);
-    if (!row) return;
-    const remaining = (row.total_minor - row.credited_minor) / 100;
+    if (!open) { prefilled.current = false; return; }
+    if (!invoice || prefilled.current) return;
+    prefilled.current = true; // once per open, so a refetch never overwrites what the user typed
+    const remaining = (invoice.total_minor - invoice.credited_minor) / 100;
     if (remaining > 0) form.setFieldValue('amount', remaining);
-  }, [open, invoiceId, invoices.loading, opts, form]);
+  }, [open, invoice, form]);
 
   return (
     <FormDrawer<FormValues>
@@ -136,10 +141,10 @@ export function NewCreditDrawer({ open, onClose, invoiceId }: { open: boolean; o
       }}
     >
       <Form.Item name="invoice_id" label="Fatura" rules={[{ required: true, message: 'Escolha a fatura' }]}>
-        <Select disabled={locked} loading={invoices.loading} options={opts.map((i) => ({ value: i.id, label: `${i.number} · ${i.client_name}` }))} showSearch optionFilterProp="label" />
+        <Select disabled={locked} loading={!locked && invoices.loading} options={opts.map((i) => ({ value: i.id, label: `${i.number} · ${i.client_name}` }))} showSearch optionFilterProp="label" />
       </Form.Item>
       <Form.Item name="issued_on" label="Data" rules={[{ required: true, message: 'Informe a data' }]}>
-        <DatePicker format="DD/MM/YYYY" allowClear={false} disabledDate={(d) => d.isAfter(dayjs(), 'day')} style={{ width: '100%' }} />
+        <DatePicker format="DD/MM/YYYY" allowClear={false} disabledDate={(d) => d.isAfter(saoPauloToday(), 'day')} style={{ width: '100%' }} />
       </Form.Item>
       <Form.Item
         name="amount"

@@ -388,7 +388,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
         </div>
       </div>
       <PaymentForm open={paying} onClose={() => setPaying(false)} invoiceId={inv.id} currency={inv.currency} balance={balance} suggested={suggested} />
-      <NewCreditDrawer open={crediting} onClose={() => setCrediting(false)} invoiceId={inv.id} />
+      <NewCreditDrawer open={crediting} onClose={() => setCrediting(false)} invoice={{ id: inv.id, number: inv.number, client_name: inv.client_name, total_minor: Number(inv.total_minor), settled_minor: Number(inv.total_minor) - balance, credited_minor: creditMinor }} />
       <InvoiceForm
         open={duplicating}
         onClose={() => setDuplicating(false)}
