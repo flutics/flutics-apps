@@ -1,11 +1,11 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
-import { alertText, describe, FLOWS, stateText, type Overview, type Slug } from './data';
+import { alertText, describe, FLOWS, NODES, stateText, type Overview, type Slug } from './data';
 import { StatusGlyph } from './status';
 
 const C = 500;
 const RING = 345;
 const ARC = 468;
-const STEP = 360 / 9;
+const STEP = 360 / NODES.length;
 
 function point(deg: number, r: number) {
   const a = ((deg - 90) * Math.PI) / 180;
@@ -18,7 +18,7 @@ function arc(from: number, to: number, r: number) {
   const flip = mid > 90 && mid < 270;
   const a = point(flip ? to : from, r);
   const b = point(flip ? from : to, r);
-  return `M${a.x} ${a.y} A${r} ${r} 0 0 ${flip ? 0 : 1} ${b.x} ${b.y}`;
+  return `M${a.x} ${a.y} A${r} ${r} 0 ${Math.abs(to - from) > 180 ? 1 : 0} ${flip ? 0 : 1} ${b.x} ${b.y}`;
 }
 
 /** Straight segment trimmed at both ends so it stops outside the circles it joins. */

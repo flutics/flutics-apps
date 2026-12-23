@@ -53,7 +53,7 @@ test('orbit selection and keyboard', async ({ page }) => {
   const sales = page.getByRole('button', { name: /^Vendas e atendimento, crítico/ });
   await expect(sales).toHaveAttribute('aria-pressed', 'true');
   await sales.focus();
-  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowLeft');
   await expect(page.getByRole('button', { name: /^Faturamento/ })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Faturamento' })).toBeVisible();

@@ -19,8 +19,9 @@ const row = (slug: string, active: number, overdue = 0, due_soon = 0, h = 1) =>
   ({ slug, visible: true, active, overdue, due_soon, updated_at: hoursAgo(h) });
 const locked = (slug: string) => ({ slug, visible: false, active: null, overdue: null, due_soon: null, updated_at: null });
 const AREA_HEALTH = [
-  row('marketing', 6, 0, 2, 26), row('sales', 14, 3, 2), row('billing', 21, 0, 4), row('purchasing', 5), row('inventory', 3, 1, 2),
-  row('production', 9), row('shipping', 7), { ...row('hr', 0), updated_at: null }, locked('legal'),
+  row('sales', 14, 3, 2), row('billing', 21, 0, 4), locked('purchasing'), row('inventory', 3, 1, 2),
+  { slug: 'production', visible: true, active: null, overdue: null, due_soon: null, updated_at: null },
+  row('shipping', 7),
 ];
 
 const pipe = (o: Partial<{

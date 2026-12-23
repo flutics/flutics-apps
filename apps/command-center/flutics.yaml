@@ -1,7 +1,7 @@
 manifest: 1
 name: Centro de comando
 slug: command-center
-version: 0.8.4
+version: 0.8.5
 description: Visão geral da saúde da empresa por área.
 category: Platform
 color: "#234A3A"
@@ -31,15 +31,12 @@ groups:
 agent: all
 
 imports:
-  - marketing.marketing_health_v1
   - sales.sales_health_v1
   - billing.billing_health_v1
   - inventory.purchasing_health_v1
   - inventory.inventory_health_v1
   - production.production_health_v1
   - shipping.shipping_health_v1
-  - people.people_health_v1
-  - legal.legal_health_v1
   - sales.orders_v1
   - sales.funnel_leads_v2
   - sales.funnel_opportunities_v1
@@ -111,17 +108,15 @@ tables:
         insert into {schema}.rules (scope, name, subsystem, warn, crit, description)
         select 'central', v.name, v.slug, 1, 1, v.d
         from (values
-          ('marketing', 'Marketing', 'Itens em atraso são críticos; a vencer em até 3 dias são atenção.'),
-          ('sales', 'Vendas e atendimento', 'Pedidos confirmados atrasados são críticos; a vencer em até 3 dias são atenção.'),
           ('billing', 'Faturamento', 'Faturas em atraso são críticas; a vencer em até 3 dias são atenção.'),
-          ('purchasing', 'Compras', 'Minutas atrasadas são críticas; a vencer em até 3 dias são atenção.'),
+          ('sales', 'Vendas e atendimento', 'Pedidos confirmados atrasados são críticos; a vencer em até 3 dias são atenção.'),
           ('inventory', 'Estoque', 'Falta ou ruptura é crítico; estoque baixo é atenção.'),
+          ('purchasing', 'Compras', 'Minutas atrasadas são críticas; a vencer em até 3 dias são atenção.'),
           ('production', 'Produção', 'Ordens atrasadas são críticas; a vencer em até 3 dias são atenção.'),
-          ('shipping', 'Expedição', 'Remessas atrasadas são críticas; a vencer em até 3 dias são atenção.'),
-          ('hr', 'Pessoas', 'Itens em atraso são críticos; a vencer em até 3 dias são atenção.'),
-          ('legal', 'Jurídico', 'Itens em atraso são críticos; a vencer em até 3 dias são atenção.')
+          ('shipping', 'Expedição', 'Remessas atrasadas são críticas; a vencer em até 3 dias são atenção.')
         ) as v(slug, name, d)
         on conflict do nothing;
+        update {schema}.rules set deleted_at = now() where scope = 'central' and subsystem in ('marketing','hr','legal') and deleted_at is null;
         insert into {schema}.rules (scope, name, app, description)
         values
           ('app', 'Alerta de estoque', 'Estoque', 'Ruptura, falta ou estoque baixo abrem um alerta com minuta de compra.'),
@@ -142,10 +137,6 @@ queries:
   - id: area_health
     description: Sinais de saúde por área (itens ativos, atrasados e a vencer). visible=false significa sem acesso, não zero.
     sql: |
-      select 'marketing' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
-      from (select has_group('marketing') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as ok) v
-      left join lateral area_health_of('marketing_health_v1') h on v.ok
-      union all
       select 'sales' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('sales') or has_group('sales-manager') or has_group('warehouse') or has_group('purchasing') or has_group('finance') or has_group('viewer') as ok) v
       left join lateral area_health_of('sales_health_v1') h on v.ok
@@ -169,14 +160,6 @@ queries:
       select 'shipping' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
       from (select has_group('shipping') or has_group('ops-admin') or has_group('exec') or has_group('viewer') as ok) v
       left join lateral area_health_of('shipping_health_v1') h on v.ok
-      union all
-      select 'hr' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
-      from (select has_group('people') or has_group('ops-admin') as ok) v
-      left join lateral area_health_of('people_health_v1') h on v.ok
-      union all
-      select 'legal' as slug, v.ok as visible, h.active, h.overdue, h.due_soon, h.updated_at
-      from (select has_group('legal') or has_group('ops-admin') as ok) v
-      left join lateral area_health_of('legal_health_v1') h on v.ok
       order by slug
     rate_limit: 60/min
 
