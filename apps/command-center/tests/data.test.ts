@@ -12,13 +12,13 @@ const { subsystems, summary } = toOverview([
 
 suite('live overview', () => {
   it('scores overdue as critical and due soon as warning', () => {
-    expect(subsystems.map((s) => s.score)).toEqual([60, 90, 100, 70, 100, null]);
+    expect(subsystems.map((s) => s.score)).toEqual([90, 60, 70, 100, 100, null]);
     expect(summary).toMatchObject({ index: 84, band: 'warning', known: 5, total: 6, partial: true, alerts: 4, critical: 2 });
   });
 
   it('keeps the ring order', () => {
     expect(subsystems.map((s) => s.slug)).toEqual([
-      'sales', 'billing', 'purchasing', 'inventory', 'production', 'shipping',
+      'billing', 'sales', 'inventory', 'purchasing', 'production', 'shipping',
     ]);
   });
 

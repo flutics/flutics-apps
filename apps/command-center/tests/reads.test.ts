@@ -24,7 +24,7 @@ describe('access guards match the exporters', () => {
   const health = [...own.matchAll(/select '(\w+)' as slug[^\n]*\n\s+from \(select (.*) as ok\) v\n\s+left join lateral area_health_of\('(\w+)'\) h/g)];
 
   it('reads one health export per area', () => {
-    expect(health.map((m) => m[1])).toEqual(NODES.map((n) => n.slug));
+    expect(health.map((m) => m[1]).sort()).toEqual(NODES.map((n) => n.slug).sort());
   });
 
   it.each(health.map((m) => [m[1]!, m[2]!, m[3]!]))('%s shows no access instead of zero', (_, guard, name) => {

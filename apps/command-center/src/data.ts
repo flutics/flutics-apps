@@ -37,10 +37,10 @@ const node = (slug: Slug, label: string, short: string, group: string, color: st
 
 // Ring order, clockwise from the top.
 export const NODES: Node[] = [
-  node('sales', 'Vendas e atendimento', 'Vendas', 'Comercial', '#3157C9', 'Vendas'),
   node('billing', 'Faturamento', 'Faturamento', 'Financeiro', '#8A7543', 'Faturamento'),
-  node('purchasing', 'Compras', 'Compras', 'Operações', '#C0508B', 'Estoque'),
+  node('sales', 'Vendas e atendimento', 'Vendas', 'Comercial', '#3157C9', 'Vendas'),
   node('inventory', 'Estoque', 'Estoque', 'Operações', '#2D746B', 'Estoque'),
+  node('purchasing', 'Compras', 'Compras', 'Operações', '#C0508B', 'Estoque'),
   node('production', 'Produção', 'Produção', 'Operações', '#8C5A3C', 'Produção'),
   node('shipping', 'Expedição', 'Expedição', 'Operações', '#477A9E', 'Expedição'),
 ];

@@ -108,10 +108,10 @@ tables:
         insert into {schema}.rules (scope, name, subsystem, warn, crit, description)
         select 'central', v.name, v.slug, 1, 1, v.d
         from (values
-          ('sales', 'Vendas e atendimento', 'Pedidos confirmados atrasados são críticos; a vencer em até 3 dias são atenção.'),
           ('billing', 'Faturamento', 'Faturas em atraso são críticas; a vencer em até 3 dias são atenção.'),
-          ('purchasing', 'Compras', 'Minutas atrasadas são críticas; a vencer em até 3 dias são atenção.'),
+          ('sales', 'Vendas e atendimento', 'Pedidos confirmados atrasados são críticos; a vencer em até 3 dias são atenção.'),
           ('inventory', 'Estoque', 'Falta ou ruptura é crítico; estoque baixo é atenção.'),
+          ('purchasing', 'Compras', 'Minutas atrasadas são críticas; a vencer em até 3 dias são atenção.'),
           ('production', 'Produção', 'Ordens atrasadas são críticas; a vencer em até 3 dias são atenção.'),
           ('shipping', 'Expedição', 'Remessas atrasadas são críticas; a vencer em até 3 dias são atenção.')
         ) as v(slug, name, d)
