@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.29
+version: 0.7.31
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -1197,6 +1197,123 @@ tables:
       update: "has_group('finance') or has_group('ops-admin')"
       delete: "has_group('finance')"
 
+  bank_transactions:
+    columns:
+      dedupe_key: { type: text, required: true, max_length: 240 }
+      fitid: { type: text, max_length: 120 }
+      transaction_date: { type: date, required: true }
+      description: { type: text, max_length: 500 }
+      amount_minor: { type: bigint, required: true }
+      currency: { type: text, default: BRL, max_length: 3 }
+      status: { type: enum, values: [pending, reconciled, ignored], default: pending }
+      matched_type: { type: enum, values: [invoice, supplier_bill] }
+      matched_id: { type: uuid }
+      payment_id: { type: ref, table: payments, on_delete: "set null" }
+      reconciled_at: { type: timestamp }
+    indexes: [[status, transaction_date]]
+    hooks:
+      - "create unique index if not exists bank_transactions_dedupe_key_uq on {schema}.bank_transactions (dedupe_key) where deleted_at is null"
+      - |
+        create or replace function {schema}.billing_import_bank_lines(p_lines jsonb) returns int
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ibl$
+        declare
+          v_n int; v_cnt int := 0; r record;
+        begin
+          if p_lines is null or jsonb_typeof(p_lines) <> 'array' then
+            raise exception 'O extrato precisa ser uma lista de lançamentos.';
+          end if;
+          if jsonb_array_length(p_lines) > 500 then
+            raise exception 'Envie no máximo 500 lançamentos por vez.';
+          end if;
+          for r in
+            select * from jsonb_to_recordset(p_lines) as x(
+              dedupe_key text, fitid text, date text, description text, amount_minor bigint, currency text
+            )
+          loop
+            if coalesce(btrim(r.dedupe_key), '') = '' then
+              raise exception 'Cada lançamento precisa de uma chave de deduplicação.';
+            end if;
+            if r.amount_minor is null or r.amount_minor = 0 then
+              raise exception 'Valor do lançamento não pode ser zero.';
+            end if;
+            if r.date is null or r.date !~ '^\d{4}-\d{2}-\d{2}$' then
+              raise exception 'Data inválida no extrato.';
+            end if;
+            insert into {schema}.bank_transactions (dedupe_key, fitid, transaction_date, description, amount_minor, currency)
+            values (
+              left(r.dedupe_key, 240), nullif(btrim(r.fitid), ''), r.date::date, left(coalesce(r.description, ''), 500),
+              r.amount_minor, coalesce(nullif(upper(btrim(r.currency)), ''), 'BRL')
+            )
+            on conflict (dedupe_key) where deleted_at is null do nothing;
+            get diagnostics v_n = row_count;
+            v_cnt := v_cnt + v_n;
+          end loop;
+          return v_cnt;
+        end; $ibl$;
+        create or replace function {schema}.billing_set_bank_ignored(p_id uuid, p_ignored boolean) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ign$
+        declare n int;
+        begin
+          if p_ignored then
+            update {schema}.bank_transactions set status = 'ignored'
+            where id = p_id and deleted_at is null and status = 'pending';
+          else
+            update {schema}.bank_transactions set status = 'pending'
+            where id = p_id and deleted_at is null and status = 'ignored';
+          end if;
+          get diagnostics n = row_count;
+          return n > 0;
+        end; $ign$;
+        create or replace function {schema}.billing_reconcile_bank(p_id uuid, p_type text, p_target uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $rec$
+        declare
+          v_line record;
+          v_pay uuid;
+          v_ok boolean;
+        begin
+          select * into v_line from {schema}.bank_transactions where id = p_id and deleted_at is null for update;
+          if not found then return false; end if;
+          if v_line.status <> 'pending' then
+            raise exception 'Lançamento já conciliado ou ignorado.';
+          end if;
+          if p_type = 'invoice' then
+            if v_line.amount_minor <= 0 then raise exception 'Entrada bancária só concilia com fatura a receber.'; end if;
+            if not exists (
+              select 1 from {schema}.invoices i
+              where i.id = p_target and i.deleted_at is null and i.currency = v_line.currency
+            ) then
+              raise exception 'Fatura não encontrada ou moeda incompatível.';
+            end if;
+            v_pay := {schema}.billing_record_payment(
+              p_target, null, v_line.amount_minor, 'transfer', ((v_line.transaction_date::timestamp + time '12:00') at time zone 'America/Sao_Paulo'), null
+            );
+          elsif p_type = 'supplier_bill' then
+            if v_line.amount_minor >= 0 then raise exception 'Saída bancária só concilia com conta a pagar.'; end if;
+            perform 1 from {schema}.bills b
+            where b.id = p_target and b.status = 'open' and b.deleted_at is null and b.approval <> 'rejected'
+              and coalesce(b.currency, 'BRL') = v_line.currency and b.amount_minor = -v_line.amount_minor
+            for update;
+            if not found then raise exception 'Conta não encontrada, rejeitada ou valor diferente do extrato.'; end if;
+            v_ok := {schema}.billing_pay_bill(p_target, v_line.transaction_date::text);
+            if not v_ok then raise exception 'Não foi possível registrar o pagamento da conta.'; end if;
+          else
+            raise exception 'Tipo de conciliação inválido.';
+          end if;
+          update {schema}.bank_transactions set
+            status = 'reconciled',
+            matched_type = p_type,
+            matched_id = p_target,
+            payment_id = v_pay,
+            reconciled_at = now()
+          where id = p_id;
+          return true;
+        end; $rec$;
+    rls:
+      select: "has_group('finance') or has_group('viewer') or has_group('ops-admin')"
+      insert: "has_group('finance') or has_group('ops-admin')"
+      update: "has_group('finance') or has_group('ops-admin')"
+      delete: "false"
+
   credit_notes:
     columns:
       number: { type: text, required: true, unique: true, max_length: 32 }
@@ -2068,6 +2185,40 @@ queries:
       limit: { type: int, optional: true, default: 200, min: 1, max: 500 }
     rate_limit: 60/min
 
+  - id: bank_transactions_list
+    description: Lançamentos importados do extrato bancário.
+    sql: |
+      select id, dedupe_key, fitid, transaction_date, description, amount_minor, currency, status,
+             matched_type, matched_id, payment_id, reconciled_at
+      from bank_transactions
+      where deleted_at is null
+      order by transaction_date desc, created_at desc
+      limit least(coalesce(:limit, 500), 1000)
+    args:
+      limit: { type: int, optional: true, default: 500, min: 1, max: 1000 }
+    rate_limit: 60/min
+
+  - id: bank_match_targets
+    description: Faturas e contas em aberto elegíveis para conciliação bancária.
+    sql: |
+      select 'invoice'::text as kind, i.id, i.number as label, coalesce(c.trade_name, c.legal_name) as counterparty,
+             coalesce(i.due_at::date, (select min(inst.due_date) from installments inst where inst.invoice_id = i.id and inst.deleted_at is null)) as due_date,
+             (i.total_minor - billing_net_paid(i.id))::bigint as open_minor, i.currency
+      from invoices i
+      join clients c on c.id = i.client_id and c.deleted_at is null
+      where i.deleted_at is null and i.status in ('issued', 'partial')
+        and i.total_minor > billing_net_paid(i.id)
+      union all
+      select 'supplier_bill'::text, b.id, coalesce(nullif(b.document, ''), b.supplier), b.supplier, b.due_date,
+             b.amount_minor as open_minor, coalesce(b.currency, 'BRL')
+      from bills b
+      where b.deleted_at is null and b.status = 'open' and b.approval <> 'rejected'
+        and (b.approval = 'approved' or not billing_bill_needs_approval(b.amount_minor))
+        and (has_group('finance') or has_group('viewer') or has_group('ops-admin'))
+      order by due_date, label
+      limit 1000
+    rate_limit: 60/min
+
 actions:
   - id: save_settings
     description: Atualiza dados da empresa emissora.
@@ -2647,6 +2798,65 @@ actions:
       - id: paid
         sql: "select billing_pay_bill(:id, :paid_on)"
         error: { code: BILL_NOT_OPEN, message: Conta não encontrada ou já paga. }
+    rate_limit: 60/min
+
+  - id: import_bank_lines
+    description: Importa lançamentos de extrato bancário (JSON gerado no cliente a partir de CSV/OFX).
+    kind: transaction
+    require: finance
+    args:
+      lines: { type: text, required: true, description: "Array JSON de lançamentos (dedupe_key, date, amount_minor)." }
+    assertions:
+      - id: imported
+        sql: "select billing_import_bank_lines(:lines::jsonb) >= 0"
+        error: { code: IMPORT_FAILED, message: Não foi possível importar o extrato. Verifique o formato dos lançamentos. }
+    rate_limit: 60/min
+
+  - id: reconcile_bank_transaction
+    description: Concilia um lançamento bancário com fatura ou conta a pagar.
+    kind: transaction
+    require: finance
+    args:
+      id: { type: uuid, required: true, description: Id do lançamento bancário. }
+      type: { type: enum, values: [invoice, supplier_bill], required: true }
+      target_id: { type: uuid, required: true, description: Id da fatura ou conta a pagar. }
+    assertions:
+      - id: reconciled
+        sql: "select billing_reconcile_bank(:id, :type, :target_id)"
+        error: { code: RECONCILE_FAILED, message: Não foi possível conciliar o lançamento. }
+    emits:
+      - type: billing.order_payment_changed.v1
+        required: [order_id]
+        sql: |
+          select s.sales_order_id::text as subject, s.sales_order_id::text as correlation_id,
+                 jsonb_build_object('order_id', s.sales_order_id, 'paid_minor', s.paid_minor, 'paid_at', s.paid_at, 'payments', s.payments) as data
+          from order_payment_state s
+          where s.deleted_at is null and :type = 'invoice'
+            and s.sales_order_id = (select i.sales_order_id from invoices i where i.id = :target_id)
+    rate_limit: 60/min
+
+  - id: ignore_bank_transaction
+    description: Marca lançamento bancário como ignorado (não conciliado).
+    kind: transaction
+    require: finance
+    args:
+      id: { type: uuid, required: true }
+    assertions:
+      - id: ignored
+        sql: "select billing_set_bank_ignored(:id, true)"
+        error: { code: IGNORE_FAILED, message: Lançamento não encontrado ou já conciliado. }
+    rate_limit: 60/min
+
+  - id: restore_bank_transaction
+    description: Restaura lançamento bancário ignorado para pendente.
+    kind: transaction
+    require: finance
+    args:
+      id: { type: uuid, required: true }
+    assertions:
+      - id: restored
+        sql: "select billing_set_bank_ignored(:id, false)"
+        error: { code: RESTORE_FAILED, message: Lançamento não encontrado ou não estava ignorado. }
     rate_limit: 60/min
 
   - id: void_bill

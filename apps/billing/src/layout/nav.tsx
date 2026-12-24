@@ -13,6 +13,7 @@ import {
   UnorderedListOutlined,
   SolutionOutlined,
   SyncOutlined,
+  SwapOutlined,
 } from '@ant-design/icons';
 
 export type NavItem = { key: string; label: string; icon: ReactNode; count?: number; tone?: 'danger' | 'warning' };
@@ -34,6 +35,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
           { key: '/resultado', label: 'Resultado', icon: <BarChartOutlined /> },
           { key: '/creditos', label: 'Notas de crédito', icon: <FileDoneOutlined /> },
           { key: '/pagamentos', label: 'Pagamentos', icon: <AccountBookOutlined /> },
+          { key: '/conciliacao', label: 'Conciliação', icon: <SwapOutlined /> },
         ],
       },
       {
