@@ -234,10 +234,9 @@ ${receipts.join(',\n')};`);
   }
   o.push(`insert into {schema}.count_sessions (id, reference, location_id, category, status, client_ref) values
   ('${f.uid('5c02', 1)}', 'Inventário cíclico — Óptica', v_loc, 'Óptica', 'draft', '${f.demoCountSessionClientRef}');
+-- Counted equal to expected: the demo items are fully reserved, so a shortfall could not be finalized.
 update {schema}.count_session_lines csl set counted = csl.expected
-from {schema}.items i where csl.session_id = '${f.uid('5c02', 1)}' and csl.item_id = i.id and i.sku in ('DV-LIS', 'DV-ANT') and csl.deleted_at is null and i.sku = 'DV-LIS';
-update {schema}.count_session_lines csl set counted = csl.expected - 1
-from {schema}.items i where csl.session_id = '${f.uid('5c02', 1)}' and csl.item_id = i.id and i.sku = 'DV-ANT' and csl.deleted_at is null and csl.expected >= 1;`);
+from {schema}.items i where csl.session_id = '${f.uid('5c02', 1)}' and csl.item_id = i.id and i.sku in ('DV-LIS', 'DV-ANT') and csl.deleted_at is null;`);
   o.push(`insert into {schema}.reservations (id, sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key) values
 ${ALLOC.reservations.map((r, k) => `  ('${f.reservationId(k + 1)}', '${f.orderLineId(r.order, r.line)}', '${f.orderId(r.order)}', ${PV(r.order)}, ${itemSql(r.sku)}, v_loc, ${r.qty}, 'active', 1, 'demo:res:${k + 1}')`).join(',\n')};
 insert into {schema}.shortages (id, sales_order_line_id, sales_order_id, order_number, item_id, qty_short, status) values

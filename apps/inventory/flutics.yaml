@@ -351,10 +351,9 @@ tables:
         update {schema}.stock_movements set created_at = least(now(), date_trunc('day', now()) + make_interval(days => -6, hours => 11)), updated_at = least(now(), date_trunc('day', now()) + make_interval(days => -6, hours => 11)) where number = 'MV-DEMO-PO-003' and deleted_at is null;
         insert into {schema}.count_sessions (id, reference, location_id, category, status, client_ref) values
           ('5c020000-0000-4000-8000-000000000001', 'Inventário cíclico — Óptica', v_loc, 'Óptica', 'draft', '5c010000-0000-4000-8000-000000000001');
+        -- Counted equal to expected: the demo items are fully reserved, so a shortfall could not be finalized.
         update {schema}.count_session_lines csl set counted = csl.expected
-        from {schema}.items i where csl.session_id = '5c020000-0000-4000-8000-000000000001' and csl.item_id = i.id and i.sku in ('DV-LIS', 'DV-ANT') and csl.deleted_at is null and i.sku = 'DV-LIS';
-        update {schema}.count_session_lines csl set counted = csl.expected - 1
-        from {schema}.items i where csl.session_id = '5c020000-0000-4000-8000-000000000001' and csl.item_id = i.id and i.sku = 'DV-ANT' and csl.deleted_at is null and csl.expected >= 1;
+        from {schema}.items i where csl.session_id = '5c020000-0000-4000-8000-000000000001' and csl.item_id = i.id and i.sku in ('DV-LIS', 'DV-ANT') and csl.deleted_at is null;
         insert into {schema}.reservations (id, sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key) values
           ('4d010000-0000-4000-8000-000000000001', 'b0020000-0000-4000-8000-000000000041', 'b0010000-0000-4000-8000-000000000004', 'PV-' || v_yy || '-0004', 'e0010000-0000-4000-8000-000000000003', v_loc, 40.8, 'active', 1, 'demo:res:1'),
           ('4d010000-0000-4000-8000-000000000002', 'b0020000-0000-4000-8000-000000000041', 'b0010000-0000-4000-8000-000000000004', 'PV-' || v_yy || '-0004', 'e0010000-0000-4000-8000-000000000005', v_loc, 40, 'active', 1, 'demo:res:2'),
