@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.28
+version: 0.7.29
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -33,6 +33,7 @@ imports:
   - sales.order_payment_plan_v2
   - inventory.receipts_v2
   - inventory.receipt_reversals_v1
+  - inventory.purchase_order_receiving_v1
 
 sequences:
   - name: nf
@@ -639,13 +640,14 @@ tables:
           return found;
         end; $vb$;
         drop function if exists {schema}.billing_save_bill(uuid, text, text, text, text, bigint, text);
-        create or replace function {schema}.billing_save_bill(p_id uuid, p_supplier text, p_document text, p_category text, p_due text, p_amount bigint, p_notes text, p_issued text) returns boolean
+        drop function if exists {schema}.billing_save_bill(uuid, text, text, text, text, bigint, text, text);
+        create or replace function {schema}.billing_save_bill(p_id uuid, p_supplier text, p_document text, p_category text, p_due text, p_amount bigint, p_notes text, p_issued text, p_po_id text, p_po_number text) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $save$
         declare n int;
         begin
           -- A paid bill is settled: it can no longer be rewritten. An empty issue date means today on create and "keep" on edit.
-          insert into {schema}.bills (id, supplier, document, category, due_date, amount_minor, notes, issued_on)
-          values (coalesce(p_id, gen_random_uuid()), p_supplier, nullif(p_document, ''), nullif(p_category, ''), p_due::date, p_amount, nullif(p_notes, ''), nullif(p_issued, '')::date)
+          insert into {schema}.bills (id, supplier, document, category, due_date, amount_minor, notes, issued_on, po_id, po_number)
+          values (coalesce(p_id, gen_random_uuid()), p_supplier, nullif(p_document, ''), nullif(p_category, ''), p_due::date, p_amount, nullif(p_notes, ''), nullif(p_issued, '')::date, nullif(p_po_id, '')::uuid, nullif(p_po_number, ''))
           on conflict (id) do update set supplier = excluded.supplier, document = excluded.document, category = excluded.category,
             due_date = excluded.due_date, amount_minor = excluded.amount_minor, notes = excluded.notes, issued_on = coalesce(nullif(p_issued, '')::date, bills.issued_on)
           where bills.status = 'open' and bills.deleted_at is null;
@@ -1986,6 +1988,18 @@ queries:
       limit: { type: int, optional: true, default: 500, min: 1, max: 1000 }
     rate_limit: 60/min
 
+  - id: po_matching
+    description: Pedidos de compra com totais encomendados, recebidos e faturados para conferência 3 vias.
+    sql: |
+      select r.po_id, r.po_number, r.supplier, r.status, r.currency, r.ordered_minor, r.received_minor,
+             coalesce(sum(b.amount_minor) filter (where b.status <> 'void' and coalesce(b.currency, 'BRL') = r.currency), 0)::bigint as billed_minor
+      from purchase_order_receiving_v1 r
+      left join bills b on b.po_id = r.po_id and b.deleted_at is null
+      group by r.po_id, r.po_number, r.supplier, r.status, r.currency, r.ordered_minor, r.received_minor
+      order by r.po_number desc
+      limit 500
+    rate_limit: 60/min
+
   - id: payables_open
     description: Total a pagar em contas abertas e não rejeitadas (BRL); vazio para quem não vê contas a pagar.
     sql: |
@@ -2614,9 +2628,11 @@ actions:
       amount_minor: { type: bigint, required: true, min: 1 }
       notes: { type: text, optional: true, default: "", max_length: 2000 }
       issued_on: { type: text, optional: true, default: "", description: "Data de emissão (AAAA-MM-DD); vazio, hoje ao criar e mantém a atual ao editar." }
+      po_id: { type: text, optional: true, default: "", description: "Pedido de compra (UUID) vinculado na criação." }
+      po_number: { type: text, optional: true, default: "", max_length: 32, description: "Número do pedido de compra na criação." }
     assertions:
       - id: saved
-        sql: "select billing_save_bill(nullif(:id, '')::uuid, :supplier, :document, :category, :due_date, :amount_minor, :notes, :issued_on)"
+        sql: "select billing_save_bill(nullif(:id, '')::uuid, :supplier, :document, :category, :due_date, :amount_minor, :notes, :issued_on, :po_id, :po_number)"
         error: { code: BILL_SETTLED, message: Conta já paga não pode ser alterada. }
     rate_limit: 60/min
 

@@ -12,6 +12,8 @@ Em **Recorrentes** (`/recorrentes`), cadastre modelos com itens e periodicidade 
 
 No detalhe da fatura, **Enviar lembrete** envia um e-mail de cobrança por parcela vencida (`send_overdue_reminder`), com intervalo mínimo de 24 h entre lembretes da mesma fatura.
 
+**Contas a pagar** (`/pagar`) conferência 3 vias com **Estoque** via import `inventory.purchase_order_receiving_v1` e query `po_matching` (pedido, recebido e faturado por PO; contas `void` e moeda diferente ficam de fora do total faturado). Na nova conta, `save_bill` aceita `po_id` e `po_number` opcionais (só na criação). Regras de situação: tolerância de 1 centavo; **Conferido** quando faturado ≈ recebido; **Parcial** quando falta faturar; **Divergência** quando faturado passa do pedido ou do recebido.
+
 ## Contrato do importador (v1)
 
 Ações protegidas `upsert_client_v1`, `upsert_invoice_v1`, `upsert_payment_v1` e `upsert_bill_v1` (600/min, grupos `finance` ou `ops-admin`). Cada resposta traz `row_count`: **1** se o registro foi criado nesta chamada, **0** se já existia (reimport ou vínculo por `sales_account_id` / `tax_id`). `external_ref` é obrigatório e único por entidade.
