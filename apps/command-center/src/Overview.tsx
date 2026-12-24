@@ -5,6 +5,7 @@ import { useRules } from './ruleset';
 import { alertText, defaultSelection, describe, stateText, toOverview, updatedText, worstFirst, type HealthRow, type Overview as Data, type Slug, type Subsystem } from './data';
 import { appHref, subsystemToAppSlug } from './appLink';
 import { Orbit } from './Orbit';
+import { GettingStarted } from './GettingStarted';
 import { StatusText } from './status';
 
 function Detail({ item }: { item: Subsystem }) {
@@ -133,6 +134,7 @@ export function Overview({ phone }: { phone: boolean }) {
     <div className="cc-stack">
       {error && <Alert type="warning" showIcon message="Mostrando a última leitura; a atualização falhou." action={retry} />}
       {locked && <Alert type="info" showIcon message="Você ainda não está nos grupos que leem as áreas. Um administrador adiciona membros em Grupos." />}
+      <GettingStarted />
       {phone ? <Cards data={overview} /> : <Stage data={overview} />}
       <Button className="cc-refresh" onClick={() => void refetch()} loading={loading}>Atualizar</Button>
     </div>
