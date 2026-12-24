@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.40
+version: 0.5.41
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -312,28 +312,49 @@ tables:
         perform setval('{schema}.seq_mc', greatest((select last_value from {schema}.seq_mc), 31));
         insert into {schema}.purchase_drafts (id, number, supplier_id, status, origin, currency, total_minor, notes) values
           ('5b010000-0000-4000-8000-000000000001', 'MC-' || v_yy || '-0031', '5a010000-0000-4000-8000-000000000001', 'draft', 'manual', 'BRL', 0, 'Minuta demo Lumina Bronze');
-        insert into {schema}.purchase_draft_lines (draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor) values
-          ('5b010000-0000-4000-8000-000000000001', 'e0010000-0000-4000-8000-000000000004', 'low_stock', 45, 45, 'un', 2500, 112500),
-          ('5b010000-0000-4000-8000-000000000001', 'e0010000-0000-4000-8000-000000000003', 'low_stock', 60, 60, 'un', 2500, 150000);
+        insert into {schema}.purchase_draft_lines (id, draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor) values
+          ('5b020000-0000-4000-8000-000000000001', '5b010000-0000-4000-8000-000000000001', 'e0010000-0000-4000-8000-000000000004', 'low_stock', 45, 45, 'un', 2500, 112500),
+          ('5b020000-0000-4000-8000-000000000002', '5b010000-0000-4000-8000-000000000001', 'e0010000-0000-4000-8000-000000000003', 'low_stock', 60, 60, 'un', 2500, 150000);
         insert into {schema}.purchase_drafts (id, number, supplier_id, status, origin, currency, total_minor, approved_at, sent_at, sent_to, notes) values
-          ('5b010000-0000-4000-8000-000000000002', 'MC-' || v_yy || '-0028', '5a010000-0000-4000-8000-000000000003', 'sent', 'manual', 'BRL', 0, least(now(), date_trunc('day', now()) + make_interval(days => -3, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -2, hours => 10)), 'fernanda@example.com', 'Pedido LED enviado');
-        insert into {schema}.purchase_draft_lines (draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor) values
-          ('5b010000-0000-4000-8000-000000000002', 'e0010000-0000-4000-8000-000000000007', 'low_stock', 100, 100, 'un', 12500, 1250000);
+          ('5b010000-0000-4000-8000-000000000002', 'MC-' || v_yy || '-0028', '5a010000-0000-4000-8000-000000000003', 'sent', 'manual', 'BRL', 0, least(now(), date_trunc('day', now()) + make_interval(days => -5, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -3, hours => 10)), 'fernanda@example.com', 'Pedido demo');
+        insert into {schema}.purchase_draft_lines (id, draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor) values
+          ('5b020000-0000-4000-8000-000000000003', '5b010000-0000-4000-8000-000000000002', 'e0010000-0000-4000-8000-000000000007', 'low_stock', 100, 100, 'un', 12500, 1250000);
+        insert into {schema}.purchase_drafts (id, number, supplier_id, status, origin, currency, total_minor, approved_at, sent_at, sent_to, notes) values
+          ('5b010000-0000-4000-8000-000000000003', 'MC-' || v_yy || '-0029', '5a010000-0000-4000-8000-000000000001', 'sent', 'manual', 'BRL', 0, least(now(), date_trunc('day', now()) + make_interval(days => -13, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -11, hours => 10)), 'comercial@example.com', 'Pedido demo');
+        insert into {schema}.purchase_draft_lines (id, draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor) values
+          ('5b020000-0000-4000-8000-000000000004', '5b010000-0000-4000-8000-000000000003', 'e0010000-0000-4000-8000-000000000003', 'manual', 40, 40, 'un', 2500, 100000);
+        insert into {schema}.purchase_drafts (id, number, supplier_id, status, origin, currency, total_minor, approved_at, sent_at, sent_to, notes) values
+          ('5b010000-0000-4000-8000-000000000004', 'MC-' || v_yy || '-0030', '5a010000-0000-4000-8000-000000000002', 'sent', 'manual', 'BRL', 0, least(now(), date_trunc('day', now()) + make_interval(days => -10, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -8, hours => 10)), 'ricardo@example.com', 'Pedido demo');
+        insert into {schema}.purchase_draft_lines (id, draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor) values
+          ('5b020000-0000-4000-8000-000000000005', '5b010000-0000-4000-8000-000000000004', 'e0010000-0000-4000-8000-000000000005', 'manual', 10, 10, 'un', 42000, 420000);
         update {schema}.purchase_drafts d set total_minor = (select coalesce(sum(line_total_minor), 0) from {schema}.purchase_draft_lines where draft_id = d.id and deleted_at is null)
-        where d.id in ('5b010000-0000-4000-8000-000000000001', '5b010000-0000-4000-8000-000000000002');
+        where d.id in ('5b010000-0000-4000-8000-000000000001', '5b010000-0000-4000-8000-000000000002', '5b010000-0000-4000-8000-000000000003', '5b010000-0000-4000-8000-000000000004');
         insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason) values
           ('MV-DEMO-001', 'receipt', 'e0010000-0000-4000-8000-000000000001', v_loc, 412, 'Saldo inicial demo'),
           ('MV-DEMO-002', 'receipt', 'e0010000-0000-4000-8000-000000000002', v_loc, 80, 'Saldo inicial demo'),
-          ('MV-DEMO-003', 'receipt', 'e0010000-0000-4000-8000-000000000003', v_loc, 100, 'Saldo inicial demo'),
+          ('MV-DEMO-003', 'receipt', 'e0010000-0000-4000-8000-000000000003', v_loc, 60, 'Saldo inicial demo'),
           ('MV-DEMO-004', 'receipt', 'e0010000-0000-4000-8000-000000000004', v_loc, 24, 'Saldo inicial demo'),
-          ('MV-DEMO-005', 'receipt', 'e0010000-0000-4000-8000-000000000005', v_loc, 160, 'Saldo inicial demo'),
+          ('MV-DEMO-005', 'receipt', 'e0010000-0000-4000-8000-000000000005', v_loc, 150, 'Saldo inicial demo'),
           ('MV-DEMO-006', 'receipt', 'e0010000-0000-4000-8000-000000000006', v_loc, 80, 'Saldo inicial demo'),
-          ('MV-DEMO-007', 'receipt', 'e0010000-0000-4000-8000-000000000007', v_loc, 150, 'Saldo inicial demo'),
-          ('MV-DEMO-008', 'receipt', 'e0010000-0000-4000-8000-000000000008', v_loc, 300, 'Saldo inicial demo'),
+          ('MV-DEMO-007', 'receipt', 'e0010000-0000-4000-8000-000000000007', v_loc, 90, 'Saldo inicial demo'),
+          ('MV-DEMO-008', 'receipt', 'e0010000-0000-4000-8000-000000000008', v_loc, 90, 'Saldo inicial demo'),
           ('MV-DEMO-009', 'receipt', 'e0010000-0000-4000-8000-000000000009', v_loc, 400, 'Saldo inicial demo'),
           ('MV-DEMO-010', 'receipt', 'e0010000-0000-4000-8000-000000000015', v_loc, 40, 'Produção concluída (demo)'),
           ('MV-DEMO-011', 'receipt', 'e0010000-0000-4000-8000-000000000021', v_loc, 1200, 'Produção concluída (demo)'),
           ('MV-DEMO-012', 'receipt', 'e0010000-0000-4000-8000-000000000022', v_loc, 400, 'Produção concluída (demo)');
+        insert into {schema}.stock_movements (id, number, kind, item_id, to_location_id, qty, reason, purchase_draft_line_id) values
+          ('5d010000-0000-4000-8000-000000000001', 'MV-DEMO-PO-001', 'receipt', 'e0010000-0000-4000-8000-000000000007', v_loc, 60, 'Recebimento de compra (demo)', '5b020000-0000-4000-8000-000000000003'),
+          ('5d010000-0000-4000-8000-000000000002', 'MV-DEMO-PO-002', 'receipt', 'e0010000-0000-4000-8000-000000000003', v_loc, 40, 'Recebimento de compra (demo)', '5b020000-0000-4000-8000-000000000004'),
+          ('5d010000-0000-4000-8000-000000000003', 'MV-DEMO-PO-003', 'receipt', 'e0010000-0000-4000-8000-000000000005', v_loc, 10, 'Recebimento de compra (demo)', '5b020000-0000-4000-8000-000000000005');
+        update {schema}.stock_movements set created_at = least(now(), date_trunc('day', now()) + make_interval(days => -1, hours => 11)), updated_at = least(now(), date_trunc('day', now()) + make_interval(days => -1, hours => 11)) where number = 'MV-DEMO-PO-001' and deleted_at is null;
+        update {schema}.stock_movements set created_at = least(now(), date_trunc('day', now()) + make_interval(days => -9, hours => 11)), updated_at = least(now(), date_trunc('day', now()) + make_interval(days => -9, hours => 11)) where number = 'MV-DEMO-PO-002' and deleted_at is null;
+        update {schema}.stock_movements set created_at = least(now(), date_trunc('day', now()) + make_interval(days => -6, hours => 11)), updated_at = least(now(), date_trunc('day', now()) + make_interval(days => -6, hours => 11)) where number = 'MV-DEMO-PO-003' and deleted_at is null;
+        insert into {schema}.count_sessions (id, reference, location_id, category, status, client_ref) values
+          ('5c020000-0000-4000-8000-000000000001', 'Inventário cíclico — Óptica', v_loc, 'Óptica', 'draft', '5c010000-0000-4000-8000-000000000001');
+        update {schema}.count_session_lines csl set counted = csl.expected
+        from {schema}.items i where csl.session_id = '5c020000-0000-4000-8000-000000000001' and csl.item_id = i.id and i.sku in ('DV-LIS', 'DV-ANT') and csl.deleted_at is null and i.sku = 'DV-LIS';
+        update {schema}.count_session_lines csl set counted = csl.expected - 1
+        from {schema}.items i where csl.session_id = '5c020000-0000-4000-8000-000000000001' and csl.item_id = i.id and i.sku = 'DV-ANT' and csl.deleted_at is null and csl.expected >= 1;
         insert into {schema}.reservations (id, sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key) values
           ('4d010000-0000-4000-8000-000000000001', 'b0020000-0000-4000-8000-000000000041', 'b0010000-0000-4000-8000-000000000004', 'PV-' || v_yy || '-0004', 'e0010000-0000-4000-8000-000000000003', v_loc, 40.8, 'active', 1, 'demo:res:1'),
           ('4d010000-0000-4000-8000-000000000002', 'b0020000-0000-4000-8000-000000000041', 'b0010000-0000-4000-8000-000000000004', 'PV-' || v_yy || '-0004', 'e0010000-0000-4000-8000-000000000005', v_loc, 40, 'active', 1, 'demo:res:2'),
@@ -390,11 +411,13 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
         begin
           delete from {schema}.line_progress where sales_order_line_id in ('b0020000-0000-4000-8000-000000000011','b0020000-0000-4000-8000-000000000012','b0020000-0000-4000-8000-000000000021','b0020000-0000-4000-8000-000000000022','b0020000-0000-4000-8000-000000000023','b0020000-0000-4000-8000-000000000031','b0020000-0000-4000-8000-000000000032','b0020000-0000-4000-8000-000000000041','b0020000-0000-4000-8000-000000000042','b0020000-0000-4000-8000-000000000051','b0020000-0000-4000-8000-000000000052','b0020000-0000-4000-8000-000000000061','b0020000-0000-4000-8000-000000000062','b0020000-0000-4000-8000-000000000071','b0020000-0000-4000-8000-000000000072','b0020000-0000-4000-8000-000000000081','b0020000-0000-4000-8000-000000000082','b0020000-0000-4000-8000-000000000091','b0020000-0000-4000-8000-000000000092','b0020000-0000-4000-8000-000000000101','b0020000-0000-4000-8000-000000000102');
-          delete from {schema}.purchase_draft_lines where deleted_at is null and (draft_id in ('5b010000-0000-4000-8000-000000000001','5b010000-0000-4000-8000-000000000002') or item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null));
+          delete from {schema}.purchase_draft_lines where deleted_at is null and (draft_id in ('5b010000-0000-4000-8000-000000000001','5b010000-0000-4000-8000-000000000002','5b010000-0000-4000-8000-000000000003','5b010000-0000-4000-8000-000000000004') or item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null));
           -- Fixture drafts by id; an alert draft only when every line it had was a fixture item (so a real alert draft stays).
-          delete from {schema}.purchase_drafts d where d.deleted_at is null and (d.id in ('5b010000-0000-4000-8000-000000000001','5b010000-0000-4000-8000-000000000002')
+          delete from {schema}.purchase_drafts d where d.deleted_at is null and (d.id in ('5b010000-0000-4000-8000-000000000001','5b010000-0000-4000-8000-000000000002','5b010000-0000-4000-8000-000000000003','5b010000-0000-4000-8000-000000000004')
             or (d.notes = 'Gerado por alerta' and not exists (select 1 from {schema}.purchase_draft_lines l where l.draft_id = d.id and l.deleted_at is null)));
-          delete from {schema}.stock_movements where deleted_at is null and (reason in ('Saldo inicial demo', 'Produção concluída (demo)') or item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null));
+          delete from {schema}.count_session_lines where deleted_at is null and session_id = '5c020000-0000-4000-8000-000000000001';
+          delete from {schema}.count_sessions where deleted_at is null and client_ref = '5c010000-0000-4000-8000-000000000001';
+          delete from {schema}.stock_movements where deleted_at is null and (reason in ('Saldo inicial demo', 'Produção concluída (demo)', 'Recebimento de compra (demo)') or purchase_draft_line_id in ('5b020000-0000-4000-8000-000000000001','5b020000-0000-4000-8000-000000000002','5b020000-0000-4000-8000-000000000003','5b020000-0000-4000-8000-000000000004','5b020000-0000-4000-8000-000000000005') or item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null));
           delete from {schema}.reservations where deleted_at is null and (sales_order_id in ('b0010000-0000-4000-8000-000000000001','b0010000-0000-4000-8000-000000000002','b0010000-0000-4000-8000-000000000003','b0010000-0000-4000-8000-000000000004','b0010000-0000-4000-8000-000000000005','b0010000-0000-4000-8000-000000000006','b0010000-0000-4000-8000-000000000007','b0010000-0000-4000-8000-000000000008','b0010000-0000-4000-8000-000000000009','b0010000-0000-4000-8000-000000000010') or order_number = 'PV-24088');
           delete from {schema}.shortages where deleted_at is null and (sales_order_id in ('b0010000-0000-4000-8000-000000000001','b0010000-0000-4000-8000-000000000002','b0010000-0000-4000-8000-000000000003','b0010000-0000-4000-8000-000000000004','b0010000-0000-4000-8000-000000000005','b0010000-0000-4000-8000-000000000006','b0010000-0000-4000-8000-000000000007','b0010000-0000-4000-8000-000000000008','b0010000-0000-4000-8000-000000000009','b0010000-0000-4000-8000-000000000010') or order_number = 'PV-24088');
           delete from {schema}.stock_alert_email_outbox where alert_id in (select id from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in ('LG-CUSN10','BR-FUND','DV-LIS','DV-ANT','AR-MONT','DR-LED20','MOD-12W','CX-EXP','ETQ-BR','PD-AUR-40','PD-AUR-60','AR-LIS','AR-PRI','PL-LUN-30','LU-ORB-8L','LM-ARC','SP-TRI-12','PD-CUP','LP-TOR','KIT-LED-12W','KIT-DRV-20','SF-LUM80','PA-LUM80','PA-LUM40') and deleted_at is null));

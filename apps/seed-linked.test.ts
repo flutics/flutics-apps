@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { matchPo } from './billing/src/domain/threeWayMatch.ts';
 import { render, specs } from '../scripts/gen-seeds.ts';
 import * as f from './seed-fixture.ts';
 
@@ -90,6 +91,32 @@ describe('linked demo fixture: numbers agree across apps', () => {
       expect(mine.reduce((s, r) => s + r.orders, 0), `campaign ${c.n} orders`).toBe(f.orders.filter((o) => o.campaign === c.n && f.isConfirmed(o)).length);
     }
     expect(rows.reduce((s, r) => s + r.leads, 0)).toBeLessThanOrEqual(f.leads.length);
+  });
+
+  it('flags three low-stock SKUs and PO receipts reconcile with on-hand targets', () => {
+    const low = f.components.filter((i) => i.min > i.onHand).map((i) => i.sku).sort();
+    expect(low).toEqual(['CX-EXP', 'DV-ANT', 'LG-CUSN10']);
+    for (const [sku, received] of Object.entries(f.poReceiptQtyBySku)) {
+      const item = f.itemBySku(sku);
+      expect(f.openingBalanceQty(item) + (received as number)).toBe(item.onHand);
+    }
+  });
+
+  it('demo PO bills use the same three-way match rule as billing', () => {
+    for (const bill of f.demoBills.filter((b) => b.poDraft != null)) {
+      const po = f.demoPurchaseOrders.find((p) => p.draft === bill.poDraft)!;
+      const status = matchPo({ ordered_minor: f.poOrderedMinor(po), received_minor: f.poReceivedMinor(po), billed_minor: bill.amount });
+      if (bill.n === 1) expect(status).toBe('parcial');
+      if (bill.n === 2) expect(status).toBe('conferido');
+      if (bill.n === 3) expect(status).toBe('divergencia');
+    }
+  });
+
+  it('demo bank credits match the overdue installment and invoice 3 net of credit note', () => {
+    const txs = f.demoBankTransactions();
+    const inst2 = f.installmentAmounts(f.invoices[1])[1];
+    expect(txs.find((t) => t.n === 1)?.amount).toBe(inst2);
+    expect(txs.find((t) => t.n === 2)?.amount).toBe(f.invoice3OpenAfterCredit());
   });
 
   it('dates are causal: lead < quote < order < confirmed < production < shipment < invoice < payment', () => {

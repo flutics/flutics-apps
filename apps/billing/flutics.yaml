@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.31
+version: 0.7.32
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -480,6 +480,24 @@ tables:
           ('9a030000-0000-4000-8000-000000000031', '9a010000-0000-4000-8000-000000000003', 1, (current_date + (25)), 3134000, 'open');
         perform {schema}.billing_apply_payments('9a010000-0000-4000-8000-000000000003');
         update {schema}.installments set status = 'overdue' where status = 'open' and due_date < current_date and invoice_id in ('9a010000-0000-4000-8000-000000000001','9a010000-0000-4000-8000-000000000002','9a010000-0000-4000-8000-000000000003');
+        insert into {schema}.bills (supplier, document, category, due_date, issued_on, amount_minor, currency, status, paid_on, source_key, po_id, po_number) values
+          ('Eletro Lâmpadas Sul', 'NF demo MC-0028', 'Compras', (current_date + (27)), (current_date + (-1)), 500000, 'BRL', 'open', null, 'rcv:5d010000-0000-4000-8000-000000000001', '5b010000-0000-4000-8000-000000000002', 'MC-' || v_yy || '-0028'),
+          ('Vidraria Horizonte', 'NF demo MC-0029', 'Compras', (current_date + (21)), (current_date + (-9)), 100000, 'BRL', 'paid', (current_date + (-8)), 'rcv:5d010000-0000-4000-8000-000000000002', '5b010000-0000-4000-8000-000000000003', 'MC-' || v_yy || '-0029'),
+          ('Fundição Vale do Bronze', 'NF demo MC-0030', 'Compras', (current_date + (39)), (current_date + (-6)), 462000, 'BRL', 'open', null, 'rcv:5d010000-0000-4000-8000-000000000003', '5b010000-0000-4000-8000-000000000004', 'MC-' || v_yy || '-0030'),
+          ('Copel Distribuição', null, 'Compras', (current_date + (5)), (current_date + (-10)), 380000, 'BRL', 'open', null, 'demo:bill:4', null, null),
+          ('Galpões Curitiba Ltda', null, 'Compras', (current_date + (-4)), (current_date + (-34)), 900000, 'BRL', 'open', null, 'demo:bill:5', null, null);
+        perform set_config('billing.decision', 'on', true);
+        update {schema}.bills set approval = 'approved', decided_at = now() where deleted_at is null and source_key in ('rcv:5d010000-0000-4000-8000-000000000001', 'rcv:5d010000-0000-4000-8000-000000000002', 'demo:bill:4', 'demo:bill:5');
+        perform set_config('billing.decision', 'off', true);
+        perform {schema}.billing_issue_credit_note('9a010000-0000-4000-8000-000000000003', 156700, 'Desconto por avaria na embalagem', '9b010000-0000-4000-8000-000000000001'::uuid, (current_date + (-2)));
+        insert into {schema}.bank_transactions (dedupe_key, transaction_date, description, amount_minor, currency) values
+          ('demo:bt:1', (current_date + (-3)), 'TED LUMEN SUL PARCELA NF', 11019000, 'BRL'),
+          ('demo:bt:2', (current_date + (-2)), 'PIX LOJA AURORA NF', 2977300, 'BRL'),
+          ('demo:bt:3', (current_date + (-2)), 'DEB COPEL ENERGIA ELETRICA', -380000, 'BRL'),
+          ('demo:bt:4', (current_date + (-1)), 'PGTO BOLETO ELETRO LAMPADAS SUL', -500000, 'BRL'),
+          ('demo:bt:5', (current_date + (-4)), 'TARIFA PACOTE SERVICOS', -4990, 'BRL'),
+          ('demo:bt:6', (current_date + (-1)), 'PIX RECEBIDO', 125000, 'BRL')
+        on conflict (dedupe_key) where deleted_at is null do nothing;
         insert into {schema}.settings (singleton, demo_mode, seed_version) values ('main', true, 2)
         on conflict (singleton) where deleted_at is null do update set demo_mode = true, seed_version = 2;
         return true;
@@ -491,7 +509,9 @@ tables:
         begin
           if exists (select 1 from {schema}.settings where (demo_mode is false or seed_version >= 2) and deleted_at is null) then return false; end if;
           select count(distinct created_at), count(*) filter (where updated_at <> created_at) into v_stamps, v_edited from (
-              select created_at, updated_at from {schema}.credit_notes
+              select created_at, updated_at from {schema}.bank_transactions
+              union all select created_at, updated_at from {schema}.bills
+              union all select created_at, updated_at from {schema}.credit_notes
               union all select created_at, updated_at from {schema}.payments
               union all select created_at, updated_at from {schema}.installments
               union all select created_at, updated_at from {schema}.invoice_lines
@@ -538,7 +558,9 @@ tables:
           -- generated ids pointing at the fake a100… sales orders; include those so they do not survive.
           v_invoices := v_invoices || coalesce((select array_agg(id) from {schema}.invoices
             where deleted_at is null and sales_order_id::text like 'a1000000-0000-4000-8000-%'), '{}');
-          delete from {schema}.credit_notes where deleted_at is null and invoice_id = any(v_invoices);
+          delete from {schema}.bank_transactions where deleted_at is null and dedupe_key like 'demo:bt:%';
+          delete from {schema}.bills where deleted_at is null and (source_key like 'demo:bill:%' or source_key in ('rcv:5d010000-0000-4000-8000-000000000001','rcv:5d010000-0000-4000-8000-000000000002','rcv:5d010000-0000-4000-8000-000000000003'));
+          delete from {schema}.credit_notes where deleted_at is null and (invoice_id = any(v_invoices) or client_ref = '9b010000-0000-4000-8000-000000000001'::uuid);
           delete from {schema}.invoice_templates where client_id::text like '9c010000-0000-4000-8000-%';
           delete from {schema}.payments where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a040000-0000-4000-8000-%');
           delete from {schema}.installments where deleted_at is null and (invoice_id = any(v_invoices) or id::text like '9a030000-0000-4000-8000-%');

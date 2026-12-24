@@ -65,7 +65,7 @@ export const components: Item[] = [
   { n: 5, sku: 'AR-MONT', name: 'Armação latão usinada', kind: 'component', uom: 'un', category: 'Mecânica', min: 25, reorder: 30, supplier: 2, onHand: 160, cost: 42000 },
   { n: 6, sku: 'DR-LED20', name: 'Driver LED 20W dimável', kind: 'component', uom: 'un', category: 'Elétrica', min: 50, reorder: 80, supplier: 3, onHand: 80, cost: 12500 },
   { n: 7, sku: 'MOD-12W', name: 'Módulo LED 12W quente', kind: 'component', uom: 'un', category: 'Elétrica', min: 60, reorder: 100, supplier: 3, onHand: 150, cost: 12500 },
-  { n: 8, sku: 'CX-EXP', name: 'Caixa exportação LUM', kind: 'packaging', uom: 'un', category: 'Embalagem', min: 100, reorder: 150, supplier: null, onHand: 300, cost: 1800 },
+  { n: 8, sku: 'CX-EXP', name: 'Caixa exportação LUM', kind: 'packaging', uom: 'un', category: 'Embalagem', min: 100, reorder: 150, supplier: null, onHand: 90, cost: 1800 },
   { n: 9, sku: 'ETQ-BR', name: 'Etiqueta bronze patinado', kind: 'consumable', uom: 'un', category: 'Consumíveis', min: 200, reorder: 300, supplier: null, onHand: 400, cost: 90 },
 ];
 // Finished goods get n 11..22 so item ids never collide with the components.
@@ -244,6 +244,50 @@ export const reservationState = (orderN: number) => {
 export const reservationId = (i: number) => uid('4d01', i);
 export const shortageId = (i: number) => uid('4d02', i);
 
+// Demo purchase orders (Inventory MC-* / Billing three-way match).
+export const purchaseDraftId = (n: number) => uid('5b01', n);
+export const purchaseLineId = (n: number) => uid('5b02', n);
+export const poReceiptQtyBySku: Partial<Record<string, number>> = { 'MOD-12W': 60, 'DV-LIS': 40, 'AR-MONT': 10 };
+export const openingBalanceQty = (item: Item) => item.onHand - (poReceiptQtyBySku[item.sku] ?? 0);
+
+export type DemoPoLine = { line: number; sku: string; qty: number; unitPrice: number; reason: string };
+export type DemoPoReceipt = { id: string; day: number; qty: number; mv: string };
+export type DemoPo = { draft: number; mc: number; supplier: 1 | 2 | 3; lines: DemoPoLine[]; receipt?: DemoPoReceipt };
+
+export const demoPurchaseOrders: DemoPo[] = [
+  {
+    draft: 1, mc: 31, supplier: 1,
+    lines: [
+      { line: 1, sku: 'DV-ANT', qty: 45, unitPrice: 2500, reason: 'low_stock' },
+      { line: 2, sku: 'DV-LIS', qty: 60, unitPrice: 2500, reason: 'low_stock' },
+    ],
+  },
+  {
+    draft: 2, mc: 28, supplier: 3,
+    lines: [{ line: 3, sku: 'MOD-12W', qty: 100, unitPrice: 12500, reason: 'low_stock' }],
+    receipt: { id: uid('5d01', 1), day: -1, qty: 60, mv: 'MV-DEMO-PO-001' },
+  },
+  {
+    draft: 3, mc: 29, supplier: 1,
+    lines: [{ line: 4, sku: 'DV-LIS', qty: 40, unitPrice: 2500, reason: 'manual' }],
+    receipt: { id: uid('5d01', 2), day: -9, qty: 40, mv: 'MV-DEMO-PO-002' },
+  },
+  {
+    draft: 4, mc: 30, supplier: 2,
+    lines: [{ line: 5, sku: 'AR-MONT', qty: 10, unitPrice: 42000, reason: 'manual' }],
+    receipt: { id: uid('5d01', 3), day: -6, qty: 10, mv: 'MV-DEMO-PO-003' },
+  },
+];
+
+export const poOrderedMinor = (po: DemoPo) => po.lines.reduce((s, l) => s + l.qty * l.unitPrice, 0);
+export const poReceivedMinor = (po: DemoPo) => {
+  if (!po.receipt) return 0;
+  const ln = po.lines[0];
+  return po.receipt.qty * ln.unitPrice;
+};
+
+export const demoCountSessionClientRef = uid('5c01', 1);
+
 // Per line production progress held by Inventory (drives the line stage shown in Sales).
 export type Progress = { order: number; line: number; reservedPct: number; reservedDay: number | null; assemblyDay: number | null; finishedQty: number; finishedDay: number | null; shippedQty: number; shippedDay: number | null };
 
@@ -313,6 +357,43 @@ export const invoiceNumber = (n: number, yy: string) => `NF-${yy}-${String(n).pa
 export const payMethods = ['pix', 'boleto', 'transfer'];
 // Receivable per confirmed order: released once the order is delivered.
 export const receivableStatus = (o: Order) => (o.status === 'delivered' || o.status === 'closed' ? 'released' : 'open');
+
+export type DemoBill = {
+  n: number;
+  supplier: string;
+  poDraft: number | null;
+  amount: number;
+  status: 'open' | 'paid';
+  approval: 'pending' | 'approved';
+  issuedDay: number;
+  dueDay: number;
+};
+// A PO bill takes the key Billing's receipt pull gives its receipt (rcv:<movement id>), so the pull finds it and opens no duplicate.
+export const demoBillKey = (b: DemoBill) => {
+  const po = b.poDraft ? demoPurchaseOrders.find((p) => p.draft === b.poDraft) : undefined;
+  return po?.receipt ? `rcv:${po.receipt.id}` : `demo:bill:${b.n}`;
+};
+export const demoBills: DemoBill[] = [
+  { n: 1, supplier: 'Eletro Lâmpadas Sul', poDraft: 2, amount: 500_000, status: 'open', approval: 'approved', issuedDay: -1, dueDay: 27 },
+  { n: 2, supplier: 'Vidraria Horizonte', poDraft: 3, amount: 100_000, status: 'paid', approval: 'approved', issuedDay: -9, dueDay: 21 },
+  { n: 3, supplier: 'Fundição Vale do Bronze', poDraft: 4, amount: 462_000, status: 'open', approval: 'pending', issuedDay: -6, dueDay: 39 },
+  { n: 4, supplier: 'Copel Distribuição', poDraft: null, amount: 380_000, status: 'open', approval: 'approved', issuedDay: -10, dueDay: 5 },
+  { n: 5, supplier: 'Galpões Curitiba Ltda', poDraft: null, amount: 900_000, status: 'open', approval: 'approved', issuedDay: -34, dueDay: -4 },
+];
+
+export const demoCreditNoteClientRef = uid('9b01', 1);
+export const invoice3CreditNoteMinor = () => Math.round(invoiceTotal(invoices[2]) * 0.05);
+export const invoice3OpenAfterCredit = () => invoiceTotal(invoices[2]) - invoice3CreditNoteMinor();
+
+export type DemoBankTx = { n: number; day: number; amount: number; description: string };
+export const demoBankTransactions = (): DemoBankTx[] => [
+  { n: 1, day: -3, amount: installmentAmounts(invoices[1])[1], description: 'TED LUMEN SUL PARCELA NF' },
+  { n: 2, day: -2, amount: invoice3OpenAfterCredit(), description: 'PIX LOJA AURORA NF' },
+  { n: 3, day: -2, amount: -demoBills[3].amount, description: 'DEB COPEL ENERGIA ELETRICA' },
+  { n: 4, day: -1, amount: -demoBills[0].amount, description: 'PGTO BOLETO ELETRO LAMPADAS SUL' },
+  { n: 5, day: -4, amount: -4990, description: 'TARIFA PACOTE SERVICOS' },
+  { n: 6, day: -1, amount: 125_000, description: 'PIX RECEBIDO' },
+];
 
 // ---------- Marketing metrics, derived from leads and orders so the scale matches Sales ----------
 export type MetricRow = { day: number; channel: string; campaign: number; spend: number; impressions: number; clicks: number; leads: number; orders: number };

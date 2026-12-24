@@ -192,21 +192,52 @@ ${f.items.map((i) => `  ('${f.itemId(i.n)}', ${q(i.sku)}, ${q(i.name)}, '${i.kin
   o.push(`insert into {schema}.supplier_items (supplier_id, item_id, supplier_sku, price_minor, moq, pack_qty, lead_time_days, preferred, active) values
 ${f.components.filter((c) => c.supplier).map((c) => `  ('${f.uid('5a01', c.supplier!)}', '${f.itemId(c.n)}', ${q(`${['', 'VH', 'FVB', 'ELS'][c.supplier!]}-${c.sku}`)}, ${c.cost}, ${c.uom === 'kg' ? 100 : 10}, ${c.uom === 'kg' ? 100 : 5}, ${f.suppliers[c.supplier! - 1].lead}, true, true)`).join(',\n')};`);
   o.push(seqTo('seq_mc', 31));
-  // Purchasing already reacted to the two parts the orders are short of.
-  o.push(`insert into {schema}.purchase_drafts (id, number, supplier_id, status, origin, currency, total_minor, notes) values
-  ('${f.uid('5b01', 1)}', 'MC-' || v_yy || '-0031', '${f.uid('5a01', 1)}', 'draft', 'manual', 'BRL', 0, 'Minuta demo Lumina Bronze');
-insert into {schema}.purchase_draft_lines (draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor) values
-  ('${f.uid('5b01', 1)}', ${itemSql('DV-ANT')}, 'low_stock', 45, 45, 'un', 2500, 112500),
-  ('${f.uid('5b01', 1)}', ${itemSql('DV-LIS')}, 'low_stock', 60, 60, 'un', 2500, 150000);
-insert into {schema}.purchase_drafts (id, number, supplier_id, status, origin, currency, total_minor, approved_at, sent_at, sent_to, notes) values
-  ('${f.uid('5b01', 2)}', 'MC-' || v_yy || '-0028', '${f.uid('5a01', 3)}', 'sent', 'manual', 'BRL', 0, ${ts(-3)}, ${ts(-2)}, 'fernanda@example.com', 'Pedido LED enviado');
-insert into {schema}.purchase_draft_lines (draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor) values
-  ('${f.uid('5b01', 2)}', ${itemSql('MOD-12W')}, 'low_stock', 100, 100, 'un', 12500, 1250000);
-update {schema}.purchase_drafts d set total_minor = (select coalesce(sum(line_total_minor), 0) from {schema}.purchase_draft_lines where draft_id = d.id and deleted_at is null)
-where d.id in ('${f.uid('5b01', 1)}', '${f.uid('5b01', 2)}');`);
-  // Opening balances (the movement numbers carry their own prefix: the platform sequence issues MV-yymm-nnnnn and would collide).
+  const poMc = (mc: number) => `'MC-' || v_yy || '-${String(mc).padStart(4, '0')}'`;
+  for (const po of f.demoPurchaseOrders) {
+    const sup = f.uid('5a01', po.supplier);
+    const id = f.purchaseDraftId(po.draft);
+    const sent = po.receipt != null;
+    const sentDay = sent ? po.receipt!.day - 2 : -3;
+    const approvedDay = sent ? po.receipt!.day - 4 : null;
+    if (po.mc === 31) {
+      o.push(`insert into {schema}.purchase_drafts (id, number, supplier_id, status, origin, currency, total_minor, notes) values
+  ('${id}', ${poMc(po.mc)}, '${sup}', 'draft', 'manual', 'BRL', 0, 'Minuta demo Lumina Bronze');`);
+    } else {
+      const email = q(f.suppliers[po.supplier - 1].contact[1]);
+      o.push(`insert into {schema}.purchase_drafts (id, number, supplier_id, status, origin, currency, total_minor, approved_at, sent_at, sent_to, notes) values
+  ('${id}', ${poMc(po.mc)}, '${sup}', 'sent', 'manual', 'BRL', 0, ${ts(approvedDay!)}, ${ts(sentDay)}, ${email}, 'Pedido demo');`);
+    }
+    o.push(`insert into {schema}.purchase_draft_lines (id, draft_id, item_id, reason, qty_suggested, qty, uom, unit_price_minor, line_total_minor) values
+${po.lines.map((l) => {
+    const it = f.itemBySku(l.sku);
+    const total = l.qty * l.unitPrice;
+    return `  ('${f.purchaseLineId(l.line)}', '${id}', '${f.itemId(it.n)}', '${l.reason}', ${l.qty}, ${l.qty}, '${it.uom}', ${l.unitPrice}, ${total})`;
+  }).join(',\n')};`);
+  }
+  const poIds = f.demoPurchaseOrders.map((p) => `'${f.purchaseDraftId(p.draft)}'`).join(', ');
+  o.push(`update {schema}.purchase_drafts d set total_minor = (select coalesce(sum(line_total_minor), 0) from {schema}.purchase_draft_lines where draft_id = d.id and deleted_at is null)
+where d.id in (${poIds});`);
+  // Opening balances (PO receipts are posted after; on-hand targets stay the fixture values).
   o.push(`insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason) values
-${f.items.filter((i) => i.onHand > 0).map((i, k) => `  ('MV-DEMO-${String(k + 1).padStart(3, '0')}', 'receipt', '${f.itemId(i.n)}', v_loc, ${i.onHand}, ${q(i.kind === 'finished_good' ? 'Produção concluída (demo)' : 'Saldo inicial demo')})`).join(',\n')};`);
+${f.items.filter((i) => f.openingBalanceQty(i) > 0).map((i, k) => `  ('MV-DEMO-${String(k + 1).padStart(3, '0')}', 'receipt', '${f.itemId(i.n)}', v_loc, ${f.openingBalanceQty(i)}, ${q(i.kind === 'finished_good' ? 'Produção concluída (demo)' : 'Saldo inicial demo')})`).join(',\n')};`);
+  const receipts = f.demoPurchaseOrders.filter((p) => p.receipt).map((p) => {
+    const ln = p.lines[0];
+    const it = f.itemBySku(ln.sku);
+    const r = p.receipt!;
+    return `  ('${r.id}', '${r.mv}', 'receipt', '${f.itemId(it.n)}', v_loc, ${r.qty}, 'Recebimento de compra (demo)', '${f.purchaseLineId(ln.line)}')`;
+  });
+  o.push(`insert into {schema}.stock_movements (id, number, kind, item_id, to_location_id, qty, reason, purchase_draft_line_id) values
+${receipts.join(',\n')};`);
+  for (const p of f.demoPurchaseOrders) {
+    if (!p.receipt) continue;
+    o.push(`update {schema}.stock_movements set created_at = ${ts(p.receipt.day, 11)}, updated_at = ${ts(p.receipt.day, 11)} where number = '${p.receipt.mv}' and deleted_at is null;`);
+  }
+  o.push(`insert into {schema}.count_sessions (id, reference, location_id, category, status, client_ref) values
+  ('${f.uid('5c02', 1)}', 'Inventário cíclico — Óptica', v_loc, 'Óptica', 'draft', '${f.demoCountSessionClientRef}');
+update {schema}.count_session_lines csl set counted = csl.expected
+from {schema}.items i where csl.session_id = '${f.uid('5c02', 1)}' and csl.item_id = i.id and i.sku in ('DV-LIS', 'DV-ANT') and csl.deleted_at is null and i.sku = 'DV-LIS';
+update {schema}.count_session_lines csl set counted = csl.expected - 1
+from {schema}.items i where csl.session_id = '${f.uid('5c02', 1)}' and csl.item_id = i.id and i.sku = 'DV-ANT' and csl.deleted_at is null and csl.expected >= 1;`);
   o.push(`insert into {schema}.reservations (id, sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key) values
 ${ALLOC.reservations.map((r, k) => `  ('${f.reservationId(k + 1)}', '${f.orderLineId(r.order, r.line)}', '${f.orderId(r.order)}', ${PV(r.order)}, ${itemSql(r.sku)}, v_loc, ${r.qty}, 'active', 1, 'demo:res:${k + 1}')`).join(',\n')};
 insert into {schema}.shortages (id, sales_order_line_id, sales_order_id, order_number, item_id, qty_short, status) values
@@ -236,7 +267,8 @@ function inventoryClear() {
   // The previous demo's three extra SKUs and its PV-24088 rows go too, so a legacy reseed leaves no orphan.
   const skus = [...f.items.map((i) => i.sku), 'SF-LUM80', 'PA-LUM80', 'PA-LUM40'].map(q).join(',');
   const orders = f.orders.map((x) => `'${f.orderId(x.n)}'`).join(',');
-  const drafts = [f.uid('5b01', 1), f.uid('5b01', 2)].map((x) => `'${x}'`).join(',');
+  const drafts = f.demoPurchaseOrders.map((p) => `'${f.purchaseDraftId(p.draft)}'`).join(',');
+  const poLines = f.demoPurchaseOrders.flatMap((p) => p.lines.map((l) => `'${f.purchaseLineId(l.line)}'`)).join(',');
   return `create or replace function {schema}.lumina_clear_sample() returns boolean
 language plpgsql security definer set search_path = {schema}, flutics_rt, public as $clear$
 begin
@@ -245,7 +277,9 @@ begin
   -- Fixture drafts by id; an alert draft only when every line it had was a fixture item (so a real alert draft stays).
   delete from {schema}.purchase_drafts d where d.deleted_at is null and (d.id in (${drafts})
     or (d.notes = 'Gerado por alerta' and not exists (select 1 from {schema}.purchase_draft_lines l where l.draft_id = d.id and l.deleted_at is null)));
-  delete from {schema}.stock_movements where deleted_at is null and (reason in ('Saldo inicial demo', 'Produção concluída (demo)') or item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
+  delete from {schema}.count_session_lines where deleted_at is null and session_id = '${f.uid('5c02', 1)}';
+  delete from {schema}.count_sessions where deleted_at is null and client_ref = '${f.demoCountSessionClientRef}';
+  delete from {schema}.stock_movements where deleted_at is null and (reason in ('Saldo inicial demo', 'Produção concluída (demo)', 'Recebimento de compra (demo)') or purchase_draft_line_id in (${poLines}) or item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
   delete from {schema}.reservations where deleted_at is null and (sales_order_id in (${orders}) or order_number = 'PV-24088');
   delete from {schema}.shortages where deleted_at is null and (sales_order_id in (${orders}) or order_number = 'PV-24088');
   delete from {schema}.stock_alert_email_outbox where alert_id in (select id from {schema}.stock_alerts where item_id in (select id from {schema}.items where sku in (${skus}) and deleted_at is null));
@@ -296,6 +330,23 @@ ${pays.map(({ x, i }) => `  ('${f.paymentId(inv.n, i + 1)}', '${f.invoiceId(inv.
     o.push(`perform {schema}.billing_apply_payments('${f.invoiceId(inv.n)}');`);
   }
   o.push(`update {schema}.installments set status = 'overdue' where status = 'open' and due_date < current_date and invoice_id in (${f.invoices.map((i) => `'${f.invoiceId(i.n)}'`).join(',')});`);
+  const poMcSql = (mc: number) => `'MC-' || v_yy || '-${String(mc).padStart(4, '0')}'`;
+  o.push(`insert into {schema}.bills (supplier, document, category, due_date, issued_on, amount_minor, currency, status, paid_on, source_key, po_id, po_number) values
+${f.demoBills.map((b) => {
+    const po = b.poDraft ? f.demoPurchaseOrders.find((p) => p.draft === b.poDraft)! : null;
+    const poId = po ? `'${f.purchaseDraftId(po.draft)}'` : 'null';
+    const poNum = po ? poMcSql(po.mc) : 'null';
+    return `  (${q(b.supplier)}, ${b.poDraft ? q(`NF demo MC-${String(po!.mc).padStart(4, '0')}`) : 'null'}, 'Compras', ${dt(b.dueDay)}, ${dt(b.issuedDay)}, ${b.amount}, 'BRL', '${b.status}', ${b.status === 'paid' ? dt(b.issuedDay + 1) : 'null'}, '${f.demoBillKey(b)}', ${poId}, ${poNum})`;
+  }).join(',\n')};`);
+  // The insert trigger forces approval to pending; approve the demo bills the way billing_decide_bill does.
+  o.push(`perform set_config('billing.decision', 'on', true);
+update {schema}.bills set approval = 'approved', decided_at = now() where deleted_at is null and source_key in (${f.demoBills.filter((b) => b.approval === 'approved').map((b) => `'${f.demoBillKey(b)}'`).join(', ')});
+perform set_config('billing.decision', 'off', true);`);
+  const inv3 = f.invoices[2];
+  o.push(`perform {schema}.billing_issue_credit_note('${f.invoiceId(inv3.n)}', ${f.invoice3CreditNoteMinor()}, ${q('Desconto por avaria na embalagem')}, '${f.demoCreditNoteClientRef}'::uuid, ${dt(inv3.issued + 1)});`);
+  o.push(`insert into {schema}.bank_transactions (dedupe_key, transaction_date, description, amount_minor, currency) values
+${f.demoBankTransactions().map((t) => `  ('demo:bt:${t.n}', ${dt(t.day)}, ${q(t.description)}, ${t.amount}, 'BRL')`).join(',\n')}
+on conflict (dedupe_key) where deleted_at is null do nothing;`);
   o.push(done());
   o.push('return true;');
   return fn('billing_seed_sample', o.join('\n'));
@@ -503,9 +554,9 @@ export const specs: Spec[] = [
   { file: 'sales', start: 'create or replace function {schema}.vendas_seed_sample()', end: "      - |\n        create or replace function {schema}.sales_seed_if_empty()",
     blocks: () => [sales(), salesClear(), reseed('sales', 'vendas_seed_sample', SALES_TABLES)] },
   { file: 'inventory', start: 'create or replace function {schema}.lumina_seed_sample()', end: "      - |\n        create or replace function {schema}.inventory_seed_if_empty()",
-    blocks: () => [inventory(), inventoryClear(), reseed('inventory', 'lumina_seed_sample', ['line_progress', 'purchase_draft_lines', 'purchase_drafts', 'stock_movements', 'reservations', 'shortages', 'supplier_items', 'supplier_contacts', 'items', 'suppliers'], 'lumina_clear_sample')] },
+    blocks: () => [inventory(), inventoryClear(), reseed('inventory', 'lumina_seed_sample', ['line_progress', 'purchase_draft_lines', 'purchase_drafts', 'stock_movements', 'reservations', 'shortages', 'supplier_items', 'supplier_contacts', 'items', 'suppliers'], 'lumina_clear_sample', ['count_session_lines', 'count_sessions'])] },
   { file: 'billing', start: 'create or replace function {schema}.billing_seed_sample()', end: '        -- p_aliases: ids of companies merged',
-    blocks: () => [billing(), reseed('billing', 'billing_seed_sample', ['credit_notes', 'payments', 'installments', 'invoice_lines', 'invoices', 'receivables', 'clients'], 'billing_clear_sample')] },
+    blocks: () => [billing(), reseed('billing', 'billing_seed_sample', ['bank_transactions', 'bills', 'credit_notes', 'payments', 'installments', 'invoice_lines', 'invoices', 'receivables', 'clients'], 'billing_clear_sample')] },
   { file: 'shipping', start: 'create or replace function {schema}.shipping_seed_demo()', end: "      - |\n        create or replace function {schema}.shipping_seed_if_empty()", blocks: () => [shipping(), reseed('shipping', 'shipping_seed_demo', ['shipments', 'shipments_events', 'shipment_lines', 'tracking_events'])] },
   { file: 'production', start: 'create or replace function {schema}.production_seed_demo()', end: "      - |\n        create or replace function {schema}.production_seed_if_empty()", blocks: () => [production(), reseed('production', 'production_seed_demo', ['work_orders', 'work_orders_events', 'work_order_time', 'stations', 'downtime_events'], undefined, ['work_order_status'])] },
   { file: 'marketing', start: 'create or replace function {schema}.marketing_seed_demo()', end: "      - |\n        create or replace function {schema}.marketing_seed_if_empty()", blocks: () => [marketing(), reseed('marketing', 'marketing_seed_demo', ['campaigns', 'campaigns_events', 'channel_metrics'])] },
