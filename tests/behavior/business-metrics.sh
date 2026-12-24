@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Behavior: "profit per product per state" from the governed metrics (sales `semantic:`), with known numbers.
-# Run after publishing apps/marketing, shipping, inventory and sales to the local server.
+# Run after publishing apps/shipping, inventory and sales to the local server.
 # Optional: FLUTICS_LIMITED_EMAIL (a user without the finance group, same password) checks that profit is refused for them.
 source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
@@ -74,18 +74,16 @@ expect "product A profit: 10000 - 2000 - 500 - 300" "$(mq "{$PPS}" | jq -r "sele
 expect "product B profit: 3000 - 700 - 100" "$(mq "{$PPS}" | jq -r "select(.product_code==\"$PB\")|.gross_profit")" "2200"
 expect "per-product rows sum to the state total" "$(mq "{$PPS}" | tot gross_profit)" "9400"
 
-# Allocated costs: rows written by the cost rules add up exactly to their pools; contribution = gross - CAC
-for r in cac_by_revenue fixed_by_revenue overhead_by_revenue; do
+# Allocated costs: rows written by the cost rules add up exactly to their pools; operating = gross - machine - fixed - overhead
+for r in fixed_by_revenue overhead_by_revenue; do
   act sales metrics.cost_run "{\"period\":\"$MONTH\",\"rule\":\"$r\"}" >/dev/null
 done
 MON="$RANGE"
 tm() { mq "{\"metrics\":[\"$1\"],$MON}" | tot "$1"; }
-expect "marketing spend exists, so the check below is not 0 = 0" "$([[ $(tm marketing_spend) -gt 0 ]] && echo yes)" "yes"
-expect "CAC allocated = marketing spend of the month" "$(tm cac_spend)" "$(tm marketing_spend)"
 expect "fixed costs allocated = fixed costs entered" "$(tm fixed_costs)" "$(tm fixed_pool)"
 expect "overhead allocated = overhead entered" "$(tm overhead_costs)" "$(tm overhead_pool)"
-CP=$(mq "{\"metrics\":[\"gross_profit\",\"cac_spend\",\"contribution_profit\"],\"where\":{\"state\":\"$ST\"},$MON}")
-expect "contribution profit = gross profit - CAC" "$(echo "$CP" | jq -r '.contribution_profit == (.gross_profit - .cac_spend)')" "true"
+OP=$(mq "{\"metrics\":[\"gross_profit\",\"machine_costs\",\"fixed_costs\",\"overhead_costs\",\"operating_profit\"],\"where\":{\"state\":\"$ST\"},$MON}")
+expect "operating profit = gross - machine - fixed - overhead" "$(echo "$OP" | jq -r '.operating_profit == (.gross_profit - .machine_costs - .fixed_costs - .overhead_costs)')" "true"
 
 # Row-level security: a user outside finance is refused instead of seeing a partial profit
 if [[ -n "${FLUTICS_LIMITED_EMAIL:-}" ]]; then

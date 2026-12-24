@@ -407,7 +407,10 @@ describe('discoverBundles', () => {
 });
 
 describe('business-suite bundle manifest', () => {
-  it('lists every app once with matching versions and import order', async () => {
+  /** Frozen apps stay in the repo but are not part of the curated suite install. */
+  const FROZEN_SUITE_APPS = new Set(['legal', 'marketing', 'people', 'roadmap']);
+
+  it('lists each active suite app once with matching versions and import order', async () => {
     const bundlePath = path.join(repoRoot, 'bundles', 'business-suite', 'flutics-bundle.yaml');
     const yaml = await readFile(bundlePath, 'utf8');
     const appRefs = [...yaml.matchAll(/^\s+-\s+flutics\/([^@]+)@(.+)$/gm)].map((m) => ({
@@ -415,19 +418,22 @@ describe('business-suite bundle manifest', () => {
       version: m[2].trim(),
     }));
     const discovered = await discoverApps(path.join(repoRoot, 'apps'));
+    const suiteApps = discovered.filter((a) => !FROZEN_SUITE_APPS.has(a.slug));
     const bySlug = Object.fromEntries(discovered.map((a) => [a.slug, a]));
 
-    expect(appRefs).toHaveLength(discovered.length);
-    expect(new Set(appRefs.map((r) => r.slug)).size).toBe(discovered.length);
+    expect(appRefs).toHaveLength(suiteApps.length);
+    expect(new Set(appRefs.map((r) => r.slug)).size).toBe(suiteApps.length);
     for (const ref of appRefs) {
+      expect(FROZEN_SUITE_APPS.has(ref.slug)).toBe(false);
       expect(bySlug[ref.slug]).toBeDefined();
       expect(ref.version).toBe(bySlug[ref.slug].version);
     }
 
     const index = Object.fromEntries(appRefs.map((r, i) => [r.slug, i]));
-    for (const app of discovered) {
+    for (const app of suiteApps) {
       const deps = new Set(app.imports.map((imp) => imp.split('.')[0]));
       for (const dep of deps) {
+        expect(FROZEN_SUITE_APPS.has(dep), `${app.slug} imports frozen app ${dep}`).toBe(false);
         if (dep === app.slug) continue;
         expect(index[app.slug]).toBeGreaterThan(index[dep]);
       }

@@ -100,7 +100,7 @@ Also fixed: D4 (receiving a draft line sets the item cost, moving average at the
 
 ## Business metrics (semantic layer)
 
-Shipped in Sales: `semantic:` metrics over `line_facts`, `cost_entries`, `fixed_costs` and the imported `marketing.channel_spend_v1`, plus `semantic.cost_rules` for CAC, fixed costs and overhead (each spread by revenue share over product, category, state, city, channel and salesperson). Profit per product per state is the new panel on the Reports page; `tests/behavior/business-metrics.sh` checks it with known numbers.
+Shipped in Sales: `semantic:` metrics over `line_facts`, `cost_entries` and `fixed_costs`, plus `semantic.cost_rules` for fixed costs and overhead (each spread by revenue share over product, category, state, city, channel and salesperson). Profit per product per state is the panel on the Reports page; `tests/behavior/business-metrics.sh` checks it with known numbers.
 
 | Metric | Definition |
 | --- | --- |
@@ -110,24 +110,21 @@ Shipped in Sales: `semantic:` metrics over `line_facts`, `cost_entries`, `fixed_
 | `taxes` | Line `tax_minor` estimates, subtracted from revenue as the profit definition asks |
 | `labor` | Frozen labor cost of the line's completed work orders (hours x resource rate) |
 | `gross_profit`, `gross_margin_pct` | revenue - cogs - freight - taxes - labor; over revenue |
-| `cac_spend`, `cac` | Marketing spend of the month, spread by revenue; per new customer (first order of an account) |
-| `contribution_profit` | gross profit - allocated CAC |
 | `machine_costs` | Frozen machine cost (hours x workcenter rate) plus the per-hour production overhead of the line's completed work orders |
-| `operating_profit` | contribution - machine - fixed costs - overhead (certified) |
+| `operating_profit` | gross profit - machine - fixed costs - overhead (certified) |
 
 Gaps and limits:
 
 1. **Labor is in gross profit; machine and production overhead are in operating profit.** Production logs hours per resource (`log_time`, rate copied at entry) and now per worker (`worker`, the caller by default). `refresh_line_facts` copies the frozen `labor_cost_minor` of completed work orders onto the order line (`labor_minor`, metric `labor`), and `gross_profit` subtracts it; an order still in production adds none. `machine_costs` copies the frozen machine and overhead cost of completed work orders the same way (`machine_minor`) and `operating_profit` subtracts it with the allocated fixed and general costs; the machine rate is the workcenter's `rate_minor` (kind machine) in Production, so no new table. A work order still in production adds none. `tests/behavior/production-work-orders.sh`, `tests/behavior/sales-cost-recompute.sh`. The pay rate is per resource (workcenter), not per person, and only production, ops-admin and exec read it.
 2. **`line_facts` is a snapshot, not live.** The `refresh_line_facts` schedule rebuilds it, and the cost rules allocate the current month (and the previous one early in the month); `refresh_line_facts` and `metrics.cost_run` can also be called by hand. Hooks cannot read imported views, so freight is passed in by the action, as for the cost snapshot. The `refresh_line_facts` schedule rebuilds it every 30 minutes.
-3. **CAC is blended.** Spend is spread by revenue share, not by channel. `opportunities.source` (inbox, web, referral...) does not match the marketing channels (instagram, google...), and orders carry no campaign. The `channel` dimension is the opportunity source of the quote, `direto` otherwise.
-4. **Fixed costs and overhead are typed into `fixed_costs`** (finance, one row per month, kind and category label; panel Custos fixos e rateio on Reports). There is no payables ledger by cost category yet; Billing payables could feed it. The demo seed fills the last six months.
-5. **State and city** come from the order `ship_to` JSON, else the account's default shipping address, else `N/D`. Shipments carry their own `destination_uf`; the two can differ.
-6. **Taxes** are the line estimates, not a tax engine; whether line totals are tax-inclusive is unconfirmed, so profit assumes revenue is what the customer pays including taxes.
-7. **Single currency (BRL).** The `<Metric>` SDK component prints raw minor units, so money on the Reports page goes through a table with the app's own formatter; `<Metric>` shows counts only.
-8. **Past months are recomputed by hand.** The schedule re-spreads CAC and costs only for the current month and, in its first three days, the previous one. Finance picks any month in Custos fixos e rateio and presses Recalcular rateio, which calls core's `metrics.cost_run` for that month (any first day; repeating replaces the rows). `line_facts` is not month-bound, so a recompute uses the revenue already there.
-9. **No complete flag yet.** Core does not compare visible cost rows with `cost_runs` totals, so a user whose RLS hides rows is refused (`requires: [finance]`), not warned. Months with no spend or no revenue write no rows and say so in `cost_runs.note`.
-10. **Metrics are for finance and ops-admin.** `line_facts` rows are finance and ops-admin only, so a plain sales user who calls `revenue` gets 0 rather than a refusal (core enforces `requires`, not row visibility). A sales-facing revenue view needs its own non-cost table.
-11. **`clear_sample_data` left demo fixed costs and derived cost rows.** Fixed: seeding now calls `sales_seed_fixed_costs` before the sample stamp so demo `fixed_costs` share `created_at = sample_at`; `clear_sample_data` deletes only those (manual fixed costs stay), drops `line_facts` for removed order lines, and drops the fixed/overhead `cost_entries` of the demo months and kinds with their emptied `cost_runs`. Limit: a manual cost in the same month and kind loses its allocation too until finance presses Recalcular rateio (`metrics.cost_run`). `tests/behavior/sales-sample-billing-segment.sh`.
+3. **Fixed costs and overhead are typed into `fixed_costs`** (finance, one row per month, kind and category label; panel Custos fixos e rateio on Reports). There is no payables ledger by cost category yet; Billing payables could feed it. The demo seed fills the last six months.
+4. **State and city** come from the order `ship_to` JSON, else the account's default shipping address, else `N/D`. Shipments carry their own `destination_uf`; the two can differ.
+5. **Taxes** are the line estimates, not a tax engine; whether line totals are tax-inclusive is unconfirmed, so profit assumes revenue is what the customer pays including taxes.
+6. **Single currency (BRL).** The `<Metric>` SDK component prints raw minor units, so money on the Reports page goes through a table with the app's own formatter; `<Metric>` shows counts only.
+7. **Past months are recomputed by hand.** The schedule re-spreads fixed and overhead costs only for the current month and, in its first three days, the previous one. Finance picks any month in Custos fixos e rateio and presses Recalcular rateio, which calls core's `metrics.cost_run` for that month (any first day; repeating replaces the rows). `line_facts` is not month-bound, so a recompute uses the revenue already there.
+8. **No complete flag yet.** Core does not compare visible cost rows with `cost_runs` totals, so a user whose RLS hides rows is refused (`requires: [finance]`), not warned. Months with no spend or no revenue write no rows and say so in `cost_runs.note`.
+9. **Metrics are for finance and ops-admin.** `line_facts` rows are finance and ops-admin only, so a plain sales user who calls `revenue` gets 0 rather than a refusal (core enforces `requires`, not row visibility). A sales-facing revenue view needs its own non-cost table.
+10. **`clear_sample_data` left demo fixed costs and derived cost rows.** Fixed: seeding now calls `sales_seed_fixed_costs` before the sample stamp so demo `fixed_costs` share `created_at = sample_at`; `clear_sample_data` deletes only those (manual fixed costs stay), drops `line_facts` for removed order lines, and drops the fixed/overhead `cost_entries` of the demo months and kinds with their emptied `cost_runs`. Limit: a manual cost in the same month and kind loses its allocation too until finance presses Recalcular rateio (`metrics.cost_run`). `tests/behavior/sales-sample-billing-segment.sh`.
 
 ## CRM audit: lead to customer to quote to order
 
@@ -183,7 +180,7 @@ Behavior test: `tests/behavior/erp-audit-fixes.sh`. Checked and fine: over-invoi
 
 ## Import graph
 
-Arrow = "imports from"; the number is how many exports the app imports. The graph has no cycle, so `publish_order.py --all` and `scripts/fresh-install.sh` can install a fresh workspace. Core has no optional or deferred import, so the rule is: **an app imports only apps below it** (inventory, shipping, marketing, production, sales, then billing, inbox and command-center). Data that has to flow upward goes through a call in the app that sits higher:
+Arrow = "imports from"; the number is how many exports the app imports. The graph has no cycle, so `publish_order.py --all` and `scripts/fresh-install.sh` can install a fresh workspace. Core has no optional or deferred import, so the rule is: **an app imports only apps below it** (inventory, shipping, production, sales, then billing, inbox and command-center). Frozen apps (`legal`, `marketing`, `people`, `roadmap`) stay in the repository but are not in the Business Suite bundle. Data that has to flow upward goes through a call in the app that sits higher:
 
 - Receipts: Inventory exports `receipts_v1` (frozen, no PO columns) and `receipts_v2` (with `po_id` / `po_number`); Billing pulls `receipts_v2` with `bill_receipts` (one bill per stock movement, repeat-safe), run when Contas a pagar opens or by an API caller. Receipts before 2026-12-07 were billed by the old screen call and are skipped; receipts the old screen billed on or after that date, in a workspace that upgrades later, would be billed twice (void the duplicate).
 - Payments: Sales keeps `order_payments`. Billing's `record_payment` and `reverse_payment` emit `billing.order_payment_changed.v1` (the order's paid total) and Sales subscribes with `set_order_payment_v1` as `finance`, so API-only payments reach Sales too. Delivery is asynchronous and at least once; the total replaces the stored one, and a delivered order whose paid total covers it is closed. Orders paid before this change are not re-sent.
@@ -194,16 +191,12 @@ flowchart LR
   billing["billing"] -->|3| sales["sales"]
   command_center["command-center"] -->|1| billing["billing"]
   command_center["command-center"] -->|2| inventory["inventory"]
-  command_center["command-center"] -->|1| legal["legal"]
-  command_center["command-center"] -->|1| marketing["marketing"]
-  command_center["command-center"] -->|1| people["people"]
   command_center["command-center"] -->|2| production["production"]
   command_center["command-center"] -->|2| sales["sales"]
   command_center["command-center"] -->|2| shipping["shipping"]
   inbox["inbox"] -->|5| sales["sales"]
   production["production"] -->|1| inventory["inventory"]
   sales["sales"] -->|9| inventory["inventory"]
-  sales["sales"] -->|1| marketing["marketing"]
   sales["sales"] -->|11| production["production"]
   sales["sales"] -->|1| shipping["shipping"]
 ```

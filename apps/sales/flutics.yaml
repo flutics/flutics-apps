@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.26
+version: 0.11.27
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -36,7 +36,6 @@ imports:
   - inventory.stock_movements_v2
   - shipping.shipment_line_freight_v1
   - shipping.shipment_lines_v1
-  - marketing.channel_spend_v1
   - production.work_order_progress_v2
   - production.work_order_cost_v1
   - production.work_order_time_v1
@@ -6478,15 +6477,6 @@ semantic:
         - { name: cost_minor, agg: sum, column: amount_minor }
       time: period
 
-    - name: marketing_spend
-      table: channel_spend_v1
-      columns: { day: date, channel: text, spend_minor: bigint, leads: int, orders: int }
-      dimensions:
-        - { name: day, type: time, grain: day }
-      measures:
-        - { name: spend_minor, agg: sum, column: spend_minor }
-      time: day
-
     - name: overhead
       table: fixed_costs
       dimensions:
@@ -6511,16 +6501,11 @@ semantic:
     - { name: machine_costs, description: "Máquina (horas vezes taxa do centro de trabalho) e custo indireto de produção das ordens concluídas da linha.", type: simple, measure: machine_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: gross_profit, description: "Receita menos COGS, frete, impostos e mão de obra.", type: derived, expr: "revenue - cogs - freight - taxes - labor", status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: gross_margin_pct, description: "Lucro bruto sobre receita (fração).", type: ratio, numerator: gross_profit, denominator: revenue, status: certified, requires: [finance], owners: ["group:finance"] }
-    - { name: cac_spend, description: "Investimento de marketing rateado por receita.", type: simple, measure: cost_minor, where: { kind: cac }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
-    - { name: cac, description: "Investimento de marketing por cliente novo.", type: ratio, numerator: cac_spend, denominator: new_customers, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
-    - { name: contribution_profit, description: "Lucro bruto menos CAC rateado.", type: derived, expr: "gross_profit - cac_spend", status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: fixed_costs, description: "Custos fixos rateados por receita.", type: simple, measure: cost_minor, where: { kind: fixed }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: overhead_costs, description: "Despesas gerais rateadas por receita.", type: simple, measure: cost_minor, where: { kind: overhead }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
-    - { name: operating_profit, description: "Contribuição menos máquina, fixos e gerais.", type: derived, expr: "contribution_profit - machine_costs - fixed_costs - overhead_costs", status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
-    - { name: marketing_spend, description: "Investimento de marketing no mês (insumo do rateio de CAC).", type: simple, measure: spend_minor, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
+    - { name: operating_profit, description: "Lucro bruto menos máquina, fixos e gerais.", type: derived, expr: "gross_profit - machine_costs - fixed_costs - overhead_costs", status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: fixed_pool, description: "Custos fixos lançados no mês (insumo do rateio).", type: simple, measure: overhead_minor, where: { kind: fixed }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
     - { name: overhead_pool, description: "Despesas gerais lançadas no mês (insumo do rateio).", type: simple, measure: overhead_minor, where: { kind: overhead }, status: certified, requires: [finance], unit: minor, owners: ["group:finance"] }
   cost_rules:
-    - { id: cac_by_revenue, kind: cac, pool: marketing_spend, driver: revenue, by: [product_code, category, state, city, channel, salesperson], schedule: hourly }
     - { id: fixed_by_revenue, kind: fixed, pool: fixed_pool, driver: revenue, by: [product_code, category, state, city, channel, salesperson], schedule: hourly }
     - { id: overhead_by_revenue, kind: overhead, pool: overhead_pool, driver: revenue, by: [product_code, category, state, city, channel, salesperson], schedule: hourly }
