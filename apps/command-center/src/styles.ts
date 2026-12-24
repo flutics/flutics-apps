@@ -102,6 +102,21 @@ export function css(t: GlobalToken) {
 .cc-stack { display: flex; flex-direction: column; gap: 16px; }
 .cc-refresh { align-self: flex-end; }
 
+.cc-start { padding: 14px 16px; border: 1px solid ${t.colorBorderSecondary}; border-radius: 8px; background: ${t.colorBgContainer}; min-width: 0; }
+.cc-starthead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.cc-starttitle { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cc-starttitle h2 { font-size: 16px; font-weight: 600; }
+.cc-startsteps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.cc-startstep { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
+.cc-startnum { flex: none; width: 22px; height: 22px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: ${t.colorTextSecondary}; border: 1px solid ${t.colorBorderSecondary}; border-radius: 50%; line-height: 1; }
+.cc-startnum.cc-startdone { border: 0; color: ${t.colorSuccess}; font-size: 22px; }
+.cc-startbody { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
+.cc-startbody strong { font-weight: 600; line-height: 1.3; }
+.cc-startbody p { margin: 0; color: ${t.colorTextSecondary}; line-height: 1.35; }
+.cc-startlinks { display: flex; flex-wrap: wrap; gap: 0 4px; margin: 2px -8px 0; }
+.cc-startlinks .ant-btn { padding-inline: 8px; height: auto; white-space: normal; text-align: left; }
+@media (max-width: 767px) { .cc-startsteps { grid-template-columns: minmax(0, 1fr); } }
+
 @media (max-width: 767px) {
   .cc-header { padding: 14px 16px; }
   .cc-columns { display: none; }
