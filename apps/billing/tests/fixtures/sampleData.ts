@@ -32,6 +32,18 @@ export const SAMPLE = {
     { id: 'b1', supplier: 'Metalúrgica Aurora', document: 'PO-26-0007', category: 'Compras', due: '2026-12-30', issued_on: '2026-12-15', amount_minor: 1850000, currency: 'BRL', status: 'open', paid_on: null, po_id: 'c1d2e3f4-0000-4000-8000-000000000007', po_number: 'PO-26-0007' },
     { id: 'b2', supplier: 'Energia Sul', document: 'Fatura 1182', category: 'Utilidades', due: '2026-12-10', issued_on: '2026-12-01', amount_minor: 420000, currency: 'BRL', status: 'open', paid_on: null, po_id: null, po_number: null },
   ],
+  po_matching: [
+    {
+      po_id: 'c1d2e3f4-0000-4000-8000-000000000007',
+      po_number: 'PO-26-0007',
+      supplier: 'Metalúrgica Aurora',
+      status: 'received',
+      currency: 'BRL',
+      ordered_minor: 1850000,
+      received_minor: 1850000,
+      billed_minor: 1850000,
+    },
+  ],
   cash_flow: [
     { month: '2026-11-01', in_actual: 3200000, out_actual: 1100000, in_expected: 0, out_expected: 0 },
     { month: '2026-12-01', in_actual: 1500000, out_actual: 420000, in_expected: 4624000, out_expected: 1850000 },
