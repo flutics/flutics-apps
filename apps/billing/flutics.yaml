@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.32
+version: 0.7.33
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -2170,7 +2170,9 @@ queries:
     description: Notas de crédito com a fatura, o valor pago e o creditado da fatura.
     sql: |
       select n.id, n.number, n.status, n.reason, n.amount_minor, n.issued_on, n.invoice_id,
-             i.number as invoice_number, i.total_minor, coalesce(c.trade_name, c.legal_name) as client_name,
+             i.number as invoice_number, i.currency, i.issued_at as invoice_issued_at, i.sales_order_number,
+             i.total_minor, coalesce(c.trade_name, c.legal_name) as client_name,
+             c.tax_id, c.tax_id_type, c.email as client_email, c.phone as client_phone,
              case when i.closed_at is not null then greatest(i.total_minor, billing_net_paid(i.id)) else billing_net_paid(i.id) end as settled_minor
       from credit_notes n
       join invoices i on i.id = n.invoice_id

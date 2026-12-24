@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, DatePicker, Form, Input, InputNumber, Popconfirm, Select, Table } from 'antd';
-import { PlusOutlined } from '@ant-design/icons';
+import { PlusOutlined, PrinterOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, toast, useQuery } from '@flutics/sdk';
 import { FormDrawer, friendlyError, notifyChanged, queryFallback, useRefetchOnChange } from '../flutics-ui';
@@ -8,10 +8,14 @@ import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { formatDatePt } from '../utils/labels';
+import { CreditNotePrintModal } from '../components/CreditNotePrintModal';
+import type { DocCompany } from '../utils/invoiceDocument';
 
 type Credit = {
   id: string; number: string; status: 'issued' | 'void'; reason: string; amount_minor: number; issued_on: string | null;
-  invoice_number: string; client_name: string; total_minor: number; settled_minor: number;
+  invoice_number: string; currency: string; invoice_issued_at: string | null; sales_order_number: string | null;
+  client_name: string; tax_id: string | null; tax_id_type: string | null; client_email: string | null; client_phone: string | null;
+  total_minor: number; settled_minor: number;
 };
 export type InvoiceOpt = { id: string; number: string; client_name: string; total_minor: number; settled_minor: number; credited_minor: number };
 // The server validates the date in America/Sao_Paulo; use the same calendar day here.
@@ -20,9 +24,12 @@ type FormValues = { invoice_id: string; amount: number; reason: string; issued_o
 
 export function CreditNotesPage() {
   const result = useQuery<Credit>('credit_notes_list');
+  const settings = useQuery<DocCompany>('get_settings');
   useRefetchOnChange(result);
   const [creating, setCreating] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [printNote, setPrintNote] = useState<Credit | null>(null);
+  const company = settings.rows[0] ?? {};
   const credits = useMemo(() => result.rows.map((c) => ({ ...c, amount_minor: Number(c.amount_minor), total_minor: Number(c.total_minor), settled_minor: Number(c.settled_minor) })), [result.rows]);
   const issued = credits.filter((c) => c.status === 'issued');
 
@@ -50,7 +57,7 @@ export function CreditNotesPage() {
           pagination={false}
           dataSource={credits}
           rowKey="id"
-          scroll={{ x: 820 }}
+          scroll={{ x: 960 }}
           locale={{ emptyText: <EmptyState title="Nenhuma nota de crédito" description="As notas emitidas aparecem aqui." /> }}
           columns={[
             { title: 'Nota', dataIndex: 'number', render: (n: string, r) => <>{n}{r.status === 'void' && <> <Pill tone="neutral">Anulada</Pill></>}</> },
@@ -72,17 +79,47 @@ export function CreditNotesPage() {
               title: '',
               key: 'act',
               align: 'right',
-              render: (_: unknown, r) =>
-                r.status !== 'issued' ? null : (
-                  <Popconfirm title={`Anular ${r.number}?`} okText="Anular" cancelText="Voltar" onConfirm={() => voidNote(r.id)}>
-                    <Button size="small" danger disabled={!!busy}>Anular</Button>
-                  </Popconfirm>
-                ),
+              render: (_: unknown, r) => (
+                <>
+                  <Button
+                    size="small"
+                    icon={<PrinterOutlined />}
+                    data-testid="credit-row-print"
+                    onClick={() => setPrintNote(r)}
+                    style={{ marginRight: 8 }}
+                  >
+                    Imprimir / PDF
+                  </Button>
+                  {r.status === 'issued' ? (
+                    <Popconfirm title={`Anular ${r.number}?`} okText="Anular" cancelText="Voltar" onConfirm={() => voidNote(r.id)}>
+                      <Button size="small" danger disabled={!!busy}>
+                        Anular
+                      </Button>
+                    </Popconfirm>
+                  ) : null}
+                </>
+              ),
             },
           ]}
         />
       </Panel>
       <NewCreditDrawer open={creating} onClose={() => setCreating(false)} />
+      <CreditNotePrintModal
+        note={
+          printNote
+            ? {
+                ...printNote,
+                currency: printNote.currency || 'BRL',
+                invoice_total_minor: printNote.total_minor,
+                invoice_settled_minor: printNote.settled_minor,
+                client_tax_id: printNote.tax_id,
+                client_tax_id_type: printNote.tax_id_type,
+              }
+            : null
+        }
+        company={company}
+        onClose={() => setPrintNote(null)}
+      />
     </>
   );
 }

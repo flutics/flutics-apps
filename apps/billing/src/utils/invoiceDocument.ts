@@ -48,13 +48,37 @@ const esc = (v: unknown) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '
 
 const line = (v: string | null | undefined) => (v && String(v).trim() ? esc(v) : '');
 
-const STYLE = `@page{size:A4;margin:16mm}*{box-sizing:border-box}body{font:13px/1.45 system-ui,-apple-system,sans-serif;color:#1b1f24;margin:0}
-h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 6px}.muted{color:#5b6570}.right{text-align:right}.nowrap{white-space:nowrap}
+export type CreditNoteDoc = {
+  number: string;
+  status: 'issued' | 'void';
+  currency: string;
+  issued_on: string | null;
+  reason: string;
+  amount_minor: number;
+  invoice_number: string;
+  invoice_issued_at?: string | null;
+  invoice_total_minor: number;
+  invoice_settled_minor: number;
+  sales_order_number?: string | null;
+  client_name: string;
+  client_tax_id?: string | null;
+  client_tax_id_type?: string | null;
+  client_email?: string | null;
+  client_phone?: string | null;
+};
+
+type DocClient = Pick<CreditNoteDoc, 'client_name' | 'client_tax_id' | 'client_tax_id_type' | 'client_email' | 'client_phone'>;
+
+const STYLE = `@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font:13px/1.45 system-ui,-apple-system,sans-serif;color:#1b1f24;margin:0}
+h1{font-size:20px;margin:0}h2{font-size:15px;margin:0 0 6px;margin-top:18px}.muted{color:#5b6570}.right{text-align:right}.nowrap{white-space:nowrap}
 .header{display:flex;justify-content:space-between;gap:24px;border-bottom:2px solid #d9dee3;padding-bottom:14px}
 .company{max-width:62%}.issuer{font-size:16px;font-weight:650}.doc-title{text-align:right}.doc-title .number{font-size:22px;font-weight:650}
 .meta{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}.block{border:1px solid #d9dee3;border-radius:6px;padding:10px 12px}
+.row{display:flex;justify-content:space-between;gap:16px}tr{break-inside:avoid}
 table{width:100%;border-collapse:collapse;margin-top:6px}th,td{padding:7px 6px;border-bottom:1px solid #dde2e7;text-align:left;vertical-align:top}
 th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#5b6570}.total{margin-top:12px;display:flex;justify-content:flex-end;gap:18px;font-size:16px;font-weight:650}
+.summary{margin-top:14px;max-width:360px;margin-left:auto}.summary .row{padding:4px 0}
+@media print{body{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .pix{margin-top:14px;border:1px dashed #9aa3ad;border-radius:6px;padding:10px 12px;page-break-inside:avoid}
 .pix code{display:block;word-break:break-all;font-size:11px;margin-top:4px;line-height:1.35}
 .notes{margin-top:14px;white-space:pre-wrap}.footer{margin-top:20px;font-size:11px;color:#5b6570}
@@ -70,10 +94,28 @@ function issuerHtml(company: DocCompany): string {
   return `<div class="company"><div class="issuer">${name}</div>${legal}${doc ? `<div>${doc}</div>` : ''}${place ? `<div class="muted">${place}</div>` : ''}${contact ? `<div class="muted">${contact}</div>` : ''}</div>`;
 }
 
-function clientHtml(inv: InvoiceDoc): string {
-  const doc = [line(inv.client_tax_id_type)?.toUpperCase(), line(inv.client_tax_id)].filter(Boolean).join(' ');
-  const contact = [line(inv.client_email), line(inv.client_phone)].filter(Boolean).join(' · ');
-  return `<div class="block"><div class="muted">Cliente</div><strong>${esc(inv.client_name)}</strong>${doc ? `<div>${doc}</div>` : ''}${contact ? `<div class="muted">${contact}</div>` : ''}</div>`;
+function clientHtml(client: DocClient): string {
+  const doc = [line(client.client_tax_id_type)?.toUpperCase(), line(client.client_tax_id)].filter(Boolean).join(' ');
+  const contact = [line(client.client_email), line(client.client_phone)].filter(Boolean).join(' · ');
+  return `<div class="block"><div class="muted">Cliente</div><strong>${esc(client.client_name)}</strong>${doc ? `<div>${doc}</div>` : ''}${contact ? `<div class="muted">${contact}</div>` : ''}</div>`;
+}
+
+function creditReferenceHtml(n: CreditNoteDoc): string {
+  const order = n.sales_order_number?.trim() ? `<div>Pedido ${esc(n.sales_order_number)}</div>` : '';
+  return `<div class="block"><div class="muted">Referência</div><div>Fatura original <strong>${esc(n.invoice_number)}</strong></div><div class="muted">Emitida em ${date(n.invoice_issued_at)}</div>${order}</div>`;
+}
+
+/** Printable credit note: issuer, client, invoice reference, reason and credited amount. */
+export function buildCreditNoteHtml(company: DocCompany, n: CreditNoteDoc): string {
+  const voidLabel = n.status === 'void' ? '<div><strong>Anulada</strong></div>' : '';
+  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nota de crédito ${esc(n.number)}</title><style>${STYLE}</style></head><body>
+<div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">Nota de crédito</div><div class="number">${esc(n.number)}</div><div class="muted">Emitida em ${date(n.issued_on)}</div>${voidLabel}</div></div>
+<div class="meta">${clientHtml(n)}${creditReferenceHtml(n)}</div>
+<h2>Motivo</h2>
+<table><thead><tr><th>Descrição</th><th class="right">Valor creditado</th></tr></thead><tbody><tr><td>${esc(n.reason)}</td><td class="right nowrap">${money(n.amount_minor, n.currency)}</td></tr></tbody></table>
+<div class="summary block"><div class="row"><span>Total da fatura</span><strong>${money(n.invoice_total_minor, n.currency)}</strong></div><div class="row"><span>Crédito desta nota</span><strong>${money(n.amount_minor, n.currency)}</strong></div></div>
+<div class="footer">Documento gerado pelo Faturamento Flutics.</div>
+</body></html>`;
 }
 
 function pixBlock(code: string | null, label = 'Pix copia e cola'): string {

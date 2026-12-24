@@ -28,6 +28,9 @@ export const SAMPLE = {
       pix_key: 'financeiro@lumina.test',
     },
   ],
+  credit_notes_list: [
+    { id: 'cn1', number: 'NC-26-0001', status: 'issued', reason: 'Desconto por avaria na embalagem', amount_minor: 156700, issued_on: '2026-12-10', invoice_id: 'a1000000-0000-4000-8000-000000000201', invoice_number: 'NF-26-0201', currency: 'BRL', invoice_issued_at: '2026-12-01', sales_order_number: 'SO-26-0142', total_minor: 980000, settled_minor: 300000, client_name: 'Hotel Serra Azul', tax_id: '12.345.678/0001-90', tax_id_type: 'cnpj', client_email: 'compras@serraazul.test', client_phone: null },
+  ],
   bills_list: [
     { id: 'b1', supplier: 'Metalúrgica Aurora', document: 'PO-26-0007', category: 'Compras', due: '2026-12-30', issued_on: '2026-12-15', amount_minor: 1850000, currency: 'BRL', status: 'open', paid_on: null, po_id: 'c1d2e3f4-0000-4000-8000-000000000007', po_number: 'PO-26-0007' },
     { id: 'b2', supplier: 'Energia Sul', document: 'Fatura 1182', category: 'Utilidades', due: '2026-12-10', issued_on: '2026-12-01', amount_minor: 420000, currency: 'BRL', status: 'open', paid_on: null, po_id: null, po_number: null },
