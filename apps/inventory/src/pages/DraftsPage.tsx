@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, Button, Form, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tooltip, theme } from 'antd';
+import { Alert, Button, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tooltip, theme } from 'antd';
 import { CheckOutlined, DownloadOutlined, FilePdfOutlined, FileTextOutlined, InboxOutlined, LockOutlined, PlusOutlined, PrinterOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
 import { AddDraftLineModal, NewPurchaseDraftModal } from '../components/DraftPurchaseModals';
 import { Link, navigateApp, toast, useAppRoute, useQuery } from '@flutics/sdk';
@@ -153,10 +153,16 @@ export function DraftsPage() {
   );
 }
 
-function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetchable; mobile: boolean }) {
+export function buildReceiveReason(note?: string) {
+  const t = note?.trim();
+  return t ? `Recebimento de minuta · ${t}` : 'Recebimento de minuta';
+}
+
+export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetchable; mobile: boolean }) {
   const { token } = theme.useToken();
   const detail = useQuery<Row>('draft_detail', { draft_id: id });
   const lines = useQuery<Row>('draft_lines', { draft_id: id });
+  const receipts = useQuery<Row>('draft_receipts', { draft_id: id });
   const locations = useQuery<{ id: string; name: string }>('locations_list');
   const settings = useQuery<{ default_location_id?: string }>('get_settings');
   const { run, busy } = useRun();
@@ -180,7 +186,8 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
   const currency = String(d.currency ?? 'BRL');
   const money = (v: unknown) => (v == null ? '—' : formatMinor(Number(v), currency));
   const editable = status === 'draft';
-  const refresh = [detail, lines, onChanged];
+  const refresh = [detail, lines, receipts, onChanged];
+  const hasReceipts = lines.rows.some((l) => Number(l.received_qty ?? 0) > 0);
   const act = (action: string, success: string, extra: Row = {}) => run(action, { draft_id: id, ...extra }, { success, refetch: refresh });
 
   const commitQty = async (line: Row) => {
@@ -213,15 +220,21 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
 
   const openReceive = (l: Row) => {
     const remaining = Math.max(0, Number(l.qty) - Number(l.received_qty ?? 0));
-    form.setFieldsValue({ qty: remaining, location_id: settings.rows[0]?.default_location_id ?? locations.rows[0]?.id });
+    form.setFieldsValue({ qty: remaining, location_id: settings.rows[0]?.default_location_id ?? locations.rows[0]?.id, note: '' });
     setReceiving(l);
   };
   const submitReceive = async () => {
     const v = await form.validateFields();
     const l = receiving!;
-    const res = await run('receive_draft_line', { line_id: l.id, item_id: l.item_id, qty: v.qty, location_id: v.location_id }, { success: 'Recebimento registrado', flushAlerts: true, refetch: refresh });
+    const res = await run(
+      'receive_draft_line',
+      { line_id: l.id, item_id: l.item_id, qty: v.qty, location_id: v.location_id, reason: buildReceiveReason(v.note) },
+      { success: 'Recebimento registrado', flushAlerts: true, refetch: refresh },
+    );
     if (res) setReceiving(null);
   };
+  const receiveRemaining =
+    receiving == null ? 0 : Math.max(0, Number(receiving.qty) - Number(receiving.received_qty ?? 0));
 
   const qtyCell = (l: Row) => {
     const key = String(l.id);
@@ -275,7 +288,7 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
       </Button>
       <Button icon={<DownloadOutlined />} onClick={onExportCsv} disabled={!lines.rows.length}>CSV</Button>
       <Button icon={<FilePdfOutlined />} onClick={exportPdf} disabled={!lines.rows.length}>PDF</Button>
-      {CANCELLABLE.includes(status) && (
+      {CANCELLABLE.includes(status) && !hasReceipts && (
         <Popconfirm title="Cancelar esta minuta?" description="Ela deixa de contar como “a receber”." okText="Cancelar minuta" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={() => act('cancel_purchase_draft', 'Minuta cancelada')}>
           <Button danger type="text" icon={<StopOutlined />} loading={busy === 'cancel_purchase_draft'}>Cancelar</Button>
         </Popconfirm>
@@ -414,6 +427,60 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
         {lines.rows.length > 0 && footer}
       </Panel>
 
+      {receipts.rows.length > 0 ? (
+        <Panel title="Histórico de recebimentos" padded={false}>
+          {mobile ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
+              {receipts.rows.map((r) => (
+                <RowCard key={String(r.id)}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+                    <span style={{ ...tabular, fontSize: 13, color: token.colorTextSecondary }}>{formatDate(r.created_at)}</span>
+                    {r.reversed ? <Pill tone="neutral">Estornado</Pill> : null}
+                  </div>
+                  <div style={{ marginTop: 6, fontWeight: 600 }}>
+                    {String(r.item_name)} <Sku>{String(r.sku)}</Sku>
+                  </div>
+                  <div style={{ ...tabular, fontSize: 13, marginTop: 6, color: token.colorTextSecondary }}>
+                    {formatQty(Number(r.qty), String(r.uom ?? ''))}
+                    {r.location ? ` · ${String(r.location)}` : ''}
+                  </div>
+                  {r.reason ? <div style={{ fontSize: 12.5, marginTop: 6, color: token.colorTextTertiary }}>{String(r.reason)}</div> : null}
+                </RowCard>
+              ))}
+            </div>
+          ) : (
+            <Table<Row>
+              rowKey="id"
+              dataSource={receipts.rows}
+              pagination={false}
+              scroll={{ x: 720 }}
+              columns={[
+                { title: 'Data', dataIndex: 'created_at', width: 120, render: (v) => <span style={tabular}>{formatDate(v)}</span> },
+                {
+                  title: 'Item',
+                  key: 'item',
+                  render: (_, r) => (
+                    <div>
+                      <span style={{ fontWeight: 600 }}>{String(r.item_name)}</span>
+                      <div style={{ marginTop: 2 }}><Sku>{String(r.sku)}</Sku></div>
+                    </div>
+                  ),
+                },
+                { title: 'Qtd', dataIndex: 'qty', align: 'right', width: 90, render: (v, r) => <span style={tabular}>{formatQty(Number(v), String(r.uom ?? ''))}</span> },
+                { title: 'Local', dataIndex: 'location', width: 140, render: (v) => (v ? String(v) : '—') },
+                { title: 'Nota', dataIndex: 'reason', ellipsis: true, render: (v) => (v ? String(v) : '—') },
+                {
+                  title: '',
+                  key: 'rev',
+                  width: 100,
+                  render: (_, r) => (r.reversed ? <Pill tone="neutral">Estornado</Pill> : null),
+                },
+              ]}
+            />
+          )}
+        </Panel>
+      ) : null}
+
       {d.notes ? (
         <Panel title="Observações para o fornecedor">
           <div style={{ whiteSpace: 'pre-wrap' }}>{String(d.notes)}</div>
@@ -441,12 +508,18 @@ function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetch
         confirmLoading={busy === 'receive_draft_line'}
         forceRender
       >
+        <div style={{ fontSize: 13, color: token.colorTextSecondary, marginTop: 4 }}>
+          Restante: {formatQty(receiveRemaining, receiving?.uom ? String(receiving.uom) : undefined)}
+        </div>
         <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 12 }}>
           <Form.Item name="qty" label="Quantidade recebida" rules={[{ required: true, message: 'Informe a quantidade' }, { type: 'number', min: 0.0001, message: 'Deve ser maior que zero' }]}>
             <InputNumber style={{ width: '100%' }} suffix={receiving?.uom ? String(receiving.uom) : undefined} />
           </Form.Item>
           <Form.Item name="location_id" label="Local de destino" rules={[{ required: true, message: 'Escolha o local' }]}>
             <Select options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} notFoundContent="Nenhum local cadastrado. Crie o primeiro em Movimentar." />
+          </Form.Item>
+          <Form.Item name="note" label="Observação / NF" rules={[{ max: 200, message: 'Máximo de 200 caracteres' }]}>
+            <Input.TextArea rows={2} maxLength={200} placeholder="Número da NF ou observação (opcional)" />
           </Form.Item>
         </Form>
       </Modal>
