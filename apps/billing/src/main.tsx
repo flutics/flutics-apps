@@ -16,6 +16,7 @@ import { IncomeStatementPage } from './pages/IncomeStatementPage';
 import { CreditNotesPage } from './pages/CreditNotesPage';
 import { RecurringPage } from './pages/RecurringPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { BankReconciliationPage } from './pages/BankReconciliationPage';
 
 function decodeSeg(seg: string): string {
   try {
@@ -48,6 +49,7 @@ function Router() {
   if (p === '/resultado') return <IncomeStatementPage />;
   if (p === '/creditos') return <CreditNotesPage />;
   if (p === '/pagamentos') return <PaymentsPage />;
+  if (p === '/conciliacao') return <BankReconciliationPage />;
   if (p === '/importar' || p.startsWith('/importar/')) return <ImportPage />;
   if (p === '/ajustes') return <SettingsPage />;
 

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { attachPageHealth, assertNoHorizontalOverflow, assertPageRendered } from '../../../tools/screenshot-page';
 
 const base = 'http://127.0.0.1:5200/';
-const routes = ['/', '/faturas', '/pagar', '/pagamentos', '/importar', '/ajustes'];
+const routes = ['/', '/faturas', '/pagar', '/pagamentos', '/conciliacao', '/importar', '/ajustes'];
 
 async function load(page: import('@playwright/test').Page, width: number, hash: string) {
   const errors = attachPageHealth(page);
