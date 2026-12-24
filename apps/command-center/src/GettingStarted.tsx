@@ -27,9 +27,8 @@ function writeDismissed(dismissed: boolean) {
 
 export function GettingStarted() {
   const [dismissed, setDismissed] = useState(readDismissed);
-  const q = useQuery<StationRow>('station_volume');
+  const q = useQuery<StationRow>('station_volume', undefined, { enabled: !dismissed });
   const done = q.error || !q.rows.length ? new Set<string>() : doneKeys(q.rows);
-  const completed = STEPS.filter((s) => done.has(s.key)).length;
 
   const dismiss = () => {
     setDismissed(true);
@@ -54,7 +53,6 @@ export function GettingStarted() {
       <header className="cc-starthead">
         <div className="cc-starttitle">
           <h2>Primeiros passos</h2>
-          <span className="cc-startprog">{completed} de {STEPS.length} concluídos</span>
         </div>
         <Button type="link" size="small" onClick={dismiss}>
           Dispensar
@@ -66,7 +64,7 @@ export function GettingStarted() {
           return (
             <li key={step.key} className="cc-startstep">
               <span className={`cc-startnum${isDone ? ' cc-startdone' : ''}`}>
-                {isDone ? <CheckCircleFilled /> : i + 1}
+                {isDone ? <CheckCircleFilled aria-label="Concluído" /> : i + 1}
               </span>
               <div className="cc-startbody">
                 <strong>{step.title}</strong>

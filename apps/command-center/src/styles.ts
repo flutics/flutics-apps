@@ -106,7 +106,6 @@ export function css(t: GlobalToken) {
 .cc-starthead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .cc-starttitle { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .cc-starttitle h2 { font-size: 16px; font-weight: 600; }
-.cc-startprog { font-size: 12px; color: ${t.colorTextSecondary}; }
 .cc-startsteps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; min-width: 0; }
 .cc-startstep { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
 .cc-startnum { flex: none; width: 22px; height: 22px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: ${t.colorTextSecondary}; border: 1px solid ${t.colorBorderSecondary}; border-radius: 50%; line-height: 1; }
