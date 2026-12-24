@@ -183,6 +183,8 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'customer code',
         'codigo de cliente',
         'código de cliente',
+        'codigo do cliente',
+        'código do cliente',
         'código cliente',
         'code client',
         'code fournisseur',
@@ -219,6 +221,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'professional id 1',
         'id profissional 1',
         'cnpj cpf',
+        'cpf cnpj',
         'prof id 1',
         'idprof1',
         'siren',
@@ -245,7 +248,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       email: ['email', 'e-mail', 'e mail'],
       phone: ['phone', 'phone_pro', 'phone_perso', 'telefone', 'telephone', 'mobile', 'phone_mobile'],
       account_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id thirdparty', 'id terceiro'],
-      account_code: ['customer code', 'codigo de cliente', 'código de cliente', 'thirdparty ref', 'ref cliente', 'customer ref'],
+      account_code: ['customer code', 'codigo de cliente', 'código de cliente', 'codigo do cliente', 'thirdparty ref', 'ref cliente', 'customer ref'],
       account_name: ['company name', 'terceiro', 'company', 'third party', 'socname', 'cliente'],
       job_title: ['job position', 'cargo', 'poste', 'job title'],
       role: ['role', 'papel'],
@@ -261,6 +264,8 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'preco unit. (liq.)',
         'preço unit. (liq.)',
         'preço unit liq',
+        'preco unitario',
+        'preço unitário',
         'unit price',
         'preco unit. total',
         'preço unit. total',
@@ -297,10 +302,10 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
     },
     quotes: {
       id: ['id', 'rowid', 'id proposta'],
-      code: ['ref.', 'ref', 'réf.', 'ref. proposta', 'ref proposta', 'referencia', 'referência'],
-      number: ['ref. proposta', 'ref proposta', 'ref.', 'ref', 'numero', 'número', 'number'],
+      code: ['ref.', 'ref', 'réf.', 'ref. proposta', 'ref proposta', 'ref da proposta', 'referencia', 'referência'],
+      number: ['ref. proposta', 'ref proposta', 'ref da proposta', 'ref.', 'ref', 'numero', 'número', 'number'],
       customer_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id cliente'],
-      customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'código cliente', 'code client'],
+      customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'codigo do cliente', 'código cliente', 'code client'],
       customer_name: ['company name', 'nome da empresa', 'terceiro', 'socname', 'cliente'],
       contact_id: ['contact id', 'id contato', 'id do contato'],
       contact_code: ['contact ref', 'ref contato', 'ref. contato'],
@@ -325,21 +330,23 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'unit price (excl.)',
         'preco unit. (liq.)',
         'preço unit. (liq.)',
+        'preco unitario',
+        'preço unitário',
         'pu_ht',
         'price ht',
       ],
-      line_discount: ['desconto linha', 'discount percent', 'desconto %', 'remise percent', 'remise %'],
+      line_discount: ['desconto linha', 'desconto da linha', 'discount percent', 'desconto %', 'remise percent', 'remise %'],
       description: ['description', 'descricao', 'descrição', 'label', 'libelle'],
       uom: ['unit', 'unidade', 'uom'],
     },
     orders: {
       id: ['id', 'rowid', 'id pedido'],
-      code: ['ref.', 'ref', 'réf.', 'ref. pedido', 'ref pedido', 'referencia', 'referência'],
-      number: ['ref. pedido', 'ref pedido', 'ref.', 'ref', 'numero', 'número', 'number'],
+      code: ['ref.', 'ref', 'réf.', 'ref. pedido', 'ref pedido', 'ref do pedido', 'referencia', 'referência'],
+      number: ['ref. pedido', 'ref pedido', 'ref do pedido', 'ref.', 'ref', 'numero', 'número', 'number'],
       quote_id: ['quote id', 'id proposta', 'id orcamento', 'id orçamento', 'fk_propal'],
-      quote_ref: ['quote ref', 'ref proposta', 'ref. proposta', 'ref orcamento', 'ref orçamento'],
+      quote_ref: ['quote ref', 'ref proposta', 'ref. proposta', 'ref da proposta', 'ref orcamento', 'ref orçamento'],
       customer_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id cliente'],
-      customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'código cliente', 'code client'],
+      customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'codigo do cliente', 'código cliente', 'code client'],
       customer_name: ['company name', 'nome da empresa', 'terceiro', 'socname', 'cliente'],
       contact_id: ['contact id', 'id contato', 'id do contato'],
       contact_code: ['contact ref', 'ref contato', 'ref. contato'],
@@ -364,19 +371,21 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'unit price (excl.)',
         'preco unit. (liq.)',
         'preço unit. (liq.)',
+        'preco unitario',
+        'preço unitário',
         'pu_ht',
         'price ht',
       ],
-      line_discount: ['desconto linha', 'discount percent', 'desconto %', 'remise percent', 'remise %'],
+      line_discount: ['desconto linha', 'desconto da linha', 'discount percent', 'desconto %', 'remise percent', 'remise %'],
       description: ['description', 'descricao', 'descrição', 'label', 'libelle'],
       uom: ['unit', 'unidade', 'uom'],
     },
     invoices: {
       id: ['invoice id', 'id fatura', 'id', 'rowid'],
-      code: ['invoice ref.', 'ref. fatura', 'fatura', 'ref', 'referencia', 'referência'],
-      number: ['invoice ref.', 'ref. fatura', 'fatura', 'ref', 'numero', 'número', 'number'],
+      code: ['invoice ref.', 'ref. fatura', 'ref da fatura', 'fatura', 'ref', 'referencia', 'referência'],
+      number: ['invoice ref.', 'ref. fatura', 'ref da fatura', 'fatura', 'ref', 'numero', 'número', 'number'],
       customer_id: ['company id', 'id da empresa', 'socid', 'thirdparty id', 'id cliente'],
-      customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'código cliente', 'thirdparty ref', 'ref cliente'],
+      customer_code: ['customer code', 'codigo de cliente', 'código de cliente', 'codigo do cliente', 'código cliente', 'thirdparty ref', 'ref cliente'],
       customer_name: ['company name', 'terceiro', 'company', 'socname', 'cliente'],
       total: [
         'total inc. tax',
@@ -401,7 +410,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       id: ['payment id', 'id pagamento', 'id', 'rowid'],
       code: ['payment ref.', 'ref. do pagamento', 'ref', 'referencia', 'referência'],
       invoice_id: ['invoice id', 'id fatura', 'fk_facture', 'facid'],
-      invoice_ref: ['invoice ref.', 'ref. fatura', 'invoice ref', 'ref facture', 'ref fatura'],
+      invoice_ref: ['invoice ref.', 'ref. fatura', 'ref da fatura', 'invoice ref', 'ref facture', 'ref fatura'],
       amount: [
         'payment amount distributed on invoice',
         'valor do pagamento distribuido na fatura',
@@ -431,6 +440,8 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'supplier code',
         'codigo de fornecedor',
         'código de fornecedor',
+        'codigo do fornecedor',
+        'código do fornecedor',
         'code fournisseur',
         'code_fournisseur',
         'ref',
@@ -454,6 +465,7 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'professional id 1',
         'id profissional 1',
         'cnpj cpf',
+        'cpf cnpj',
         'prof id 1',
         'idprof1',
         'siren',
@@ -795,9 +807,9 @@ export function stripBom(text: string): string {
 /** UTF-8 strict, fallback windows-1252 (Dolibarr “CSV ISO-8859-1”). */
 export function decodeCsv(buf: ArrayBuffer): string {
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    return stripBom(new TextDecoder('utf-8', { fatal: true }).decode(buf));
   } catch {
-    return new TextDecoder('windows-1252').decode(buf);
+    return stripBom(new TextDecoder('windows-1252').decode(buf));
   }
 }
 
@@ -933,7 +945,7 @@ export function parseCsv(text: string): CsvTable {
       i += 1;
       continue;
     }
-    if (ch === '"') {
+    if (ch === '"' && cell.trim() === '') {
       inQuotes = true;
       quoteOpenLine = fileLine;
       i += 1;
@@ -1027,16 +1039,17 @@ export function parseDate(raw: string | undefined): { ok: true; iso: string } | 
     if (off === 'bad') return { ok: false, reason: 'Formato de data não reconhecido' };
     return { ok: true, iso: isoUtcFromParts(y, m, d, hh, mm, ss, off) };
   }
-  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(s);
+  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
   if (br) {
     const d = +br[1];
     const m = +br[2];
     const y = +br[3];
     if (!validYmd(y, m, d)) return { ok: false, reason: 'Data inválida' };
-    const hh = br[4] ? pad(+br[4]) : '00';
-    const mm = br[5] ?? '00';
-    const ss = br[6] ?? '00';
-    return { ok: true, iso: `${pad(y)}-${pad(m)}-${pad(d)}T${hh}:${mm}:${ss}Z` };
+    const hh = +(br[4] ?? 0);
+    const mm = +(br[5] ?? 0);
+    const ss = +(br[6] ?? 0);
+    if (hh > 23 || mm > 59 || ss > 59) return { ok: false, reason: 'Data inválida' };
+    return { ok: true, iso: `${pad(y)}-${pad(m)}-${pad(d)}T${pad(hh)}:${pad(mm)}:${pad(ss)}Z` };
   }
   return { ok: false, reason: 'Formato de data não reconhecido' };
 }
@@ -1046,7 +1059,7 @@ function pad(n: number): string {
 }
 
 function validYmd(y: number, m: number, d: number): boolean {
-  if (m < 1 || m > 12 || d < 1) return false;
+  if (y < 1000 || m < 1 || m > 12 || d < 1) return false;
   const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return d <= last;
 }
@@ -1947,11 +1960,6 @@ export function buildPlan(input: BuildInput): ImportPlan {
           postal_code: fields.postal_code,
           country: countryParsed.code,
         };
-        if (stable) {
-          if (fields.id) runCustomerById[fields.id] = externalRef;
-          if (fields.code) runCustomerByCode[fields.code.toLowerCase()] = externalRef;
-          if (legal) runCustomerByName[legal.toLowerCase()] = externalRef;
-        }
       } else if (entity === 'contacts') {
         const name = fields.name.trim();
         if (!name) messages.push({ level: 'error', text: 'Nome obrigatório' });
@@ -2085,11 +2093,6 @@ export function buildPlan(input: BuildInput): ImportPlan {
           due_at: due.ok ? due.iso.slice(0, 10) : '',
           paid_at: paidAt,
         };
-        if (stable) {
-          if (fields.id) runInvoiceById[fields.id] = externalRef;
-          const refKey = (fields.code || fields.number).trim();
-          if (refKey) runInvoiceByRef[refKey.toLowerCase()] = externalRef;
-        }
       } else if (entity === 'payments') {
         const amount = parseMoneyToMinor(fields.amount);
         if (!amount.ok) messages.push({ level: 'error', text: amount.reason });
@@ -2153,7 +2156,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
       let hasError = messages.some((m) => m.level === 'error');
 
       const fp = payloadFingerprint(hasError ? undefined : payload, fields);
-      if (stable) {
+      if (stable && !hasError) {
         const prev = seenFingerprints[entity].get(stable);
         if (prev !== undefined) {
           if (prev === fp) return;
@@ -2164,6 +2167,17 @@ export function buildPlan(input: BuildInput): ImportPlan {
       }
 
       hasError = messages.some((m) => m.level === 'error');
+      if (!hasError && stable) {
+        if (entity === 'customers') {
+          if (fields.id) runCustomerById[fields.id] = externalRef;
+          if (fields.code) runCustomerByCode[fields.code.toLowerCase()] = externalRef;
+          if (fields.name) runCustomerByName[fields.name.toLowerCase()] = externalRef;
+        } else if (entity === 'invoices') {
+          if (fields.id) runInvoiceById[fields.id] = externalRef;
+          const refKey = (fields.code || fields.number).trim();
+          if (refKey) runInvoiceByRef[refKey.toLowerCase()] = externalRef;
+        }
+      }
       if (hasError) classification = 'error';
       if (messages.some((m) => m.level === 'warning')) stats[entity].warnings += 1;
       if (hasError) stats[entity].errors += 1;

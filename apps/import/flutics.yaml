@@ -1,7 +1,7 @@
 manifest: 1
 name: Importação
 slug: import
-version: 0.1.18
+version: 0.1.19
 description: Importa exportações CSV do Dolibarr para Vendas, Faturamento e Estoque (clientes, contatos, produtos, saldo inicial, fornecedores, propostas, pedidos, faturas, pagamentos e contas a pagar).
 category: Platform
 color: "#475569"
