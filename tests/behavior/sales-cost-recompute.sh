@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Behavior: finance enters fixed costs per month and re-spreads CAC and costs for any past month (not only the current and previous one);
-# operating_profit = contribution - machine - fixed - overhead and is certified (no longer draft).
-# Run after publishing apps/marketing, shipping, inventory, production and sales to the local server.
+# Behavior: finance enters fixed costs per month and re-spreads fixed and overhead for any past month (not only the current and previous one);
+# operating_profit = gross_profit - machine - fixed - overhead and is certified (no longer draft).
+# Run after publishing apps/shipping, inventory, production and sales to the local server.
 # Optional: FLUTICS_LIMITED_EMAIL (a user without finance) checks that recomputing is refused for them.
 source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
@@ -23,12 +23,12 @@ expect "the month is not the current or previous one" "$([[ $OLD < $(date -d "$M
 expect "repeating it is harmless" "$(act sales metrics.cost_run "{\"period\":\"$OLD\",\"rule\":\"fixed_by_revenue\"}" | jq -r .rule)" "fixed_by_revenue"
 expect "a day other than the 1st is refused" "$(act sales metrics.cost_run "{\"period\":\"$(date -d "$OLD +4 days" +%F)\"}" >/dev/null 2>&1 && echo accepted || echo refused)" "refused"
 
-# operating_profit is certified and equals contribution - machine - fixed - overhead for the month
-for r in cac_by_revenue fixed_by_revenue overhead_by_revenue; do act sales metrics.cost_run "{\"period\":\"$MONTH\",\"rule\":\"$r\"}" >/dev/null; done
-Q="{\"metrics\":[\"contribution_profit\",\"machine_costs\",\"fixed_costs\",\"overhead_costs\",\"operating_profit\"],\"time\":{\"from\":\"$MONTH\",\"to\":\"$NEXT\",\"grain\":\"month\"}}"
+# operating_profit is certified and equals gross_profit - machine - fixed - overhead for the month
+for r in fixed_by_revenue overhead_by_revenue; do act sales metrics.cost_run "{\"period\":\"$MONTH\",\"rule\":\"$r\"}" >/dev/null; done
+Q="{\"metrics\":[\"gross_profit\",\"machine_costs\",\"fixed_costs\",\"overhead_costs\",\"operating_profit\"],\"time\":{\"from\":\"$MONTH\",\"to\":\"$NEXT\",\"grain\":\"month\"}}"
 OP=$(run query sales metrics.query --args "$Q")
 n() { jq -r "[.rows[]|(.$1 // 0)|tonumber]|add // 0" <<<"$OP"; }
-expect "operating profit = contribution - machine - fixed - overhead" "$(( $(n contribution_profit) - $(n machine_costs) - $(n fixed_costs) - $(n overhead_costs) == $(n operating_profit) ? 1 : 0 ))" "1"
+expect "operating profit = gross - machine - fixed - overhead" "$(( $(n gross_profit) - $(n machine_costs) - $(n fixed_costs) - $(n overhead_costs) == $(n operating_profit) ? 1 : 0 ))" "1"
 expect "operating_profit is a column of the answer" "$(jq -r '.columns|index("operating_profit")!=null' <<<"$OP")" "true"
 
 act sales save_fixed_cost "{\"id\":\"$FC\",\"period\":\"$OLD\",\"kind\":\"fixed\",\"label\":\"Aluguel $T\",\"amount_minor\":0}" >/dev/null   # leave the month neutral
