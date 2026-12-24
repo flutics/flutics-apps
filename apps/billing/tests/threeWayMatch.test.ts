@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   billMatch,
   matchPo,
+  poStatusLabel,
   remainingToBill,
   type PoMatchRow,
 } from '../src/domain/threeWayMatch';
@@ -97,4 +98,7 @@ describe('multiple bills on one PO', () => {
     expect(billed).toBe(10_000);
     expect(matchPo({ ordered_minor: 10_000, received_minor: 10_000, billed_minor: billed })).toBe('conferido');
   });
+});
+it('translates approved purchase order status', () => {
+  expect(poStatusLabel('approved')).toBe('Aprovado');
 });

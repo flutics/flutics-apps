@@ -639,6 +639,7 @@ tables:
           update {schema}.bills set status = 'void' where id = p_id and status = 'open' and deleted_at is null;
           return found;
         end; $vb$;
+        drop function if exists {schema}.billing_save_bill(uuid, text, text, text, text, bigint, text);
         drop function if exists {schema}.billing_save_bill(uuid, text, text, text, text, bigint, text, text);
         create or replace function {schema}.billing_save_bill(p_id uuid, p_supplier text, p_document text, p_category text, p_due text, p_amount bigint, p_notes text, p_issued text, p_po_id text, p_po_number text) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $save$

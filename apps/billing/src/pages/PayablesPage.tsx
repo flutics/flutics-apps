@@ -73,7 +73,7 @@ export function PayablesPage() {
   }, [poResult.rows]);
   const poOptions = useMemo(
     () =>
-      [...poById.values()].map((p) => ({
+      [...poById.values()].filter((p) => p.currency === 'BRL').map((p) => ({
         value: p.po_id,
         label: `${p.po_number} · ${p.supplier}`,
         po: p,
@@ -295,10 +295,11 @@ function NewBillDrawer({
               po_number: opt.po.po_number,
               supplier: opt.po.supplier,
             };
+            // Replace a document the previous pedido filled in; keep one typed by hand.
             const doc = form.getFieldValue('document');
-            if (!doc) patch.document = opt.po.po_number;
+            if (!doc || doc === form.getFieldValue('po_number')) patch.document = opt.po.po_number;
             const rest = remainingToBill(opt.po);
-            if (rest > 0) patch.amount_minor = rest;
+            patch.amount_minor = rest > 0 ? rest : undefined;
             form.setFieldsValue(patch);
           }}
         />

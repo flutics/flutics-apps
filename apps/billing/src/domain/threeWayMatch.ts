@@ -50,7 +50,7 @@ const PO_STATUS_LABELS: Record<string, string> = {
   sent: 'Enviado',
   partially_received: 'Recebido parcialmente',
   received: 'Recebido',
-  closed: 'Encerrado',
+  approved: 'Aprovado',
 };
 
 export function poStatusLabel(status: string): string {
