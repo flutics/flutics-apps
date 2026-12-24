@@ -433,7 +433,8 @@ describe('business-suite bundle manifest', () => {
     for (const app of suiteApps) {
       const deps = new Set(app.imports.map((imp) => imp.split('.')[0]));
       for (const dep of deps) {
-        if (dep === app.slug || FROZEN_SUITE_APPS.has(dep)) continue;
+        expect(FROZEN_SUITE_APPS.has(dep), `${app.slug} imports frozen app ${dep}`).toBe(false);
+        if (dep === app.slug) continue;
         expect(index[app.slug]).toBeGreaterThan(index[dep]);
       }
     }
