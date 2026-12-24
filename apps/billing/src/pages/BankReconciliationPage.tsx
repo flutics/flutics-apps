@@ -164,7 +164,7 @@ export function BankReconciliationPage() {
                     const kind = r.matched_type === 'supplier_bill' ? 'Conta' : 'Fatura';
                     return (
                       <span style={{ fontSize: 13 }}>
-                        {kind}: {t ? `${t.label} · ${t.counterparty}` : r.matched_id}
+                        {t ? `${kind}: ${t.label} · ${t.counterparty}` : `${kind} conciliada`}
                       </span>
                     );
                   }
@@ -222,6 +222,7 @@ export function BankReconciliationPage() {
                           <Select
                             size="small"
                             style={{ minWidth: 160, flex: 1 }}
+                            value={null}
                             placeholder="Outro título…"
                             options={options}
                             disabled={!options.length || !!reconciling}

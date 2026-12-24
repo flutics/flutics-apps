@@ -80,3 +80,18 @@ describe('parseBankStatement OFX', () => {
     expect(lines[0].description).toContain('Fornecedor');
   });
 });
+describe('rejects ambiguous or impossible input', () => {
+  it('rejects 3+ fraction digits that are not a thousands group', () => {
+    expect(parseAmountToMinor('1234.567')).toBeNull();
+    expect(parseAmountToMinor('1.234')).toBe(123400);
+  });
+  it('reports impossible calendar dates per row instead of passing them on', () => {
+    const r = parseBankStatement('Data;Descrição;Valor\n31/02/2026;X;10,00\n01/03/2026;Y;5,00');
+    expect(r.lines.map((l) => l.date)).toEqual(['2026-03-01']);
+    expect(r.errors).toHaveLength(1);
+  });
+  it('rejects OFX in another currency', () => {
+    const ofx = '<OFX><CURDEF>USD<STMTTRN><DTPOSTED>20260110<TRNAMT>-1.00<FITID>1<MEMO>x</STMTTRN></OFX>';
+    expect(parseBankStatement(ofx).lines).toEqual([]);
+  });
+});

@@ -65,6 +65,7 @@ export function parseAmountToMinor(raw: string): number | null {
       intPart = s.slice(0, lastComma).replace(/\./g, '');
       frac = after;
     } else {
+      if (!/^\d{1,3}([.,]\d{3})+$/.test(s)) return null; // must be a valid thousands grouping
       intPart = s.replace(/,/g, '');
     }
   } else if (lastDot >= 0) {
@@ -73,6 +74,7 @@ export function parseAmountToMinor(raw: string): number | null {
       intPart = s.slice(0, lastDot).replace(/,/g, '');
       frac = after;
     } else {
+      if (!/^\d{1,3}([.,]\d{3})+$/.test(s)) return null; // must be a valid thousands grouping
       intPart = s.replace(/\./g, '');
     }
   } else {
@@ -85,16 +87,23 @@ export function parseAmountToMinor(raw: string): number | null {
   return neg ? -n : n;
 }
 
+function validIso(y: string, m: string, d: string): string | null {
+  const dt = new Date(`${y}-${m}-${d}T00:00:00Z`);
+  const iso = `${y}-${m}-${d}`;
+  return Number.isNaN(dt.getTime()) || dt.toISOString().slice(0, 10) !== iso ? null : iso;
+}
+
 function parseDateField(raw: string): string | null {
   const s = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (iso) return validIso(iso[1], iso[2], iso[3]);
   const br = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
   if (br) {
     const d = br[1].padStart(2, '0');
     const m = br[2].padStart(2, '0');
     let y = br[3];
     if (y.length === 2) y = (Number(y) > 50 ? '19' : '20') + y;
-    return `${y}-${m}-${d}`;
+    return validIso(y, m, d);
   }
   return null;
 }
@@ -231,7 +240,7 @@ function ofxTag(block: string, tag: string): string {
 function ofxDate(raw: string): string | null {
   const m = raw.match(/^(\d{4})(\d{2})(\d{2})/);
   if (!m) return null;
-  return `${m[1]}-${m[2]}-${m[3]}`;
+  return validIso(m[1], m[2], m[3]);
 }
 
 function parseOfx(text: string): { lines: ParsedLine[]; errors: string[] } {
@@ -240,6 +249,8 @@ function parseOfx(text: string): { lines: ParsedLine[]; errors: string[] } {
   if (!upper.includes('<OFX') || !upper.includes('<STMTTRN>')) {
     return { lines: [], errors: ['Arquivo OFX não reconhecido.'] };
   }
+  const cur = ofxTag(text, 'CURDEF');
+  if (cur && cur.toUpperCase() !== 'BRL') return { lines: [], errors: [`Moeda ${cur} não suportada; só BRL.`] };
   const blocks = text.split(/<STMTTRN>/i).slice(1);
   const parsed: Omit<ParsedLine, 'dedupe_key'>[] = [];
   for (let bi = 0; bi < blocks.length; bi++) {

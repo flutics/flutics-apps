@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.30
+version: 0.7.31
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -1285,7 +1285,7 @@ tables:
               raise exception 'Fatura não encontrada ou moeda incompatível.';
             end if;
             v_pay := {schema}.billing_record_payment(
-              p_target, null, v_line.amount_minor, 'transfer', v_line.transaction_date::timestamptz, null
+              p_target, null, v_line.amount_minor, 'transfer', ((v_line.transaction_date::timestamp + time '12:00') at time zone 'America/Sao_Paulo'), null
             );
           elsif p_type = 'supplier_bill' then
             if v_line.amount_minor >= 0 then raise exception 'Saída bancária só concilia com conta a pagar.'; end if;
@@ -2213,6 +2213,7 @@ queries:
              b.amount_minor as open_minor, coalesce(b.currency, 'BRL')
       from bills b
       where b.deleted_at is null and b.status = 'open' and b.approval <> 'rejected'
+        and (b.approval = 'approved' or not billing_bill_needs_approval(b.amount_minor))
         and (has_group('finance') or has_group('viewer') or has_group('ops-admin'))
       order by due_date, label
       limit 1000
