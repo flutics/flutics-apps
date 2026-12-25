@@ -7,7 +7,7 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   timeout: 120_000,
   testDir: './tests',
-  testMatch: ['cashflow.spec.ts', 'overdueReminder.spec.ts', 'print.spec.ts', 'screenshots.spec.ts', 'smoke.spec.ts', 'workflow.spec.ts'],
+  testMatch: ['cashflow.spec.ts', 'erpLoops.spec.ts', 'overdueReminder.spec.ts', 'print.spec.ts', 'screenshots.spec.ts', 'smoke.spec.ts', 'workflow.spec.ts'],
   fullyParallel: false,
   workers: 1,
   use: { viewport: { width: 1440, height: 900 } },

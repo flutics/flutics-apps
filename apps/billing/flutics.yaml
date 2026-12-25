@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.33
+version: 0.7.34
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -121,16 +121,15 @@ tables:
             raise exception 'Cliente não encontrado.';
           end if;
           perform pg_advisory_xact_lock(hashtext('{schema}.billing_invoice'));
-          -- An order with agreed installments is already invoiced in full by billing_invoice_order.
-          if p_order_id is not null and exists (
-            select 1 from {schema}.invoices i where i.sales_order_id = p_order_id and i.status <> 'void' and i.deleted_at is null
-              and not exists (select 1 from {schema}.invoice_lines il where il.invoice_id = i.id and il.deleted_at is null)
-          ) then
-            raise exception 'O pedido já tem fatura com as parcelas combinadas.';
-          end if;
           if p_client_ref is not null then
             select id into v_inv from {schema}.invoices where client_ref = p_client_ref and deleted_at is null limit 1;
             if v_inv is not null then return v_inv; end if;
+          end if;
+          -- An order with agreed installments is already invoiced in full by billing_invoice_order.
+          if p_order_id is not null and exists (
+            select 1 from {schema}.invoices i where i.sales_order_id = p_order_id and i.status <> 'void' and i.deleted_at is null
+          ) then
+            raise exception 'O pedido já tem fatura com as parcelas combinadas.';
           end if;
           if p_lines is null or json_array_length(p_lines) = 0 then
             raise exception 'Adicione ao menos um item.';
@@ -214,7 +213,8 @@ tables:
           select id into v_inv from {schema}.invoices where client_ref = p_order_id and deleted_at is null;
           if v_inv is not null then return v_inv; end if;
           -- An invoice made by hand for this order already bills it; do not bill it twice.
-          if exists (select 1 from {schema}.invoices i where i.sales_order_id = p_order_id and i.status <> 'void' and i.deleted_at is null) then return null; end if;
+          select id into v_inv from {schema}.invoices i where i.sales_order_id = p_order_id and i.status <> 'void' and i.deleted_at is null order by i.created_at, i.id limit 1;
+          if v_inv is not null then return v_inv; end if;
           if p_total <= 0 or coalesce((select sum((e->>'amount_minor')::bigint) from json_array_elements(p_plan) e), 0) <> p_total then
             raise exception 'As parcelas precisam somar o total do pedido.';
           end if;

@@ -18,6 +18,7 @@ export function matchPo(row: Pick<PoMatchRow, 'ordered_minor' | 'received_minor'
   const received = Number(row.received_minor);
   const billed = Number(row.billed_minor);
   if (billed > ordered + TOLERANCE || billed > received + TOLERANCE) return 'divergencia';
+  if (received === 0 && billed === 0) return 'parcial';
   if (Math.abs(billed - received) <= TOLERANCE) return 'conferido';
   return 'parcial';
 }

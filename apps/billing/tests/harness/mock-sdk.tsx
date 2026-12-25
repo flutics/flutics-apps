@@ -137,6 +137,9 @@ export async function query<T = unknown>(id: string, args?: Record<string, unkno
   return table(rows);
 }
 export async function action(id?: string, args?: Record<string, unknown>) {
+  const log = (window as unknown as { __actions?: { id?: string; args?: Record<string, unknown> }[] }).__actions ?? [];
+  log.push({ id, args });
+  (window as unknown as { __actions: typeof log }).__actions = log;
   const mailUnconfigured = new URLSearchParams(location.search).get('mail') === 'unconfigured';
   if ((id === 'email_invoice' || id === 'send_overdue_reminder') && mailUnconfigured) {
     throw Object.assign(new Error('email from address is not configured'), { status: 503, code: 'email_from_unconfigured' });

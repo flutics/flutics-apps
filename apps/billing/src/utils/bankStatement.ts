@@ -27,13 +27,15 @@ function dedupeKey(
   description: string,
   occurrence: number,
 ): string {
-  const base = `${fitid ?? ''}|${date}|${amount_minor}|${normalizedDescription(description)}|${occurrence}`;
-  return base.length <= 240 ? base : base.slice(0, 240);
+  const suffix = `|${date}|${amount_minor}|${normalizedDescription(description)}|${occurrence}`;
+  const head = fitid ?? '';
+  if (head.length + suffix.length <= 240) return head + suffix;
+  return head.slice(0, Math.max(0, 240 - suffix.length)) + suffix;
 }
 
 /** Integer cents from a decimal string (optional sign, BR or US grouping). */
 export function parseAmountToMinor(raw: string): number | null {
-  let s = raw.trim();
+  let s = raw.trim().replace(/^R\$\s*/i, '').trim();
   if (!s) return null;
   let neg = false;
   if (/^\(.*\)$/.test(s)) {
@@ -44,6 +46,8 @@ export function parseAmountToMinor(raw: string): number | null {
     s = s.slice(0, -1).trim();
   } else if (s.startsWith('-')) {
     neg = true;
+    s = s.slice(1).trim();
+  } else if (s.startsWith('+')) {
     s = s.slice(1).trim();
   }
   s = s.replace(/^R\$\s*/i, '').replace(/\s/g, '');
@@ -108,7 +112,7 @@ function parseDateField(raw: string): string | null {
   return null;
 }
 
-function parseCsvRows(text: string): { headers: string[]; rows: string[][]; errors: string[] } {
+function parseCsvRows(text: string): { headers: string[]; rows: { cells: string[]; line: number }[]; errors: string[] } {
   const errors: string[] = [];
   const lines = text.split(/\r?\n/).filter((l, i, a) => l.length > 0 || i < a.length - 1);
   if (!lines.length) return { headers: [], rows: [], errors: ['Arquivo vazio.'] };
@@ -148,11 +152,11 @@ function parseCsvRows(text: string): { headers: string[]; rows: string[][]; erro
   const headers = parseLine(headerLine, 1);
   if (!headers) return { headers: [], rows: [], errors };
   const norm = (h: string) => stripAccents(h.toLowerCase().trim());
-  const rows: string[][] = [];
+  const rows: { cells: string[]; line: number }[] = [];
   for (let i = 1; i < lines.length; i++) {
     if (!lines[i].trim()) continue;
     const r = parseLine(lines[i], i + 1);
-    if (r) rows.push(r);
+    if (r) rows.push({ cells: r, line: i + 1 });
   }
   return { headers: headers.map(norm), rows, errors };
 }
@@ -200,9 +204,7 @@ function parseCsv(text: string): { lines: ParsedLine[]; errors: string[] } {
   }
 
   const parsed: Omit<ParsedLine, 'dedupe_key'>[] = [];
-  for (let ri = 0; ri < rows.length; ri++) {
-    const row = rows[ri];
-    const lineNo = ri + 2;
+  for (const { cells: row, line: lineNo } of rows) {
     const dateRaw = row[iDate] ?? '';
     const date = parseDateField(dateRaw);
     if (!date) {
@@ -214,12 +216,22 @@ function parseCsv(text: string): { lines: ParsedLine[]; errors: string[] } {
     if (iVal >= 0) {
       amount_minor = parseAmountToMinor(row[iVal] ?? '');
     } else {
-      const cred = iCred >= 0 ? parseAmountToMinor(row[iCred] ?? '') : null;
+      const credRaw = iCred >= 0 ? (row[iCred] ?? '').trim() : '';
       const debRaw = iDeb >= 0 ? (row[iDeb] ?? '').trim() : '';
-      let deb = debRaw ? parseAmountToMinor(debRaw) : null;
-      if (deb !== null && deb > 0) deb = -deb;
-      if (cred !== null && cred !== 0) amount_minor = Math.abs(cred);
-      else if (deb !== null && deb !== 0) amount_minor = deb;
+      const cred = credRaw ? parseAmountToMinor(credRaw) : null;
+      const debParsed = debRaw ? parseAmountToMinor(debRaw) : null;
+      if ((credRaw && cred === null) || (debRaw && debParsed === null)) {
+        amount_minor = null;
+      } else if (cred !== null && cred !== 0 && debParsed !== null && debParsed !== 0) {
+        errors.push(`Linha ${lineNo}: crédito e débito preenchidos na mesma linha.`);
+        continue;
+      } else if (cred !== null && cred !== 0) {
+        amount_minor = Math.abs(cred);
+      } else if (debParsed !== null && debParsed !== 0) {
+        amount_minor = debParsed > 0 ? -debParsed : debParsed;
+      } else if (cred !== null || debParsed !== null) {
+        amount_minor = 0;
+      }
     }
     if (amount_minor === null) {
       errors.push(`Linha ${lineNo}: valor inválido.`);
@@ -260,7 +272,7 @@ function parseOfx(text: string): { lines: ParsedLine[]; errors: string[] } {
     const memo = ofxTag(block, 'MEMO');
     const name = ofxTag(block, 'NAME');
     const description = memo || name || '—';
-    const amtRaw = ofxTag(block, 'TRNAMT').replace(',', '.');
+    const amtRaw = ofxTag(block, 'TRNAMT');
     const amount_minor = parseAmountToMinor(amtRaw);
     const lineNo = bi + 1;
     if (!dt) {
@@ -294,6 +306,6 @@ export function parseBankStatement(text: string, filename?: string): { lines: Pa
     name.endsWith('.ofx') ||
     body.toUpperCase().includes('<OFX') ||
     (body.toUpperCase().includes('<STMTTRN>') && !body.includes(';') && !body.split('\n')[0]?.includes(','));
-  if (looksOfx && body.toUpperCase().includes('<STMTTRN>')) return parseOfx(body);
+  if (looksOfx) return parseOfx(body);
   return parseCsv(body);
 }
