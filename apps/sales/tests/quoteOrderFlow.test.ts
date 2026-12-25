@@ -40,18 +40,16 @@ describe('quote -> order -> invoice loop', () => {
     expect(billing).toMatch(/on: sales\.order_confirmed\.v1\s+action: invoice_order_v1/);
     const fn = billing.match(/create or replace function \{schema\}\.billing_invoice_order[\s\S]*?\$fn\$;/)?.[0] ?? '';
     expect(fn).toMatch(/select id into v_inv from \{schema\}\.invoices where client_ref = p_order_id/);
-    expect(fn).toMatch(/where i\.sales_order_id = p_order_id and i\.status <> 'void' and i\.deleted_at is null/);
-    expect(fn).toMatch(/if v_inv is not null then return v_inv; end if;/);
-    expect(fn).not.toContain('return null;');
+    expect(fn).toMatch(/if exists \(select 1 from \{schema\}\.invoices i where i\.sales_order_id = p_order_id and i\.status <> 'void' and i\.deleted_at is null\) then return null; end if;/);
     expect(fn).toContain('for v_e in select * from json_array_elements(p_plan) loop');
     expect(fn).toMatch(/insert into \{schema\}\.installments \(invoice_id, seq, due_date, amount_minor, status\)/);
     expect(fn).toMatch(/insert into \{schema\}\.invoice_lines[\s\S]*sales_order_line_id/);
   });
 
-  it('manual invoicing cannot duplicate an order already invoiced with lines, while client_ref retries return it', () => {
+  it('manual partial invoicing stays allowed while auto-invoiced orders are blocked and client_ref retries return first', () => {
     const fn = billing.match(/create or replace function \{schema\}\.billing_invoice_from_order[\s\S]*?\$fn\$;/)?.[0] ?? '';
     expect(fn).toMatch(/if p_client_ref is not null then\s+select id into v_inv from \{schema\}\.invoices where client_ref = p_client_ref/);
-    expect(fn).toMatch(/if p_order_id is not null and exists \(\s*select 1 from \{schema\}\.invoices i where i\.sales_order_id = p_order_id and i\.status <> 'void' and i\.deleted_at is null\s*\) then/);
+    expect(fn).toMatch(/if p_order_id is not null and exists \(\s*select 1 from \{schema\}\.invoices i\s+where i\.sales_order_id = p_order_id and i\.client_ref = p_order_id and i\.status <> 'void' and i\.deleted_at is null\s*\) then/);
     expect(fn).not.toMatch(/not exists \(select 1 from \{schema\}\.invoice_lines/);
     expect(fn.indexOf('if p_client_ref is not null then')).toBeLessThan(fn.indexOf('O pedido já tem fatura com as parcelas combinadas'));
   });

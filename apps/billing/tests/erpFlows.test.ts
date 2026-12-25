@@ -36,9 +36,8 @@ describe('quote -> order -> invoice cross-app flow', () => {
   it('the order invoice keeps the agreed installments, total and lines', () => {
     const fn = billing.match(/create or replace function \{schema\}\.billing_invoice_order[\s\S]*?\$fn\$;/)?.[0] ?? '';
     expect(fn).toMatch(/select id into v_inv from \{schema\}\.invoices where client_ref = p_order_id and deleted_at is null/);
-    expect(fn).toMatch(/select id into v_inv from \{schema\}\.invoices i where i\.sales_order_id = p_order_id and i\.status <> 'void' and i\.deleted_at is null/);
-    expect(fn).toMatch(/if v_inv is not null then return v_inv; end if;/);
-    expect(fn).not.toContain('then return null; end if;');
+    expect(fn).toMatch(/select id into v_inv from \{schema\}\.invoices where client_ref = p_order_id and deleted_at is null;\s+if v_inv is not null then return v_inv; end if;/);
+    expect(fn).toMatch(/if exists \(select 1 from \{schema\}\.invoices i where i\.sales_order_id = p_order_id and i\.status <> 'void' and i\.deleted_at is null\) then return null; end if;/);
     expect(fn).toMatch(/sum\(\(e->>'amount_minor'\)::bigint\)[\s\S]*<> p_total/);
     expect(fn).toContain('for v_e in select * from json_array_elements(p_plan) loop');
     expect(fn).toMatch(/insert into \{schema\}\.installments \(invoice_id, seq, due_date, amount_minor, status\)/);
@@ -46,13 +45,14 @@ describe('quote -> order -> invoice cross-app flow', () => {
     expect(fn).toMatch(/update \{schema\}\.invoices set subtotal_minor = \(select sum\(line_total_minor\) from \{schema\}\.invoice_lines where invoice_id = v_inv\)/);
   });
 
-  it('manual invoice creation returns retried client_refs before blocking an already invoiced order', () => {
+  it('manual partial invoicing stays allowed while retried client_refs return first and auto-invoiced orders are blocked', () => {
     const fn = billing.match(/create or replace function \{schema\}\.billing_invoice_from_order[\s\S]*?\$fn\$;/)?.[0] ?? '';
     const clientRef = fn.indexOf('if p_client_ref is not null then');
     const orderGuard = fn.indexOf('An order with agreed installments is already invoiced');
     expect(clientRef).toBeGreaterThanOrEqual(0);
     expect(orderGuard).toBeGreaterThan(clientRef);
-    expect(fn).toMatch(/if p_order_id is not null and exists \(\s*select 1 from \{schema\}\.invoices i where i\.sales_order_id = p_order_id and i\.status <> 'void' and i\.deleted_at is null\s*\) then/);
+    // The auto invoice is the one keyed by client_ref = order id; manual partial invoices use random refs and stay allowed.
+    expect(fn).toMatch(/if p_order_id is not null and exists \(\s*select 1 from \{schema\}\.invoices i\s+where i\.sales_order_id = p_order_id and i\.client_ref = p_order_id and i\.status <> 'void' and i\.deleted_at is null\s*\) then/);
     expect(fn).not.toMatch(/and not exists \(select 1 from \{schema\}\.invoice_lines/);
     expect(fn).toMatch(/O pedido já tem fatura com as parcelas combinadas/);
     expect(fn).toContain(`if v_total <> v_sub or exists (select 1 from json_array_elements(p_installments) e where coalesce((e->>'amount_minor')::bigint, 0) <= 0) then`);
