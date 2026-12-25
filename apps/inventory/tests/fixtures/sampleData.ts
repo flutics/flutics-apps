@@ -48,6 +48,16 @@ export const SAMPLE = {
     { id: 'l2', item_id: 'i4', sku: 'DV-38', item_name: 'Difusor vidro jateado Ø38', reason: 'low_stock', qty_suggested: 13, qty: 24, qty_locked: true, uom: 'un', unit_price_minor: 3690, line_total_minor: 88560, received_qty: 0 },
     { id: 'l3', item_id: 'i8', sku: 'DV-DUN-58', item_name: 'Difusor vidro opalino Duna Ø58', reason: 'manual', qty_suggested: null, qty: 10, qty_locked: false, uom: 'un', unit_price_minor: 7200, line_total_minor: 72000, received_qty: 0 },
   ],
+  draft_receipts: [],
+  draft_sent_detail: [
+    { id: 'd2', number: 'MC-26-0028', status: 'partially_received', origin: 'manual', supplier_id: 's3', supplier: 'Eletro Lâmpadas Sul', payment_terms: '30 dias', created_at: ago(60 * 28), expected_on: new Date(now + 4 * 86400_000).toISOString(), total_minor: 250000, currency: 'BRL', notes: 'Entregar na doca 1.' },
+  ],
+  draft_sent_lines: [
+    { id: 'l2-1', item_id: 'i5', sku: 'DRV-LED-24V', item_name: 'Driver LED 24V 60W dimerizável', reason: 'manual', qty_suggested: 10, qty: 10, qty_locked: true, uom: 'un', unit_price_minor: 25000, line_total_minor: 250000, received_qty: 4 },
+  ],
+  draft_sent_receipts: [
+    { id: 'm2-1', number: 'MV-26-00010', created_at: ago(60 * 24), qty: 4, reason: 'Recebimento de minuta · NF 123', sku: 'DRV-LED-24V', item_name: 'Driver LED 24V 60W dimerizável', uom: 'un', location: 'Matriz — expedição', reversed: false },
+  ],
   suppliers_list: [
     { id: 's3', name: 'Eletro Lâmpadas Sul', category: 'LED e drivers', city: 'Curitiba', status: 'active', lead_time_days: 12, min_order_minor: 80000, currency: 'BRL', item_count: 3, open_draft: null },
     { id: 's4', name: 'Embalagens Planalto', category: 'Embalagens', city: 'Caxias do Sul', status: 'evaluating', lead_time_days: 7, min_order_minor: 50000, currency: 'BRL', item_count: 2, open_draft: null },

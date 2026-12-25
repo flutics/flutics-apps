@@ -28,11 +28,16 @@ export const SAMPLE = {
       pix_key: 'financeiro@lumina.test',
     },
   ],
+  credit_note_invoices: [
+    { id: INVOICE_ID, number: 'NF-26-0001', status: 'partial', total_minor: 6936000, client_name: 'Hotel Serra Azul', settled_minor: 2312000, credited_minor: 156700 },
+  ],
   credit_notes_list: [
     { id: 'cn1', number: 'NC-26-0001', status: 'issued', reason: 'Desconto por avaria na embalagem', amount_minor: 156700, issued_on: '2026-12-10', invoice_id: 'a1000000-0000-4000-8000-000000000201', invoice_number: 'NF-26-0201', currency: 'BRL', invoice_issued_at: '2026-12-01', sales_order_number: 'SO-26-0142', total_minor: 980000, settled_minor: 300000, client_name: 'Hotel Serra Azul', tax_id: '12.345.678/0001-90', tax_id_type: 'cnpj', client_email: 'compras@serraazul.test', client_phone: null },
   ],
   bills_list: [
     { id: 'b1', supplier: 'Metalúrgica Aurora', document: 'PO-26-0007', category: 'Compras', due: '2026-12-30', issued_on: '2026-12-15', amount_minor: 1850000, currency: 'BRL', status: 'open', paid_on: null, po_id: 'c1d2e3f4-0000-4000-8000-000000000007', po_number: 'PO-26-0007' },
+    { id: 'b3', supplier: 'Vidraria Horizonte', document: 'PO-26-0008', category: 'Compras', due: '2027-01-05', issued_on: '2026-12-20', amount_minor: 500000, currency: 'BRL', status: 'open', paid_on: null, po_id: 'c1d2e3f4-0000-4000-8000-000000000008', po_number: 'PO-26-0008' },
+    { id: 'b4', supplier: 'Metalúrgica Sul', document: 'PO-26-0009', category: 'Compras', due: '2027-01-12', issued_on: '2026-12-21', amount_minor: 2000000, currency: 'BRL', status: 'open', paid_on: null, po_id: 'c1d2e3f4-0000-4000-8000-000000000009', po_number: 'PO-26-0009' },
     { id: 'b2', supplier: 'Energia Sul', document: 'Fatura 1182', category: 'Utilidades', due: '2026-12-10', issued_on: '2026-12-01', amount_minor: 420000, currency: 'BRL', status: 'open', paid_on: null, po_id: null, po_number: null },
   ],
   po_matching: [
@@ -45,6 +50,26 @@ export const SAMPLE = {
       ordered_minor: 1850000,
       received_minor: 1850000,
       billed_minor: 1850000,
+    },
+    {
+      po_id: 'c1d2e3f4-0000-4000-8000-000000000008',
+      po_number: 'PO-26-0008',
+      supplier: 'Vidraria Horizonte',
+      status: 'partially_received',
+      currency: 'BRL',
+      ordered_minor: 2000000,
+      received_minor: 1500000,
+      billed_minor: 500000,
+    },
+    {
+      po_id: 'c1d2e3f4-0000-4000-8000-000000000009',
+      po_number: 'PO-26-0009',
+      supplier: 'Metalúrgica Sul',
+      status: 'received',
+      currency: 'BRL',
+      ordered_minor: 1000000,
+      received_minor: 1000000,
+      billed_minor: 2000000,
     },
   ],
   cash_flow: [

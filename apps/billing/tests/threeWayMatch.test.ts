@@ -38,6 +38,28 @@ describe('matchPo', () => {
     expect(matchPo({ ordered_minor: 10_000, received_minor: 8_000, billed_minor: 8_002 })).toBe('divergencia');
     expect(matchPo({ ordered_minor: 10_000, received_minor: 0, billed_minor: 100 })).toBe('divergencia');
   });
+
+  it('transitions parcial -> conferido -> parcial -> divergencia across partial receipts and bills', () => {
+    const po = { ordered_minor: 10_000, received_minor: 4_000 };
+    expect(matchPo({ ...po, billed_minor: 0 })).toBe('parcial');
+    expect(matchPo({ ...po, billed_minor: 4_000 })).toBe('conferido');
+    expect(matchPo({ ordered_minor: 10_000, received_minor: 10_000, billed_minor: 4_000 })).toBe('parcial');
+    expect(matchPo({ ordered_minor: 10_000, received_minor: 10_000, billed_minor: 10_000 })).toBe('conferido');
+    expect(matchPo({ ordered_minor: 10_000, received_minor: 10_000, billed_minor: 10_002 })).toBe('divergencia');
+  });
+
+  it('flags price and quantity mismatches against receipts and the order', () => {
+    // 5 received at 1000 = 5000; bill for 6000 (higher price) diverges.
+    expect(matchPo({ ordered_minor: 10_000, received_minor: 5_000, billed_minor: 6_000 })).toBe('divergencia');
+    // Ordered 10, received 4, billed for all 10 = 10000 diverges.
+    expect(matchPo({ ordered_minor: 10_000, received_minor: 4_000, billed_minor: 10_000 })).toBe('divergencia');
+    // Under-billing received stock is parcial, not divergencia.
+    expect(matchPo({ ordered_minor: 10_000, received_minor: 5_000, billed_minor: 3_000 })).toBe('parcial');
+  });
+
+  it('does not call an unreceived, unbilled order conferido', () => {
+    expect(matchPo({ ordered_minor: 10_000, received_minor: 0, billed_minor: 0 })).toBe('parcial');
+  });
 });
 
 describe('billMatch', () => {
@@ -51,6 +73,11 @@ describe('billMatch', () => {
 
   it('uses aggregated billed_minor from the PO row', () => {
     expect(billMatch({ po_id: 'p1', currency: 'BRL' }, map)).toBe('conferido');
+    const partial = new Map([['p2', po({ po_id: 'p2', ordered_minor: 20_000, received_minor: 20_000, billed_minor: 5_000 })]]);
+    expect(billMatch({ po_id: 'p2', currency: 'BRL' }, partial)).toBe('parcial');
+    const divergent = new Map([['p3', po({ po_id: 'p3', ordered_minor: 20_000, received_minor: 20_000, billed_minor: 25_000 })]]);
+    expect(billMatch({ po_id: 'p3', currency: 'BRL' }, divergent)).toBe('divergencia');
+    expect(billMatch({ po_id: null, currency: 'BRL' }, map)).toBeNull();
   });
 });
 
@@ -99,6 +126,40 @@ describe('multiple bills on one PO', () => {
     expect(matchPo({ ordered_minor: 10_000, received_minor: 10_000, billed_minor: billed })).toBe('conferido');
   });
 });
-it('translates approved purchase order status', () => {
+describe('bills linked to a purchase order manifest', () => {
+  const saveBill = yaml.match(/create or replace function \{schema\}\.billing_save_bill[\s\S]*?\$save\$;/)?.[0] ?? '';
+
+  it('editing an open bill keeps its PO link and a paid/void bill cannot be rewritten', () => {
+    expect(saveBill).toContain('insert into {schema}.bills (id, supplier, document, category, due_date, amount_minor, notes, issued_on, po_id, po_number)');
+    expect(saveBill).toMatch(/on conflict \(id\) do update set[\s\S]*amount_minor = excluded\.amount_minor/);
+    expect(saveBill).not.toMatch(/on conflict \(id\) do update set[\s\S]*po_id = excluded\.po_id/);
+    expect(saveBill).toMatch(/where bills\.status = 'open' and bills\.deleted_at is null/);
+  });
+
+  it('voiding a linked bill keeps the row but removes it from po_matching billed_minor', () => {
+    expect(yaml).toMatch(/billing_void_bill[\s\S]*set status = 'void' where id = p_id and status = 'open' and deleted_at is null/);
+    const poQuery = yaml.match(/id: po_matching[\s\S]*?rate_limit:/)?.[0] ?? '';
+    expect(poQuery).toContain("b.status <> 'void'");
+    expect(poQuery).toContain('b.deleted_at is null');
+  });
+
+  it('pulls one bill per receipt movement so partial receipts stay separate and repeat-safe', () => {
+    const receipts = yaml.match(/create or replace function \{schema\}\.billing_bill_receipts[\s\S]*?\$rcpt\$;/)?.[0] ?? '';
+    expect(receipts).toContain("'rcv:' || r.movement_id");
+    expect(receipts).toContain('on conflict (source_key) where source_key is not null and deleted_at is null do nothing');
+    expect(receipts).toMatch(/where not exists \(select 1 from jsonb_array_elements_text\(p_reversed\)/);
+    expect(receipts).toMatch(/insert into \{schema\}\.bills \([^)]*source_key, issued_on, po_id, po_number\)/);
+  });
+
+  it('shows unlinked bills without a PO match', () => {
+    expect(billMatch({ po_id: null, currency: 'BRL' }, new Map())).toBeNull();
+    expect(billMatch({ currency: 'BRL' }, new Map())).toBeNull();
+    expect(billMatch({ po_id: 'absent', currency: 'BRL' }, new Map())).toBeNull();
+  });
+});
+
+it('translates purchase order statuses', () => {
   expect(poStatusLabel('approved')).toBe('Aprovado');
+  expect(poStatusLabel('partially_received')).toBe('Recebido parcialmente');
+  expect(poStatusLabel('received')).toBe('Recebido');
 });

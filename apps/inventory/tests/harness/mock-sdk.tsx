@@ -56,10 +56,15 @@ export function useQuery<T = unknown>(id: string, args?: Record<string, unknown>
   if (id === 'draft_detail' && args?.draft_id) {
     const d = dyn.drafts.find((x) => x.id === args.draft_id);
     if (d) rows = [d as T];
+    else if (args.draft_id === 'd2') rows = SAMPLE.draft_sent_detail as T[];
   }
   if (id === 'draft_lines' && args?.draft_id) {
     const l = dyn.lines.filter((x) => x.draft_id === args.draft_id);
     if (l.length) rows = l as T[];
+    else if (args.draft_id === 'd2') rows = SAMPLE.draft_sent_lines as T[];
+  }
+  if (id === 'draft_receipts' && args?.draft_id === 'd2') {
+    rows = SAMPLE.draft_sent_receipts as T[];
   }
   if (id === 'count_sessions_list') rows = [...rows, ...(dyn.countSessions as T[])];
   if (id === 'count_session_lines_list' && args?.session_id) {

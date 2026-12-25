@@ -28,6 +28,7 @@ export type BankLine = {
 };
 
 export function suggestMatches(line: BankLine, targets: MatchTarget[]): ScoredTarget[] {
+  if (line.amount_minor === 0) return [];
   const absAmt = Math.abs(line.amount_minor);
   const dir = line.amount_minor > 0 ? 'invoice' : 'supplier_bill';
   const txDate = String(line.transaction_date).slice(0, 10);
@@ -49,7 +50,7 @@ export function suggestMatches(line: BankLine, targets: MatchTarget[]): ScoredTa
 
     const due = String(t.due_date).slice(0, 10);
     const dayDiff = Math.abs((Date.parse(`${txDate}T12:00:00Z`) - Date.parse(`${due}T12:00:00Z`)) / 86400000);
-    score += Math.max(0, 120 - Math.min(120, Math.round(dayDiff)));
+    if (Number.isFinite(dayDiff)) score += Math.max(0, 120 - Math.min(120, Math.round(dayDiff)));
 
     for (const tok of tokens(t.counterparty)) {
       if (descTok.has(tok)) score += 15;
@@ -68,6 +69,7 @@ export function suggestMatches(line: BankLine, targets: MatchTarget[]): ScoredTa
 }
 
 export function eligibleTargets(line: BankLine, targets: MatchTarget[]): MatchTarget[] {
+  if (line.amount_minor === 0) return [];
   const absAmt = Math.abs(line.amount_minor);
   const dir = line.amount_minor > 0 ? 'invoice' : 'supplier_bill';
   return targets.filter((t) => {

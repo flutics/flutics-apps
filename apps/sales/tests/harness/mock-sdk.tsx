@@ -161,6 +161,14 @@ export async function action(id?: string, args?: Record<string, unknown>) {
   const log = (window as unknown as { __actions?: { id?: string; args?: Record<string, unknown> }[] }).__actions ?? [];
   log.push({ id, args });
   (window as unknown as { __actions: typeof log }).__actions = log;
+  if (id === 'accept_quote' && args?.quote_id) {
+    const quote = (SAMPLE.quote_detail as { id: string; status?: string; order_id?: string; order_number?: string }[]).find((q) => q.id === args.quote_id);
+    if (quote) {
+      quote.status = 'accepted';
+      quote.order_id = ORDER_ID;
+      quote.order_number = 'PV-26-0142';
+    }
+  }
   return table([]);
 }
 
