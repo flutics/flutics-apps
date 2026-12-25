@@ -75,8 +75,7 @@ describe('cashAging summarize', () => {
     expect(s.aging['90_plus'].in).toEqual({ count: 1, total_minor: 600 });
     expect(s.aging.a_vencer.out).toEqual({ count: 1, total_minor: 50 });
     expect(s.aging['1_30'].out).toEqual({ count: 1, total_minor: 70 });
-    expect(s.overdue.a_vencer).toBeUndefined();
-    expect(s.overdue['1_30'].in).toEqual({ count: 1, total_minor: 300 });
+    expect('overdue' in s).toBe(false);
   });
 
   it('treats due today as not overdue and includes overdue in forecast windows', () => {
@@ -87,7 +86,7 @@ describe('cashAging summarize', () => {
       ],
       today,
     );
-    expect(s.overdue['1_30'].in.count).toBe(1);
+    expect(s.aging['1_30'].in.count).toBe(1);
     expect(s.forecast[30].in_minor).toBe(150);
     expect(s.forecast[60].in_minor).toBe(150);
   });
@@ -112,7 +111,7 @@ describe('cashAging summarize', () => {
       ],
       today,
     );
-    expect(s.overdue['1_30'].out.count).toBe(0);
+    expect(s.aging['1_30'].out.count).toBe(0);
     expect(s.aging['1_30'].in.count).toBe(0);
     expect(s.forecast[30].in_minor).toBe(200);
   });
@@ -257,6 +256,11 @@ describe('cash_aging_items manifest', () => {
     const netPaid = yaml.match(/create or replace function \{schema\}\.billing_net_paid[\s\S]*?\$net\$;/)?.[0] ?? '';
     expect(netPaid).toMatch(/payments[\s\S]*status = 'posted'[\s\S]*reverses_id is null/);
     expect(netPaid).toMatch(/credit_notes[\s\S]*status = 'issued'/);
+  });
+
+  it('bumps billing seed version for the richer demo fixtures', () => {
+    expect(yaml).toMatch(/insert into \{schema\}\.settings \(singleton, demo_mode, seed_version\) values \('main', true, 3\)/);
+    expect(yaml).toMatch(/seed_version >= 3/);
   });
 
   it('excludes void, paid and rejected bills from open AP', () => {

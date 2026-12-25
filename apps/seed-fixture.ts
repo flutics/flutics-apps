@@ -5,6 +5,8 @@
 
 export const uid = (prefix: string, n: number) => `${prefix}0000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const SEED_VERSION = 2;
+// Billing added aging rows without changing the other apps' demo data.
+export const BILLING_SEED_VERSION = 3;
 
 // ---------- Sales master data ----------
 export type Account = { n: number; legal: string; trade: string; segment: string; status: string; terms: string; taxId: string; city: string; uf: string; street: string; cep: string };

@@ -360,7 +360,7 @@ perform set_config('billing.decision', 'off', true);`);
   o.push(`insert into {schema}.bank_transactions (dedupe_key, transaction_date, description, amount_minor, currency) values
 ${f.demoBankTransactions().map((t) => `  ('demo:bt:${t.n}', ${dt(t.day)}, ${q(t.description)}, ${t.amount}, 'BRL')`).join(',\n')}
 on conflict (dedupe_key) where deleted_at is null do nothing;`);
-  o.push(done());
+  o.push(done(f.BILLING_SEED_VERSION));
   o.push('return true;');
   return fn('billing_seed_sample', o.join('\n'));
 }
@@ -538,14 +538,14 @@ select p.id, v.kind, current_date + v.s, current_date + v.e, v.status from (valu
 // A workspace seeded by the previous demo is replaced only if every row of the app still looks untouched: one seed
 // transaction (single created_at) and never updated (updated_at = created_at). Anything else, and any error, leaves it alone.
 // `derived` tables are kept in step by triggers (so their updated_at moves): wiped with the rest, not part of the untouched check.
-function reseed(app: string, seedFn: string, tables: string[], clearFn?: string, derived: string[] = []) {
+function reseed(app: string, seedFn: string, tables: string[], clearFn?: string, derived: string[] = [], version = f.SEED_VERSION) {
   const checks = tables.map((t) => `select created_at, updated_at from {schema}.${t}`).join('\n      union all ');
   const wipe = clearFn ? `perform {schema}.${clearFn}();` : [...tables, ...derived].reverse().map((t) => `delete from {schema}.${t};`).join('\n    ');
   return `create or replace function {schema}.${app}_reseed_legacy() returns boolean
 language plpgsql security definer set search_path = {schema}, flutics_rt, public as $re$
 declare v_stamps bigint; v_edited bigint;
 begin
-  if exists (select 1 from {schema}.settings where (demo_mode is false or seed_version >= ${f.SEED_VERSION}) and deleted_at is null) then return false; end if;
+  if exists (select 1 from {schema}.settings where (demo_mode is false or seed_version >= ${version}) and deleted_at is null) then return false; end if;
   select count(distinct created_at), count(*) filter (where updated_at <> created_at) into v_stamps, v_edited from (
       ${checks}
   ) x;
@@ -569,7 +569,7 @@ export const specs: Spec[] = [
   { file: 'inventory', start: 'create or replace function {schema}.lumina_seed_sample()', end: "      - |\n        create or replace function {schema}.inventory_seed_if_empty()",
     blocks: () => [inventory(), inventoryClear(), reseed('inventory', 'lumina_seed_sample', ['line_progress', 'purchase_draft_lines', 'purchase_drafts', 'stock_movements', 'reservations', 'shortages', 'supplier_items', 'supplier_contacts', 'items', 'suppliers'], 'lumina_clear_sample', ['count_session_lines', 'count_sessions'])] },
   { file: 'billing', start: 'create or replace function {schema}.billing_seed_sample()', end: '        -- p_aliases: ids of companies merged',
-    blocks: () => [billing(), reseed('billing', 'billing_seed_sample', ['bank_transactions', 'bills', 'credit_notes', 'payments', 'installments', 'invoice_lines', 'invoices', 'receivables', 'clients'], 'billing_clear_sample')] },
+    blocks: () => [billing(), reseed('billing', 'billing_seed_sample', ['bank_transactions', 'bills', 'credit_notes', 'payments', 'installments', 'invoice_lines', 'invoices', 'receivables', 'clients'], 'billing_clear_sample', [], f.BILLING_SEED_VERSION)] },
   { file: 'shipping', start: 'create or replace function {schema}.shipping_seed_demo()', end: "      - |\n        create or replace function {schema}.shipping_seed_if_empty()", blocks: () => [shipping(), reseed('shipping', 'shipping_seed_demo', ['shipments', 'shipments_events', 'shipment_lines', 'tracking_events'])] },
   { file: 'production', start: 'create or replace function {schema}.production_seed_demo()', end: "      - |\n        create or replace function {schema}.production_seed_if_empty()", blocks: () => [production(), reseed('production', 'production_seed_demo', ['work_orders', 'work_orders_events', 'work_order_time', 'stations', 'downtime_events'], undefined, ['work_order_status'])] },
   { file: 'marketing', start: 'create or replace function {schema}.marketing_seed_demo()', end: "      - |\n        create or replace function {schema}.marketing_seed_if_empty()", blocks: () => [marketing(), reseed('marketing', 'marketing_seed_demo', ['campaigns', 'campaigns_events', 'channel_metrics'])] },

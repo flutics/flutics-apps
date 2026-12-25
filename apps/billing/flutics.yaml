@@ -540,8 +540,8 @@ tables:
           ('demo:bt:5', (current_date + (-4)), 'TARIFA PACOTE SERVICOS', -4990, 'BRL'),
           ('demo:bt:6', (current_date + (-1)), 'PIX RECEBIDO', 125000, 'BRL')
         on conflict (dedupe_key) where deleted_at is null do nothing;
-        insert into {schema}.settings (singleton, demo_mode, seed_version) values ('main', true, 2)
-        on conflict (singleton) where deleted_at is null do update set demo_mode = true, seed_version = 2;
+        insert into {schema}.settings (singleton, demo_mode, seed_version) values ('main', true, 3)
+        on conflict (singleton) where deleted_at is null do update set demo_mode = true, seed_version = 3;
         return true;
         end;
         $seed$;
@@ -549,7 +549,7 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $re$
         declare v_stamps bigint; v_edited bigint;
         begin
-          if exists (select 1 from {schema}.settings where (demo_mode is false or seed_version >= 2) and deleted_at is null) then return false; end if;
+          if exists (select 1 from {schema}.settings where (demo_mode is false or seed_version >= 3) and deleted_at is null) then return false; end if;
           select count(distinct created_at), count(*) filter (where updated_at <> created_at) into v_stamps, v_edited from (
               select created_at, updated_at from {schema}.bank_transactions
               union all select created_at, updated_at from {schema}.bills

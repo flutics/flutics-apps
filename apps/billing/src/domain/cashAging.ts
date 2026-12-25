@@ -16,8 +16,6 @@ export type CashAgingItem = {
 };
 
 export const AGING_BUCKETS = AGING_BUCKET_ORDER;
-export const OVERDUE_BUCKETS = ['1_30', '31_60', '61_90', '90_plus'] as const;
-export type OverdueBucket = (typeof OVERDUE_BUCKETS)[number];
 
 export const CASH_HORIZONS = [30, 60, 90] as const;
 export type CashHorizon = (typeof CASH_HORIZONS)[number];
@@ -57,7 +55,7 @@ export function isOverdue(due_date: string, today: string): boolean {
   return due_date.slice(0, 10) < today.slice(0, 10);
 }
 
-export function overdueBucket(due_date: string, today: string): OverdueBucket | null {
+export function overdueBucket(due_date: string, today: string): '1_30' | '31_60' | '61_90' | '90_plus' | null {
   if (!isOverdue(due_date, today)) return null;
   const days = daysOverdue(due_date, today);
   if (days >= 1 && days <= 30) return '1_30';
@@ -77,7 +75,6 @@ type BucketSide = { in: SideTotals; out: SideTotals };
 
 export type CashAgingSummary = {
   aging: Record<AgingBucket, BucketSide>;
-  overdue: Record<OverdueBucket, BucketSide>;
   forecast: Record<ForecastWindow, { in_minor: number; out_minor: number; net_minor: number }>;
 };
 
@@ -88,17 +85,12 @@ function initAging(): Record<AgingBucket, BucketSide> {
   return Object.fromEntries(AGING_BUCKETS.map((bucket) => [bucket, emptyBucketSide()])) as Record<AgingBucket, BucketSide>;
 }
 
-function initOverdue(): CashAgingSummary['overdue'] {
-  return Object.fromEntries(OVERDUE_BUCKETS.map((bucket) => [bucket, emptyBucketSide()])) as Record<OverdueBucket, BucketSide>;
-}
-
 function initForecast(): CashAgingSummary['forecast'] {
   return Object.fromEntries(FORECAST_WINDOWS.map((w) => [w, { in_minor: 0, out_minor: 0, net_minor: 0 }])) as CashAgingSummary['forecast'];
 }
 
 export function summarize(items: CashAgingItem[], today: string): CashAgingSummary {
   const aging = initAging();
-  const overdue = initOverdue();
   const forecast = initForecast();
 
   for (const item of items) {
@@ -109,12 +101,6 @@ export function summarize(items: CashAgingItem[], today: string): CashAgingSumma
     const slot = item.side === 'in' ? agingSlot.in : agingSlot.out;
     slot.count += 1;
     slot.total_minor += item.open_minor;
-    if (bucket !== 'a_vencer') {
-      const overdueSlot = overdue[bucket];
-      const overdueSide = item.side === 'in' ? overdueSlot.in : overdueSlot.out;
-      overdueSide.count += 1;
-      overdueSide.total_minor += item.open_minor;
-    }
     for (const w of FORECAST_WINDOWS) {
       if (due <= addDaysIso(today, w)) {
         if (item.side === 'in') forecast[w].in_minor += item.open_minor;
@@ -123,7 +109,7 @@ export function summarize(items: CashAgingItem[], today: string): CashAgingSumma
     }
   }
   for (const w of FORECAST_WINDOWS) forecast[w].net_minor = forecast[w].in_minor - forecast[w].out_minor;
-  return { aging, overdue, forecast };
+  return { aging, forecast };
 }
 
 export type PartyAgingRow = {
