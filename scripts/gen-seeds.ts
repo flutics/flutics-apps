@@ -328,7 +328,21 @@ ${pays.map(({ x, i }) => `  ('${f.paymentId(inv.n, i + 1)}', '${f.invoiceId(inv.
     }
     o.push(`perform {schema}.billing_apply_payments('${f.invoiceId(inv.n)}');`);
   }
-  o.push(`update {schema}.installments set status = 'overdue' where status = 'open' and due_date < current_date and invoice_id in (${f.invoices.map((i) => `'${f.invoiceId(i.n)}'`).join(',')});`);
+  for (const inv of f.legacyInvoices) {
+    const amounts = f.legacyInstallmentAmounts(inv);
+    const last = inv.installments[inv.installments.length - 1];
+    const prod = f.product(inv.code);
+    const total = f.legacyInvoiceTotal(inv);
+    o.push(`insert into {schema}.invoices (id, number, client_id, status, currency, subtotal_minor, total_minor, issued_at, due_at, created_at, updated_at)
+values ('${f.invoiceId(inv.n)}', ${NF(inv.n)}, '${f.clientId(inv.client)}', 'issued', 'BRL', ${total}, ${total}, ${ts(inv.issued)}, ${dt(last.due)}, ${ts(inv.issued)}, ${ts(inv.issued)});
+insert into {schema}.invoice_lines (id, invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor) values
+  ('${f.invoiceLineId(inv.n, 1)}', '${f.invoiceId(inv.n)}', 1, ${q(prod.code)}, ${q(prod.name)}, ${inv.qty}, 'un', ${prod.price}, ${total});
+insert into {schema}.installments (id, invoice_id, seq, due_date, amount_minor, status) values
+${inv.installments.map((x, i) => `  ('${f.installmentId(inv.n, i + 1)}', '${f.invoiceId(inv.n)}', ${i + 1}, ${dt(x.due)}, ${amounts[i]}, 'open')`).join(',\n')};
+perform {schema}.billing_apply_payments('${f.invoiceId(inv.n)}');`);
+  }
+  const seededInvoiceIds = [...f.invoices, ...f.legacyInvoices].map((i) => `'${f.invoiceId(i.n)}'`).join(',');
+  o.push(`update {schema}.installments set status = 'overdue' where status = 'open' and due_date < current_date and invoice_id in (${seededInvoiceIds});`);
   const poMcSql = (mc: number) => `'MC-' || v_yy || '-${String(mc).padStart(4, '0')}'`;
   o.push(`insert into {schema}.bills (supplier, document, category, due_date, issued_on, amount_minor, currency, status, paid_on, source_key, po_id, po_number) values
 ${f.demoBills.map((b) => {

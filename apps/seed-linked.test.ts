@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { matchPo } from './billing/src/domain/threeWayMatch.ts';
+import { agingBucket, addDaysIso } from './billing/src/domain/cashAging.ts';
 import { render, specs } from '../scripts/gen-seeds.ts';
 import * as f from './seed-fixture.ts';
 
@@ -70,6 +71,21 @@ describe('linked demo fixture: foreign refs resolve', () => {
       expect(f.invoiceTotal(i)).toBe(f.orderTotal(o));
       for (const n of i.installments) expect(n.due).toBeGreaterThan(i.issued);
     }
+  });
+
+  it('demo invoices cover all billing aging buckets on both sides', () => {
+    const today = '2026-06-15';
+    const due = (offset: number) => addDaysIso(today, offset);
+    const ar = [
+      ...f.invoices.flatMap((i) => i.installments.filter((x) => x.paidDay === null).map((x) => agingBucket(due(x.due), today))),
+      ...f.legacyInvoices.flatMap((i) => i.installments.filter((x) => x.paidDay === null).map((x) => agingBucket(due(x.due), today))),
+    ];
+    const ap = f.demoBills.filter((b) => b.status === 'open' && b.approval === 'approved').map((b) => agingBucket(due(b.dueDay), today));
+    for (const bucket of ['a_vencer', '1_30', '31_60', '61_90', '90_plus'] as const) {
+      expect(ar, `AR ${bucket}`).toContain(bucket);
+      expect(ap, `AP ${bucket}`).toContain(bucket);
+    }
+    expect(new Set(f.legacyInvoices.map((i) => i.n)).size).toBe(f.legacyInvoices.length);
   });
 
   it('conversations link a contact that belongs to the same account', () => {

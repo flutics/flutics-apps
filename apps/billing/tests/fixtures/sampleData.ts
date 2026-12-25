@@ -7,6 +7,17 @@ export const ORDER_ID = 'a1000000-0000-4000-8000-000000000142';
 export const LINE1_ID = 'b1000000-0000-4000-8000-000000000001';
 export const PAYMENT_ID = 'p1000000-0000-4000-8000-000000000001';
 
+const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+const dayOffset = (days: number) => {
+  const d = new Date(`${todayIso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+};
+const monthOffset = (months: number) => {
+  const [y, m] = todayIso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1 + months, 1)).toISOString().slice(0, 10);
+};
+
 export const SAMPLE = {
   get_settings: [
     {
@@ -73,15 +84,26 @@ export const SAMPLE = {
     },
   ],
   cash_flow: [
-    { month: '2026-11-01', in_actual: 3200000, out_actual: 1100000, in_expected: 0, out_expected: 0 },
-    { month: '2026-12-01', in_actual: 1500000, out_actual: 420000, in_expected: 4624000, out_expected: 1850000 },
+    { month: monthOffset(-2), in_actual: 3200000, out_actual: 1100000, in_expected: 0, out_expected: 0 },
+    { month: monthOffset(-1), in_actual: 1800000, out_actual: 900000, in_expected: 0, out_expected: 0 },
+    { month: monthOffset(0), in_actual: 1500000, out_actual: 420000, in_expected: 4624000, out_expected: 1850000 },
+    { month: monthOffset(1), in_actual: 0, out_actual: 0, in_expected: 2890000, out_expected: 2300000 },
+    { month: monthOffset(2), in_actual: 0, out_actual: 0, in_expected: 1000000, out_expected: 420000 },
+    { month: monthOffset(3), in_actual: 0, out_actual: 0, in_expected: 600000, out_expected: 0 },
   ],
   cash_aging_items: [
-    { side: 'in', id: 'ci1', ref_id: INVOICE_ID, doc: 'NF-26-0001', party: 'Studio Aurora', due_date: '2026-12-10', open_minor: 2312000 },
-    { side: 'in', id: 'ci2', ref_id: INVOICE_ID, doc: 'NF-26-0002', party: 'Casa Lumen', due_date: '2026-09-01', open_minor: 2890000 },
-    { side: 'in', id: 'ci3', ref_id: INVOICE_ID, doc: 'NF-26-0003', party: 'Casa Lumen', due_date: '2027-01-05', open_minor: 1000000 },
-    { side: 'out', id: 'ci4', ref_id: 'ci4', doc: 'Fatura 1182', party: 'Energia Sul', due_date: '2026-12-10', open_minor: 420000 },
-    { side: 'out', id: 'ci5', ref_id: 'ci5', doc: 'PO-26-0007', party: 'Metalúrgica Aurora', due_date: '2027-01-10', open_minor: 1850000 },
+    { side: 'in', id: 'ci1', ref_id: INVOICE_ID, doc: 'NF-26-0001', party: 'Studio Aurora', due_date: dayOffset(-5), open_minor: 2312000 },
+    { side: 'in', id: 'ci2', ref_id: INVOICE_ID, doc: 'NF-26-0002', party: 'Casa Lumen', due_date: dayOffset(-75), open_minor: 2890000 },
+    { side: 'in', id: 'ci3', ref_id: INVOICE_ID, doc: 'NF-26-0003', party: 'Casa Lumen', due_date: dayOffset(10), open_minor: 1000000 },
+    { side: 'in', id: 'ci6', ref_id: INVOICE_ID, doc: 'NF-26-0006', party: 'Hotel Serra Azul', due_date: dayOffset(-40), open_minor: 1500000 },
+    { side: 'in', id: 'ci7', ref_id: INVOICE_ID, doc: 'NF-26-0007', party: 'Casa Lumen', due_date: dayOffset(-120), open_minor: 3200000 },
+    { side: 'in', id: 'ci8', ref_id: INVOICE_ID, doc: 'NF-26-0008', party: 'Studio Aurora', due_date: dayOffset(45), open_minor: 500000 },
+    { side: 'out', id: 'ci4', ref_id: 'ci4', doc: 'Fatura 1182', party: 'Energia Sul', due_date: dayOffset(-10), open_minor: 420000 },
+    { side: 'out', id: 'ci5', ref_id: 'ci5', doc: 'PO-26-0007', party: 'Metalúrgica Aurora', due_date: dayOffset(30), open_minor: 1850000 },
+    { side: 'out', id: 'ci9', ref_id: 'ci9', doc: 'PO-26-0008', party: 'Vidraria Horizonte', due_date: dayOffset(5), open_minor: 350000 },
+    { side: 'out', id: 'ci10', ref_id: 'ci10', doc: 'NF demo MC-0030', party: 'Fundição Vale do Bronze', due_date: dayOffset(-50), open_minor: 700000 },
+    { side: 'out', id: 'ci11', ref_id: 'ci11', doc: 'Fatura 1190', party: 'Galpões Curitiba', due_date: dayOffset(-80), open_minor: 900000 },
+    { side: 'out', id: 'ci12', ref_id: 'ci12', doc: 'Fatura 1201', party: 'Transportes Serra', due_date: dayOffset(-110), open_minor: 540000 },
   ],
   payables_open: [{ total_minor: 1850000 }],
   receivables_aging: [
