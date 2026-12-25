@@ -5,6 +5,8 @@
 
 export const uid = (prefix: string, n: number) => `${prefix}0000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 export const SEED_VERSION = 2;
+// Billing added aging rows without changing the other apps' demo data.
+export const BILLING_SEED_VERSION = 3;
 
 // ---------- Sales master data ----------
 export type Account = { n: number; legal: string; trade: string; segment: string; status: string; terms: string; taxId: string; city: string; uf: string; street: string; cep: string };
@@ -343,6 +345,21 @@ export const installmentAmounts = (i: Invoice) => {
   const t = invoiceTotal(i), k = i.installments.length, base = Math.floor(t / k);
   return i.installments.map((_, x) => (x === k - 1 ? t - base * (k - 1) : base));
 };
+
+// Older manual invoices (no sales order) keep the demo aging table populated in every bucket.
+export type LegacyInvoice = { n: number; client: number; issued: number; code: string; qty: number; installments: Installment[] };
+export const legacyInvoices: LegacyInvoice[] = [
+  { n: 4, client: 5, issued: -125, code: 'PD-AUR-40', qty: 10, installments: [{ due: -104, paidDay: null }] },
+  { n: 5, client: 6, issued: -92, code: 'LU-ORB-8L', qty: 1, installments: [{ due: -71, paidDay: null }] },
+  { n: 6, client: 7, issued: -60, code: 'PL-LUN-30', qty: 4, installments: [{ due: -45, paidDay: null }] },
+  { n: 7, client: 8, issued: -26, code: 'LM-ARC', qty: 12, installments: [{ due: -12, paidDay: null }, { due: 52, paidDay: null }] },
+  { n: 8, client: 4, issued: -18, code: 'AR-LIS', qty: 8, installments: [{ due: 8, paidDay: null }] },
+];
+export const legacyInvoiceTotal = (i: LegacyInvoice) => lineTotal({ code: i.code, qty: i.qty });
+export const legacyInstallmentAmounts = (i: LegacyInvoice) => {
+  const t = legacyInvoiceTotal(i), k = i.installments.length, base = Math.floor(t / k);
+  return i.installments.map((_, x) => (x === k - 1 ? t - base * (k - 1) : base));
+};
 export const invoiceStatus = (i: Invoice) => {
   const paid = installmentAmounts(i).filter((_, x) => i.installments[x].paidDay !== null).reduce((s, a) => s + a, 0);
   return paid >= invoiceTotal(i) ? 'paid' : paid > 0 ? 'partial' : 'issued';
@@ -379,6 +396,12 @@ export const demoBills: DemoBill[] = [
   { n: 3, supplier: 'Fundição Vale do Bronze', poDraft: 4, amount: 462_000, status: 'open', approval: 'pending', issuedDay: -6, dueDay: 39 },
   { n: 4, supplier: 'Copel Distribuição', poDraft: null, amount: 380_000, status: 'open', approval: 'approved', issuedDay: -10, dueDay: 5 },
   { n: 5, supplier: 'Galpões Curitiba Ltda', poDraft: null, amount: 900_000, status: 'open', approval: 'approved', issuedDay: -34, dueDay: -4 },
+  { n: 6, supplier: 'Madeireira Curitiba Ltda', poDraft: null, amount: 760_000, status: 'open', approval: 'approved', issuedDay: -75, dueDay: -45 },
+  { n: 7, supplier: 'Transportes Serra Ltda', poDraft: null, amount: 320_000, status: 'open', approval: 'approved', issuedDay: -100, dueDay: -70 },
+  { n: 8, supplier: 'Manutenção Predial Iguaçu', poDraft: null, amount: 540_000, status: 'open', approval: 'approved', issuedDay: -130, dueDay: -100 },
+  { n: 9, supplier: 'Gráfica Central Ltda', poDraft: null, amount: 180_000, status: 'paid', approval: 'approved', issuedDay: -42, dueDay: -12 },
+  { n: 10, supplier: 'Papelaria Norte', poDraft: null, amount: 95_000, status: 'paid', approval: 'approved', issuedDay: -70, dueDay: -40 },
+  { n: 11, supplier: 'Vidraria Horizonte', poDraft: null, amount: 410_000, status: 'open', approval: 'approved', issuedDay: -5, dueDay: 72 },
 ];
 
 export const demoCreditNoteClientRef = uid('9b01', 1);

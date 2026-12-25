@@ -1,38 +1,48 @@
 import { useMemo, useState, type CSSProperties } from 'react';
-import { Alert, Button, Segmented, Table } from 'antd';
+import { Alert, Button, Segmented, Table, theme } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
-import { Link, useQuery } from '@flutics/sdk';
-import { EmptyState, PageHeader, Panel } from '../components/ui';
+import { useQuery } from '@flutics/sdk';
+import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
 import { queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import {
+  AGING_BUCKETS,
+  CASH_HORIZONS,
+  CASH_HORIZON_LABELS,
   FORECAST_LABELS,
   FORECAST_WINDOWS,
   ITEMS_CSV_HEADER,
-  OVERDUE_BUCKETS,
   SUMMARY_CSV_HEADER,
+  buildForecast,
+  forecastTotals,
   itemsCsvRows,
+  partyAgingRows,
   summarize,
   summaryCsvRows,
-  topOverdue,
+  type AgingBucket,
   type CashAgingItem,
-  type CashAgingSide,
+  type CashAgingSummary,
+  type CashFlowSourceRow,
+  type CashHorizon,
 } from '../domain/cashAging';
 import { exportCsv } from '../utils/exportCsv';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 import { AGING_LABELS, formatDatePt, todaySaoPaulo } from '../utils/labels';
-
-type Row = { month: string; in_actual: number; out_actual: number; in_expected: number; out_expected: number };
 
 const monthLabel = (iso: string) => {
   const d = new Date(`${String(iso).slice(0, 7)}-15T12:00:00`);
   return d.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
 };
 
+const sideAmount = (summary: CashAgingSummary, buckets: readonly AgingBucket[], side: 'in' | 'out') =>
+  buckets.reduce((total, bucket) => total + summary.aging[bucket][side].total_minor, 0);
+
 export function CashFlowPage() {
-  const flow = useQuery<Row>('cash_flow');
+  const { token } = theme.useToken();
+  const flow = useQuery<CashFlowSourceRow>('cash_flow');
   const aging = useQuery<CashAgingItem>('cash_aging_items', { limit: 5000 });
-  const [topSide, setTopSide] = useState<CashAgingSide>('in');
+  const [bucketFilter, setBucketFilter] = useState<AgingBucket | 'all'>('all');
+  const [horizon, setHorizon] = useState<CashHorizon>(90);
   useRefetchOnChange(flow, aging);
 
   const today = todaySaoPaulo();
@@ -48,35 +58,27 @@ export function CashFlowPage() {
     [aging.error, aging.rows],
   );
   const agingSummary = useMemo(() => summarize(agingItems, today), [agingItems, today]);
-  const topRows = useMemo(() => topOverdue(agingItems, topSide, today), [agingItems, topSide, today]);
+  const drillRows = useMemo(() => partyAgingRows(agingItems, bucketFilter, today), [agingItems, bucketFilter, today]);
+  const forecastRows = useMemo(() => buildForecast(flow.rows, today, horizon), [flow.rows, today, horizon]);
+  const totals = useMemo(() => forecastTotals(forecastRows), [forecastRows]);
   const truncated = aging.rows.length >= 5000;
   const canExport = !aging.loading && agingItems.length > 0;
-
-  // A month is "past" until it is the current one; the current month shows both what happened and what is still due.
-  const rows = useMemo(() => {
-    const now = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit' }).format(new Date()).slice(0, 7); // same zone as the query
-    let balance = 0;
-    return flow.rows.map((r) => {
-      const past = String(r.month).slice(0, 7) < now;
-      const inn = Number(r.in_actual) + (past ? 0 : Number(r.in_expected));
-      const out = Number(r.out_actual) + (past ? 0 : Number(r.out_expected));
-      balance += inn - out;
-      return { ...r, inn, out, result: inn - out, balance };
-    });
-  }, [flow.rows]);
+  const showAging = !aging.error;
 
   const fallback = queryFallback(flow, 'Fluxo de caixa');
   if (fallback) return fallback;
 
-  const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((s, r) => s + f(r), 0);
   const money = (n: number) => formatMinor(n);
   const neg = (n: number): CSSProperties => ({ ...tabularNums, color: n < 0 ? '#c0392b' : undefined });
-  const showAging = !aging.error;
+  const overdueBuckets = AGING_BUCKETS.filter((bucket) => bucket !== 'a_vencer');
+  const toggleBucket = (bucket: AgingBucket) => setBucketFilter((current) => (current === bucket ? 'all' : bucket));
+  const bucketRows = agingItems.length ? AGING_BUCKETS.map((bucket) => ({ bucket, ...agingSummary.aging[bucket] })) : [];
 
   return (
     <>
       <PageHeader
         title="Fluxo de caixa"
+        subtitle="Vencimentos de contas a receber e a pagar, previsão e realizado."
         extra={
           showAging ? (
             <>
@@ -100,99 +102,186 @@ export function CashFlowPage() {
       />
       <MetricStrip
         items={[
-          { label: 'Recebido no período', value: money(sum((r) => Number(r.in_actual))), emphasize: 'success' },
-          { label: 'Pago no período', value: money(sum((r) => Number(r.out_actual))) },
-          { label: 'A receber', value: money(sum((r) => Number(r.in_expected))) },
-          { label: 'A pagar', value: money(sum((r) => Number(r.out_expected))), emphasize: 'warning' },
+          { label: 'A receber em aberto', value: money(sideAmount(agingSummary, AGING_BUCKETS, 'in')), emphasize: 'success' },
+          { label: 'A pagar em aberto', value: money(sideAmount(agingSummary, AGING_BUCKETS, 'out')), emphasize: 'warning' },
+          {
+            label: 'Vencido a receber',
+            value: money(sideAmount(agingSummary, overdueBuckets, 'in')),
+            emphasize: sideAmount(agingSummary, overdueBuckets, 'in') > 0 ? 'danger' : 'default',
+          },
+          {
+            label: 'Vencido a pagar',
+            value: money(sideAmount(agingSummary, overdueBuckets, 'out')),
+            emphasize: sideAmount(agingSummary, overdueBuckets, 'out') > 0 ? 'danger' : 'default',
+          },
         ]}
       />
-      <Panel title="Por mês" padded={false} style={{ overflow: 'hidden', marginTop: 16 }}>
-        <Table
-          size="middle"
-          pagination={false}
-          dataSource={rows}
-          rowKey="month"
-          scroll={{ x: 760 }}
-          locale={{ emptyText: <EmptyState title="Sem movimento no período" /> }}
-          columns={[
-            { title: 'Mês', dataIndex: 'month', render: (m: string) => monthLabel(m) },
-            { title: 'Entradas', dataIndex: 'inn', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-            { title: 'Saídas', dataIndex: 'out', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-            { title: 'Resultado', dataIndex: 'result', align: 'right', onCell: (r) => ({ style: neg(r.result) }), render: money },
-            { title: 'Saldo acumulado', dataIndex: 'balance', align: 'right', onCell: (r) => ({ style: neg(r.balance) }), render: money },
-          ]}
-        />
-      </Panel>
-      {showAging && truncated ? <Alert type="warning" showIcon style={{ marginTop: 16 }} message="Mais de 5.000 itens em aberto: inadimplência e previsão estão incompletas." /> : null}
-      {showAging ? (
-        <div style={{ display: 'grid', gap: 16, marginTop: 16 }}>
-          <Panel title="Inadimplência" padded={false} style={{ overflow: 'hidden' }}>
-            <Table
-              size="middle"
-              pagination={false}
-              loading={aging.loading && !agingItems.length}
-              scroll={{ x: 520 }}
-              rowKey="bucket"
-              dataSource={agingItems.length ? OVERDUE_BUCKETS.map((bucket) => ({ bucket, ...agingSummary.overdue[bucket] })) : []}
-              locale={{ emptyText: <EmptyState title="Nenhum vencido em aberto" description="Parcelas e contas em dia ou a vencer não entram aqui." /> }}
-              columns={[
-                { title: 'Faixa', dataIndex: 'bucket', render: (b: string) => AGING_LABELS[b] ?? b },
-                { title: 'A receber (qtd)', dataIndex: ['in', 'count'], align: 'right', onCell: () => ({ style: tabularNums }) },
-                { title: 'A receber', dataIndex: ['in', 'total_minor'], align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-                { title: 'A pagar (qtd)', dataIndex: ['out', 'count'], align: 'right', onCell: () => ({ style: tabularNums }) },
-                { title: 'A pagar', dataIndex: ['out', 'total_minor'], align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-              ]}
-            />
-          </Panel>
-          <Panel title="Previsão de caixa" padded={false} style={{ overflow: 'hidden' }}>
-            <Table
-              size="middle"
-              pagination={false}
-              loading={aging.loading && !agingItems.length}
-              scroll={{ x: 420 }}
-              rowKey="window"
-              dataSource={agingItems.length ? FORECAST_WINDOWS.map((window) => ({ window, ...agingSummary.forecast[window] })) : []}
-              locale={{ emptyText: <EmptyState title="Nada a vencer no horizonte" description="Sem entradas ou saídas previstas nos próximos 90 dias." /> }}
-              columns={[
-                { title: 'Período', dataIndex: 'window', render: (w: (typeof FORECAST_WINDOWS)[number]) => FORECAST_LABELS[w] },
-                { title: 'A receber', dataIndex: 'in_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-                { title: 'A pagar', dataIndex: 'out_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-                { title: 'Líquido', dataIndex: 'net_minor', align: 'right', onCell: (r) => ({ style: neg(r.net_minor) }), render: money },
-              ]}
-            />
-          </Panel>
-          <Panel
-            title="Maiores atrasos"
-            extra={<Segmented value={topSide} onChange={(v) => setTopSide(v as CashAgingSide)} options={[{ value: 'in', label: 'A receber' }, { value: 'out', label: 'A pagar' }]} />}
-            padded={false}
-            style={{ overflow: 'hidden' }}
-          >
-            <Table
-              size="middle"
-              pagination={false}
-              loading={aging.loading && !agingItems.length}
-              scroll={{ x: 560 }}
-              rowKey="id"
-              dataSource={topRows}
-              locale={{ emptyText: <EmptyState title="Nenhum atraso neste lado" description="Troque para o outro lado ou aguarde novos vencimentos." /> }}
-              columns={[
-                {
-                  title: 'Documento',
-                  dataIndex: 'doc',
-                  render: (doc: string, r) => (r.side === 'in' ? <Link to={`/faturas/${r.ref_id}`}>{doc}</Link> : doc),
-                },
-                { title: 'Cliente ou fornecedor', dataIndex: 'party' },
-                { title: 'Vencimento', dataIndex: 'due_date', render: (d: string) => formatDatePt(d) },
-                { title: 'Dias de atraso', dataIndex: 'days_overdue', align: 'right', onCell: () => ({ style: tabularNums }) },
-                { title: 'Saldo', dataIndex: 'open_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-              ]}
-            />
-          </Panel>
-        </div>
-      ) : null}
+      <div style={{ display: 'grid', gap: 16, marginTop: 16 }}>
+        <Panel title="Previsão de caixa" extra={
+          <Segmented<CashHorizon>
+            size="small"
+            aria-label="Horizonte da previsão"
+            value={horizon}
+            onChange={setHorizon}
+            options={CASH_HORIZONS.map((days) => ({ value: days, label: CASH_HORIZON_LABELS[days] }))}
+          />
+        } padded={false} style={{ overflow: 'hidden' }}>
+          <Table
+            size="middle"
+            pagination={false}
+            dataSource={forecastRows}
+            rowKey="month"
+            scroll={{ x: 1060 }}
+            locale={{ emptyText: <EmptyState title="Sem movimento no período" /> }}
+            summary={() =>
+              forecastRows.length ? (
+                <Table.Summary.Row>
+                  <Table.Summary.Cell index={0}><strong>Total</strong></Table.Summary.Cell>
+                  <Table.Summary.Cell index={1} align="right"><span style={tabularNums}>{money(totals.in_expected)}</span></Table.Summary.Cell>
+                  <Table.Summary.Cell index={2} align="right"><span style={tabularNums}>{money(totals.in_actual)}</span></Table.Summary.Cell>
+                  <Table.Summary.Cell index={3} align="right"><span style={tabularNums}>{money(totals.out_expected)}</span></Table.Summary.Cell>
+                  <Table.Summary.Cell index={4} align="right"><span style={tabularNums}>{money(totals.out_actual)}</span></Table.Summary.Cell>
+                  <Table.Summary.Cell index={5} align="right"><span style={neg(totals.expected_period)}>{money(totals.expected_period)}</span></Table.Summary.Cell>
+                  <Table.Summary.Cell index={6} align="right"><span style={neg(totals.realized_period)}>{money(totals.realized_period)}</span></Table.Summary.Cell>
+                  <Table.Summary.Cell index={7} align="right"><span style={neg(totals.expected_accum)}>{money(totals.expected_accum)}</span></Table.Summary.Cell>
+                  <Table.Summary.Cell index={8} align="right"><span style={neg(totals.realized_accum)}>{money(totals.realized_accum)}</span></Table.Summary.Cell>
+                </Table.Summary.Row>
+              ) : null
+            }
+            columns={[
+              { title: 'Mês', dataIndex: 'month', render: (m: string) => monthLabel(m) },
+              {
+                title: 'Entradas',
+                children: [
+                  { title: 'Previsto', dataIndex: 'in_expected', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: 'Realizado', dataIndex: 'in_actual', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                ],
+              },
+              {
+                title: 'Saídas',
+                children: [
+                  { title: 'Previsto', dataIndex: 'out_expected', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: 'Realizado', dataIndex: 'out_actual', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                ],
+              },
+              {
+                title: 'Saldo do período',
+                children: [
+                  { title: 'Previsto', dataIndex: 'expected_period', align: 'right', onCell: (r) => ({ style: neg(r.expected_period) }), render: money },
+                  { title: 'Realizado', dataIndex: 'realized_period', align: 'right', onCell: (r) => ({ style: neg(r.realized_period) }), render: money },
+                ],
+              },
+              {
+                title: 'Saldo acumulado',
+                children: [
+                  { title: 'Previsto', dataIndex: 'expected_accum', align: 'right', onCell: (r) => ({ style: neg(r.expected_accum) }), render: money },
+                  { title: 'Realizado', dataIndex: 'realized_accum', align: 'right', onCell: (r) => ({ style: neg(r.realized_accum) }), render: money },
+                ],
+              },
+            ]}
+          />
+        </Panel>
+
+        {showAging ? (
+          <>
+            <Panel title="Vencimentos (Aging)" padded={false} style={{ overflow: 'hidden' }}>
+              <Table
+                size="middle"
+                pagination={false}
+                loading={aging.loading && !agingItems.length}
+                scroll={{ x: 560 }}
+                rowKey="bucket"
+                dataSource={bucketRows}
+                onRow={(row) => ({
+                  onClick: () => toggleBucket(row.bucket),
+                  style: { cursor: 'pointer', background: bucketFilter === row.bucket ? token.colorFillSecondary : undefined },
+                })}
+                locale={{ emptyText: <EmptyState title="Nenhum vencimento em aberto" description="Parcelas e contas em aberto aparecem aqui após o lançamento." /> }}
+                columns={[
+                  {
+                    title: 'Faixa',
+                    dataIndex: 'bucket',
+                    render: (bucket: AgingBucket) => (
+                      <Button
+                        type="link"
+                        aria-pressed={bucketFilter === bucket}
+                        style={{ padding: 0, height: 'auto', fontWeight: bucketFilter === bucket ? 600 : undefined }}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleBucket(bucket);
+                        }}
+                      >
+                        {AGING_LABELS[bucket] ?? bucket}
+                      </Button>
+                    ),
+                  },
+                  { title: 'A receber (qtd)', dataIndex: ['in', 'count'], align: 'right', onCell: () => ({ style: tabularNums }) },
+                  { title: 'A receber', dataIndex: ['in', 'total_minor'], align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: 'A pagar (qtd)', dataIndex: ['out', 'count'], align: 'right', onCell: () => ({ style: tabularNums }) },
+                  { title: 'A pagar', dataIndex: ['out', 'total_minor'], align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                ]}
+              />
+            </Panel>
+
+            {truncated ? <Alert type="warning" showIcon message="Mais de 5.000 itens em aberto: vencimentos e previsão estão incompletos." /> : null}
+
+            <Panel
+              title="Por cliente ou fornecedor"
+              extra={
+                bucketFilter !== 'all' ? (
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <Pill tone="info">{AGING_LABELS[bucketFilter]}</Pill>
+                    <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setBucketFilter('all')}>
+                      Ver todas
+                    </Button>
+                  </div>
+                ) : undefined
+              }
+              padded={false}
+              style={{ overflow: 'hidden' }}
+            >
+              <Table
+                size="middle"
+                pagination={false}
+                loading={aging.loading && !agingItems.length}
+                scroll={{ x: 640 }}
+                rowKey={(row) => `${row.side}:${row.party}`}
+                dataSource={drillRows}
+                locale={{ emptyText: <EmptyState title="Nenhum valor neste filtro" description="Escolha outra faixa ou veja todas as pendências." /> }}
+                columns={[
+                  { title: 'Tipo', dataIndex: 'side', render: (side: 'in' | 'out') => (side === 'in' ? 'Cliente' : 'Fornecedor') },
+                  { title: 'Cliente ou fornecedor', dataIndex: 'party' },
+                  { title: 'Documentos', dataIndex: 'count', align: 'right', onCell: () => ({ style: tabularNums }) },
+                  { title: 'Vencimento mais antigo', dataIndex: 'oldest_due', render: (d: string) => formatDatePt(d) },
+                  { title: 'Dias de atraso', dataIndex: 'days_overdue', align: 'right', onCell: () => ({ style: tabularNums }), render: (days: number) => (days > 0 ? days : '—') },
+                  { title: 'Saldo em aberto', dataIndex: 'total_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                ]}
+              />
+            </Panel>
+
+            <Panel title="Previsão por faixa" padded={false} style={{ overflow: 'hidden' }}>
+              <Table
+                size="middle"
+                pagination={false}
+                loading={aging.loading && !agingItems.length}
+                scroll={{ x: 420 }}
+                rowKey="window"
+                dataSource={agingItems.length ? FORECAST_WINDOWS.map((window) => ({ window, ...agingSummary.forecast[window] })) : []}
+                locale={{ emptyText: <EmptyState title="Nada a vencer no horizonte" description="Sem entradas ou saídas previstas nos próximos 90 dias." /> }}
+                columns={[
+                  { title: 'Período', dataIndex: 'window', render: (w: (typeof FORECAST_WINDOWS)[number]) => FORECAST_LABELS[w] },
+                  { title: 'A receber', dataIndex: 'in_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: 'A pagar', dataIndex: 'out_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: 'Líquido', dataIndex: 'net_minor', align: 'right', onCell: (r) => ({ style: neg(r.net_minor) }), render: money },
+                ]}
+              />
+            </Panel>
+          </>
+        ) : null}
+      </div>
       <p style={{ marginTop: 12, opacity: 0.65, fontSize: 13 }}>
-        Meses passados mostram o que foi recebido e pago. O mês atual e os próximos somam o que está previsto em parcelas e contas em aberto; o atrasado entra no mês atual.
-        {showAging ? ' Inadimplência, previsão e exportações usam até 5.000 itens em aberto em reais.' : ' Regime de caixa, só em reais; precisa de acesso ao financeiro.'}
+        Vencimentos somam saldos em aberto em reais após pagamentos e notas de crédito; faturas anuladas ou em rascunho e contas canceladas ou rejeitadas ficam de fora.
+        {showAging ? ' Previsto usa parcelas e contas em aberto; realizado usa pagamentos e contas pagas.' : ' Regime de caixa, só em reais; precisa de acesso ao financeiro.'}
       </p>
     </>
   );

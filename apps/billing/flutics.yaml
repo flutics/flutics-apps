@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.7.34
+version: 0.7.35
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -479,15 +479,57 @@ tables:
         insert into {schema}.installments (id, invoice_id, seq, due_date, amount_minor, status) values
           ('9a030000-0000-4000-8000-000000000031', '9a010000-0000-4000-8000-000000000003', 1, (current_date + (25)), 3134000, 'open');
         perform {schema}.billing_apply_payments('9a010000-0000-4000-8000-000000000003');
-        update {schema}.installments set status = 'overdue' where status = 'open' and due_date < current_date and invoice_id in ('9a010000-0000-4000-8000-000000000001','9a010000-0000-4000-8000-000000000002','9a010000-0000-4000-8000-000000000003');
+        insert into {schema}.invoices (id, number, client_id, status, currency, subtotal_minor, total_minor, issued_at, due_at, created_at, updated_at)
+        values ('9a010000-0000-4000-8000-000000000004', 'NF-' || v_yy || '-0004', '9c010000-0000-4000-8000-000000000005', 'issued', 'BRL', 2890000, 2890000, least(now(), date_trunc('day', now()) + make_interval(days => -125, hours => 10)), (current_date + (-104)), least(now(), date_trunc('day', now()) + make_interval(days => -125, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -125, hours => 10)));
+        insert into {schema}.invoice_lines (id, invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor) values
+          ('9a020000-0000-4000-8000-000000000041', '9a010000-0000-4000-8000-000000000004', 1, 'PD-AUR-40', 'Pendente Aurora Ø40', 10, 'un', 289000, 2890000);
+        insert into {schema}.installments (id, invoice_id, seq, due_date, amount_minor, status) values
+          ('9a030000-0000-4000-8000-000000000041', '9a010000-0000-4000-8000-000000000004', 1, (current_date + (-104)), 2890000, 'open');
+        perform {schema}.billing_apply_payments('9a010000-0000-4000-8000-000000000004');
+        insert into {schema}.invoices (id, number, client_id, status, currency, subtotal_minor, total_minor, issued_at, due_at, created_at, updated_at)
+        values ('9a010000-0000-4000-8000-000000000005', 'NF-' || v_yy || '-0005', '9c010000-0000-4000-8000-000000000006', 'issued', 'BRL', 1900000, 1900000, least(now(), date_trunc('day', now()) + make_interval(days => -92, hours => 10)), (current_date + (-71)), least(now(), date_trunc('day', now()) + make_interval(days => -92, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -92, hours => 10)));
+        insert into {schema}.invoice_lines (id, invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor) values
+          ('9a020000-0000-4000-8000-000000000051', '9a010000-0000-4000-8000-000000000005', 1, 'LU-ORB-8L', 'Lustre Órbita 8L', 1, 'un', 1900000, 1900000);
+        insert into {schema}.installments (id, invoice_id, seq, due_date, amount_minor, status) values
+          ('9a030000-0000-4000-8000-000000000051', '9a010000-0000-4000-8000-000000000005', 1, (current_date + (-71)), 1900000, 'open');
+        perform {schema}.billing_apply_payments('9a010000-0000-4000-8000-000000000005');
+        insert into {schema}.invoices (id, number, client_id, status, currency, subtotal_minor, total_minor, issued_at, due_at, created_at, updated_at)
+        values ('9a010000-0000-4000-8000-000000000006', 'NF-' || v_yy || '-0006', '9c010000-0000-4000-8000-000000000007', 'issued', 'BRL', 672000, 672000, least(now(), date_trunc('day', now()) + make_interval(days => -60, hours => 10)), (current_date + (-45)), least(now(), date_trunc('day', now()) + make_interval(days => -60, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -60, hours => 10)));
+        insert into {schema}.invoice_lines (id, invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor) values
+          ('9a020000-0000-4000-8000-000000000061', '9a010000-0000-4000-8000-000000000006', 1, 'PL-LUN-30', 'Plafon Lunar 30', 4, 'un', 168000, 672000);
+        insert into {schema}.installments (id, invoice_id, seq, due_date, amount_minor, status) values
+          ('9a030000-0000-4000-8000-000000000061', '9a010000-0000-4000-8000-000000000006', 1, (current_date + (-45)), 672000, 'open');
+        perform {schema}.billing_apply_payments('9a010000-0000-4000-8000-000000000006');
+        insert into {schema}.invoices (id, number, client_id, status, currency, subtotal_minor, total_minor, issued_at, due_at, created_at, updated_at)
+        values ('9a010000-0000-4000-8000-000000000007', 'NF-' || v_yy || '-0007', '9c010000-0000-4000-8000-000000000008', 'issued', 'BRL', 1680000, 1680000, least(now(), date_trunc('day', now()) + make_interval(days => -26, hours => 10)), (current_date + (52)), least(now(), date_trunc('day', now()) + make_interval(days => -26, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -26, hours => 10)));
+        insert into {schema}.invoice_lines (id, invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor) values
+          ('9a020000-0000-4000-8000-000000000071', '9a010000-0000-4000-8000-000000000007', 1, 'LM-ARC', 'Luminária de mesa Arco', 12, 'un', 140000, 1680000);
+        insert into {schema}.installments (id, invoice_id, seq, due_date, amount_minor, status) values
+          ('9a030000-0000-4000-8000-000000000071', '9a010000-0000-4000-8000-000000000007', 1, (current_date + (-12)), 840000, 'open'),
+          ('9a030000-0000-4000-8000-000000000072', '9a010000-0000-4000-8000-000000000007', 2, (current_date + (52)), 840000, 'open');
+        perform {schema}.billing_apply_payments('9a010000-0000-4000-8000-000000000007');
+        insert into {schema}.invoices (id, number, client_id, status, currency, subtotal_minor, total_minor, issued_at, due_at, created_at, updated_at)
+        values ('9a010000-0000-4000-8000-000000000008', 'NF-' || v_yy || '-0008', '9c010000-0000-4000-8000-000000000004', 'issued', 'BRL', 992000, 992000, least(now(), date_trunc('day', now()) + make_interval(days => -18, hours => 10)), (current_date + (8)), least(now(), date_trunc('day', now()) + make_interval(days => -18, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -18, hours => 10)));
+        insert into {schema}.invoice_lines (id, invoice_id, line_no, product_code, description, qty, uom, unit_price_minor, line_total_minor) values
+          ('9a020000-0000-4000-8000-000000000081', '9a010000-0000-4000-8000-000000000008', 1, 'AR-LIS', 'Arandela Lis', 8, 'un', 124000, 992000);
+        insert into {schema}.installments (id, invoice_id, seq, due_date, amount_minor, status) values
+          ('9a030000-0000-4000-8000-000000000081', '9a010000-0000-4000-8000-000000000008', 1, (current_date + (8)), 992000, 'open');
+        perform {schema}.billing_apply_payments('9a010000-0000-4000-8000-000000000008');
+        update {schema}.installments set status = 'overdue' where status = 'open' and due_date < current_date and invoice_id in ('9a010000-0000-4000-8000-000000000001','9a010000-0000-4000-8000-000000000002','9a010000-0000-4000-8000-000000000003','9a010000-0000-4000-8000-000000000004','9a010000-0000-4000-8000-000000000005','9a010000-0000-4000-8000-000000000006','9a010000-0000-4000-8000-000000000007','9a010000-0000-4000-8000-000000000008');
         insert into {schema}.bills (supplier, document, category, due_date, issued_on, amount_minor, currency, status, paid_on, source_key, po_id, po_number) values
           ('Eletro Lâmpadas Sul', 'NF demo MC-0028', 'Compras', (current_date + (27)), (current_date + (-1)), 500000, 'BRL', 'open', null, 'rcv:5d010000-0000-4000-8000-000000000001', '5b010000-0000-4000-8000-000000000002', 'MC-' || v_yy || '-0028'),
           ('Vidraria Horizonte', 'NF demo MC-0029', 'Compras', (current_date + (21)), (current_date + (-9)), 100000, 'BRL', 'paid', (current_date + (-8)), 'rcv:5d010000-0000-4000-8000-000000000002', '5b010000-0000-4000-8000-000000000003', 'MC-' || v_yy || '-0029'),
           ('Fundição Vale do Bronze', 'NF demo MC-0030', 'Compras', (current_date + (39)), (current_date + (-6)), 462000, 'BRL', 'open', null, 'rcv:5d010000-0000-4000-8000-000000000003', '5b010000-0000-4000-8000-000000000004', 'MC-' || v_yy || '-0030'),
           ('Copel Distribuição', null, 'Compras', (current_date + (5)), (current_date + (-10)), 380000, 'BRL', 'open', null, 'demo:bill:4', null, null),
-          ('Galpões Curitiba Ltda', null, 'Compras', (current_date + (-4)), (current_date + (-34)), 900000, 'BRL', 'open', null, 'demo:bill:5', null, null);
+          ('Galpões Curitiba Ltda', null, 'Compras', (current_date + (-4)), (current_date + (-34)), 900000, 'BRL', 'open', null, 'demo:bill:5', null, null),
+          ('Madeireira Curitiba Ltda', null, 'Compras', (current_date + (-45)), (current_date + (-75)), 760000, 'BRL', 'open', null, 'demo:bill:6', null, null),
+          ('Transportes Serra Ltda', null, 'Compras', (current_date + (-70)), (current_date + (-100)), 320000, 'BRL', 'open', null, 'demo:bill:7', null, null),
+          ('Manutenção Predial Iguaçu', null, 'Compras', (current_date + (-100)), (current_date + (-130)), 540000, 'BRL', 'open', null, 'demo:bill:8', null, null),
+          ('Gráfica Central Ltda', null, 'Compras', (current_date + (-12)), (current_date + (-42)), 180000, 'BRL', 'paid', (current_date + (-41)), 'demo:bill:9', null, null),
+          ('Papelaria Norte', null, 'Compras', (current_date + (-40)), (current_date + (-70)), 95000, 'BRL', 'paid', (current_date + (-69)), 'demo:bill:10', null, null),
+          ('Vidraria Horizonte', null, 'Compras', (current_date + (72)), (current_date + (-5)), 410000, 'BRL', 'open', null, 'demo:bill:11', null, null);
         perform set_config('billing.decision', 'on', true);
-        update {schema}.bills set approval = 'approved', decided_at = now() where deleted_at is null and source_key in ('rcv:5d010000-0000-4000-8000-000000000001', 'rcv:5d010000-0000-4000-8000-000000000002', 'demo:bill:4', 'demo:bill:5');
+        update {schema}.bills set approval = 'approved', decided_at = now() where deleted_at is null and source_key in ('rcv:5d010000-0000-4000-8000-000000000001', 'rcv:5d010000-0000-4000-8000-000000000002', 'demo:bill:4', 'demo:bill:5', 'demo:bill:6', 'demo:bill:7', 'demo:bill:8', 'demo:bill:9', 'demo:bill:10', 'demo:bill:11');
         perform set_config('billing.decision', 'off', true);
         perform {schema}.billing_issue_credit_note('9a010000-0000-4000-8000-000000000003', 156700, 'Desconto por avaria na embalagem', '9b010000-0000-4000-8000-000000000001'::uuid, (current_date + (-2)));
         insert into {schema}.bank_transactions (dedupe_key, transaction_date, description, amount_minor, currency) values
@@ -498,8 +540,8 @@ tables:
           ('demo:bt:5', (current_date + (-4)), 'TARIFA PACOTE SERVICOS', -4990, 'BRL'),
           ('demo:bt:6', (current_date + (-1)), 'PIX RECEBIDO', 125000, 'BRL')
         on conflict (dedupe_key) where deleted_at is null do nothing;
-        insert into {schema}.settings (singleton, demo_mode, seed_version) values ('main', true, 2)
-        on conflict (singleton) where deleted_at is null do update set demo_mode = true, seed_version = 2;
+        insert into {schema}.settings (singleton, demo_mode, seed_version) values ('main', true, 3)
+        on conflict (singleton) where deleted_at is null do update set demo_mode = true, seed_version = 3;
         return true;
         end;
         $seed$;
@@ -507,7 +549,7 @@ tables:
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $re$
         declare v_stamps bigint; v_edited bigint;
         begin
-          if exists (select 1 from {schema}.settings where (demo_mode is false or seed_version >= 2) and deleted_at is null) then return false; end if;
+          if exists (select 1 from {schema}.settings where (demo_mode is false or seed_version >= 3) and deleted_at is null) then return false; end if;
           select count(distinct created_at), count(*) filter (where updated_at <> created_at) into v_stamps, v_edited from (
               select created_at, updated_at from {schema}.bank_transactions
               union all select created_at, updated_at from {schema}.bills
