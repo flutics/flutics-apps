@@ -32,17 +32,22 @@ export async function completeWorkOrderWithStock(row: OrderRow, onDone?: () => v
         return;
       }
     }
-    const mats = await query<{ cost_minor: number | string }>('work_order_materials', { work_order_id: row.id });
-    const materialsCost = mats.rows.reduce((s, r) => s + Number(r.cost_minor ?? 0), 0);
+    let materialsCost: number;
+    try {
+      // The same aggregate complete_work_order re-checks; summing per-item rounded costs can differ by a cent.
+      const cost = await query<{ materials_minor: number | string }>('work_order_cost', { work_order_id: row.id });
+      materialsCost = Number(cost.rows[0]?.materials_minor ?? 0);
+    } catch (e) {
+      toast(`Estoque registrado, ordem ainda em inspeção: ${actionDetail(e)}. Tente concluir de novo.`, 'error');
+      onDone?.();
+      return;
+    }
     try {
       await action('complete_work_order', { id: row.id, materials_cost_minor: materialsCost });
     } catch (e) {
       const msg = actionDetail(e);
-      if (/COST_CHANGED|consumo de material mudou/i.test(msg)) {
-        toast('O consumo de material mudou no Estoque; recarregue a ordem e tente de novo.', 'error');
-      } else {
-        toast(msg, 'error');
-      }
+      toast(/COST_CHANGED|consumo de material mudou/i.test(msg) ? 'O consumo de material mudou no Estoque; recarregue a ordem e tente de novo.' : msg, 'error');
+      onDone?.();
       return;
     }
     if (lines.length) {
@@ -118,6 +123,7 @@ export function WorkOrderStockSync({ row, onChanged }: { row: OrderRow; onChange
   const [busy, setBusy] = useState(false);
   if (row.stage !== 'concluida' || row.sales_order_line_id || !row.bom) return null;
   const synced = row.stock_synced_at;
+  if (!synced && !stockLines(row).lines.length) return null; // nothing to post: no pending state to show
   return (
     <div className="pr-stock-sync">
       <Tag color={synced ? 'success' : 'orange'}>

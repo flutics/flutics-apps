@@ -18,7 +18,8 @@ vi.mock('../src/kit/backend', () => ({
   run: (...args: unknown[]) => mocks.run(...args),
 }));
 
-import { completeWorkOrderWithStock, syncWorkOrderStock } from '../src/StockSync';
+import { render } from '@testing-library/react';
+import { completeWorkOrderWithStock, syncWorkOrderStock, WorkOrderStockSync } from '../src/StockSync';
 import type { OrderRow } from '../src/model';
 
 const row = {
@@ -71,7 +72,7 @@ describe('completeWorkOrderWithStock', () => {
       if (id === 'mark_stock_synced') return {};
       throw new Error(id);
     });
-    mocks.query.mockResolvedValue({ rows: [{ cost_minor: 1200 }, { cost_minor: 300 }] });
+    mocks.query.mockResolvedValue({ rows: [{ materials_minor: 1500 }] });
     await completeWorkOrderWithStock(inspecaoRow);
     expect(mocks.action.mock.calls.map((c) => c[0])).toEqual([
       'inventory.post_work_order_stock_v1',
@@ -79,7 +80,30 @@ describe('completeWorkOrderWithStock', () => {
       'mark_stock_synced',
     ]);
     expect(mocks.action).toHaveBeenCalledWith('complete_work_order', { id: row.id, materials_cost_minor: 1500 });
-    expect(mocks.query).toHaveBeenCalledWith('work_order_materials', { work_order_id: row.id });
+    expect(mocks.query).toHaveBeenCalledWith('work_order_cost', { work_order_id: row.id });
+  });
+
+  it('keeps the order in inspection and refreshes when the cost read fails after posting', async () => {
+    mocks.action.mockResolvedValue({});
+    mocks.query.mockRejectedValue(new Error('offline'));
+    const onDone = vi.fn();
+    await completeWorkOrderWithStock(inspecaoRow, onDone);
+    expect(mocks.action.mock.calls.map((c) => c[0])).toEqual(['inventory.post_work_order_stock_v1']);
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).toHaveBeenCalledWith(expect.stringContaining('Estoque registrado, ordem ainda em inspeção'), 'error');
+  });
+
+  it('refreshes when complete_work_order is rejected after posting', async () => {
+    mocks.action.mockImplementation(async (id: string) => {
+      if (id === 'complete_work_order') throw new Error('COST_CHANGED');
+      return {};
+    });
+    mocks.query.mockResolvedValue({ rows: [{ materials_minor: 21 }] });
+    const onDone = vi.fn();
+    await completeWorkOrderWithStock(inspecaoRow, onDone);
+    expect(mocks.action).toHaveBeenCalledWith('complete_work_order', { id: row.id, materials_cost_minor: 21 });
+    expect(mocks.action).not.toHaveBeenCalledWith('mark_stock_synced', expect.anything());
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it('rejects shortage without complete or mark', async () => {
@@ -108,5 +132,13 @@ describe('completeWorkOrderWithStock', () => {
     await Promise.all([p1, p2]);
     expect(mocks.action.mock.calls.filter((c) => c[0] === 'inventory.post_work_order_stock_v1')).toHaveLength(1);
     expect(mocks.action.mock.calls.filter((c) => c[0] === 'complete_work_order')).toHaveLength(1);
+  });
+});
+
+describe('WorkOrderStockSync', () => {
+  it('shows no pending state when the BOM has nothing to post', () => {
+    const empty = { ...row, stage: 'concluida', sales_order_line_id: null, stock_synced_at: null, bom: { product: 'P', output_qty: 1, components: [{ name: 'Cola', qty: 1 }] } } as unknown as OrderRow;
+    const { container } = render(<WorkOrderStockSync row={empty} onChanged={() => {}} />);
+    expect(container.textContent).toBe('');
   });
 });
