@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.42
+version: 0.5.43
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -782,6 +782,8 @@ tables:
           if p_ref is null or length(p_ref) > 64 or length(trim(p_ref)) = 0 then return false; end if;
           v_reason := 'OP ' || p_ref;
           if length(v_reason) > 400 then return false; end if;
+          -- concurrent retries/double-clicks serialize, so the second sees the first's movements and returns true instead of consuming again from other locations.
+          perform pg_advisory_xact_lock(hashtextextended('wo-stock:' || p_ref, 0));
           if exists (select 1 from {schema}.stock_movements where reason = v_reason and deleted_at is null limit 1) then
             return true;
           end if;
@@ -3987,6 +3989,27 @@ exports:
       reserved: number
       available: number
       last_movement_at: timestamp
+
+  - name: item_availability_v1
+    description: Disponível agregado por item (sem lote) para ordens de produção.
+    visibility: protected
+    share_with: [app:production]
+    sql: |
+      select i.id as item_id, i.sku, i.name, i.uom, i.std_cost_minor,
+        coalesce(sum(b.on_hand), 0) as on_hand,
+        coalesce(sum(greatest(0, b.on_hand - b.reserved)), 0) as available
+      from items i
+      left join stock_balances b on b.item_id = i.id and b.deleted_at is null and b.lot_key = ''
+      where i.deleted_at is null and i.active
+      group by i.id, i.sku, i.name, i.uom, i.std_cost_minor
+    columns:
+      item_id: uuid
+      sku: text
+      name: text
+      uom: text
+      std_cost_minor: bigint
+      on_hand: number
+      available: number
 
   - name: reservations_v1
     description: Reservas ativas exportáveis.
