@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
-import { App, Button, ConfigProvider, Switch, theme } from 'antd';
+import { useCallback, useMemo } from 'react';
+import { App, Button, ConfigProvider, Modal, theme } from 'antd';
 import { BarChartOutlined, ContainerOutlined, DashboardOutlined, DownloadOutlined, PrinterOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
+import { navigateApp, query, useAppRoute, useQuery } from '@flutics/sdk';
 import { HBars, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, day, fmtDate, usePhone, type Item, type Noun } from './kit/workspace';
@@ -13,8 +13,8 @@ import { downtimeRows, lateOrders, orderApi, scrapByOrder, scrapPct, toStation, 
 import { Floor } from './Hero';
 import { StationEditor } from './Stations';
 import { BomsPanel, OrdersBomToolbar, WorkOrderBomSelect } from './Boms';
-import { syncWorkOrderStock, WorkOrderStockSync } from './StockSync';
-import type { BomRow } from './bom';
+import { completeWorkOrderWithStock, WorkOrderFlow, WorkOrderStockPanel, WorkOrderStockSync } from './StockSync';
+import { formatQty, materialAvailability, requiredMaterials, type BomRow, type BomSnapshot, type StockAvailRow } from './bom';
 import { ptBR } from './kit/locale';
 
 const NOUN: Noun = { one: 'ordem', many: 'ordens de produção', add: 'Nova ordem', qty: 'Quantidade planejada', amount: 'Valor da ordem' };
@@ -34,12 +34,6 @@ const TABS = [
   { path: '/customize', label: 'Personalizar', icon: <SlidersOutlined /> },
 ];
 const WO_CSV_HEADER = ['Número', 'Título', 'Produto', 'Etapa', 'Responsável', 'Prazo', 'Planejado', 'Produzido', 'Refugo', 'Estação'];
-const AUTO_STOCK_KEY = 'production:autoStockSync';
-
-const readAutoStock = () => {
-  try { return localStorage.getItem(AUTO_STOCK_KEY) !== '0'; } catch { return true; }
-};
-
 export default function ProductionApp() {
   const { token } = theme.useToken();
   const { path } = useAppRoute();
@@ -48,17 +42,44 @@ export default function ProductionApp() {
   // A mistyped id must not reach the uuid query arg, which would fail the whole board.
   const focusId = path.match(/^\/orders\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i)?.[1]?.toLowerCase();
   const baseStore = useBoard(orderApi, focusId);
-  const [autoStock, setAutoStock] = useState(readAutoStock);
   const move = useCallback(async (id: string, stage: string, label: string) => {
     const row = (baseStore.rows as OrderRow[]).find((r) => r.id === id);
-    const done = await run('move_work_order', { id, stage }, `Movido para ${label}`);
-    if (done) {
-      await baseStore.refetch();
-      if (autoStock && stage === 'concluida' && row && !row.sales_order_line_id) {
-        await syncWorkOrderStock(row, () => baseStore.refetch());
+    if (!row) return;
+    if (stage === 'concluida' && row.bom && !row.sales_order_line_id) {
+      await completeWorkOrderWithStock(row, () => baseStore.refetch());
+      return;
+    }
+    if (stage === 'producao' && row.bom) {
+      const req = requiredMaterials(row.bom as BomSnapshot, Number(row.qty) || 0);
+      if (req.length) {
+        try {
+          const stock = await query<StockAvailRow>('bom_stock', { work_order_id: row.id });
+          const shorts = materialAvailability(req, stock.rows).filter((r) => r.status === 'short');
+          if (shorts.length) {
+            const ok = await new Promise<boolean>((resolve) => {
+              Modal.confirm({
+                title: 'Materiais em falta',
+                content: (
+                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                    {shorts.map((s) => (
+                      <li key={`${s.sku}-${s.name}`}>{s.name} ({s.sku}): faltam {formatQty(s.short)}</li>
+                    ))}
+                  </ul>
+                ),
+                okText: 'Iniciar mesmo assim',
+                cancelText: 'Cancelar',
+                onOk: () => resolve(true),
+                onCancel: () => resolve(false),
+              });
+            });
+            if (!ok) return;
+          }
+        } catch { /* ponytail: shortage warning only when stock query works */ }
       }
     }
-  }, [autoStock, baseStore.rows, baseStore.refetch]);
+    const done = await run('move_work_order', { id, stage }, `Movido para ${label}`);
+    if (done) await baseStore.refetch();
+  }, [baseStore.rows, baseStore.refetch]);
   const store = { ...baseStore, move };
   const bomsQ = useQuery<BomRow>('boms_list', {});
   const stationsQ = useQuery<StationRow>('stations_status', {});
@@ -173,17 +194,6 @@ export default function ProductionApp() {
                       Exportar CSV
                     </Button>
                   </OrdersBomToolbar>
-                  <label className="pr-auto-stock">
-                    <Switch
-                      size="small"
-                      checked={autoStock}
-                      onChange={(on) => {
-                        setAutoStock(on);
-                        try { localStorage.setItem(AUTO_STOCK_KEY, on ? '1' : '0'); } catch { /* ponytail: private mode */ }
-                      }}
-                    />
-                    Atualizar estoque automaticamente
-                  </label>
                 </div>
               )}
               extra={(item) => {
@@ -191,8 +201,10 @@ export default function ProductionApp() {
                 const locked = row ? doneKeys.includes(row.stage) || row.stage === 'cancelada' : false;
                 return (
                   <>
+                    {row && <WorkOrderFlow row={row} onChanged={() => store.refetch()} />}
                     {row && <WorkOrderBomSelect row={row} boms={boms} locked={locked} onChanged={() => store.refetch()} />}
                     {row && <WorkOrderStockSync row={row} onChanged={() => store.refetch()} />}
+                    {row && <WorkOrderStockPanel row={row} />}
                     <Button icon={<PrinterOutlined />} onClick={() => window.print()} style={{ marginTop: 12 }}>Imprimir</Button>
                     <PrintSheet row={row} stageLabel={stageLabel(item.stage)} />
                   </>
@@ -225,7 +237,6 @@ export default function ProductionApp() {
 
 const css = `
 .pr-orders-toolbar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
-.pr-auto-stock { display: inline-flex; gap: 8px; align-items: center; font-size: 13px; cursor: pointer; margin: 0; }
 .pr-stock-sync { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pr-stations { margin-bottom: 20px; } .pr-stations .k-addfield { margin-top: 14px; }
 .pr-floor { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); }

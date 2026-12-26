@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatQty, parseComponentQty, requiredMaterials, stockLines, type BomSnapshot } from './bom';
+import { estimateMaterialCost, formatQty, materialAvailability, normSku, parseComponentQty, requiredMaterials, stockLines, type BomSnapshot } from './bom';
 
 const bom: BomSnapshot = {
   product: 'Luminária',
@@ -87,5 +87,31 @@ describe('stockLines', () => {
 
   it('returns no lines when there is no production', () => {
     expect(stockLines({ produced_qty: 0, bom })).toEqual({ lines: [], skipped: 0 });
+  });
+});
+
+describe('materialAvailability', () => {
+  const req = requiredMaterials(bom, 10);
+
+  it('marks ok, short, missing_sku and unknown_sku', () => {
+    const rows = materialAvailability(req, [{ sku: 'CB-1', available: 100, std_cost_minor: 50 }]);
+    expect(rows.find((r) => r.sku === 'CB-1')).toMatchObject({ status: 'ok', short: 0 });
+    expect(rows.find((r) => r.name === 'Soquete')).toMatchObject({ status: 'missing_sku' });
+    const unknown = materialAvailability([{ sku: 'X-9', name: 'X', uom: 'un', qty: 1 }], []);
+    expect(unknown[0]).toMatchObject({ status: 'unknown_sku' });
+    const short = materialAvailability([{ sku: 'CB-1', name: 'C', uom: 'm', qty: 5 }], [{ sku: 'cb-1 ', available: 2 }]);
+    expect(short[0]).toMatchObject({ status: 'short', short: 3 });
+  });
+
+  it('matches SKU case and spaces like Inventory', () => {
+    expect(normSku('  AbC ')).toBe('abc');
+  });
+
+  it('sums duplicate SKU rows in cost estimate', () => {
+    const dup = [
+      { sku: 'A', name: 'a', uom: 'un', qty: 2 },
+      { sku: 'a', name: 'b', uom: 'un', qty: 3 },
+    ];
+    expect(estimateMaterialCost(dup, [{ sku: 'A', std_cost_minor: 100 }])).toBe(500);
   });
 });

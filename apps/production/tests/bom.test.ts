@@ -49,4 +49,21 @@ describe('production BOM manifest', () => {
     expect(create).toContain('bom_id: { optional: true');
     expect(update).toContain('bom_id: { optional: true');
   });
+
+  it('matches assembly consume movements by sales line or OP reason', () => {
+    const reason = "m.reason = 'OP ' || w.id::text";
+    const materials = yaml.slice(yaml.indexOf('- id: work_order_materials'), yaml.indexOf('- id: work_order_cost'));
+    const cost = yaml.slice(yaml.indexOf('- id: work_order_cost'), yaml.indexOf('- id: item_stock'));
+    const complete = yaml.slice(yaml.indexOf('- id: complete_work_order'), yaml.indexOf('- id: backfill_materials_cost'));
+    const move = yaml.slice(yaml.indexOf('- id: move_work_order'), yaml.indexOf('- id: update_work_order'));
+    expect(yaml).toContain('inventory.item_availability_v1');
+    expect(materials).toContain(reason);
+    expect(cost).toContain(reason);
+    expect((complete.match(new RegExp(reason.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? []).length).toBe(2);
+    expect(move).toContain('bom is not null');
+    expect(yaml).toContain('- id: item_stock');
+    expect(yaml).toContain('- id: bom_stock');
+    expect(yaml).toContain('- id: work_order_stock_movements');
+    expect(yaml).not.toContain('Linhas sem ordem de venda não têm materiais');
+  });
 });

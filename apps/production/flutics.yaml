@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.4.13
+version: 0.4.14
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -27,6 +27,7 @@ agent: all
 imports:
   - inventory.stock_movements_v2
   - inventory.post_work_order_stock_v1
+  - inventory.item_availability_v1
 
 tables:
   settings:
@@ -730,13 +731,14 @@ queries:
     rate_limit: 120/min
 
   - id: work_order_materials
-    description: Materiais consumidos por ordem, lidos dos movimentos de montagem do Estoque (quantidade e custo unitário do movimento). Linhas sem ordem de venda não têm materiais.
+    description: Materiais consumidos por ordem, lidos dos movimentos de montagem do Estoque (quantidade e custo unitário do movimento).
     sql: |
       select m.item_id, sum(m.qty) as consumed_qty,
              coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0)) / nullif(sum(m.qty), 0)), 0)::bigint as unit_cost_minor,
              round(sum(m.qty * coalesce(m.unit_cost_minor, 0)))::bigint as cost_minor
       from work_orders w
-      join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume'
+      join stock_movements_v2 m on m.kind = 'assembly_consume'
+        and (m.sales_order_line_id = w.sales_order_line_id or m.reason = 'OP ' || w.id::text)
       where w.id = :work_order_id and w.deleted_at is null
       group by m.item_id order by m.item_id
     args:
@@ -749,7 +751,8 @@ queries:
       with w as (select * from work_orders where id = :work_order_id and deleted_at is null),
       mat as (
         select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint as v
-        from w join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume'
+        from w join stock_movements_v2 m on m.kind = 'assembly_consume'
+          and (m.sales_order_line_id = w.sales_order_line_id or m.reason = 'OP ' || w.id::text)
       ),
       tm as (
         select coalesce(sum(case when kind = 'labor' then round(hours * rate_minor) end), 0)::bigint as labor,
@@ -767,6 +770,63 @@ queries:
              case when w.stage = 'concluida' then w.unit_cost_minor
                   when w.produced_qty > 0 then round((mat.v + tm.labor + tm.machine + tm.overhead)::numeric / w.produced_qty)::bigint end as unit_cost_minor
       from w, mat, tm order by w.id
+    args:
+      work_order_id: { type: uuid, required: true, description: Id da ordem. }
+    rate_limit: 120/min
+
+  - id: item_stock
+    description: Busca itens no Estoque por SKU ou nome (lista de materiais).
+    sql: |
+      select item_id, sku, name, uom, std_cost_minor, on_hand, available
+      from item_availability_v1
+      where coalesce(:q, '') = '' or sku ilike '%' || coalesce(:q, '') || '%' or name ilike '%' || coalesce(:q, '') || '%'
+      order by sku, item_id
+      limit 50
+    args:
+      q: { type: text, optional: true, max_length: 120, description: Texto buscado. }
+    rate_limit: 120/min
+
+  - id: bom_stock
+    description: Disponível no Estoque para os SKUs da lista de materiais (ordem ou cadastro).
+    sql: |
+      with target as (
+        select w.bom as snapshot
+        from work_orders w
+        where :work_order_id is not null and w.id = :work_order_id and w.deleted_at is null and w.bom is not null
+        union all
+        select jsonb_build_object('sku', b.sku, 'components', b.components) as snapshot
+        from boms b
+        where :work_order_id is null and :bom_id is not null and b.id = :bom_id and b.deleted_at is null
+        limit 1
+      ),
+      sku_list as (
+        select distinct lower(trim(c->>'sku')) as norm
+        from target t, jsonb_array_elements(t.snapshot->'components') c
+        where coalesce(btrim(c->>'sku'), '') <> ''
+        union
+        select distinct lower(trim(t.snapshot->>'sku')) as norm
+        from target t
+        where coalesce(btrim(t.snapshot->>'sku'), '') <> ''
+      )
+      select ia.sku, ia.name, ia.uom, ia.std_cost_minor, ia.on_hand, ia.available
+      from item_availability_v1 ia
+      join sku_list s on lower(trim(ia.sku)) = s.norm
+      order by ia.sku, ia.item_id
+    args:
+      work_order_id: { type: uuid, optional: true, description: Id da ordem (usa o snapshot da lista). }
+      bom_id: { type: uuid, optional: true, description: Id da lista cadastrada (sem ordem). }
+    rate_limit: 120/min
+
+  - id: work_order_stock_movements
+    description: Movimentos de montagem no Estoque vinculados à ordem (consumo e entrada de produto acabado).
+    sql: |
+      select m.number, m.kind, m.item_id, ia.sku, ia.name, m.qty, m.unit_cost_minor, m.created_at
+      from work_orders w
+      join stock_movements_v2 m on m.kind in ('assembly_consume', 'assembly_output')
+        and (m.sales_order_line_id = w.sales_order_line_id or m.reason = 'OP ' || w.id::text)
+      left join item_availability_v1 ia on ia.item_id = m.item_id
+      where w.id = :work_order_id and w.deleted_at is null
+      order by m.created_at, m.number
     args:
       work_order_id: { type: uuid, required: true, description: Id da ordem. }
     rate_limit: 120/min
@@ -839,8 +899,8 @@ actions:
       stage: { type: text, required: true, max_length: 48, description: Chave da nova etapa. }
     assertions:
       - id: not_done_by_drag
-        sql: "select :stage <> 'concluida' or not exists (select 1 from work_orders where id = :id and sales_order_line_id is not null)"
-        error: { code: USE_COMPLETE, message: "Ordens de pedido são concluídas com complete_work_order, que congela o custo." }
+        sql: "select :stage <> 'concluida' or not exists (select 1 from work_orders where id = :id and (sales_order_line_id is not null or bom is not null))"
+        error: { code: USE_COMPLETE, message: "Ordens com lista de materiais ou pedido são concluídas com complete_work_order, que congela o custo." }
       - id: not_reopened
         sql: "select not exists (select 1 from work_orders where id = :id and stage in ('concluida', 'cancelada') and stage <> :stage)"
         error: { code: FINISHED, message: "Ordem concluída ou cancelada não muda de etapa; o custo já foi congelado." }
@@ -1193,13 +1253,13 @@ actions:
         sql: "select exists (select 1 from work_orders where id = :id and stage = 'inspecao' and produced_qty > 0 and deleted_at is null)"
         error: { code: BAD_STATE, message: "Só uma ordem em inspeção, com produção apurada, pode ser concluída." }
       - id: materials_match
-        sql: "select :materials_cost_minor = (select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint from work_orders w join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume' where w.id = :id)"
+        sql: "select :materials_cost_minor = (select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint from work_orders w join stock_movements_v2 m on m.kind = 'assembly_consume' and (m.sales_order_line_id = w.sales_order_line_id or m.reason = 'OP ' || w.id::text) where w.id = :id)"
         error: { code: COST_CHANGED, message: "O consumo de material mudou no Estoque; recarregue a ordem e confirme de novo." }
     mutations:
       - kind: update
         table: work_orders
         # State and material cost are re-checked in the update itself: a movement or cancellation landing after the assertions makes it match no row, and the call fails.
-        where: "id = :id and stage = 'inspecao' and :materials_cost_minor = (select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint from work_orders w join stock_movements_v2 m on m.sales_order_line_id = w.sales_order_line_id and m.kind = 'assembly_consume' where w.id = :id)"
+        where: "id = :id and stage = 'inspecao' and :materials_cost_minor = (select coalesce(round(sum(m.qty * coalesce(m.unit_cost_minor, 0))), 0)::bigint from work_orders w join stock_movements_v2 m on m.kind = 'assembly_consume' and (m.sales_order_line_id = w.sales_order_line_id or m.reason = 'OP ' || w.id::text) where w.id = :id)"
         set:
           stage: concluida
           progress: "100"
