@@ -1478,7 +1478,7 @@ tables:
           v_day := least(p_anchor_day, v_last);
           return make_date(v_y, v_m, v_day);
         end; $adv$;
-        create or replace function {schema}.billing_save_template(p_id uuid, p_client_id uuid, p_name text, p_frequency text, p_next_run date, p_due_days int, p_lines json, p_expected_run date, p_status text default 'active', p_end_date date default null) returns uuid
+        create or replace function {schema}.billing_save_template(p_id uuid, p_client_id uuid, p_name text, p_frequency text, p_next_run date, p_due_days int, p_lines json, p_expected_run date, p_status text default null, p_end_date date default null) returns uuid
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $st$
         declare v_line json; v_total bigint; v_anchor int; v_old_next date; v_st text;
         begin
@@ -1490,7 +1490,7 @@ tables:
           end if;
           if coalesce(trim(p_name), '') = '' then raise exception 'Informe o nome do modelo.'; end if;
           if p_frequency not in ('monthly', 'quarterly', 'yearly') then raise exception 'Periodicidade inválida.'; end if;
-          if p_status not in ('active', 'paused') then raise exception 'Situação inválida.'; end if;
+          if p_status is not null and p_status not in ('active', 'paused') then raise exception 'Situação inválida.'; end if;
           if p_end_date is not null and p_end_date < p_next_run then raise exception 'A data final não pode ser antes da próxima geração.'; end if;
           if p_due_days < 0 or p_due_days > 365 then raise exception 'Prazo de vencimento inválido.'; end if;
           if p_lines is null or json_array_length(p_lines) = 0 then raise exception 'Adicione ao menos um item.'; end if;
@@ -1511,13 +1511,13 @@ tables:
             v_anchor := case when p_next_run = v_old_next then v_anchor else extract(day from p_next_run)::int end;
             update {schema}.invoice_templates
               set client_id = p_client_id, name = trim(p_name), frequency = p_frequency::text, next_run = p_next_run,
-                  anchor_day = v_anchor, due_days = p_due_days, lines = p_lines, status = p_status, end_date = p_end_date, updated_at = now()
+                  anchor_day = v_anchor, due_days = p_due_days, lines = p_lines, status = coalesce(p_status, status), end_date = p_end_date, updated_at = now()
             where id = p_id;
             return p_id;
           end if;
           v_anchor := extract(day from p_next_run)::int;
           insert into {schema}.invoice_templates (id, client_id, name, lines, frequency, next_run, anchor_day, due_days, status, end_date)
-          values (p_id, p_client_id, trim(p_name), p_lines, p_frequency::text, p_next_run, v_anchor, p_due_days, p_status, p_end_date);
+          values (p_id, p_client_id, trim(p_name), p_lines, p_frequency::text, p_next_run, v_anchor, p_due_days, coalesce(p_status, 'active'), p_end_date);
           return p_id;
         end; $st$;
         create or replace function {schema}.billing_set_invoice_template_status(p_id uuid, p_status text) returns boolean
@@ -1633,8 +1633,9 @@ tables:
     hooks:
       - |
         drop function if exists {schema}.billing_save_bill_template(uuid, text, text, text, bigint, text, date, date, text, date);
+        drop function if exists {schema}.billing_save_bill_template(uuid, text, text, text, bigint, text, date, date, text, date, text);
         drop function if exists {schema}.billing_set_bill_template_status(uuid, text);
-        create or replace function {schema}.billing_save_bill_template(p_id uuid, p_supplier text, p_document text, p_category text, p_amount bigint, p_frequency text, p_next_due date, p_end_date date, p_notes text, p_expected_due date, p_status text default 'active') returns uuid
+        create or replace function {schema}.billing_save_bill_template(p_id uuid, p_supplier text, p_document text, p_category text, p_amount bigint, p_frequency text, p_next_due date, p_end_date date, p_notes text, p_expected_due date, p_status text default null) returns uuid
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $sbt$
         declare v_anchor int; v_old_next date; v_old_anchor int;
         begin
@@ -1644,7 +1645,7 @@ tables:
           if coalesce(trim(p_supplier), '') = '' then raise exception 'Informe o fornecedor.'; end if;
           if p_amount is null or p_amount < 1 then raise exception 'O valor precisa ser maior que zero.'; end if;
           if p_frequency not in ('monthly', 'quarterly', 'yearly') then raise exception 'Periodicidade inválida.'; end if;
-          if p_status not in ('active', 'paused') then raise exception 'Situação inválida.'; end if;
+          if p_status is not null and p_status not in ('active', 'paused') then raise exception 'Situação inválida.'; end if;
           if p_end_date is not null and p_end_date < p_next_due then raise exception 'A data final não pode ser antes do próximo vencimento.'; end if;
           select next_due_date, anchor_day into v_old_next, v_old_anchor
             from {schema}.bill_templates where id = p_id and deleted_at is null for update;
@@ -1656,13 +1657,13 @@ tables:
             update {schema}.bill_templates
               set supplier = trim(p_supplier), document = nullif(trim(p_document), ''), category = nullif(trim(p_category), ''),
                   amount_minor = p_amount, frequency = p_frequency::text, next_due_date = p_next_due, anchor_day = v_anchor,
-                  end_date = p_end_date, notes = nullif(trim(p_notes), ''), status = p_status, updated_at = now()
+                  end_date = p_end_date, notes = nullif(trim(p_notes), ''), status = coalesce(p_status, status), updated_at = now()
             where id = p_id;
             return p_id;
           end if;
           v_anchor := extract(day from p_next_due)::int;
           insert into {schema}.bill_templates (id, supplier, document, category, amount_minor, frequency, next_due_date, anchor_day, end_date, status, notes)
-          values (p_id, trim(p_supplier), nullif(trim(p_document), ''), nullif(trim(p_category), ''), p_amount, p_frequency::text, p_next_due, v_anchor, p_end_date, p_status, nullif(trim(p_notes), ''));
+          values (p_id, trim(p_supplier), nullif(trim(p_document), ''), nullif(trim(p_category), ''), p_amount, p_frequency::text, p_next_due, v_anchor, p_end_date, coalesce(p_status, 'active'), nullif(trim(p_notes), ''));
           return p_id;
         end; $sbt$;
         create or replace function {schema}.billing_set_bill_template_status(p_id uuid, p_status text) returns boolean
@@ -1704,7 +1705,7 @@ tables:
             v_doc := trim(v_t.document) || ' ' || to_char(v_t.next_due_date, 'YYYY-MM');
           end if;
           insert into {schema}.bills (supplier, document, category, due_date, amount_minor, notes, source_key)
-          values (trim(v_t.supplier), v_doc, nullif(trim(v_t.category), ''), v_t.next_due_date, v_t.amount_minor, nullif(trim(v_t.notes), ''), v_sk)
+          values (trim(v_t.supplier), left(v_doc, 120), nullif(trim(v_t.category), ''), v_t.next_due_date, v_t.amount_minor, nullif(trim(v_t.notes), ''), v_sk)
           on conflict (source_key) where source_key is not null and deleted_at is null do nothing
           returning id into v_bill;
           if v_bill is null then
@@ -3228,11 +3229,11 @@ actions:
       due_days: { type: int, required: true, min: 0, max: 365 }
       lines: { type: json, required: true }
       expected_run: { type: text, optional: true, default: "" }
-      status: { type: text, optional: true, default: active, max_length: 16 }
+      status: { type: text, optional: true, default: "", max_length: 16, description: "Vazio mantém a situação atual (ativo ao criar)." }
       end_date: { type: text, optional: true, default: "" }
     assertions:
       - id: saved
-        sql: "select billing_save_template(:id, :client_id, :name, :frequency, :next_run::date, :due_days::int, :lines::json, nullif(:expected_run,'')::date, coalesce(nullif(:status,''), 'active'), nullif(:end_date,'')::date) is not null"
+        sql: "select billing_save_template(:id, :client_id, :name, :frequency, :next_run::date, :due_days::int, :lines::json, nullif(:expected_run,'')::date, nullif(:status,''), nullif(:end_date,'')::date) is not null"
         error: { code: TEMPLATE_SAVE_FAILED, message: Não foi possível salvar o modelo. Atualize a lista se o modelo mudou. }
     rate_limit: 60/min
 
@@ -3302,10 +3303,10 @@ actions:
       end_date: { type: text, optional: true, default: "" }
       notes: { type: text, optional: true, default: "", max_length: 2000 }
       expected_due: { type: text, optional: true, default: "" }
-      status: { type: text, optional: true, default: active, max_length: 16 }
+      status: { type: text, optional: true, default: "", max_length: 16, description: "Vazio mantém a situação atual (ativo ao criar)." }
     assertions:
       - id: saved
-        sql: "select billing_save_bill_template(:id, :supplier, :document, :category, :amount_minor, :frequency, :next_due_date::date, nullif(:end_date,'')::date, :notes, nullif(:expected_due,'')::date, coalesce(nullif(:status,''), 'active')) is not null"
+        sql: "select billing_save_bill_template(:id, :supplier, :document, :category, :amount_minor, :frequency, :next_due_date::date, nullif(:end_date,'')::date, :notes, nullif(:expected_due,'')::date, nullif(:status,'')) is not null"
         error: { code: BILL_TEMPLATE_SAVE_FAILED, message: Não foi possível salvar o modelo. Atualize a lista se o modelo mudou. }
     rate_limit: 60/min
 

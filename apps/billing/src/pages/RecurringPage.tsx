@@ -244,7 +244,7 @@ function InvoiceTemplatesPanel() {
               width: 340,
               render: (_: unknown, r) => (
                 <Space wrap size="small">
-                  <Button size="small" disabled={!!busy || r.status !== 'active'} onClick={() => toggleStatus(r)}>
+                  <Button size="small" disabled={!!busy} onClick={() => toggleStatus(r)}>
                     {r.status === 'active' ? 'Pausar' : 'Retomar'}
                   </Button>
                   <Popconfirm title="Gerar fatura agora?" okText="Gerar" cancelText="Voltar" onConfirm={() => generate(r)}>

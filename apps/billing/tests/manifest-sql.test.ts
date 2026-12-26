@@ -108,6 +108,12 @@ describe('recurring bill templates manifest', () => {
     expect(yaml).toMatch(/invoice_templates:[\s\S]*status: \{ type: enum, values: \[active, paused\]/);
     expect(yaml).toMatch(/billing_template_period_client_ref/);
   });
+
+  it('keeps status on edit: save actions default status to empty and SQL coalesces it', () => {
+    expect(yaml).toContain("nullif(:status,''), nullif(:end_date,'')::date)");
+    expect(yaml).toContain('status = coalesce(p_status, status)');
+    expect(yaml).not.toMatch(/(p_lines|p_notes\), ''\)), status = p_status,/);
+  });
 });
 
 describe('credit notes manifest', () => {
