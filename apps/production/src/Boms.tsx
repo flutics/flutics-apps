@@ -1,12 +1,123 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select, Table, Tooltip } from 'antd';
+import { Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select, Spin, Table, Tag, Tooltip } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { toast } from '@flutics/sdk';
+import { query, toast, useQuery } from '@flutics/sdk';
 import { run } from './kit/backend';
+import { brl } from './kit/charts';
 import { Panel } from './kit/workspace';
-import { formatQty, parseComponentQty, requiredMaterials, type BomComponent, type BomRow, type BomSnapshot } from './bom';
+import {
+  estimateMaterialCost,
+  formatQty,
+  materialAvailability,
+  normSku,
+  parseComponentQty,
+  requiredMaterials,
+  type BomComponent,
+  type BomRow,
+  type BomSnapshot,
+  type MaterialAvailRow,
+  type StockAvailRow,
+} from './bom';
 import type { OrderRow } from './model';
+
+type ItemStockRow = StockAvailRow & { item_id: string; name: string; uom: string };
+
+async function skusExistInInventory(skus: string[]): Promise<{ ok: boolean; lookupFailed: boolean }> {
+  const wanted = [...new Set(skus.map(normSku).filter(Boolean))];
+  if (!wanted.length) return { ok: true, lookupFailed: false };
+  try {
+    for (const sku of skus) {
+      const t = sku.trim();
+      if (!t) continue;
+      const res = await query<ItemStockRow>('item_stock', { q: t });
+      const hit = res.rows.some((r) => normSku(r.sku) === normSku(t));
+      if (!hit) return { ok: false, lookupFailed: false };
+    }
+    return { ok: true, lookupFailed: false };
+  } catch {
+    return { ok: true, lookupFailed: true };
+  }
+}
+
+function ItemSkuSelect({ value, onChange, onPick, disabled }: {
+  value: string;
+  onChange: (sku: string) => void;
+  onPick?: (row: ItemStockRow) => void;
+  disabled?: boolean;
+}) {
+  const [q, setQ] = useState(value);
+  useEffect(() => { setQ(value); }, [value]);
+  const stockQ = useQuery<ItemStockRow>('item_stock', { q: q.trim() || undefined });
+  const showUnknown = !!value.trim() && !stockQ.loading && !stockQ.error
+    && normSku(q) === normSku(value)
+    && !stockQ.rows.some((r) => normSku(r.sku) === normSku(value));
+  const options = useMemo(() => {
+    const opts = stockQ.rows.map((r) => ({ value: r.sku, label: `${r.sku} · ${r.name}` }));
+    for (const t of [value.trim(), q.trim()].filter(Boolean)) {
+      if (!opts.some((o) => normSku(o.value) === normSku(t))) {
+        opts.unshift({ value: t, label: t });
+      }
+    }
+    return opts;
+  }, [stockQ.rows, value, q]);
+  return (
+    <span>
+      <Select
+        showSearch
+        allowClear
+        filterOption={false}
+        disabled={disabled}
+        placeholder="SKU"
+        style={{ width: '100%' }}
+        value={value.trim() || undefined}
+        searchValue={q}
+        onSearch={setQ}
+        onChange={(v) => onChange(v ?? '')}
+        onSelect={(v) => {
+          const row = stockQ.rows.find((r) => r.sku === v);
+          if (row) onPick?.(row);
+        }}
+        notFoundContent={stockQ.loading ? <Spin size="small" /> : null}
+        options={options}
+        aria-label="SKU"
+      />
+      {showUnknown && <Tag color="warning" style={{ marginTop: 4 }}>SKU não encontrado</Tag>}
+    </span>
+  );
+}
+
+function materialStatusTag(row: MaterialAvailRow) {
+  if (row.status === 'short') return <Tag color="error">Falta {formatQty(row.short)}</Tag>;
+  if (row.status === 'missing_sku') return <Tag>sem SKU</Tag>;
+  if (row.status === 'unknown_sku') return <Tag color="warning">SKU não encontrado</Tag>;
+  return null;
+}
+
+function MaterialsAvailabilityTable({ required, stockRows, loading, estCost }: {
+  required: ReturnType<typeof requiredMaterials>;
+  stockRows: StockAvailRow[];
+  loading?: boolean;
+  estCost?: number;
+}) {
+  const rows = useMemo(() => materialAvailability(required, stockRows), [required, stockRows]);
+  if (!required.length) return null;
+  return (
+    <>
+      <Table size="small" pagination={false} loading={loading} rowKey={(_, i) => String(i)} dataSource={rows}
+        columns={[
+          { title: 'SKU', dataIndex: 'sku', width: 88 },
+          { title: 'Material', dataIndex: 'name' },
+          { title: 'Qtd', dataIndex: 'qty', width: 72, render: (v: number) => formatQty(v) },
+          { title: 'Un.', dataIndex: 'uom', width: 48 },
+          { title: 'Disponível', width: 88, render: (_: unknown, r: MaterialAvailRow) => (r.available != null ? formatQty(r.available) : '—') },
+          { title: 'Falta', width: 88, render: (_: unknown, r: MaterialAvailRow) => (r.short > 0 ? formatQty(r.short) : '—') },
+          { title: ' ', width: 140, render: (_: unknown, r: MaterialAvailRow) => materialStatusTag(r) },
+        ]} />
+      {estCost != null && <p className="k-muted" style={{ marginTop: 8 }}>Custo estimado de materiais: {brl(estCost)}</p>}
+    </>
+  );
+}
 
 type CompDraft = { key: string; name: string; sku: string; qty: string; uom: string };
 
@@ -70,6 +181,12 @@ export function BomFormModal({ open, initial, onClose, onSaved }: {
       toast(`Não foi possível salvar: ${issues.join('; ')}.`, 'error');
       return;
     }
+    const skuList = [sku, ...comps.map((c) => c.sku)].filter((s) => s.trim());
+    const inv = await skusExistInInventory(skuList);
+    if (!inv.lookupFailed && !inv.ok) {
+      toast('Não foi possível salvar: um ou mais SKUs não existem no Estoque.', 'error');
+      return;
+    }
     setBusy(true);
     const id = initial?.id ?? crypto.randomUUID();
     const ok = await run('save_bom', {
@@ -101,7 +218,7 @@ export function BomFormModal({ open, initial, onClose, onSaved }: {
           <Input value={product} onChange={(e) => setProduct(e.target.value)} maxLength={240} aria-label="Produto" />
         </Form.Item>
         <Form.Item label="SKU do produto">
-          <Input value={sku} onChange={(e) => setSku(e.target.value)} maxLength={64} aria-label="SKU do produto" />
+          <ItemSkuSelect value={sku} onChange={setSku} disabled={busy} />
         </Form.Item>
         <Form.Item label="Quantidade por lote" required>
           <InputNumber style={{ width: '100%' }} min={0.001} step={1} decimalSeparator="," value={outputQty === '' ? null : Number(outputQty)} onChange={(v) => setOutputQty(v == null ? '' : String(v))} aria-label="Quantidade por lote" />
@@ -111,7 +228,17 @@ export function BomFormModal({ open, initial, onClose, onSaved }: {
             {comps.map((c, i) => (
               <div key={c.key} className="pr-bom-row">
                 <Input placeholder="Material" value={c.name} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, name: e.target.value } : x)))} aria-label={`Nome do material ${i + 1}`} />
-                <Input placeholder="SKU" value={c.sku} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, sku: e.target.value } : x)))} aria-label={`SKU ${i + 1}`} />
+                <ItemSkuSelect
+                  value={c.sku}
+                  disabled={busy}
+                  onChange={(v) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, sku: v } : x)))}
+                  onPick={(row) => setComps((xs) => xs.map((x) => (x.key === c.key ? {
+                    ...x,
+                    sku: row.sku,
+                    name: x.name.trim() ? x.name : row.name,
+                    uom: x.uom.trim() ? x.uom : row.uom,
+                  } : x)))}
+                />
                 <Input placeholder="Qtd" value={c.qty} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, qty: e.target.value } : x)))} aria-label={`Quantidade ${i + 1}`} />
                 <Input placeholder="Un." value={c.uom} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, uom: e.target.value } : x)))} aria-label={`Unidade ${i + 1}`} />
                 <Button type="text" danger icon={<DeleteOutlined />} disabled={comps.length <= 1 || busy} onClick={() => setComps((xs) => xs.filter((x) => x.key !== c.key))} aria-label={`Remover componente ${i + 1}`} />
@@ -140,6 +267,11 @@ export function OrderFromBomModal({ open, boms, firstStage, initialBomId, onClos
   const [busy, setBusy] = useState(false);
   const bom = boms.find((b) => b.id === bomId);
   const preview = useMemo(() => (bom && qty && qty >= 1 ? requiredMaterials(bom as BomSnapshot, qty) : []), [bom, qty]);
+  const stockQ = useQuery<StockAvailRow>('bom_stock', { bom_id: bomId }, { enabled: open && !!bomId });
+  const estCost = useMemo(
+    () => (preview.length ? estimateMaterialCost(preview, stockQ.rows) : undefined),
+    [preview, stockQ.rows],
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -189,13 +321,7 @@ export function OrderFromBomModal({ open, boms, firstStage, initialBomId, onClos
         <Form.Item label="Prazo"><DatePicker style={{ width: '100%' }} value={due} onChange={setDue} format="DD/MM/YYYY" aria-label="Prazo" /></Form.Item>
         {!!preview.length && (
           <Form.Item label="Materiais necessários (escala)">
-            <Table size="small" pagination={false} rowKey={(_, i) => String(i)} dataSource={preview}
-              columns={[
-                { title: 'SKU', dataIndex: 'sku', width: 88 },
-                { title: 'Material', dataIndex: 'name' },
-                { title: 'Qtd', dataIndex: 'qty', width: 72, render: (v: number) => formatQty(v) },
-                { title: 'Un.', dataIndex: 'uom', width: 56 },
-              ]} />
+            <MaterialsAvailabilityTable required={preview} stockRows={stockQ.rows} loading={stockQ.loading} estCost={estCost} />
           </Form.Item>
         )}
       </Form>
@@ -203,19 +329,15 @@ export function OrderFromBomModal({ open, boms, firstStage, initialBomId, onClos
   );
 }
 
-export function BomMaterialsPanel({ snapshot, orderQty }: { snapshot?: BomSnapshot | null; orderQty: number }) {
+export function BomMaterialsPanel({ snapshot, orderQty, workOrderId }: { snapshot?: BomSnapshot | null; orderQty: number; workOrderId?: string }) {
   const rows = requiredMaterials(snapshot ?? undefined, orderQty);
+  const stockQ = useQuery<StockAvailRow>('bom_stock', { work_order_id: workOrderId }, { enabled: !!workOrderId && !!rows.length });
+  const estCost = useMemo(() => (rows.length ? estimateMaterialCost(rows, stockQ.rows) : undefined), [rows, stockQ.rows]);
   if (!rows.length) return null;
   return (
     <div className="pr-wo-bom">
       <p><strong>Materiais necessários</strong> <span className="k-muted">(para {orderQty} un.; quantidades do componente são por lote de {formatQty(Number(snapshot?.output_qty ?? 0))} un.)</span></p>
-      <Table size="small" pagination={false} rowKey={(_, i) => String(i)} dataSource={rows}
-        columns={[
-          { title: 'SKU', dataIndex: 'sku', width: 72 },
-          { title: 'Material', dataIndex: 'name' },
-          { title: 'Qtd', dataIndex: 'qty', width: 72, render: (v: number) => formatQty(v) },
-          { title: 'Un.', dataIndex: 'uom', width: 48 },
-        ]} />
+      <MaterialsAvailabilityTable required={rows} stockRows={stockQ.rows} loading={stockQ.loading} estCost={estCost} />
     </div>
   );
 }
@@ -262,7 +384,7 @@ export function WorkOrderBomSelect({ row, boms, locked, onChanged }: {
         onChange={(v) => change(v)}
         aria-label="Lista de materiais"
       />
-      <BomMaterialsPanel snapshot={snap ?? undefined} orderQty={Number(row.qty) || 0} />
+      <BomMaterialsPanel snapshot={snap ?? undefined} orderQty={Number(row.qty) || 0} workOrderId={row.id} />
     </div>
   );
 }

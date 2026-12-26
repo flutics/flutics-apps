@@ -8,6 +8,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:inventory": "vitest run apps/inventory/tests",
+    "test:production": "vitest run apps/production",
+    "test:production:e2e": "playwright test -c apps/production/playwright.config.ts",
     "test:inventory:screenshots": "playwright test -c apps/inventory/playwright.config.ts",
     "test:sales": "npm test --prefix apps/sales",
     "test:sales:screenshots": "npm run test:screenshots --prefix apps/sales",

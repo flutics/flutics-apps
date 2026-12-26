@@ -3,6 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const backend = vi.hoisted(() => ({ calls: [] as unknown[][] }));
+const sdk = vi.hoisted(() => ({
+  toast: vi.fn(),
+  query: vi.fn(),
+  useQuery: vi.fn(),
+}));
+
 vi.mock('../src/kit/backend', () => ({
   run: async (id: string, args: Record<string, unknown>) => {
     backend.calls.push([id, args]);
@@ -10,11 +16,20 @@ vi.mock('../src/kit/backend', () => ({
   },
 }));
 
-import { BomFormModal, OrderFromBomModal } from '../src/Boms';
+vi.mock('@flutics/sdk', () => ({
+  toast: (...args: unknown[]) => sdk.toast(...args),
+  query: (...args: unknown[]) => sdk.query(...args),
+  useQuery: (id: string, args?: Record<string, unknown>) => sdk.useQuery(id, args),
+}));
+
+import { BomFormModal, BomMaterialsPanel, OrderFromBomModal } from '../src/Boms';
 
 afterEach(() => {
   cleanup();
   backend.calls.length = 0;
+  sdk.toast.mockReset();
+  sdk.query.mockReset();
+  sdk.useQuery.mockReset();
 });
 window.matchMedia ??= ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as never;
 
@@ -27,7 +42,37 @@ const boms = [{
 }];
 
 describe('BOM UI actions', { timeout: 15_000 }, () => {
+  it('shows shortage on BomMaterialsPanel', () => {
+    sdk.useQuery.mockReturnValue({ rows: [{ sku: 'PAR-1', available: 0, std_cost_minor: 100 }], loading: false, error: null, refetch: () => {} });
+    render(
+      <BomMaterialsPanel
+        workOrderId="wo-1"
+        orderQty={10}
+        snapshot={{ product: 'P', output_qty: 1, components: [{ name: 'Parafuso', qty: 4, sku: 'PAR-1' }] }}
+      />,
+    );
+    expect(document.querySelector('.ant-tag-error')).toBeTruthy();
+  });
+
+  it('blocks save when SKU is not in inventory', async () => {
+    sdk.useQuery.mockReturnValue({ rows: [], loading: false, error: null, refetch: () => {} });
+    sdk.query.mockResolvedValue({ rows: [] });
+    render(
+      <BomFormModal
+        open
+        initial={{ id: 'b-ghost', product: 'Mesa', sku: 'GHOST-OUT', output_qty: 1, components: [{ name: 'Madeira', qty: 1, sku: 'GHOST-SKU' }] }}
+        onClose={() => {}}
+        onSaved={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(sdk.toast).toHaveBeenCalled());
+    expect(backend.calls).toHaveLength(0);
+  });
+
   it('save_bom receives trimmed product and components', async () => {
+    sdk.useQuery.mockReturnValue({ rows: [{ sku: 'X', name: 'X', uom: 'un' }], loading: false, error: null, refetch: () => {} });
+    sdk.query.mockImplementation(async (_id, args?: { q?: string }) => ({ rows: args?.q ? [{ sku: args.q, name: 'X', uom: 'un' }] : [] }));
     render(<BomFormModal open initial={null} onClose={() => {}} onSaved={() => {}} />);
     fireEvent.change(screen.getByLabelText('Produto'), { target: { value: '  Mesa  ' } });
     fireEvent.change(screen.getByLabelText('Nome do material 1'), { target: { value: 'Madeira' } });
@@ -44,6 +89,7 @@ describe('BOM UI actions', { timeout: 15_000 }, () => {
   });
 
   it('create_work_order from BOM modal passes bom_id and qty', async () => {
+    sdk.useQuery.mockReturnValue({ rows: [], loading: false, error: null, refetch: () => {} });
     render(<OrderFromBomModal open boms={boms} firstStage="planejada" onClose={() => {}} onCreated={() => {}} />);
     fireEvent.change(screen.getByLabelText('Título da ordem'), { target: { value: 'OP teste' } });
     fireEvent.click(screen.getByRole('button', { name: 'Criar ordem' }));
