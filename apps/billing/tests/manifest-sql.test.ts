@@ -96,6 +96,20 @@ describe('recurring invoice schedule manifest', () => {
   });
 });
 
+describe('recurring bill templates manifest', () => {
+  it('declares bill_templates, schedule, idempotency and paused/end_date guards', () => {
+    expect(yaml).toMatch(/^\s+bill_templates:/m);
+    expect(yaml).toContain('id: generate_due_bill_templates');
+    expect(yaml).toContain('billing_generate_due_bill_templates()');
+    expect(yaml).toMatch(/name: billing_recurring_bills[\s\S]*cron: "10 6 \* \* \*"[\s\S]*action: generate_due_bill_templates/);
+    expect(yaml).toMatch(/v_sk := 'tpl:'[\s\S]*on conflict \(source_key\) where source_key is not null and deleted_at is null do nothing/);
+    expect(yaml).toMatch(/billing_generate_due_bill_templates[\s\S]*status = 'active'/);
+    expect(yaml).toMatch(/billing_generate_due_templates[\s\S]*status = 'active'/);
+    expect(yaml).toMatch(/invoice_templates:[\s\S]*status: \{ type: enum, values: \[active, paused\]/);
+    expect(yaml).toMatch(/billing_template_period_client_ref/);
+  });
+});
+
 describe('credit notes manifest', () => {
   it('drops the 4-arg issuer, accepts optional issued_on and rejects bad amounts and future dates', () => {
     expect(yaml).toMatch(/drop function if exists \{schema\}\.billing_issue_credit_note\(uuid,bigint,text,uuid\)/);

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button, Card, DatePicker, Form, Input, Popconfirm, Segmented, Select, Table, theme } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { CheckOutlined, CloseOutlined, PlusOutlined } from '@ant-design/icons';
-import { action, toast, useQuery } from '@flutics/sdk';
+import { action, Link, toast, useQuery } from '@flutics/sdk';
 import { FormDrawer, MoneyInput, friendlyError, notifyChanged, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
 import { MetricStrip } from '../components/MetricStrip';
@@ -130,7 +130,16 @@ export function PayablesPage() {
 
   return (
     <>
-      <PageHeader title="Contas a pagar" subtitle="Contas de fornecedores e despesas, por vencimento." extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Nova conta</Button>} />
+      <PageHeader
+        title="Contas a pagar"
+        subtitle={
+          <>
+            Contas de fornecedores e despesas, por vencimento.{' '}
+            <Link to="/recorrentes">Modelos recorrentes</Link>
+          </>
+        }
+        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Nova conta</Button>}
+      />
       <NewBillDrawer open={creating} onClose={() => setCreating(false)} poOptions={poOptions} />
       <MetricStrip
         items={[

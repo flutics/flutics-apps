@@ -6,6 +6,9 @@ export const CLIENT_ID = 'c1000000-0000-4000-8000-000000000001';
 export const ORDER_ID = 'a1000000-0000-4000-8000-000000000142';
 export const LINE1_ID = 'b1000000-0000-4000-8000-000000000001';
 export const PAYMENT_ID = 'p1000000-0000-4000-8000-000000000001';
+export const BILL_TPL_DUE_ID = '9d010000-0000-4000-8000-000000000001';
+export const BILL_TPL_PAUSED_ID = '9d010000-0000-4000-8000-000000000002';
+export const BILL_TPL_END_ID = '9d010000-0000-4000-8000-000000000003';
 
 const todayIso = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 const dayOffset = (days: number) => {
@@ -266,6 +269,8 @@ export const SAMPLE = {
       frequency: 'monthly',
       next_run: '2026-01-15',
       due_days: 30,
+      status: 'active',
+      end_date: null,
       lines: [{ description: 'Manutenção mensal', qty: 1, unit_price_minor: 150000 }],
       total_minor: 150000,
     },
@@ -277,8 +282,54 @@ export const SAMPLE = {
       frequency: 'yearly',
       next_run: '2025-06-01',
       due_days: 15,
+      status: 'active',
+      end_date: null,
       lines: [{ description: 'Licença software', qty: 1, unit_price_minor: 1200000 }],
       total_minor: 1200000,
+    },
+  ],
+  bill_templates_list: [
+    {
+      id: BILL_TPL_DUE_ID,
+      supplier: 'Imobiliária Centro',
+      document: 'ALUGUEL',
+      category: 'Utilidades',
+      amount_minor: 250000,
+      frequency: 'monthly',
+      next_due_date: dayOffset(-3),
+      end_date: null,
+      status: 'active',
+      notes: null,
+      last_generated_at: null,
+      generated_count: 0,
+    },
+    {
+      id: BILL_TPL_PAUSED_ID,
+      supplier: 'Limpeza Express',
+      document: 'CONTRATO-12',
+      category: 'Serviços',
+      amount_minor: 80000,
+      frequency: 'monthly',
+      next_due_date: dayOffset(-30),
+      end_date: null,
+      status: 'paused',
+      notes: null,
+      last_generated_at: '2026-11-01T10:00:00Z',
+      generated_count: 2,
+    },
+    {
+      id: BILL_TPL_END_ID,
+      supplier: 'Software Labs',
+      document: 'SaaS',
+      category: 'TI',
+      amount_minor: 19900,
+      frequency: 'monthly',
+      next_due_date: dayOffset(10),
+      end_date: dayOffset(60),
+      status: 'active',
+      notes: 'Encerra no fim do contrato',
+      last_generated_at: null,
+      generated_count: 0,
     },
   ],
   clients_list: [

@@ -1,5 +1,103 @@
 import { useEffect, useState, type ReactNode, type CSSProperties, type MouseEvent } from 'react';
+import dayjs from 'dayjs';
 import { SAMPLE, INVOICE_ID } from '../fixtures/sampleData';
+
+type BillTemplateMock = {
+  id: string;
+  supplier: string;
+  document: string | null;
+  category: string | null;
+  amount_minor: number;
+  frequency: string;
+  next_due_date: string;
+  end_date: string | null;
+  status: string;
+  notes: string | null;
+  last_generated_at: string | null;
+  generated_count: number;
+};
+
+type BillMock = {
+  id: string;
+  supplier: string;
+  document: string | null;
+  category: string | null;
+  due: string;
+  issued_on?: string | null;
+  amount_minor: number;
+  currency?: string | null;
+  status: string;
+  paid_on: string | null;
+  po_id?: string | null;
+  po_number?: string | null;
+};
+
+const todayIso = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+function advanceMockDue(iso: string, freq: string): string {
+  const d = dayjs(iso);
+  if (freq === 'yearly') return d.add(1, 'year').format('YYYY-MM-DD');
+  if (freq === 'quarterly') return d.add(3, 'month').format('YYYY-MM-DD');
+  return d.add(1, 'month').format('YYYY-MM-DD');
+}
+
+function billTemplates(): BillTemplateMock[] {
+  return SAMPLE.bill_templates_list as BillTemplateMock[];
+}
+
+function bills(): BillMock[] {
+  return SAMPLE.bills_list as BillMock[];
+}
+
+function cashAging(): { side: string; id: string; ref_id: string; doc: string; party: string; due_date: string; open_minor: number }[] {
+  return SAMPLE.cash_aging_items as { side: string; id: string; ref_id: string; doc: string; party: string; due_date: string; open_minor: number }[];
+}
+
+function mockGenerateBillTemplate(tpl: BillTemplateMock, expectedDue: string): string | null {
+  if (tpl.status !== 'active' || tpl.next_due_date !== expectedDue) return null;
+  if (tpl.end_date && tpl.next_due_date > tpl.end_date) {
+    tpl.status = 'paused';
+    return null;
+  }
+  const sk = `tpl:${tpl.id}:${tpl.next_due_date}`;
+  const doc =
+    tpl.document && tpl.document.trim()
+      ? `${tpl.document.trim()} ${tpl.next_due_date.slice(0, 7)}`
+      : tpl.supplier;
+  let bill = bills().find((b) => b.document === doc && b.due === tpl.next_due_date && b.supplier === tpl.supplier);
+  if (!bill) {
+    bill = {
+      id: `gen-${tpl.id}-${tpl.next_due_date}`,
+      supplier: tpl.supplier,
+      document: doc,
+      category: tpl.category,
+      due: tpl.next_due_date,
+      issued_on: todayIso(),
+      amount_minor: tpl.amount_minor,
+      currency: 'BRL',
+      status: 'open',
+      paid_on: null,
+      po_id: null,
+      po_number: null,
+    };
+    bills().push(bill);
+    cashAging().push({
+      side: 'out',
+      id: bill.id,
+      ref_id: bill.id,
+      doc: bill.document ?? tpl.supplier,
+      party: tpl.supplier,
+      due_date: bill.due,
+      open_minor: bill.amount_minor,
+    });
+  }
+  const next = advanceMockDue(tpl.next_due_date, tpl.frequency);
+  tpl.generated_count += 1;
+  tpl.last_generated_at = new Date().toISOString();
+  tpl.next_due_date = next;
+  if (tpl.end_date && next > tpl.end_date) tpl.status = 'paused';
+  return bill.id;
+}
 
 type Result<T> = { columns: { name: string; type: string }[]; rows: T[]; row_count: number; ms: number };
 
@@ -151,6 +249,60 @@ export async function action(id?: string, args?: Record<string, unknown>) {
       row.last_reminded_at = new Date().toISOString();
       row.reminder_count = (row.reminder_count ?? 0) + 1;
     }
+  }
+  if (id === 'set_invoice_template_status' && args?.id) {
+    const row = (SAMPLE.invoice_templates_list as { id: string; status: string }[]).find((t) => t.id === args.id);
+    if (row && args.status) row.status = String(args.status);
+  }
+  if (id === 'set_bill_template_status' && args?.id) {
+    const row = billTemplates().find((t) => t.id === args.id);
+    if (row && args.status) row.status = String(args.status);
+  }
+  if (id === 'generate_due_bill_templates') {
+    const today = todayIso();
+    for (const tpl of [...billTemplates()]) {
+      if (tpl.status !== 'active' || tpl.next_due_date > today) continue;
+      if (tpl.end_date && tpl.next_due_date > tpl.end_date) continue;
+      let guard = 0;
+      while (tpl.status === 'active' && tpl.next_due_date <= today && guard < 12) {
+        if (tpl.end_date && tpl.next_due_date > tpl.end_date) break;
+        const due = tpl.next_due_date;
+        mockGenerateBillTemplate(tpl, due);
+        guard += 1;
+      }
+    }
+  }
+  if (id === 'generate_bill_template' && args?.template_id && args?.expected_due) {
+    const tpl = billTemplates().find((t) => t.id === args.template_id);
+    if (tpl) mockGenerateBillTemplate(tpl, String(args.expected_due).slice(0, 10));
+  }
+  if (id === 'save_bill_template' && args?.id) {
+    const list = billTemplates();
+    const idx = list.findIndex((t) => t.id === args.id);
+    const row: BillTemplateMock = {
+      id: String(args.id),
+      supplier: String(args.supplier ?? ''),
+      document: (args.document as string) || null,
+      category: (args.category as string) || null,
+      amount_minor: Number(args.amount_minor),
+      frequency: String(args.frequency ?? 'monthly'),
+      next_due_date: String(args.next_due_date).slice(0, 10),
+      end_date: args.end_date ? String(args.end_date).slice(0, 10) : null,
+      status: String(args.status ?? 'active'),
+      notes: (args.notes as string) || null,
+      last_generated_at: null,
+      generated_count: 0,
+    };
+    if (idx >= 0) Object.assign(list[idx], row, { generated_count: list[idx].generated_count, last_generated_at: list[idx].last_generated_at });
+    else list.push(row);
+  }
+  if (id === 'delete_bill_template' && args?.id) {
+    const list = billTemplates();
+    const idx = list.findIndex((t) => t.id === args.id);
+    if (idx >= 0) list.splice(idx, 1);
+  }
+  if (id === 'generate_due_invoice_templates') {
+    // harness noop: invoice generation is exercised via SQL tests
   }
   return { columns: [], rows: [], row_count: 0, ms: 1 };
 }
