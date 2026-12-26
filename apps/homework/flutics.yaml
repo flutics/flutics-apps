@@ -1,0 +1,10 @@
+manifest: 1
+name: Tarefas
+slug: homework
+version: 0.1.0
+description: Turmas, avaliações e correção de respostas (texto, múltipla escolha e áudio) para professores e alunos.
+category: Education
+color: "#6D28D9"
+toolchain: "2026.10"
+owners: [group:ops-admin]
+agent: all
