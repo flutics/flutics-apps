@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   frequencyLabel,
+  isPastTemplateEnd,
   isTemplateDue,
   parseTemplateLines,
+  templateStatusLabel,
   templateTotalMinor,
   templateRunKey,
 } from '../src/utils/recurringTemplates';
@@ -29,5 +31,13 @@ describe('recurringTemplates', () => {
     expect(isTemplateDue('2020-01-01', new Date('2026-06-01'))).toBe(true);
     expect(isTemplateDue('2099-12-31', new Date('2026-06-01'))).toBe(false);
     expect(templateRunKey('2026-03-05T12:00:00Z')).toBe('2026-03-05');
+  });
+
+  it('labels template status and end date', () => {
+    expect(templateStatusLabel('active')).toBe('Ativo');
+    expect(templateStatusLabel('paused')).toBe('Pausado');
+    expect(isPastTemplateEnd('2026-06-01', '2026-05-01')).toBe(false);
+    expect(isPastTemplateEnd('2026-06-01', '2026-07-01')).toBe(true);
+    expect(isPastTemplateEnd(null, '2026-07-01')).toBe(false);
   });
 });
