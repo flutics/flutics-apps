@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.44
+version: 0.5.45
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -3836,6 +3836,38 @@ actions:
 # Sales reports products still without an inventory item; create the missing item and the next sync links it.
 # Sales also reports every recorded delivery; issue the delivered quantity so stock leaves on delivery, not on shipping.
 # Sales asks for reservations on confirmation or on demand; Vendas replaces them, and a cancellation releases them.
+subscribes:
+  - on: sales.product_needs_item.v1
+    action: ensure_item_v1
+    groups: [warehouse]
+    args:
+      sku: "{{data.code}}"
+      name: "{{data.name}}"
+      uom: "{{data.uom}}"
+  - on: sales.reservation_requested.v1
+    action: replace_reservation_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{data.order_id}}"
+      revision: "{{data.revision}}"
+      source_key: "{{data.source_key}}"
+      payload: "{{data.payload}}"
+  - on: sales.order_cancelled.v1
+    action: release_order_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{data.order_id}}"
+      revision: "{{data.revision}}"
+      source_key: "cancel:{{event.id}}"
+  - on: sales.delivery_recorded.v1
+    action: issue_for_delivery_v1
+    groups: [warehouse]
+    args:
+      sales_order_id: "{{data.sales_order_id}}"
+      revision: 0
+      source_key: "{{data.source_key}}"
+      payload: "{{data.payload}}"
+
 exports:
   - name: inventory_health_v1
     description: Sinais de saúde da área para o Centro de comando. Alertas de estoque abertos.
