@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 
 const billing = readFileSync(new URL('../flutics.yaml', import.meta.url), 'utf8');
 const sales = readFileSync(new URL('../../sales/flutics.yaml', import.meta.url), 'utf8');
+const inventory = readFileSync(new URL('../../inventory/flutics.yaml', import.meta.url), 'utf8');
+const shipping = readFileSync(new URL('../../shipping/flutics.yaml', import.meta.url), 'utf8');
+
+const manifestYaml = { sales, billing, inventory, shipping };
 
 const billingFn = (name: string, end: string) =>
   billing.match(new RegExp(`${name}\\([\\s\\S]*?\\$${end}\\$;`))?.[0] ?? '';
@@ -89,5 +93,71 @@ describe('invoice payment and credit note transitions', () => {
     expect(voidFn).toMatch(/update \{schema\}\.credit_notes set status = 'void'/);
     expect(voidFn).toContain('perform {schema}.billing_apply_payments(v_inv);');
     expect(billing).toMatch(/id: issue_credit_note[\s\S]*client_ref: \{ type: text, optional: true/);
+  });
+});
+
+describe('cross-app event wiring', () => {
+  it('order confirmed fans out to billing invoice and inventory reservation', () => {
+    expect(sales).toMatch(/type: sales\.order_confirmed\.v1/);
+    expect(billing).toMatch(/on: sales\.order_confirmed\.v1\s+action: invoice_order_v1/);
+    expect(inventory).toMatch(/on: sales\.reservation_requested\.v1\s+action: replace_reservation_v1/);
+    expect(sales).toMatch(/id: confirm_order[\s\S]*type: sales\.reservation_requested\.v1/);
+  });
+
+  it('shipment delivered drives sales apply_shipment_v1', () => {
+    expect(shipping).toMatch(/type: shipping\.shipment_delivered\.v1/);
+    expect(sales).toMatch(/on: shipping\.shipment_delivered\.v1\s+action: apply_shipment_v1/);
+    expect(sales).toMatch(/name: apply_shipment_v1[\s\S]*share_with: \[app:shipping\]/);
+  });
+
+  it('PO receipt emit wires billing bill_receipt_v1 with rcv source_key idempotency', () => {
+    expect(inventory).toMatch(/type: inventory\.po_received\.v1/);
+    expect(inventory).toMatch(/inventory_po_received_event/);
+    expect(inventory).toMatch(/'receipt:' \|\| m\.id::text as dedupe_key/);
+    expect(billing).toMatch(/on: inventory\.po_received\.v1\s+action: bill_receipt_v1/);
+    expect(billing).toMatch(/name: bill_receipt_v1[\s\S]*share_with: \[app:inventory\]/);
+    const fn = billingFn('billing_bill_receipts', 'rcpt');
+    expect(fn).toMatch(/'rcv:' \|\| r\.movement_id/);
+    expect(fn).toMatch(/on conflict \(source_key\) where source_key is not null and deleted_at is null do nothing/);
+    expect(billing).toMatch(/id: bill_receipt_v1[\s\S]*billing_bill_receipts\(/);
+  });
+
+  it('receipt reversal voids the payable through void_receipt_bill_v1', () => {
+    expect(inventory).toMatch(/type: inventory\.receipt_reversed\.v1/);
+    expect(billing).toMatch(/on: inventory\.receipt_reversed\.v1\s+action: void_receipt_bill_v1/);
+    expect(billing).toMatch(/name: void_receipt_bill_v1[\s\S]*share_with: \[app:inventory\]/);
+    expect(billing).toMatch(/id: void_receipt_bill_v1[\s\S]*billing_bill_receipts\('\[]'::jsonb, jsonb_build_array\(:movement_id::text\)\)/);
+  });
+
+  it('every emits entry in sales, billing, inventory and shipping declares schema and a .vN type', () => {
+    for (const [slug, yaml] of Object.entries(manifestYaml)) {
+      const emits = yaml.match(/^\s+emits:\s*$/gm) ?? [];
+      expect(emits.length, slug).toBeGreaterThan(0);
+      const blocks = yaml.split(/\n  - id: /);
+      const emitSections = blocks.flatMap((b) => (b.includes('\n    emits:\n') ? [b] : []));
+      for (const block of emitSections) {
+        const types = [...block.matchAll(/^\s+- type: (\S+)/gm)].map((m) => m[1]);
+        for (const type of types) {
+          expect(type, `${slug} ${type}`).toMatch(/\.v\d+$/);
+          const slice = block.slice(block.indexOf(`- type: ${type}`));
+          expect(slice, `${slug} ${type}`).toMatch(/\n\s+schema:\n/);
+        }
+      }
+    }
+  });
+
+  it('subscriber actions are exported to their publisher app', () => {
+    const pairs: Array<{ consumer: string; publisher: string; on: string; action: string }> = [
+      { consumer: 'billing', publisher: 'sales', on: 'sales.order_confirmed.v1', action: 'invoice_order_v1' },
+      { consumer: 'billing', publisher: 'inventory', on: 'inventory.po_received.v1', action: 'bill_receipt_v1' },
+      { consumer: 'billing', publisher: 'inventory', on: 'inventory.receipt_reversed.v1', action: 'void_receipt_bill_v1' },
+      { consumer: 'sales', publisher: 'shipping', on: 'shipping.shipment_delivered.v1', action: 'apply_shipment_v1' },
+      { consumer: 'inventory', publisher: 'sales', on: 'sales.reservation_requested.v1', action: 'replace_reservation_v1' },
+    ];
+    for (const { consumer, publisher, on, action } of pairs) {
+      const yaml = manifestYaml[consumer as keyof typeof manifestYaml];
+      expect(yaml).toMatch(new RegExp(`on: ${on.replace('.', '\\.')}\\s+action: ${action}`));
+      expect(yaml).toMatch(new RegExp(`name: ${action}[\\s\\S]*share_with: \\[app:${publisher}\\]`));
+    }
   });
 });

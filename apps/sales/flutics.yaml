@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.27
+version: 0.11.28
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -4440,17 +4440,32 @@ actions:
     emits:
       - type: sales.order_confirmed.v1
         required: [order_id]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: number, type: text, optional: true }
+          - { name: account_id, type: uuid, optional: true }
+          - { name: total_minor, type: bigint, optional: true }
+          - { name: currency, type: text, optional: true }
         sql: |
           select o.id::text as subject, o.id::text as correlation_id,
                  jsonb_build_object('order_id', o.id, 'number', o.number, 'account_id', o.account_id, 'total_minor', o.total_minor, 'currency', o.currency) as data
           from sales_orders o where o.id = :order_id
       - type: sales.order_gate_changed.v1
         required: [order_number]
+        schema:
+          - { name: order_number, type: text, required: true }
+          - { name: production, type: text, required: true }
+          - { name: shipping, type: text, required: true }
         sql: |
           select o.id::text as subject, o.id::text as correlation_id, sales_gate_event(o.id) as data
           from sales_orders o where o.id = :order_id
       - type: sales.reservation_requested.v1
         required: [order_id, revision]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: revision, type: int, required: true }
+          - { name: source_key, type: text, required: true }
+          - { name: payload, type: json, required: true }
         sql: |
           select o.id::text as subject, o.id::text as correlation_id,
                  d.data->>'source_key' as dedupe_key, d.data
@@ -4484,6 +4499,11 @@ actions:
     emits:
       - type: sales.reservation_requested.v1
         required: [order_id, revision]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: revision, type: int, required: true }
+          - { name: source_key, type: text, required: true }
+          - { name: payload, type: json, required: true }
         sql: |
           select o.id::text as subject, o.id::text as correlation_id,
                  d.data->>'source_key' as dedupe_key, d.data
@@ -4515,6 +4535,16 @@ actions:
     emits:
       - type: sales.work_order_requested.v1
         required: [order_id, line_id]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: order_number, type: text, optional: true }
+          - { name: line_id, type: uuid, required: true }
+          - { name: title, type: text, optional: true }
+          - { name: product, type: text, optional: true }
+          - { name: qty, type: int, optional: true }
+          - { name: due_date, type: text, optional: true }
+          - { name: planned_start, type: text, optional: true }
+          - { name: customer, type: text, optional: true }
         sql: |
           select l.id::text as subject, o.id::text as correlation_id,
                  'work-order:' || l.id::text || ':' || o.revision::text || ':' || replace(gen_random_uuid()::text, '-', '') as dedupe_key,
@@ -4566,6 +4596,10 @@ actions:
     emits:
       - type: sales.order_gate_changed.v1
         required: [order_number]
+        schema:
+          - { name: order_number, type: text, required: true }
+          - { name: production, type: text, required: true }
+          - { name: shipping, type: text, required: true }
         sql: |
           select o.id::text as subject, o.id::text as correlation_id, sales_gate_event(o.id) as data
           from sales_orders o where o.id = :order_id and o.confirmed_at is not null
@@ -4614,6 +4648,10 @@ actions:
     emits:
       - type: sales.order_cancelled.v1
         required: [order_id, revision]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: revision, type: int, required: true }
+          - { name: number, type: text, optional: true }
         sql: |
           select o.id::text as subject, o.id::text as correlation_id,
                  'cancelled:' || o.id::text as dedupe_key,
@@ -4636,6 +4674,10 @@ actions:
     emits:
       - type: sales.delivery_recorded.v1
         required: [sales_order_id, source_key]
+        schema:
+          - { name: sales_order_id, type: uuid, required: true }
+          - { name: source_key, type: text, required: true }
+          - { name: payload, type: json, required: true }
         sql: |
           select d.id::text as subject, l.order_id::text as correlation_id,
                  'delivery:' || d.id::text as dedupe_key,
@@ -4688,6 +4730,10 @@ actions:
     emits:
       - type: sales.delivery_recorded.v1
         required: [sales_order_id, source_key]
+        schema:
+          - { name: sales_order_id, type: uuid, required: true }
+          - { name: source_key, type: text, required: true }
+          - { name: payload, type: json, required: true }
         sql: |
           select d.id::text as subject, l.order_id::text as correlation_id,
                  'delivery:' || d.id::text as dedupe_key,
@@ -4905,6 +4951,11 @@ actions:
     emits:
       - type: sales.product_needs_item.v1
         required: [product_id]
+        schema:
+          - { name: product_id, type: uuid, required: true }
+          - { name: code, type: text, optional: true }
+          - { name: name, type: text, optional: true }
+          - { name: uom, type: text, optional: true }
         sql: |
           select p.id::text as subject, p.id::text as correlation_id,
                  'product-needs-item:' || p.id::text || ':' || replace(gen_random_uuid()::text, '-', '') as dedupe_key,
@@ -5337,6 +5388,10 @@ actions:
     emits:
       - type: sales.delivery_recorded.v1
         required: [sales_order_id, source_key]
+        schema:
+          - { name: sales_order_id, type: uuid, required: true }
+          - { name: source_key, type: text, required: true }
+          - { name: payload, type: json, required: true }
         sql: |
           select d.id::text as subject, l.order_id::text as correlation_id,
                  'delivery:' || d.id::text as dedupe_key,
@@ -5382,6 +5437,10 @@ actions:
     emits:
       - type: sales.order_gate_changed.v1
         required: [order_number]
+        schema:
+          - { name: order_number, type: text, required: true }
+          - { name: production, type: text, required: true }
+          - { name: shipping, type: text, required: true }
         sql: |
           select o.id::text as subject, o.id::text as correlation_id, sales_gate_event(o.id) as data
           from sales_orders o where o.id = :order_id and o.confirmed_at is not null

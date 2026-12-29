@@ -10,6 +10,7 @@ import {
   MergeCellsOutlined,
   NodeIndexOutlined,
   SettingOutlined,
+  ThunderboltOutlined,
   RocketOutlined,
   ScheduleOutlined,
   ShoppingOutlined,
@@ -53,7 +54,10 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
       },
       {
         title: 'Sistema',
-        items: [{ key: '/ajustes', label: 'Ajustes', icon: <SettingOutlined /> }],
+        items: [
+          { key: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> },
+          { key: '/ajustes', label: 'Ajustes', icon: <SettingOutlined /> },
+        ],
       },
     ],
   };
@@ -73,6 +77,7 @@ export function activeKey(path: string): string {
   if (p.startsWith('/duplicados')) return '/duplicados';
   if (p.startsWith('/pipeline')) return '/pipeline';
   if (p.startsWith('/atividades')) return '/atividades';
+  if (p.startsWith('/automacoes')) return '/automacoes';
   if (p.startsWith('/ajustes')) return '/ajustes';
   return `/${p.split('/')[1] ?? ''}`;
 }

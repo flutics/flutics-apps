@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.3.7
+version: 0.3.8
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -589,6 +589,12 @@ actions:
     emits:
       - type: shipping.shipment_dispatched.v1
         required: [order_number, shipment_id]
+        schema:
+          - { name: order_number, type: text, required: true }
+          - { name: shipment_id, type: uuid, required: true }
+          - { name: state, type: text, required: true }
+          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
                  'shipment:' || s.id::text || ':dispatched' as dedupe_key,
@@ -599,6 +605,12 @@ actions:
           where s.id = :id and s.deleted_at is null and s.sales_order_ref is not null and s.stage = 'transito'
       - type: shipping.shipment_delivered.v1
         required: [order_number, shipment_id]
+        schema:
+          - { name: order_number, type: text, required: true }
+          - { name: shipment_id, type: uuid, required: true }
+          - { name: state, type: text, required: true }
+          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
                  'shipment:' || s.id::text || ':delivered' as dedupe_key,
@@ -770,6 +782,12 @@ actions:
     emits:
       - type: shipping.shipment_dispatched.v1
         required: [order_number, shipment_id]
+        schema:
+          - { name: order_number, type: text, required: true }
+          - { name: shipment_id, type: uuid, required: true }
+          - { name: state, type: text, required: true }
+          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
                  'shipment:' || s.id::text || ':dispatched' as dedupe_key,
@@ -874,6 +892,12 @@ actions:
     emits:
       - type: shipping.shipment_dispatched.v1
         required: [order_number, shipment_id]
+        schema:
+          - { name: order_number, type: text, required: true }
+          - { name: shipment_id, type: uuid, required: true }
+          - { name: state, type: text, required: true }
+          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
                  'shipment:' || s.id::text || ':dispatched' as dedupe_key,
@@ -884,6 +908,12 @@ actions:
           where s.id = :shipment_id and s.deleted_at is null and s.sales_order_ref is not null and s.stage = 'transito'
       - type: shipping.shipment_delivered.v1
         required: [order_number, shipment_id]
+        schema:
+          - { name: order_number, type: text, required: true }
+          - { name: shipment_id, type: uuid, required: true }
+          - { name: state, type: text, required: true }
+          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
                  'shipment:' || s.id::text || ':delivered' as dedupe_key,

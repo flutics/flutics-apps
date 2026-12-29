@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button, Card, DatePicker, Form, Input, Popconfirm, Segmented, Select, Table, theme } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { CheckOutlined, CloseOutlined, PlusOutlined } from '@ant-design/icons';
@@ -54,10 +54,6 @@ export function PayablesPage() {
   const poResult = useQuery<PoMatchRow>('po_matching');
   useRefetchOnChange(result);
   useRefetchOnChange(poResult);
-  // Inventory cannot call Billing, so Billing opens the payables of new purchase receipts when the page opens.
-  useEffect(() => {
-    action('bill_receipts', {}).then(notifyChanged, (e) => /permiss/i.test(friendlyError(e)) || toast(friendlyError(e), 'error'));
-  }, []);
   const bills = useMemo(() => result.rows.map((b) => ({ ...b, amount_minor: Number(b.amount_minor), due: String(b.due).slice(0, 10), paid_on: b.paid_on ? String(b.paid_on).slice(0, 10) : null })), [result.rows]);
   const poById = useMemo(() => {
     const map = new Map<string, PoMatchRow>();

@@ -18,6 +18,7 @@ import { AccountDetailPage } from './pages/AccountDetailPage';
 import { ContactsPage } from './pages/ContactsPage';
 import { ContactDetailPage } from './pages/ContactDetailPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { AutomacoesPage } from './pages/AutomacoesPage';
 import { ActivitiesPage } from './pages/ActivitiesPage';
 import { ProductionPage } from './pages/production/ProductionPage';
 import { WorkOrderPage } from './pages/production/WorkOrderPage';
@@ -88,6 +89,7 @@ function Router() {
   if (contactMatch) return <ContactDetailPage contactId={decodeSeg(contactMatch[1])} />;
   if (p === '/contatos' || p.startsWith('/contatos/')) return <ContactsPage />;
 
+  if (p === '/automacoes') return <AutomacoesPage />;
   if (p === '/ajustes' || p.startsWith('/ajustes/')) return <SettingsPage />;
 
   if (p === '/' || p === '') return <OrdersPage />;

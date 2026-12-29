@@ -14,6 +14,7 @@ import {
   SolutionOutlined,
   SyncOutlined,
   SwapOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 
 export type NavItem = { key: string; label: string; icon: ReactNode; count?: number; tone?: 'danger' | 'warning' };
@@ -42,6 +43,7 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
         title: 'Integração',
         items: [
           { key: '/importar', label: 'Importar', icon: <ImportOutlined /> },
+          { key: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> },
           { key: '/ajustes', label: 'Ajustes', icon: <SettingOutlined /> },
         ],
       },
@@ -56,6 +58,7 @@ export function activeKey(path: string): string {
   if (p.startsWith('/clientes')) return '/clientes';
   if (p.startsWith('/pagamentos')) return '/pagamentos';
   if (p.startsWith('/importar') || p.startsWith('/pedidos/')) return '/importar';
+  if (p.startsWith('/automacoes')) return '/automacoes';
   if (p.startsWith('/ajustes')) return '/ajustes';
   return `/${p.split('/')[1] ?? ''}`;
 }
