@@ -30,8 +30,10 @@ npm run typecheck
 if [[ -x "$ROOT/scripts/sync-ui.sh" ]]; then
   for dir in "$ROOT"/apps/*/src/flutics-ui; do
     [[ -d "$dir" ]] || continue
-    app="${dir#"$ROOT"/apps/}"
-    "$ROOT/scripts/sync-ui.sh" --check "${app%%/*}"
+    app="${dir#"$ROOT"/apps/}"; app="${app%%/*}"
+    # Frozen apps keep their published copy; syncing would republish them.
+    case " legal marketing people roadmap " in *" $app "*) continue ;; esac
+    "$ROOT/scripts/sync-ui.sh" --check "$app"
   done
 fi
 

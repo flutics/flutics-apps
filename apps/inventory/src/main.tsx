@@ -12,6 +12,7 @@ import { ReversalsPage } from './pages/ReversalsPage';
 import { CountSheetPage } from './pages/CountSheetPage';
 import { StocktakePage } from './pages/StocktakePage';
 import { useAppRoute } from '@flutics/sdk';
+import { AutomacoesPage } from './pages/AutomacoesPage';
 
 function Router() {
   const { path } = useAppRoute();
@@ -29,6 +30,7 @@ function Router() {
   if (p === '/minutas' || p.startsWith('/minutas/')) return <DraftsPage />;
   if (p === '/montagem') return <AssemblyPage />;
   if (p === '/fornecedores' || p.startsWith('/fornecedores/')) return <SuppliersPage />;
+  if (p === '/automacoes') return <AutomacoesPage />;
   return <StockPage />;
 }
 

@@ -13,6 +13,7 @@ declare module '@flutics/sdk' {
   export class FluticsError extends Error {
     status: number;
     detail?: unknown;
+    constructor(message?: string, status?: number, detail?: unknown);
   }
   export function query<T = any>(id: string, args?: Record<string, unknown>): Promise<Result<T>>;
   export function action<T = any>(id: string, args?: Record<string, unknown>): Promise<Result<T>>;
@@ -72,4 +73,55 @@ declare module '@flutics/sdk' {
   export function DownloadPdf(props: { document: string; record?: string; args?: Record<string, unknown>; children?: React.ReactNode } & Record<string, unknown>): JSX.Element;
   export function saveFile(data: FilePayload, options: FileOptions): Promise<void>;
   export function openFile(data: FilePayload, options: FileOptions): Promise<void>;
+  export type EventSubscriptionRow = {
+    id: string;
+    app: string;
+    event_type: string;
+    action: string;
+    enabled: boolean;
+    active: boolean;
+    done: number;
+    pending: number;
+    retrying: number;
+    dead: number;
+    parked: number;
+    oldest_pending_seconds: number;
+    last_run_at: string | null;
+    last_status: string;
+  };
+  export type EventDeliveryRow = {
+    id: string;
+    event_id: string;
+    event_type: string;
+    subject: string;
+    correlation_id: string;
+    subscription_id: string;
+    app: string;
+    action: string;
+    status: string;
+    attempts: number;
+    deduplicated: boolean;
+    last_error: string | null;
+    next_attempt_at: string;
+    created_at: string;
+    updated_at: string;
+  };
+  export type PublishedEventRow = {
+    type: string;
+    subject: string;
+    correlation_id: string;
+    created_at: string;
+  };
+  export type AppEventsOwnResponse = { subscriptions: EventSubscriptionRow[] };
+  export type AppEventsDeliveriesResponse = {
+    deliveries: EventDeliveryRow[];
+    published: PublishedEventRow[];
+  };
+  export const events: {
+    own(): Promise<AppEventsOwnResponse>;
+    deliveries(opts?: { status?: string; limit?: number }): Promise<AppEventsDeliveriesResponse>;
+  };
+  export const queue: {
+    send(actionId: string, args?: Record<string, unknown>, opts?: { dedupeKey?: string }): Promise<void>;
+  };
 }

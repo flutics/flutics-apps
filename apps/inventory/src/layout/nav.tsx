@@ -11,6 +11,7 @@ import {
   FileTextOutlined,
   ShopOutlined,
   SwapOutlined,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../hooks/useRun';
@@ -48,6 +49,10 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[]; alert
           { key: '/recebimento', label: 'Recebimento', icon: <InboxOutlined /> },
           { key: '/fornecedores', label: 'Fornecedores', icon: <ShopOutlined /> },
         ],
+      },
+      {
+        title: 'Sistema',
+        items: [{ key: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> }],
       },
     ],
   };

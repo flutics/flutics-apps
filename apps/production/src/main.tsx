@@ -1,6 +1,16 @@
 import { useCallback, useMemo } from 'react';
 import { App, Button, ConfigProvider, Modal, theme } from 'antd';
-import { BarChartOutlined, ContainerOutlined, DashboardOutlined, DownloadOutlined, PrinterOutlined, ProfileOutlined, SlidersOutlined } from '@ant-design/icons';
+import {
+  BarChartOutlined,
+  ContainerOutlined,
+  DashboardOutlined,
+  DownloadOutlined,
+  PrinterOutlined,
+  ProfileOutlined,
+  SlidersOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
+import { AutomationsPanel } from './flutics-ui';
 import dayjs from 'dayjs';
 import { navigateApp, query, useAppRoute, useQuery } from '@flutics/sdk';
 import { HBars, Metric, num } from './kit/charts';
@@ -32,6 +42,7 @@ const TABS = [
   { path: '/bom', label: 'Materiais', icon: <ContainerOutlined /> },
   { path: '/analytics', label: 'Análises', icon: <BarChartOutlined /> },
   { path: '/customize', label: 'Personalizar', icon: <SlidersOutlined /> },
+  { path: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> },
 ];
 const WO_CSV_HEADER = ['Número', 'Título', 'Produto', 'Etapa', 'Responsável', 'Prazo', 'Planejado', 'Produzido', 'Refugo', 'Estação'];
 export default function ProductionApp() {
@@ -228,6 +239,12 @@ export default function ProductionApp() {
               <div className="k-pers pr-stations"><StationEditor stations={stations} refetch={stationsQ.refetch} /></div>
               <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />
             </>
+          )}
+          {current === '/automacoes' && (
+            <Panel title="Automações">
+              <p className="k-muted" style={{ marginTop: 0 }}>Inscrições, entregas recentes e eventos que este app publica.</p>
+              <AutomationsPanel />
+            </Panel>
           )}
         </Shell>
       </App>

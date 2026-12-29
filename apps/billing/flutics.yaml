@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.8.0
+version: 0.8.1
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -2861,6 +2861,11 @@ actions:
     emits:
       - type: billing.order_payment_changed.v1
         required: [order_id]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: paid_minor, type: bigint, required: true }
+          - { name: paid_at, type: timestamp, optional: true }
+          - { name: payments, type: int, required: true }
         sql: |
           select s.sales_order_id::text as subject, s.sales_order_id::text as correlation_id,
                  jsonb_build_object('order_id', s.sales_order_id, 'paid_minor', s.paid_minor, 'paid_at', s.paid_at, 'payments', s.payments) as data
@@ -2882,6 +2887,11 @@ actions:
     emits:
       - type: billing.order_payment_changed.v1
         required: [order_id]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: paid_minor, type: bigint, required: true }
+          - { name: paid_at, type: timestamp, optional: true }
+          - { name: payments, type: int, required: true }
         sql: |
           select s.sales_order_id::text as subject, s.sales_order_id::text as correlation_id,
                  jsonb_build_object('order_id', s.sales_order_id, 'paid_minor', s.paid_minor, 'paid_at', s.paid_at, 'payments', s.payments) as data
@@ -3098,6 +3108,11 @@ actions:
     emits:
       - type: billing.order_payment_changed.v1
         required: [order_id]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: paid_minor, type: bigint, required: true }
+          - { name: paid_at, type: timestamp, optional: true }
+          - { name: payments, type: int, required: true }
         sql: |
           select s.sales_order_id::text as subject, s.sales_order_id::text as correlation_id,
                  jsonb_build_object('order_id', s.sales_order_id, 'paid_minor', s.paid_minor, 'paid_at', s.paid_at, 'payments', s.payments) as data
@@ -3493,6 +3508,55 @@ actions:
           external_ref: ":external_ref"
     rate_limit: 600/min
 
+  - id: bill_receipt_v1
+    description: Abre a conta a pagar de um recebimento de compra (contrato v1). Repetir não duplica (source_key rcv:movimento).
+    kind: transaction
+    args:
+      movement_id: { type: uuid, required: true, description: Id do movimento de recebimento. }
+      supplier: { type: text, required: true, max_length: 240 }
+      document: { type: text, optional: true, default: "", max_length: 120 }
+      currency: { type: text, optional: true, default: "", max_length: 3 }
+      amount_minor: { type: bigint, required: true, min: 1 }
+      due_date: { type: text, required: true, description: "Vencimento (AAAA-MM-DD)." }
+      received_at: { type: text, optional: true, default: "", description: "Data/hora do recebimento (ISO)." }
+      po_id: { type: text, optional: true, default: "", description: Pedido de compra (UUID). }
+      po_number: { type: text, optional: true, default: "", max_length: 32 }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para lançar contas a pagar de compras. }
+      - id: billed
+        sql: |
+          select billing_bill_receipts(
+            jsonb_build_array(jsonb_build_object(
+              'movement_id', :movement_id,
+              'supplier', :supplier,
+              'document', nullif(:document, ''),
+              'currency', coalesce(nullif(:currency, ''), 'BRL'),
+              'amount_minor', :amount_minor,
+              'due_date', :due_date,
+              'received_at', coalesce(nullif(:received_at, '')::timestamptz, now()),
+              'po_id', nullif(:po_id, '')::uuid,
+              'po_number', nullif(:po_number, '')
+            )),
+            '[]'::jsonb)
+        error: { code: BILL_FAILED, message: Não foi possível lançar a conta a pagar do recebimento. }
+    rate_limit: 120/min
+
+  - id: void_receipt_bill_v1
+    description: Cancela ou sinaliza a conta a pagar de um recebimento estornado (contrato v1). Repetir é seguro.
+    kind: transaction
+    args:
+      movement_id: { type: uuid, required: true, description: Id do movimento de recebimento original. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para lançar contas a pagar de compras. }
+      - id: voided
+        sql: "select billing_bill_receipts('[]'::jsonb, jsonb_build_array(:movement_id::text))"
+        error: { code: BILL_FAILED, message: Não foi possível atualizar a conta a pagar do recebimento estornado. }
+    rate_limit: 120/min
+
   - id: bill_receipts
     description: "Abre a conta a pagar de cada recebimento de compra ainda sem conta (a chave é o movimento de estoque, então repetir não duplica). Se o recebimento foi estornado, cancela a conta aberta ou marca a já paga."
     kind: transaction
@@ -3518,6 +3582,24 @@ subscribes:
     args:
       sales_order_id: "{{data.order_id}}"
       order_number: "{{data.number}}"
+  - on: inventory.po_received.v1
+    action: bill_receipt_v1
+    groups: [finance]
+    args:
+      movement_id: "{{data.movement_id}}"
+      supplier: "{{data.supplier}}"
+      document: "{{data.document}}"
+      currency: "{{data.currency}}"
+      amount_minor: "{{data.amount_minor}}"
+      due_date: "{{data.due_date}}"
+      received_at: "{{data.received_at}}"
+      po_id: "{{data.po_id}}"
+      po_number: "{{data.po_number}}"
+  - on: inventory.receipt_reversed.v1
+    action: void_receipt_bill_v1
+    groups: [finance]
+    args:
+      movement_id: "{{data.movement_id}}"
 
 exports:
   - name: billing_health_v1
@@ -3587,6 +3669,16 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:sales]
+
+  - name: bill_receipt_v1
+    kind: action
+    visibility: protected
+    share_with: [app:inventory]
+
+  - name: void_receipt_bill_v1
+    kind: action
+    visibility: protected
+    share_with: [app:inventory]
 
   - name: cancel_for_order_v1
     kind: action

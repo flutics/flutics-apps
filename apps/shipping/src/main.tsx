@@ -1,6 +1,14 @@
 import { useMemo } from 'react';
 import { App, Button, ConfigProvider, theme } from 'antd';
-import { BarChartOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined, SlidersOutlined } from '@ant-design/icons';
+import {
+  BarChartOutlined,
+  CarOutlined,
+  CheckSquareOutlined,
+  DashboardOutlined,
+  SlidersOutlined,
+  ThunderboltOutlined,
+} from '@ant-design/icons';
+import { AutomationsPanel } from './flutics-ui';
 import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Heat, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
@@ -26,6 +34,7 @@ const TABS = [
   { path: '/deliveries', label: 'Entregas', icon: <CheckSquareOutlined /> },
   { path: '/analytics', label: 'Análises', icon: <BarChartOutlined /> },
   { path: '/customize', label: 'Personalizar', icon: <SlidersOutlined /> },
+  { path: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> },
 ];
 
 export default function ShippingApp() {
@@ -111,6 +120,12 @@ export default function ShippingApp() {
             </>
           )}
           {current === '/customize' && <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />}
+          {current === '/automacoes' && (
+            <Panel title="Automações">
+              <p className="k-muted" style={{ marginTop: 0 }}>Inscrições, entregas recentes e eventos que este app publica.</p>
+              <AutomationsPanel />
+            </Panel>
+          )}
         </Shell>
       </App>
     </ConfigProvider>
