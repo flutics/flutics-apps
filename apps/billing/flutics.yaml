@@ -2864,7 +2864,7 @@ actions:
         schema:
           - { name: order_id, type: uuid, required: true }
           - { name: paid_minor, type: bigint, required: true }
-          - { name: paid_at, type: timestamp, optional: true }
+          - { name: paid_at, type: text, optional: true }
           - { name: payments, type: int, required: true }
         sql: |
           select s.sales_order_id::text as subject, s.sales_order_id::text as correlation_id,
@@ -2890,7 +2890,7 @@ actions:
         schema:
           - { name: order_id, type: uuid, required: true }
           - { name: paid_minor, type: bigint, required: true }
-          - { name: paid_at, type: timestamp, optional: true }
+          - { name: paid_at, type: text, optional: true }
           - { name: payments, type: int, required: true }
         sql: |
           select s.sales_order_id::text as subject, s.sales_order_id::text as correlation_id,
@@ -3111,7 +3111,7 @@ actions:
         schema:
           - { name: order_id, type: uuid, required: true }
           - { name: paid_minor, type: bigint, required: true }
-          - { name: paid_at, type: timestamp, optional: true }
+          - { name: paid_at, type: text, optional: true }
           - { name: payments, type: int, required: true }
         sql: |
           select s.sales_order_id::text as subject, s.sales_order_id::text as correlation_id,

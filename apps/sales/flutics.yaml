@@ -5911,14 +5911,6 @@ actions:
 # Billing reports the paid total of an order after each payment or reversal; set_order_payment_v1 replaces the stored total, so a repeat is harmless.
 # Shipping reports each dispatched or delivered shipment; the order follows what the shipment covers.
 subscribes:
-  - on: billing.order_payment_changed.v1
-    action: set_order_payment_v1
-    groups: [finance]
-    args:
-      order_id: "{{data.order_id}}"
-      paid_minor: "{{data.paid_minor}}"
-      paid_at: "{{data.paid_at}}"
-      payments: "{{data.payments}}"
   - on: inventory.order_reserved.v1
     action: apply_reservation_v1
     groups: [sales]
