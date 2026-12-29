@@ -1,7 +1,7 @@
 manifest: 1
 name: Expedição
 slug: shipping
-version: 0.3.8
+version: 0.3.11
 description: Remessas, docas, transportadoras e rastreio de entregas.
 category: Operations
 color: "#13788C"
@@ -956,6 +956,14 @@ actions:
     rate_limit: 600/min
 
 # Sales reports each order's payment state; the hold follows it.
+subscribes:
+  - on: sales.order_gate_changed.v1
+    action: apply_order_gate_v1
+    groups: [shipping]
+    args:
+      order_number: "{{data.order_number}}"
+      state: "{{data.shipping}}"
+
 exports:
   - name: apply_order_gate_v1
     kind: action
