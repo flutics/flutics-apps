@@ -593,7 +593,7 @@ actions:
           - { name: order_number, type: text, required: true }
           - { name: shipment_id, type: uuid, required: true }
           - { name: state, type: text, required: true }
-          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: occurred_at, type: text, optional: true }
           - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
@@ -609,7 +609,7 @@ actions:
           - { name: order_number, type: text, required: true }
           - { name: shipment_id, type: uuid, required: true }
           - { name: state, type: text, required: true }
-          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: occurred_at, type: text, optional: true }
           - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
@@ -786,7 +786,7 @@ actions:
           - { name: order_number, type: text, required: true }
           - { name: shipment_id, type: uuid, required: true }
           - { name: state, type: text, required: true }
-          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: occurred_at, type: text, optional: true }
           - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
@@ -896,7 +896,7 @@ actions:
           - { name: order_number, type: text, required: true }
           - { name: shipment_id, type: uuid, required: true }
           - { name: state, type: text, required: true }
-          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: occurred_at, type: text, optional: true }
           - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
@@ -912,7 +912,7 @@ actions:
           - { name: order_number, type: text, required: true }
           - { name: shipment_id, type: uuid, required: true }
           - { name: state, type: text, required: true }
-          - { name: occurred_at, type: timestamp, optional: true }
+          - { name: occurred_at, type: text, optional: true }
           - { name: lines, type: json, required: true }
         sql: |
           select s.id::text as subject, s.sales_order_ref::text as correlation_id,
@@ -956,14 +956,6 @@ actions:
     rate_limit: 600/min
 
 # Sales reports each order's payment state; the hold follows it.
-subscribes:
-  - on: sales.order_gate_changed.v1
-    action: apply_order_gate_v1
-    groups: [shipping]
-    args:
-      order_number: "{{data.order_number}}"
-      state: "{{data.shipping}}"
-
 exports:
   - name: apply_order_gate_v1
     kind: action

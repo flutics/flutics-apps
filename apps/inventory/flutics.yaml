@@ -2894,7 +2894,7 @@ actions:
           - { name: currency, type: text, optional: true }
           - { name: amount_minor, type: bigint, required: true }
           - { name: due_date, type: text, required: true }
-          - { name: received_at, type: timestamp, required: true }
+          - { name: received_at, type: text, required: true }
           - { name: po_id, type: uuid, optional: true }
           - { name: po_number, type: text, optional: true }
         sql: |
@@ -2904,7 +2904,7 @@ actions:
           from stock_movements m
           join purchase_draft_lines l on l.id = m.purchase_draft_line_id and l.deleted_at is null
           join purchase_drafts d on d.id = l.draft_id and d.deleted_at is null
-          where m.id = :movement_id and inventory_po_received_event(m.id) is not null
+          where m.id = :movement_id::uuid and inventory_po_received_event(m.id) is not null
     rate_limit: 120/min
 
   - id: post_count_sheet
@@ -3427,7 +3427,7 @@ actions:
           - { name: currency, type: text, optional: true }
           - { name: amount_minor, type: bigint, required: true }
           - { name: due_date, type: text, required: true }
-          - { name: received_at, type: timestamp, required: true }
+          - { name: received_at, type: text, required: true }
           - { name: po_id, type: uuid, optional: true }
           - { name: po_number, type: text, optional: true }
         sql: |
@@ -3437,7 +3437,7 @@ actions:
           from stock_movements m
           join purchase_draft_lines l on l.id = m.purchase_draft_line_id and l.deleted_at is null
           join purchase_drafts d on d.id = l.draft_id and d.deleted_at is null
-          where m.id = :movement_id and inventory_po_received_event(m.id) is not null
+          where m.id = :movement_id::uuid and inventory_po_received_event(m.id) is not null
     rate_limit: 60/min
 
   - id: acknowledge_alert
@@ -3836,38 +3836,6 @@ actions:
 # Sales reports products still without an inventory item; create the missing item and the next sync links it.
 # Sales also reports every recorded delivery; issue the delivered quantity so stock leaves on delivery, not on shipping.
 # Sales asks for reservations on confirmation or on demand; Vendas replaces them, and a cancellation releases them.
-subscribes:
-  - on: sales.product_needs_item.v1
-    action: ensure_item_v1
-    groups: [warehouse]
-    args:
-      sku: "{{data.code}}"
-      name: "{{data.name}}"
-      uom: "{{data.uom}}"
-  - on: sales.reservation_requested.v1
-    action: replace_reservation_v1
-    groups: [warehouse]
-    args:
-      sales_order_id: "{{data.order_id}}"
-      revision: "{{data.revision}}"
-      source_key: "{{data.source_key}}"
-      payload: "{{data.payload}}"
-  - on: sales.order_cancelled.v1
-    action: release_order_v1
-    groups: [warehouse]
-    args:
-      sales_order_id: "{{data.order_id}}"
-      revision: "{{data.revision}}"
-      source_key: "cancel:{{event.id}}"
-  - on: sales.delivery_recorded.v1
-    action: issue_for_delivery_v1
-    groups: [warehouse]
-    args:
-      sales_order_id: "{{data.sales_order_id}}"
-      revision: 0
-      source_key: "{{data.source_key}}"
-      payload: "{{data.payload}}"
-
 exports:
   - name: inventory_health_v1
     description: Sinais de saúde da área para o Centro de comando. Alertas de estoque abertos.
