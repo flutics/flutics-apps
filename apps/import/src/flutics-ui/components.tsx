@@ -110,12 +110,15 @@ export function PageHeader({
   eyebrow,
   extra,
   back,
+  hideTitle,
 }: {
   title: ReactNode;
   subtitle?: ReactNode;
   eyebrow?: ReactNode;
   extra?: ReactNode;
   back?: { to: string; label: string };
+  /** When the shell already shows the same app name (typical on phone). */
+  hideTitle?: boolean;
 }) {
   const { token } = theme.useToken();
   return (
@@ -142,9 +145,11 @@ export function PageHeader({
               {eyebrow}
             </div>
           )}
-          <h1 style={{ margin: 0, fontSize: 24, lineHeight: '32px', fontWeight: 650, letterSpacing: '-0.015em', color: token.colorText }}>
-            {title}
-          </h1>
+          {!hideTitle && (
+            <h1 style={{ margin: 0, fontSize: 24, lineHeight: '32px', fontWeight: 650, letterSpacing: '-0.015em', color: token.colorText }}>
+              {title}
+            </h1>
+          )}
           {subtitle && <div style={{ marginTop: 4, color: token.colorTextSecondary, fontSize: 13.5 }}>{subtitle}</div>}
         </div>
         {extra && <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>{extra}</div>}

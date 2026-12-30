@@ -7,7 +7,7 @@ import { currentLocale, queryFallback, useRefetchOnChange } from '../flutics-ui'
 import { MetricStrip } from '../components/MetricStrip';
 import { sortAgingBuckets, sumAgingMinor } from '../domain/aging';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
-import { AGING_LABELS, formatDatePt } from '../utils/labels';
+import { AGING_LABELS, formatDateShort } from '../utils/labels';
 
 type AgingRow = { bucket: string; parcelas: number; total_minor: number; currency: string };
 type OpenRow = {
@@ -101,7 +101,7 @@ export function ReceivablesPage() {
             render: (n: string, r) => <Link to={`/faturas/${r.invoice_id}`}>{n}</Link>,
           },
           { title: t('Customer'), dataIndex: 'client_name' },
-          { title: t('Due date'), dataIndex: 'due_date', render: (d: string) => formatDatePt(d, locale) },
+          { title: t('Due date'), dataIndex: 'due_date', render: (d: string) => formatDateShort(d, locale) },
           {
             title: t('Amount'),
             dataIndex: 'amount_minor',

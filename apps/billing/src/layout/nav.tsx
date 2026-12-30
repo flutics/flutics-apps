@@ -24,24 +24,37 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
   return {
     groups: [
       {
-        title: t('Finance'),
+        title: t('Receive'),
         items: [
           { key: '/', label: t('Receivables'), icon: <DollarOutlined /> },
           { key: '/faturas', label: t('Invoices'), icon: <UnorderedListOutlined /> },
           { key: '/recorrentes', label: t('Recurring'), icon: <SyncOutlined /> },
           { key: '/cobranca', label: t('Collections'), icon: <NotificationOutlined /> },
-          { key: '/clientes', label: t('Customers'), icon: <TeamOutlined /> },
-          { key: '/pagar', label: t('Payables'), icon: <SolutionOutlined /> },
-          { key: '/aprovacoes', label: t('Approvals'), icon: <AuditOutlined /> },
-          { key: '/caixa', label: t('Cash flow'), icon: <LineChartOutlined /> },
-          { key: '/resultado', label: t('Income statement'), icon: <BarChartOutlined /> },
           { key: '/creditos', label: t('Credit notes'), icon: <FileDoneOutlined /> },
           { key: '/pagamentos', label: t('Payments'), icon: <AccountBookOutlined /> },
-          { key: '/conciliacao', label: t('Reconciliation'), icon: <SwapOutlined /> },
         ],
       },
       {
-        title: t('Integrations'),
+        title: t('Pay'),
+        items: [
+          { key: '/pagar', label: t('Payables'), icon: <SolutionOutlined /> },
+          { key: '/aprovacoes', label: t('Approvals'), icon: <AuditOutlined /> },
+        ],
+      },
+      {
+        title: t('Cash'),
+        items: [
+          { key: '/caixa', label: t('Cash flow'), icon: <LineChartOutlined /> },
+          { key: '/conciliacao', label: t('Reconciliation'), icon: <SwapOutlined /> },
+          { key: '/resultado', label: t('Income statement'), icon: <BarChartOutlined /> },
+        ],
+      },
+      {
+        title: t('Master data'),
+        items: [{ key: '/clientes', label: t('Customers'), icon: <TeamOutlined /> }],
+      },
+      {
+        title: t('System'),
         items: [
           { key: '/importar', label: t('Import'), icon: <ImportOutlined /> },
           { key: '/automacoes', label: t('Automations'), icon: <ThunderboltOutlined /> },

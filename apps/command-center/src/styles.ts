@@ -123,8 +123,13 @@ export function css(t: GlobalToken) {
   .cc-title h1 { font-size: 18px; white-space: nowrap; }
   .cc-main { padding: 16px 16px calc(88px + env(safe-area-inset-bottom)); }
   .cc-main .ant-segmented-item-label { min-height: 44px; line-height: 44px; }
-  .cc-tabbar { position: fixed; inset: auto 0 0; z-index: 10; display: flex; padding-bottom: env(safe-area-inset-bottom); background: ${t.colorBgContainer}; border-top: 1px solid ${t.colorBorderSecondary}; }
-  .cc-tabbar .cc-tab { flex: 1; min-height: 58px; display: grid; place-items: start center; padding-top: 8px; text-align: center; line-height: 1.25; font-size: 12px; color: ${t.colorTextSecondary}; }
+  .cc-tabbar {
+    position: fixed; inset: auto 0 0; z-index: 10; display: flex; overflow-x: auto; padding-bottom: env(safe-area-inset-bottom);
+    background: ${t.colorBgContainer}; border-top: 1px solid ${t.colorBorderSecondary};
+    -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+    mask-image: linear-gradient(90deg, #000 85%, transparent);
+  }
+  .cc-tabbar .cc-tab { flex: 0 0 auto; min-width: 62px; min-height: 58px; display: grid; place-items: start center; padding: 8px 6px 0; text-align: center; line-height: 1.25; font-size: 11px; color: ${t.colorTextSecondary}; }
   .cc-tabbar .cc-tab > span { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .cc-tabbar .cc-tab.cc-on { color: ${t.colorText}; font-weight: 600; box-shadow: inset 0 2px 0 ${t.colorPrimary}; }
   .cc-tabicon { font-size: 19px; }

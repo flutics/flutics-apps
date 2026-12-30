@@ -72,13 +72,13 @@ export default function ShippingApp() {
       <App>
         <style>{kitCss(token, LOOK)}{css}</style>
         <Shell title={t('Shipping')} tabs={TABS.map((t) => (t.path === '/shipments' ? { ...t, badge: issues.length } : t))} current={current} phone={phone}>
-          {empty && current === '/overview' && (
+          {current === '/overview' && empty && (
             <Panel title={t('No shipments yet')}>
               <p className="k-muted">{t('Create shipments to track pickups, deliveries, and freight.')}</p>
               <Button type="primary" style={{ marginTop: 12 }} onClick={() => navigateApp('/shipments')}>{NOUN.add}</Button>
             </Panel>
           )}
-          {current === '/overview' && (
+          {current === '/overview' && !empty && (
             <>
               {show('board') && (
                 <section className="k-hero">

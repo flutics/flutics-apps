@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { localizedList } from '../flutics-ui';
 import { t } from '../i18n';
-import { Button, Checkbox, Dropdown, Input, Modal, Segmented, Select, Table, theme } from 'antd';
+import { Button, Checkbox, Dropdown, Input, Modal, Segmented, Select, Table, Tooltip, theme } from 'antd';
 import {
   AlertOutlined,
   AppstoreOutlined,
@@ -142,7 +142,8 @@ export function StockPage() {
       {modalCtx}
       <PageHeader
         title={t('Stock')}
-        subtitle={k ? t('{{n}} active items · available = on hand − reserved', { n: Number(k.active_items) }) : t('Balances per item in all locations')}
+        hideTitle={mobile}
+        subtitle={k ? t('{{n}} active items', { n: Number(k.active_items) }) : t('Balances per item in all locations')}
         extra={
           <>
             {!mobile && (
@@ -334,7 +335,13 @@ export function StockPage() {
               { title: t('Type'), dataIndex: 'kind', width: 130, render: (v: string) => <span style={{ color: token.colorTextSecondary }}>{ITEM_KIND[v] ?? v}</span> },
               { title: t('On hand'), dataIndex: 'on_hand', align: 'right', width: 110, render: (v: number) => <span style={tabular}>{formatQty(v)}</span> },
               { title: t('Reserved'), dataIndex: 'reserved', align: 'right', width: 110, render: (v: number) => <span style={{ ...tabular, color: Number(v) ? undefined : token.colorTextTertiary }}>{formatQty(v)}</span> },
-              { title: t('Available'), key: 'available', align: 'right', width: 150, render: (_, r) => availableCell(r, 110) },
+              {
+                title: <Tooltip title={t('available = on hand − reserved')}>{t('Available')}</Tooltip>,
+                key: 'available',
+                align: 'right',
+                width: 150,
+                render: (_, r) => availableCell(r, 110),
+              },
               { title: t('Minimum'), dataIndex: 'min_qty', align: 'right', width: 100, render: (v: number, r) => <span style={{ ...tabular, color: token.colorTextSecondary }}>{formatQty(v, r.uom)}</span> },
               { title: t('Incoming'), dataIndex: 'incoming_qty', align: 'right', width: 100, render: (v: number) => <span style={{ ...tabular, color: Number(v) ? token.colorText : token.colorTextTertiary }}>{Number(v) ? `+${formatQty(v)}` : '—'}</span> },
               ...(lowStock

@@ -1,7 +1,8 @@
 import { t } from '../i18n';
 import { useMemo, useState } from 'react';
-import { Button, Input, Select, Space, Table, Typography, theme } from 'antd';
-import { DownloadOutlined, MergeCellsOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
+import { Button, Dropdown, Input, Select, Space, Table, Typography, theme } from 'antd';
+import type { MenuProps } from 'antd';
+import { DownloadOutlined, MergeCellsOutlined, MoreOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { useDebounced, useRefetchOnChange, localizedList } from '../flutics-ui';
 import { AccountForm, AccountImport } from '../components/crmForms';
@@ -72,40 +73,58 @@ export function AccountsPage() {
   const fallback = queryFallback(list, t('Companies'));
   if (fallback) return fallback;
 
+  const exportCsvClick = () => {
+    if (rows.length >= 200) toast(t('The list is limited to 200 rows. Refine the search to export the rest.'));
+    void exportCsv(
+      'empresas.csv',
+      [t('Legal name'), t('Trade name'), t('Segment'), t('Status'), t('Assignee'), t('Contacts'), t('Open pipeline')],
+      rows.map((r) => [r.legal_name, r.trade_name, SEGMENT_LABEL[r.segment] ?? r.segment, ACCOUNT_STATUS_LABEL[r.status] ?? r.status, r.owner_name, r.contacts_count, Number(r.pipeline_open_minor ?? 0) / 100]),
+    );
+  };
+
+  const moreMenu: MenuProps = {
+    items: [
+      { key: 'export', label: t('Export CSV'), icon: <DownloadOutlined />, disabled: !rows.length, onClick: exportCsvClick },
+      { key: 'dup', label: t('Duplicates'), icon: <MergeCellsOutlined />, onClick: () => navigateApp('/duplicados/empresas') },
+      { key: 'import', label: t('Import CSV'), icon: <UploadOutlined />, onClick: () => setImporting(true) },
+      { key: 'import-review', label: t('Import with revision'), icon: <UploadOutlined />, onClick: () => navigateApp('/empresas/importar') },
+    ],
+  };
+
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
         title={t('Companies')}
         subtitle={t('Customers, prospects and partners with pipeline and open orders.')}
         extra={
-          <>
-            <Button
-              icon={<DownloadOutlined />}
-              disabled={!rows.length}
-              onClick={() => {
-                if (rows.length >= 200) toast(t('The list is limited to 200 rows. Refine the search to export the rest.'));
-                void exportCsv(
-                  'empresas.csv',
-                  [t('Legal name'), t('Trade name'), t('Segment'), t('Status'), t('Assignee'), t('Contacts'), t('Open pipeline')],
-                  rows.map((r) => [r.legal_name, r.trade_name, SEGMENT_LABEL[r.segment] ?? r.segment, ACCOUNT_STATUS_LABEL[r.status] ?? r.status, r.owner_name, r.contacts_count, Number(r.pipeline_open_minor ?? 0) / 100]),
-                );
-              }}
-            >
-              {t('Export CSV')}
-            </Button>
-            <Button icon={<MergeCellsOutlined />} onClick={() => navigateApp('/duplicados/empresas')}>
-              {t('Duplicates')}
-            </Button>
-            <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
-              {t('Import CSV')}
-            </Button>
-            <Button icon={<UploadOutlined />} onClick={() => navigateApp('/empresas/importar')}>
-              {t('Import with revision')}
-            </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              {t('New company')}
-            </Button>
-          </>
+          mobile ? (
+            <>
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+                {t('New company')}
+              </Button>
+              <Dropdown menu={moreMenu} trigger={['click']}>
+                <Button icon={<MoreOutlined />} aria-label={t('More actions')} />
+              </Dropdown>
+            </>
+          ) : (
+            <>
+              <Button icon={<DownloadOutlined />} disabled={!rows.length} onClick={exportCsvClick}>
+                {t('Export CSV')}
+              </Button>
+              <Button icon={<MergeCellsOutlined />} onClick={() => navigateApp('/duplicados/empresas')}>
+                {t('Duplicates')}
+              </Button>
+              <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
+                {t('Import CSV')}
+              </Button>
+              <Button icon={<UploadOutlined />} onClick={() => navigateApp('/empresas/importar')}>
+                {t('Import with revision')}
+              </Button>
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
+                {t('New company')}
+              </Button>
+            </>
+          )
         }
       />
 

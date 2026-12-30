@@ -10,6 +10,12 @@ export function formatDatePt(iso: string | null | undefined, locale: string = cu
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', ...(iso.length === 10 ? { timeZone: 'UTC' } : null) }).format(new Date(iso));
 }
 
+/** Compact dates for dense tables (M8). */
+export function formatDateShort(iso: string | null | undefined, locale: string = currentLocale()): string {
+  if (!iso) return '—';
+  return new Intl.DateTimeFormat(locale, { dateStyle: 'short', ...(iso.length === 10 ? { timeZone: 'UTC' } : null) }).format(new Date(iso));
+}
+
 const INVOICE_STATUS: Record<string, { label: string; tone: Tone }> = localizedMeta({
   draft: { label: 'Draft', tone: 'neutral' },
   issued: { label: 'Issued', tone: 'info' },

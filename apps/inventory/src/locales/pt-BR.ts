@@ -599,6 +599,8 @@ const ptBR: Record<string, string> = {
   "{{label}} (required)": "{{label}} (obrigatório)",
   "{{movement}} recorded.": "{{movement}} registrada.",
   "{{n}} active items · available = on hand − reserved": "{{n}} itens ativos · disponível = em estoque − reservado",
+  "{{n}} active items": "{{n}} itens ativos",
+  "available = on hand − reserved": "disponível = em estoque − reservado",
   "{{n}} adjustment movement(s) will be recorded for counted lines with a difference.": "Serão registrados {{n}} movimento(s) de ajuste para as linhas contadas com divergência.",
   "{{n}} days": "{{n}} dias",
   "{{n}} item": "{{n}} item",

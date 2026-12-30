@@ -6,7 +6,7 @@ import { ResponsiveTable, useRun } from '../flutics-ui';
 import { EmptyState, RowCard, tabular } from './ui';
 import { paymentMethodLabel } from '../utils/labels';
 import { formatMinor } from '../utils/formatMoney';
-import { formatDatePt } from '../utils/labels';
+import { formatDateShort } from '../utils/labels';
 
 export type PayRow = { id: string; invoice_id: string; invoice_number: string; client_name: string; amount_minor: number; currency: string; method: string; paid_at: string };
 
@@ -37,7 +37,7 @@ export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; 
             </div>
             {showInvoice && <div style={{ fontSize: 13, color: token.colorTextSecondary, marginTop: 4, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.client_name}</div>}
             <div style={{ marginTop: 8, fontSize: 13, display: 'flex', justifyContent: 'space-between', gap: 8, whiteSpace: 'nowrap' }}>
-              <span style={{ color: token.colorTextSecondary }}>{formatDatePt(r.paid_at)}</span>
+              <span style={{ color: token.colorTextSecondary }}>{formatDateShort(r.paid_at)}</span>
               <b style={tabular}>{formatMinor(r.amount_minor, r.currency)}</b>
             </div>
           </RowCard>
@@ -49,7 +49,7 @@ export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; 
                 { title: t('Customer'), dataIndex: 'client_name' },
               ]
             : []),
-          { title: t('Date'), dataIndex: 'paid_at', render: (d: string) => formatDatePt(d) },
+          { title: t('Date'), dataIndex: 'paid_at', render: (d: string) => formatDateShort(d) },
           { title: t('Method'), dataIndex: 'method', render: paymentMethodLabel },
           { title: t('Amount'), dataIndex: 'amount_minor', align: 'right' as const, render: (v: number, r: PayRow) => <b style={tabular}>{formatMinor(v, r.currency)}</b> },
           {

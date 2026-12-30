@@ -1,16 +1,9 @@
 import { useState } from 'react';
 import { t } from '../i18n';
 import { Drawer, theme } from 'antd';
-import {
-  AccountBookOutlined,
-  DollarOutlined,
-  MenuOutlined,
-  RightOutlined,
-  TeamOutlined,
-  UnorderedListOutlined,
-} from '@ant-design/icons';
+import { AccountBookOutlined, DollarOutlined, MenuOutlined, TeamOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import { Link, navigateApp, useAppRoute } from '@flutics/sdk';
-import { AppSwitcherSection } from '../flutics-ui';
+import { AppSwitcherSection, MobileMoreNavGroups } from '../flutics-ui';
 import { activeKey, useNav } from './nav';
 
 const PRIMARY = ['/', '/faturas', '/clientes', '/pagamentos'];
@@ -89,40 +82,15 @@ export function MobileTabBar() {
         styles={{ body: { padding: '8px 12px 24px' }, content: { borderRadius: '16px 16px 0 0' } }}
       >
         <AppSwitcherSection onNavigate={() => setMore(false)} />
-        {groups
-          .flatMap((g) => g.items)
-          .filter((it) => !PRIMARY.includes(it.key))
-          .map((it) => (
-            <button
-              key={it.key}
-              type="button"
-              onClick={() => {
-                setMore(false);
-                navigateApp(it.key);
-              }}
-              className="inv-rowcard"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 12,
-                width: '100%',
-                padding: '14px 12px',
-                border: 0,
-                borderRadius: 12,
-                background: current === it.key ? `${token.colorPrimary}14` : 'none',
-                color: token.colorText,
-                font: 'inherit',
-                fontSize: 15,
-                fontWeight: 500,
-                cursor: 'pointer',
-                textAlign: 'left',
-              }}
-            >
-              <span style={{ fontSize: 18, color: token.colorPrimary }}>{it.icon}</span>
-              <span style={{ flex: 1 }}>{it.label}</span>
-              <RightOutlined style={{ fontSize: 12, color: token.colorTextTertiary }} />
-            </button>
-          ))}
+        <MobileMoreNavGroups
+          groups={groups}
+          primaryKeys={PRIMARY}
+          current={current}
+          onPick={(key) => {
+            setMore(false);
+            navigateApp(key);
+          }}
+        />
       </Drawer>
     </>
   );

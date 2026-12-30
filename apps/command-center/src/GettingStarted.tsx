@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { t } from './i18n';
 import { Button } from 'antd';
-import { CheckCircleFilled } from '@ant-design/icons';
+import { CheckCircleFilled, DownOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import { appHref } from './appLink';
 import type { StationRow } from './station-data';
@@ -30,6 +30,9 @@ export function GettingStarted() {
   const [dismissed, setDismissed] = useState(readDismissed);
   const q = useQuery<StationRow>('station_volume', undefined, { enabled: !dismissed });
   const done = q.error || !q.rows.length ? new Set<string>() : doneKeys(q.rows);
+  const progress = done.size;
+  const [expanded, setExpanded] = useState(() => progress === 0);
+  const progressLabel = t('Getting started · {{done}} of {{total}}', { done: progress, total: STEPS.length });
 
   const dismiss = () => {
     setDismissed(true);
@@ -39,12 +42,28 @@ export function GettingStarted() {
   const reopen = () => {
     setDismissed(false);
     writeDismissed(false);
+    setExpanded(true);
   };
 
   if (dismissed) {
     return (
       <Button type="link" size="small" onClick={reopen} aria-expanded={false}>
-        {t('Getting started')}
+        {progress > 0 ? progressLabel : t('Getting started')}
+      </Button>
+    );
+  }
+
+  if (progress > 0 && !expanded) {
+    return (
+      <Button
+        type="link"
+        size="small"
+        aria-expanded={false}
+        onClick={() => setExpanded(true)}
+        icon={<DownOutlined style={{ fontSize: 10 }} />}
+        iconPosition="end"
+      >
+        {progressLabel}
       </Button>
     );
   }
@@ -55,8 +74,8 @@ export function GettingStarted() {
         <div className="cc-starttitle">
           <h2>{t('Getting started')}</h2>
         </div>
-        <Button type="link" size="small" onClick={dismiss}>
-          {t('Dismiss')}
+        <Button type="link" size="small" onClick={progress > 0 ? () => setExpanded(false) : dismiss}>
+          {progress > 0 ? t('Collapse') : t('Dismiss')}
         </Button>
       </header>
       <ol className="cc-startsteps">

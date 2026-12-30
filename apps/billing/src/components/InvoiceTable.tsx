@@ -5,7 +5,7 @@ import { openRecordTab } from '../flutics-ui';
 import { InvoiceStatusChip } from './InvoiceStatusChip';
 import { Pill, tabular } from './ui';
 import { formatMinor } from '../utils/formatMoney';
-import { formatDatePt } from '../utils/labels';
+import { formatDateShort } from '../utils/labels';
 import { Typography } from 'antd';
 
 export type InvoiceRow = {
@@ -78,7 +78,7 @@ export function InvoiceTable({ rows, loading, showClient = true }: { rows: Invoi
             </>
           ),
         },
-        { title: t('Issued'), dataIndex: 'issued_at', render: (d: string | null) => formatDatePt(d) },
+        { title: t('Issued'), dataIndex: 'issued_at', render: (d: string | null) => formatDateShort(d) },
         { title: 'Total', dataIndex: 'total_minor', align: 'right', render: (v: number, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
       ]}
     />
