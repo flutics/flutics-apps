@@ -814,7 +814,8 @@ export function decodeCsv(buf: ArrayBuffer): string {
 }
 
 function dolibarrCell(s: string): string {
-  return s.replace(/\\n/g, ' ');
+  const t = s.replace(/\\n/g, ' ').trim();
+  return t === 'NULL' || t === 'null' ? '' : t;
 }
 
 function payloadFingerprint(payload: Record<string, unknown> | undefined, fields: Record<string, string>): string {
@@ -2472,7 +2473,6 @@ export async function runImport(
   const refs = refsIn ?? (await loadAllRefs(io));
   const itemMode = options?.itemMode ?? 'update';
   const result: ImportResult = { created: 0, updated: 0, failed: 0, skipped: 0, items: emptyItemCounts(), errors: [] };
-  const pendingItems: InventoryImportRow[] = [];
   for (const row of plan.rows) {
     if (row.classification !== 'error') continue;
     result.skipped += 1;
@@ -2480,6 +2480,13 @@ export async function runImport(
     result.errors.push({ entity: row.entity, line: row.line, externalRef: row.externalRef, text });
   }
   const okRows = plan.rows.filter((r) => r.classification !== 'error' && r.payload);
+  const productItemRows = okRows.filter((r) => r.entity === 'products' && r.payload);
+  if (productItemRows.length) {
+    const items = productItemRows.map((r) =>
+      itemRowFromProduct(r, r.payload as Record<string, unknown>),
+    );
+    await flushInventoryImport(io, items, itemMode, result);
+  }
   const total = okRows.length;
   let done = 0;
 
@@ -2495,10 +2502,6 @@ export async function runImport(
   let currentPhase: EntityId | 'done' = 'customers';
 
   for (const row of okRows) {
-    if (pendingItems.length && row.entity !== 'products') {
-      await flushInventoryImport(io, pendingItems, itemMode, result);
-      pendingItems.length = 0;
-    }
     currentPhase = row.entity;
     notify(currentPhase);
     if (row.entity === 'customers' && row.payload) {
@@ -2574,7 +2577,6 @@ export async function runImport(
         );
         if (!had) result.created += 1;
         else result.updated += 1;
-        pendingItems.push(itemRowFromProduct(row, p));
       } catch (e) {
         fail(row, String((e as Error).message ?? e));
       }
@@ -2744,9 +2746,6 @@ export async function runImport(
       }
     }
     done += 1;
-  }
-  if (pendingItems.length) {
-    await flushInventoryImport(io, pendingItems, itemMode, result);
   }
   notify('done');
   return result;

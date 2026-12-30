@@ -515,6 +515,29 @@ describe('buildPlan', () => {
 });
 
 describe('runImport', () => {
+  it('imports inventory items before sales.upsert_product_v1', async () => {
+    const calls: string[] = [];
+    const io: ImportIo = {
+      action: vi.fn(async (id) => {
+        calls.push(id);
+        return { row_count: 1 };
+      }),
+      query: vi.fn(async (id) => {
+        if (id === 'item_import_lookup') {
+          return { rows: [{ imported: 1, updated: 0, skipped: 0, errors: [] }] };
+        }
+        return { rows: [] };
+      }),
+    };
+    const products = parseCsv('Id;Ref.;Label;Type\n1;SKU-X;Prod;0');
+    const plan = buildPlan({ preset: 'dolibarr', tables: { products }, refs: emptyRefBundle() });
+    await runImport(plan, io, undefined, emptyRefBundle());
+    const inv = calls.indexOf('inventory.import_items_v1');
+    const sales = calls.indexOf('sales.upsert_product_v1');
+    expect(inv).toBeGreaterThanOrEqual(0);
+    expect(sales).toBeGreaterThan(inv);
+  });
+
   it('runs entities in order with fake io', async () => {
     const calls: string[] = [];
     const io: ImportIo = {
@@ -539,6 +562,17 @@ describe('runImport', () => {
     expect(calls[1]).toBe('billing.upsert_client_v1');
     expect(res.failed).toBe(0);
     expect(res.skipped).toBe(0);
+  });
+
+  it('treats SQL NULL export literal as empty optional fields', () => {
+    const customers = parseCsv(
+      'Id;Name;Nome alternativo;Endereço;CEP;Município;Estado/Província;Country;Código do país;Phone;E-mail;ID profissional 1\n' +
+        '1;Alder NULL Co;Conta 001;Rua 1;10000;Lyon;NULL;NULL;NULL;+3311;x@y.test;E2E001',
+    );
+    const plan = buildPlan({ preset: 'dolibarr', tables: { customers }, refs: emptyRefBundle() });
+    expect(plan.rows[0].classification).not.toBe('error');
+    expect(plan.rows[0].payload?.region).toBe('');
+    expect(plan.rows[0].payload?.country).toBe('');
   });
 
   it('includes preview errors in result as skipped', async () => {
