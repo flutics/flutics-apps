@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.45
+version: 0.5.46
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -901,6 +901,32 @@ tables:
       parent_id: { type: ref, table: locations }
       reservable: { type: boolean, default: true }
       sort: { type: int, default: 10 }
+    hooks:
+      - |
+        create or replace function {schema}.inventory_upsert_location(p_code text, p_name text default '') returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ulo$
+        declare v_code text; v_id uuid; v_name text;
+        begin
+          v_code := left(regexp_replace(upper(btrim(coalesce(p_code, ''))), '[^A-Z0-9-]+', '-', 'g'), 24);
+          v_code := regexp_replace(v_code, '(^-+|-+$)', '', 'g');
+          if v_code = '' then raise exception 'Código do local é obrigatório.'; end if;
+          perform pg_advisory_xact_lock(hashtext('{schema}.inventory_location:' || v_code));
+          v_name := left(coalesce(nullif(btrim(p_name), ''), v_code), 120);
+          select id into v_id from {schema}.locations where code = v_code limit 1;
+          if v_id is not null then
+            update {schema}.locations set name = v_name, deleted_at = null, updated_at = now()
+            where id = v_id and (name is distinct from v_name or deleted_at is not null);
+            return v_id;
+          end if;
+          insert into {schema}.locations (code, name, kind, reservable)
+          values (v_code, v_name, 'warehouse', true)
+          on conflict (code) do update set
+            name = excluded.name,
+            deleted_at = null,
+            updated_at = now()
+          returning id into v_id;
+          return v_id;
+        end; $ulo$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('viewer')"
       insert: "has_group('ops-admin')"
@@ -3558,6 +3584,21 @@ actions:
           external_ref: ":external_ref"
     rate_limit: 600/min
 
+  - id: upsert_location_v1
+    description: Cria ou atualiza local de estoque por código (contrato v1, idempotente).
+    kind: transaction
+    args:
+      code: { type: text, required: true, max_length: 24, description: Código do local (máx. 24). }
+      name: { type: text, optional: true, default: "", max_length: 120, description: Nome exibido; padrão é o código. }
+    assertions:
+      - id: allowed
+        sql: "select has_group('warehouse') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para importar locais de estoque. }
+      - id: upserted
+        sql: "select inventory_upsert_location(:code, :name) is not null"
+        error: { code: UPSERT_FAILED, message: Não foi possível gravar o local. }
+    rate_limit: 600/min
+
   - id: import_stock_balance_v1
     description: Importa saldo inicial de estoque por external_ref (contrato v1, idempotente).
     kind: transaction
@@ -4219,6 +4260,21 @@ exports:
     kind: action
     visibility: protected
     share_with: [app:import]
+
+  - name: upsert_location_v1
+    kind: action
+    visibility: protected
+    share_with: [app:import]
+
+  - name: location_import_refs_v1
+    description: Mapa código/id de locais para deduplicação na importação.
+    visibility: protected
+    share_with: [app:import]
+    sql: |
+      select code, id::text as id from locations where deleted_at is null
+    columns:
+      code: text
+      id: text
 
   - name: stock_balance_import_refs_v1
     description: Mapa external_ref/id de saldos importados.

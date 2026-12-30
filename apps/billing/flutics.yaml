@@ -1,7 +1,7 @@
 manifest: 1
 name: Faturamento
 slug: billing
-version: 0.8.3
+version: 0.8.4
 description: Faturas, parcelas e recebíveis para operações comerciais e financeiras.
 category: Finance
 color: "#1d4ed8"
@@ -1389,9 +1389,11 @@ tables:
       issued_on: { type: date }
       voided_at: { type: timestamp }
       client_ref: { type: uuid }
+      external_ref: { type: text, max_length: 200 }
     indexes: [[invoice_id, status]]
     hooks:
       - "create unique index if not exists credit_notes_client_ref_uq on {schema}.credit_notes (client_ref) where client_ref is not null and deleted_at is null"
+      - "create unique index if not exists credit_notes_external_ref_uq on {schema}.credit_notes (external_ref) where external_ref is not null and deleted_at is null"
       - |
         -- Credit notes (E9): a credit lowers the open balance like a payment does; the total credited never passes the invoice total.
         drop function if exists {schema}.billing_issue_credit_note(uuid,bigint,text,uuid);
@@ -1439,6 +1441,31 @@ tables:
           perform {schema}.billing_apply_payments(v_inv);
           return true;
         end; $vcn$;
+        create or replace function {schema}.billing_upsert_credit_note(
+          p_external_ref text, p_invoice_id text default '', p_invoice_external_ref text default '',
+          p_amount_minor bigint default null, p_reason text default '', p_issued_on text default ''
+        ) returns uuid
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $ucn$
+        declare
+          v_cn uuid; v_inv uuid; v_client uuid; v_issued date;
+        begin
+          if nullif(btrim(p_external_ref), '') is null then raise exception 'external_ref é obrigatório.'; end if;
+          if p_amount_minor is null or p_amount_minor <= 0 then raise exception 'amount_minor precisa ser maior que zero.'; end if;
+          perform pg_advisory_xact_lock(hashtext('{schema}.billing_credit_note'));
+          select id into v_cn from {schema}.credit_notes where external_ref = p_external_ref and deleted_at is null limit 1;
+          if v_cn is not null then return v_cn; end if;
+          v_inv := nullif(p_invoice_id, '')::uuid;
+          if v_inv is null then
+            select id into v_inv from {schema}.invoices where external_ref = nullif(p_invoice_external_ref, '') and deleted_at is null;
+          end if;
+          if v_inv is null then raise exception 'Fatura não encontrada (informe invoice_id ou invoice_external_ref).'; end if;
+          v_client := md5(p_external_ref)::uuid;
+          v_issued := nullif(p_issued_on, '')::date;
+          v_cn := {schema}.billing_issue_credit_note(v_inv, p_amount_minor, coalesce(nullif(btrim(p_reason), ''), 'Importação'),
+            v_client, v_issued);
+          update {schema}.credit_notes set external_ref = p_external_ref where id = v_cn and external_ref is null;
+          return v_cn;
+        end; $ucn$;
     rls:
       select: "has_group('finance') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "false"
@@ -1873,13 +1900,14 @@ search:
 
 queries:
   - id: external_refs
-    description: Id de um registro importado, pelo external_ref (entity client, invoice, payment ou bill).
+    description: Id de um registro importado, pelo external_ref (entity client, invoice, payment, credit_note ou bill).
     args:
       external_ref: { type: text, required: true, max_length: 200 }
     sql: |
       select 'client' as entity, id from clients where external_ref = :external_ref and deleted_at is null
       union all select 'invoice', id from invoices where external_ref = :external_ref and deleted_at is null
       union all select 'payment', id from payments where external_ref = :external_ref and deleted_at is null
+      union all select 'credit_note', id from credit_notes where external_ref = :external_ref and deleted_at is null
       union all select 'bill', id from bills where external_ref = :external_ref and deleted_at is null
   - id: search_all
     description: Busca única do workspace (Flutics Search); roda como a pessoa, então as regras de acesso valem.
@@ -3478,6 +3506,26 @@ actions:
           external_ref: ":external_ref"
     rate_limit: 600/min
 
+  - id: upsert_credit_note_v1
+    description: Contrato v1 para importar ou atualizar nota de crédito por external_ref.
+    kind: transaction
+    args:
+      external_ref: { type: text, required: true, max_length: 200 }
+      invoice_id: { type: text, optional: true, default: "" }
+      invoice_external_ref: { type: text, optional: true, default: "", max_length: 200 }
+      amount_minor: { type: bigint, required: true, min: 1 }
+      reason: { type: text, optional: true, default: "", max_length: 400 }
+      issued_on: { type: text, optional: true, default: "" }
+    assertions:
+      - id: allowed
+        sql: "select has_group('finance') or has_group('ops-admin')"
+        error: { code: FORBIDDEN, message: Sem permissão para importar notas de crédito. }
+      - id: upserted
+        sql: |
+          select billing_upsert_credit_note(:external_ref, :invoice_id, :invoice_external_ref, :amount_minor, :reason, :issued_on) is not null
+        error: { code: UPSERT_FAILED, message: Não foi possível gravar a nota de crédito. }
+    rate_limit: 600/min
+
   - id: upsert_bill_v1
     description: Contrato v1 para importar ou atualizar conta a pagar de fornecedor por external_ref.
     kind: transaction
@@ -3715,6 +3763,11 @@ exports:
     visibility: protected
     share_with: [app:import]
 
+  - name: upsert_credit_note_v1
+    kind: action
+    visibility: protected
+    share_with: [app:import]
+
   - name: upsert_bill_v1
     kind: action
     visibility: protected
@@ -3739,6 +3792,8 @@ exports:
       select 'invoice', external_ref, id::text from invoices where deleted_at is null and external_ref is not null
       union all
       select 'payment', external_ref, id::text from payments where deleted_at is null and external_ref is not null
+      union all
+      select 'credit_note', external_ref, id::text from credit_notes where deleted_at is null and external_ref is not null
     columns:
       entity: text
       external_ref: text
@@ -3754,6 +3809,8 @@ exports:
       select 'invoice', external_ref, id::text from invoices where deleted_at is null and external_ref is not null
       union all
       select 'payment', external_ref, id::text from payments where deleted_at is null and external_ref is not null
+      union all
+      select 'credit_note', external_ref, id::text from credit_notes where deleted_at is null and external_ref is not null
     columns:
       entity: text
       external_ref: text

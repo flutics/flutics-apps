@@ -116,6 +116,17 @@ describe('recurring bill templates manifest', () => {
   });
 });
 
+describe('import credit note contract', () => {
+  it('declares billing_upsert_credit_note and upsert_credit_note_v1', () => {
+    expect(yaml).toMatch(/billing_upsert_credit_note\(/);
+    expect(yaml).toMatch(/id: upsert_credit_note_v1[\s\S]*billing_upsert_credit_note\(:external_ref/);
+    const cnAction = yaml.match(/- id: upsert_credit_note_v1[\s\S]*?(?=\n  - id: )/)?.[0] ?? '';
+    expect(cnAction).not.toMatch(/mutations:/);
+    expect(yaml).toMatch(/credit_notes:[\s\S]*external_ref: \{ type: text, max_length: 200 \}/);
+    expect(yaml).toMatch(/billing_external_refs_v1[\s\S]*select 'credit_note', external_ref/);
+  });
+});
+
 describe('credit notes manifest', () => {
   it('drops the 4-arg issuer, accepts optional issued_on and rejects bad amounts and future dates', () => {
     expect(yaml).toMatch(/drop function if exists \{schema\}\.billing_issue_credit_note\(uuid,bigint,text,uuid\)/);
