@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MoneyInput } from '../src/forms';
 
-vi.mock('@flutics/sdk', () => ({ action: vi.fn(), query: vi.fn(), getShellOrigin: () => '', recordHref: vi.fn(), shellHref: () => '/', config: { app: 'x' }, toast: vi.fn() }));
+vi.mock('@flutics/sdk', () => ({ action: vi.fn(), query: vi.fn(), getShellOrigin: () => '', recordHref: vi.fn(), shellHref: () => '/', config: { app: 'x' }, toast: vi.fn(), getLocale: () => 'pt-BR', formatDate: (v: string) => v, formatNumber: (v: number) => String(v), formatCurrency: (v: number) => String(v) }));
 
 afterEach(cleanup);
 

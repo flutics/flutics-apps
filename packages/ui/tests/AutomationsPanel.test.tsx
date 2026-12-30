@@ -16,7 +16,7 @@ const FluticsError = vi.hoisted(() =>
   },
 );
 
-vi.mock('@flutics/sdk', () => ({ events: { own, deliveries }, FluticsError }));
+vi.mock('@flutics/sdk', () => ({ events: { own, deliveries }, FluticsError, getLocale: () => 'pt-BR', formatDate: (v: string) => new Date(v).toLocaleDateString('pt-BR') }));
 
 window.matchMedia ??= ((q: string) => ({
   matches: false,
