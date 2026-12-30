@@ -599,6 +599,8 @@ const en: Record<string, string> = {
   "{{label}} (required)": "{{label}} (required)",
   "{{movement}} recorded.": "{{movement}} recorded.",
   "{{n}} active items · available = on hand − reserved": "{{n}} active items · available = on hand − reserved",
+  "{{n}} active items": "{{n}} active items",
+  "available = on hand − reserved": "available = on hand − reserved",
   "{{n}} adjustment movement(s) will be recorded for counted lines with a difference.": "{{n}} adjustment movement(s) will be recorded for counted lines with a difference.",
   "{{n}} days": "{{n}} days",
   "{{n}} item": "{{n}} item",

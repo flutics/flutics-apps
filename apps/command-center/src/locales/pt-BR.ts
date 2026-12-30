@@ -48,6 +48,8 @@ const ptBR: Record<string, string> = {
   "From contract to cash": "Do contrato ao recebimento",
   "Funnel by station": "Funil por estação",
   "Getting started": "Primeiros passos",
+  "Getting started · {{done}} of {{total}}": "Primeiros passos · {{done}} de {{total}}",
+  "Collapse": "Recolher",
   "Healthy": "Saudável",
   "Import from Dolibarr": "Importar do Dolibarr",
   "In contact": "Em contato",

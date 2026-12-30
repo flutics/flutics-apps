@@ -1,7 +1,7 @@
 manifest: 1
 name: Shipping
 slug: shipping
-version: 0.3.13
+version: 0.3.14
 description: Shipments, docks, carriers, and delivery tracking.
 labels:
   en:

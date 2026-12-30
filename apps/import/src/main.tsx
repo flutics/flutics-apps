@@ -184,6 +184,13 @@ function EntityZone({
   const { token } = theme.useToken();
   const rows = value.trim() ? Math.max(0, parseCsv(value).rows.length) : 0;
   const invalid = value.trim().length > 0 && rows === 0;
+  const headerCols = showTemplate && !value.trim()
+    ? templateCsv(entity)
+        .split(/\r?\n/)[0]
+        ?.split(';')
+        .map((c) => c.trim())
+        .filter(Boolean) ?? []
+    : [];
 
   const downloadTemplate = () => {
     const bytes = new TextEncoder().encode(`\uFEFF${templateCsv(entity)}`);
@@ -230,6 +237,32 @@ function EntityZone({
           )}
         </div>
       </div>
+      {headerCols.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginBottom: 8 }} aria-label="Colunas do arquivo modelo">
+          {headerCols.slice(0, 10).map((col) => (
+            <code
+              key={col}
+              style={{
+                fontSize: 11,
+                padding: '2px 6px',
+                borderRadius: 4,
+                background: token.colorFillQuaternary,
+                color: token.colorTextSecondary,
+                maxWidth: '100%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {col}
+            </code>
+          ))}
+          {headerCols.length > 10 && (
+            <Typography.Text type="secondary" style={{ fontSize: 11 }}>
+              +{headerCols.length - 10}
+            </Typography.Text>
+          )}
+        </div>
+      )}
       <div
         role="button"
         tabIndex={disabled ? -1 : 0}

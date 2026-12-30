@@ -48,6 +48,8 @@ const en: Record<string, string> = {
   "From contract to cash": "From contract to cash",
   "Funnel by station": "Funnel by station",
   "Getting started": "Getting started",
+  "Getting started · {{done}} of {{total}}": "Getting started · {{done}} of {{total}}",
+  "Collapse": "Collapse",
   "Healthy": "Healthy",
   "Import from Dolibarr": "Import from Dolibarr",
   "In contact": "In contact",

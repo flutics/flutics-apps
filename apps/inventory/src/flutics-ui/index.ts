@@ -14,6 +14,7 @@ export * from './i18n';
 export * from './shell/styles';
 export * from './shell/suiteApps';
 export * from './shell/AppSwitcher';
+export * from './shell/MobileMoreNav';
 export * from './placeholders/inventory';
 export * from './placeholders/sales';
 export * from './placeholders/billing';

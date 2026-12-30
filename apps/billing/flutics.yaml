@@ -1,7 +1,7 @@
 manifest: 1
 name: Billing
 slug: billing
-version: 0.8.8
+version: 0.8.9
 description: Invoices, installments, and receivables for commercial and financial operations.
 labels:
   en:
