@@ -2,12 +2,13 @@ import type { ReactNode } from 'react';
 import { Button, Typography, theme } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
 import { PageHeader, PageSkeleton, Panel } from '../components';
+import { t } from '../i18n';
 
 export function ErrorState({
-  title = 'Não foi possível carregar',
+  title = t('Could not load'),
   description,
   onRetry,
-  retryLabel = 'Tentar novamente',
+  retryLabel = t('Retry'),
   loading,
 }: {
   title?: string;
@@ -57,7 +58,7 @@ export function queryFallback(q: QueryLike, title: ReactNode): ReactNode {
       <>
         <PageHeader title={title} />
         <Panel>
-          <ErrorState description="Verifique sua conexão e tente novamente." onRetry={() => void q.refetch()} />
+          <ErrorState description={t('Check your connection and try again.')} onRetry={() => void q.refetch()} />
         </Panel>
       </>
     );

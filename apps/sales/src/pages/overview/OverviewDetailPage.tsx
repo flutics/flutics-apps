@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { Table, theme } from 'antd';
 import { Link, useQuery } from '@flutics/sdk';
 import { useRefetchOnChange } from '../../flutics-ui';
@@ -13,10 +14,10 @@ export function OverviewDetailPage({ orderId }: { orderId: string }) {
   const { token } = theme.useToken();
   const result = useQuery<OverviewRow>('order_overview', { order_id: orderId });
   useRefetchOnChange(result);
-  const fallback = queryFallback(result, 'Pedido');
+  const fallback = queryFallback(result, t('Order'));
   if (fallback) return fallback;
   const o = toOrders(result.rows)[0];
-  if (!o) return <EmptyState title="Pedido não encontrado" description="Ele pode ter sido removido." />;
+  if (!o) return <EmptyState title={t('Order not found')} description={t('It may have been removed.')} />;
   const m = orderMoney(o);
   const progress = orderProgress(o);
   const results = lineResults(o);
@@ -25,12 +26,12 @@ export function OverviewDetailPage({ orderId }: { orderId: string }) {
   return (
     <>
       <PageHeader
-        back={{ to: '/acompanhamento', label: 'Acompanhamento' }}
+        back={{ to: '/acompanhamento', label: t('Tracking') }}
         title={o.number}
         subtitle={<span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><Pill tone={ORDER_STATUS_TONE[o.status]}>{ORDER_STATUS_LABEL[o.status] ?? o.status}</Pill>{o.customer}</span>}
       />
       <div style={{ display: 'grid', gap: 16 }}>
-        <Panel title="Etapas">
+        <Panel title={t('Steps')}>
           <ol style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 16 }}>
             {STAGES.map((s) => {
               const date = stageDate(o, s.key);
@@ -43,7 +44,7 @@ export function OverviewDetailPage({ orderId }: { orderId: string }) {
                   </div>
                   <div style={{ fontWeight: s.key === now ? 600 : 500, color: done || partial || s.key === now ? token.colorText : token.colorTextTertiary }}>{s.label}</div>
                   <div style={{ fontSize: 12, color: token.colorTextSecondary, ...tabularNums }}>
-                    {date ? formatDatePt(date) : done ? 'Concluído' : partial ? `${Math.round(progress[s.key] * o.lines.length)} de ${o.lines.length} itens` : 'Pendente'}
+                    {date ? formatDatePt(date) : done ? t('Done') : partial ? t('{{done}} of {{total}} items', { done: Math.round(progress[s.key] * o.lines.length), total: o.lines.length }) : t('Pending')}
                   </div>
                 </li>
               );
@@ -53,17 +54,17 @@ export function OverviewDetailPage({ orderId }: { orderId: string }) {
 
         <Panel>
           <StatGrid min={140}>
-            <Field label="Receita">{formatMinor(m.revenue)}</Field>
-            <Field label="Custo dos itens">{formatMinor(m.cogs)}</Field>
-            <Field label="Entrega">{formatMinor(m.delivery)}</Field>
-            <Field label="Impostos">{formatMinor(m.taxes)}</Field>
-            <Field label="Lucro">{formatMinor(m.profit)}</Field>
-            <Field label="Margem">{pctText(m.margin)}</Field>
+            <Field label={t('Revenue')}>{formatMinor(m.revenue)}</Field>
+            <Field label={t('Cost of items')}>{formatMinor(m.cogs)}</Field>
+            <Field label={t('Delivery')}>{formatMinor(m.delivery)}</Field>
+            <Field label={t('Taxes')}>{formatMinor(m.taxes)}</Field>
+            <Field label={t('Profit')}>{formatMinor(m.profit)}</Field>
+            <Field label={t('Margin')}>{pctText(m.margin)}</Field>
           </StatGrid>
-          {m.missingCost > 0 && <div style={{ fontSize: 12, color: token.colorWarning }}>{m.missingCost} {m.missingCost === 1 ? 'item sem custo cadastrado' : 'itens sem custo cadastrado'}: o lucro está superestimado.</div>}
+          {m.missingCost > 0 && <div style={{ fontSize: 12, color: token.colorWarning }}>{m.missingCost} {m.missingCost === 1 ? t('item without registered cost') : t('items at no registered cost')}: {t('profit is overstated')}.</div>}
         </Panel>
 
-        <Panel title="Itens" padded={false} style={{ overflow: 'hidden' }}>
+        <Panel title={t('Items')} padded={false} style={{ overflow: 'hidden' }}>
           <Table<LineResult>
             size="middle"
             pagination={false}
@@ -72,14 +73,14 @@ export function OverviewDetailPage({ orderId }: { orderId: string }) {
             scroll={{ x: 1000 }}
             columns={[
               { title: 'Item', key: 'i', render: (_: unknown, r) => (<><div style={{ fontWeight: 600 }}>{r.line.product_name}</div><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.line.product_code} · {MAKE_POLICY_LABEL[r.line.make_policy]}</div></>) },
-              { title: 'Andamento', key: 'r', width: 230, render: (_: unknown, r) => <Rail compact value={lineStages(r.line)} />, },
-              { title: 'Etapa', key: 'cur', render: (_: unknown, r) => { const c = currentStage(r.line); if (!c) return <Pill tone="success">Entregue</Pill>; const label = STAGES.find((s) => s.key === c)?.label; return c === 'production' && r.line.work_order_id ? <Link to={woLink(r.line.work_order_id)}>{label} · {r.line.work_order_number}</Link> : label; } },
-              { title: 'Qtd.', key: 'q', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatQty(r.line.qty) },
-              { title: 'Preço', key: 'p', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.line.unit_price_minor) },
-              { title: 'Custo unit.', key: 'c', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.line.unit_cost_minor) },
-              { title: 'Margem unit.', key: 'um', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.unitMargin) },
+              { title: t('Progress'), key: 'r', width: 230, render: (_: unknown, r) => <Rail compact value={lineStages(r.line)} />, },
+              { title: t('Stage'), key: 'cur', render: (_: unknown, r) => { const c = currentStage(r.line); if (!c) return <Pill tone="success">{t('Delivered')}</Pill>; const label = STAGES.find((s) => s.key === c)?.label; return c === 'production' && r.line.work_order_id ? <Link to={woLink(r.line.work_order_id)}>{label} · {r.line.work_order_number}</Link> : label; } },
+              { title: t('Qty.'), key: 'q', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatQty(r.line.qty) },
+              { title: t('Price'), key: 'p', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.line.unit_price_minor) },
+              { title: t('Unit cost.'), key: 'c', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.line.unit_cost_minor) },
+              { title: t('Unit margin.'), key: 'um', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.unitMargin) },
               { title: 'Total', key: 't', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => formatMinor(r.revenue) },
-              { title: 'Lucro', key: 'pr', align: 'right', render: (_: unknown, r) => <MarginCell profit={r.profit} margin={r.margin} unknown={r.missingCost > 0} /> },
+              { title: t('Profit'), key: 'pr', align: 'right', render: (_: unknown, r) => <MarginCell profit={r.profit} margin={r.margin} unknown={r.missingCost > 0} /> },
             ]}
           />
         </Panel>

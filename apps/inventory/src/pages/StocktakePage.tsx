@@ -1,7 +1,9 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Button, Checkbox, Form, Input, InputNumber, Modal, Select, Table } from 'antd';
 import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
+import { localizedList } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
@@ -33,11 +35,11 @@ type LineRow = {
   reserved: number;
 };
 
-const STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' }> = {
-  draft: { label: 'Rascunho', tone: 'warning' },
-  finalized: { label: 'Finalizada', tone: 'success' },
-  cancelled: { label: 'Cancelada', tone: 'neutral' },
-};
+const STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' }> = localizedList({
+  draft: { label: 'Draft', tone: 'warning' },
+  finalized: { label: 'Finished', tone: 'success' },
+  cancelled: { label: 'Canceled', tone: 'neutral' },
+});
 
 export function StocktakePage() {
   const sessions = useQuery<SessionRow>('count_sessions_list');
@@ -47,18 +49,18 @@ export function StocktakePage() {
   const [form] = Form.useForm();
   const { run, busy } = useRun();
 
-  const sessionsFallback = queryFallback(sessions, 'Inventário');
+  const sessionsFallback = queryFallback(sessions, t('Stocktake'));
   if (sessionsFallback) return sessionsFallback;
 
   if (!selectedId) {
     return (
       <>
         <PageHeader
-          title="Inventário"
-          subtitle="Sessões de contagem em rascunho — finalize para ajustar só as divergências preenchidas."
+          title={t('Stocktake')}
+          subtitle={t('Draft counting sessions — finish to adjust only the completed discrepancies.')}
           extra={
             <Button type="primary" icon={<PlusOutlined />} onClick={() => { form.resetFields(); setCreateOpen(true); }} loading={busy === 'create_count_session'}>
-              Nova contagem
+              {t('New count')}
             </Button>
           }
         />
@@ -69,11 +71,11 @@ export function StocktakePage() {
             dataSource={sessions.rows}
             rowKey="id"
             scroll={{ x: 640 }}
-            locale={{ emptyText: <EmptyState title="Nenhuma sessão de contagem" description="Abra uma nova contagem para gerar linhas a partir do saldo atual." /> }}
+            locale={{ emptyText: <EmptyState title={t('No counting session')} description={t('Open a new count to generate rows from the current balance.')} /> }}
             onRow={(r) => ({ onClick: () => setSelectedId(r.id), style: { cursor: 'pointer' } })}
             columns={[
-              { title: 'Referência', dataIndex: 'reference' },
-              { title: 'Local', dataIndex: 'location' },
+              { title: t('Reference'), dataIndex: 'reference' },
+              { title: t('Location'), dataIndex: 'location' },
               {
                 title: 'Status',
                 dataIndex: 'status',
@@ -82,9 +84,9 @@ export function StocktakePage() {
                   return <Pill tone={st.tone}>{st.label}</Pill>;
                 },
               },
-              { title: 'Criada', dataIndex: 'created_at', render: (d: string) => relativeTime(d) },
+              { title: t('Created'), dataIndex: 'created_at', render: (d: string) => relativeTime(d) },
               {
-                title: 'Linhas contadas/total',
+                title: t('Rows counted/total'),
                 key: 'lines',
                 align: 'right',
                 onCell: () => ({ style: tabular }),
@@ -111,7 +113,7 @@ export function StocktakePage() {
                 notes: v.notes ? String(v.notes).trim() : undefined,
                 client_ref: crypto.randomUUID(),
               },
-              { success: 'Contagem aberta', refetch: [sessions] },
+              { success: t('Open count'), refetch: [sessions] },
             );
             if (!ok) return;
             setCreateOpen(false);
@@ -178,14 +180,14 @@ function SessionDetail({
     [lineRows, draftCounts, q, onlyDiff],
   );
 
-  const linesFallback = queryFallback(lines, 'Inventário');
+  const linesFallback = queryFallback(lines, t('Stocktake'));
   if (linesFallback) return linesFallback;
 
   if (!session) {
     return (
       <>
-        <PageHeader title="Inventário" />
-        <EmptyState title="Sessão não encontrada" action={{ label: 'Voltar', onClick: onBack }} />
+        <PageHeader title={t('Stocktake')} />
+        <EmptyState title={t('Session not found')} action={{ label: t('Back'), onClick: onBack }} />
       </>
     );
   }
@@ -205,48 +207,48 @@ function SessionDetail({
 
   const finalize = () => {
     Modal.confirm({
-      title: 'Finalizar e ajustar estoque?',
-      content: `Serão registrados ${adjustments} movimento(s) de ajuste para as linhas contadas com divergência.`,
-      okText: 'Finalizar',
-      cancelText: 'Voltar',
+      title: t('Finalize and adjust stock?'),
+      content: t('{{n}} adjustment movement(s) will be recorded for counted lines with a difference.', { n: adjustments }),
+      okText: t('Finish'),
+      cancelText: t('Back'),
       onOk: () =>
-        run('finalize_count_session', { session_id: sessionId }, { success: 'Contagem finalizada', flushAlerts: true, refetch: [sessions, lines] }),
+        run('finalize_count_session', { session_id: sessionId }, { success: t('Counting finished'), flushAlerts: true, refetch: [sessions, lines] }),
     });
   };
 
   const cancelSession = () => {
     Modal.confirm({
-      title: 'Cancelar contagem?',
-      content: 'Nenhum ajuste de estoque será feito.',
-      okText: 'Cancelar contagem',
+      title: t('Cancel count?'),
+      content: t('No inventory adjustments will be made.'),
+      okText: t('Cancel count'),
       okButtonProps: { danger: true },
-      cancelText: 'Voltar',
-      onOk: () => run('cancel_count_session', { session_id: sessionId }, { success: 'Contagem cancelada', refetch: [sessions, lines] }),
+      cancelText: t('Back'),
+      onOk: () => run('cancel_count_session', { session_id: sessionId }, { success: t('Count canceled'), refetch: [sessions, lines] }),
     });
   };
 
   return (
     <>
-      <PageHeader title="Inventário" subtitle={session.reference} />
+      <PageHeader title={t('Stocktake')} subtitle={session.reference} />
       <Panel>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center', marginBottom: 16 }}>
           <Button type="text" icon={<ArrowLeftOutlined />} onClick={onBack}>
-            Voltar
+            {t('Back')}
           </Button>
           <Pill tone={st.tone}>{st.label}</Pill>
           <span style={{ opacity: 0.75 }}>{session.location}</span>
           {session.category && <span style={{ opacity: 0.65 }}>{session.category}</span>}
           <span style={{ opacity: 0.65, fontSize: 13 }}>
-            Criada {relativeTime(session.created_at)}
-            {session.finalized_at && ` · Finalizada ${formatDate(session.finalized_at)}`}
+            {t('Created')} {relativeTime(session.created_at)}
+            {session.finalized_at && ` · ${t('Finished')} ${formatDate(session.finalized_at)}`}
           </span>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 16 }}>
           {([
-            ['Itens contados', stats.counted],
-            ['Divergências', stats.divergences],
-            ['Sobras', stats.overages],
-            ['Faltas', stats.shortages],
+            [t('Items counted'), stats.counted],
+            [t('Divergences'), stats.divergences],
+            [t('Leftovers'), stats.overages],
+            [t('Shortages'), stats.shortages],
           ] as const).map(([label, n]) => (
             <div key={label}>
               <div style={{ fontSize: 12, opacity: 0.65 }}>{label}</div>
@@ -255,9 +257,9 @@ function SessionDetail({
           ))}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginBottom: 12, alignItems: 'center' }}>
-          <Input.Search style={{ maxWidth: 280 }} placeholder="Buscar SKU ou nome" allowClear value={term} onChange={(e) => setTerm(e.target.value)} />
+          <Input.Search style={{ maxWidth: 280 }} placeholder={t('Search SKU or name')} allowClear value={term} onChange={(e) => setTerm(e.target.value)} />
           <Checkbox checked={onlyDiff} onChange={(e) => setOnlyDiff(e.target.checked)}>
-            Apenas divergências
+            {t('Just disagreements')}
           </Checkbox>
         </div>
         <Table<LineRow>
@@ -267,7 +269,7 @@ function SessionDetail({
           dataSource={visibleRows}
           rowKey="id"
           scroll={{ x: 720 }}
-          locale={{ emptyText: <EmptyState title="Nenhuma linha nesta sessão" /> }}
+          locale={{ emptyText: <EmptyState title={t('No lines in this session')} /> }}
           columns={[
             {
               title: 'Item',
@@ -280,18 +282,18 @@ function SessionDetail({
               ),
             },
             {
-              title: 'Local / Lote',
+              title: t('Location/Lot'),
               key: 'loc',
               render: (_: unknown, r) => (
                 <>
                   <div>{r.location_name}</div>
-                  {r.lot_key ? <div style={{ opacity: 0.65 }}>Lote {r.lot_key}</div> : null}
+                  {r.lot_key ? <div style={{ opacity: 0.65 }}>{t('Lot {{code}}', { code: r.lot_key })}</div> : null}
                 </>
               ),
             },
-            { title: 'Esperado', dataIndex: 'expected', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
+            { title: t('Expected'), dataIndex: 'expected', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
             {
-              title: 'Contado',
+              title: t('Counted'),
               key: 'counted',
               align: 'right',
               render: (_: unknown, r) => {
@@ -300,7 +302,7 @@ function SessionDetail({
                 return (
                   <InputNumber
                     min={0}
-                    aria-label={`Contagem de ${r.sku}`}
+                    aria-label={t('Count for {{sku}}', { sku: r.sku })}
                     value={val}
                     onChange={(v) => setDraftCounts((d) => ({ ...d, [r.id]: v }))}
                     onBlur={() => void commitLine(r.id, countOf(r))}
@@ -311,7 +313,7 @@ function SessionDetail({
               },
             },
             {
-              title: 'Diferença',
+              title: t('Difference'),
               key: 'diff',
               align: 'right',
               onCell: () => ({ style: tabular }),
@@ -326,10 +328,10 @@ function SessionDetail({
         {!readOnly && (
           <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 12 }}>
             <Button danger disabled={!!busy} loading={busy === 'cancel_count_session'} onClick={cancelSession}>
-              Cancelar contagem
+              {t('Cancel count')}
             </Button>
             <Button type="primary" disabled={!!busy || stats.counted === 0} loading={busy === 'finalize_count_session'} onClick={finalize}>
-              Finalizar e ajustar estoque
+              {t('Finalize and adjust stock')}
             </Button>
           </div>
         )}
@@ -354,22 +356,22 @@ function CreateModal({
   busy: boolean;
 }) {
   return (
-    <Modal title="Nova contagem" open={open} onCancel={onClose} onOk={() => void onSubmit()} okText="Abrir sessão" confirmLoading={busy} destroyOnClose>
+    <Modal title={t('New count')} open={open} onCancel={onClose} onOk={() => void onSubmit()} okText={t('Open session')} confirmLoading={busy} destroyOnClose>
       <Form form={form} layout="vertical" style={{ marginTop: 8 }}>
-        <Form.Item name="reference" label="Referência" rules={[{ required: true, message: 'Informe a referência' }]}>
-          <Input maxLength={120} placeholder="Ex.: Inventário dezembro 2026" />
+        <Form.Item name="reference" label={t('Reference')} rules={[{ required: true, message: t('Enter the reference') }]}>
+          <Input maxLength={120} placeholder={t('Ex.: Inventory December 2026')} />
         </Form.Item>
-        <Form.Item name="location_id" label="Local">
+        <Form.Item name="location_id" label={t('Location')}>
           <Select
             allowClear
-            placeholder="Todos os locais"
+            placeholder={t('All locations')}
             options={locations.map((l) => ({ value: l.id, label: l.name }))}
           />
         </Form.Item>
-        <Form.Item name="category" label="Categoria">
-          <Input maxLength={80} placeholder="Opcional — filtra itens" allowClear />
+        <Form.Item name="category" label={t('Category')}>
+          <Input maxLength={80} placeholder={t('Optional — filter items')} allowClear />
         </Form.Item>
-        <Form.Item name="notes" label="Observações">
+        <Form.Item name="notes" label={t('Notes')}>
           <Input.TextArea maxLength={2000} rows={3} />
         </Form.Item>
       </Form>

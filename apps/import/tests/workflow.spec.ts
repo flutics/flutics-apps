@@ -21,19 +21,19 @@ test('customer CSV import flow', async ({ page }) => {
   await page.waitForTimeout(400);
   await assertPageRendered(page, errors);
 
-  const zone = page.getByRole('button', { name: /escolher o arquivo/i }).first();
+  const zone = page.getByRole('button', { name: /choose a file/i }).first();
   const chooser = page.waitForEvent('filechooser');
   await zone.click();
   const fc = await chooser;
   await fc.setFiles(csvPath);
-  await page.getByRole('button', { name: 'Analisar arquivos' }).click();
-  await expect(page.getByText(/Novos\s*2/).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Analyze files' }).click();
+  await expect(page.getByText(/New\s*2/).first()).toBeVisible();
 
-  await page.getByRole('button', { name: 'Importar registros válidos' }).click();
-  await page.getByRole('button', { name: 'Importar', exact: true }).click();
-  await expect(page.getByText('Criados', { exact: false })).toBeVisible();
-  await page.getByRole('button', { name: 'Nova importação' }).click();
-  await expect(page.getByText('Nenhum arquivo ainda')).toBeVisible();
+  await page.getByRole('button', { name: 'Import valid rows' }).click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await expect(page.getByText('Created', { exact: false })).toBeVisible();
+  await page.getByRole('button', { name: 'New import' }).click();
+  await expect(page.getByText('No files yet')).toBeVisible();
 
   const chooser2 = page.waitForEvent('filechooser');
   await zone.focus();
@@ -48,11 +48,11 @@ test('CSV template download buttons', async ({ page }) => {
   await page.goto(`${base}?theme=light`);
   await page.waitForTimeout(400);
   await assertPageRendered(page, errors);
-  await expect(page.getByRole('button', { name: 'Baixar modelo CSV' })).toHaveCount(10);
+  await expect(page.getByRole('button', { name: 'Download CSV template' })).toHaveCount(10);
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Baixar modelo CSV' }).first().click();
+  await page.getByRole('button', { name: 'Download CSV template' }).first().click();
   const file = await download;
-  expect(file.suggestedFilename()).toMatch(/modelo-customers/);
+  expect(file.suggestedFilename()).toMatch(/template-customers/);
   expect(errors).toEqual([]);
 });
 
@@ -63,8 +63,8 @@ test('invalid CSV shows export errors button after analysis', async ({ page }) =
   await page.waitForTimeout(400);
 
   const badCsv = 'Id;Name;Nome alternativo;Código de Cliente;Endereço;CEP;Município;Estado/Província;Country;Código do país;Phone;E-mail;ID profissional 1;\n101;;;;;\n';
-  await page.getByPlaceholder(/cole o conteúdo/i).first().fill(badCsv);
-  await page.getByRole('button', { name: 'Analisar arquivos' }).click();
-  await expect(page.getByRole('button', { name: 'Exportar erros (CSV)' })).toBeVisible();
+  await page.getByPlaceholder(/Or paste the CSV content here/i).first().fill(badCsv);
+  await page.getByRole('button', { name: 'Analyze files' }).click();
+  await expect(page.getByRole('button', { name: 'Export errors (CSV)' })).toBeVisible();
   expect(errors).toEqual([]);
 });

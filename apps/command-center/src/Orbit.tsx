@@ -1,4 +1,5 @@
 import { useRef, type CSSProperties, type KeyboardEvent } from 'react';
+import { t } from './i18n';
 import { alertText, describe, FLOWS, NODES, stateText, type Overview, type Slug } from './data';
 import { StatusGlyph } from './status';
 
@@ -89,10 +90,10 @@ export function Orbit({ data, selected, onSelect }: Props) {
           )}
         </svg>
 
-        <div className="cc-hub" role="group" aria-label="Saúde da empresa">
+        <div className="cc-hub" role="group" aria-label={t('Company health')}>
           <span className="cc-hubname">Flutics</span>
           <strong>{summary.index ?? '—'}</strong>
-          <span>{summary.partial ? 'Parcial' : summary.bandLabel}</span>
+          <span>{summary.partial ? t('Partial') : summary.bandLabel}</span>
         </div>
 
         {subsystems.map((s, i) => {
@@ -131,7 +132,7 @@ export function Orbit({ data, selected, onSelect }: Props) {
         })}
       </div>
       <p className="cc-coverage">
-        {summary.known} de {summary.total} áreas com leitura
+        {t('{{known}} of {{total}} areas read', { known: summary.known, total: summary.total })}
       </p>
     </div>
   );

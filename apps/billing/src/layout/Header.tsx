@@ -1,4 +1,5 @@
 import { Button, theme } from 'antd';
+import { t } from '../i18n';
 import { FileAddOutlined, SearchOutlined } from '@ant-design/icons';
 import { Brand } from './Sidebar';
 
@@ -26,7 +27,7 @@ export function HeaderBar({ onSearchOpen, onNewInvoice, mobile }: { onSearchOpen
           <div style={{ flex: 1 }}>
             <Brand />
           </div>
-          <Button shape="circle" icon={<SearchOutlined />} aria-label="Buscar" onClick={onSearchOpen} />
+          <Button shape="circle" icon={<SearchOutlined />} aria-label={t('Search')} onClick={onSearchOpen} />
         </>
       ) : (
         <>
@@ -34,7 +35,7 @@ export function HeaderBar({ onSearchOpen, onNewInvoice, mobile }: { onSearchOpen
             type="button"
             onClick={onSearchOpen}
             className="inv-searchbtn"
-            aria-label="Buscar (atalho /)"
+            aria-label={t('Search (shortcut /)')}
             style={{
               all: 'unset',
               boxSizing: 'border-box',
@@ -53,14 +54,14 @@ export function HeaderBar({ onSearchOpen, onNewInvoice, mobile }: { onSearchOpen
             }}
           >
             <SearchOutlined />
-            <span style={{ flex: 1 }}>Buscar faturas, clientes, pedidos…</span>
-            <kbd className="inv-kbd" title="Atalho: /">
+            <span style={{ flex: 1 }}>{t('Search invoices, customers, orders…')}</span>
+            <kbd className="inv-kbd" title={t('Shortcut: /')}>
               /
             </kbd>
           </button>
           <div style={{ flex: 1 }} />
           <Button type="primary" icon={<FileAddOutlined />} onClick={onNewInvoice}>
-            Nova fatura
+            {t('New invoice')}
           </Button>
         </>
       )}

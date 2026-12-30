@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from './i18n';
 import { Button, Descriptions, InputNumber, Tag, Table } from 'antd';
 import { action, query, toast, useQuery } from '@flutics/sdk';
 import { stockLines } from './bom';
@@ -7,18 +8,18 @@ import { brl } from './kit/charts';
 import { fmtDate } from './kit/workspace';
 import type { OrderRow } from './model';
 
-const NO_LINES = 'Ordem concluída sem baixa de estoque (sem lista de materiais com SKU ou sem produção apurada).';
+const noLines = () => t('Order completed without a stock posting (no bill of materials with SKU or no recorded output).');
 const completeInFlight = new Set<string>();
 
 function actionDetail(e: unknown): string {
   if (e instanceof Error && e.message) return e.message.replace(/\.$/, '');
-  return 'Não foi possível concluir a ação.';
+  return t('Could not complete the action.');
 }
 
 export async function completeWorkOrderWithStock(row: OrderRow, onDone?: () => void): Promise<void> {
   if (completeInFlight.has(row.id)) return;
   if (row.stage !== 'inspecao') {
-    toast('Envie a ordem para inspeção antes de concluir.', 'error');
+    toast(t('Send the order to inspection before completing it.'), 'error');
     return;
   }
   completeInFlight.add(row.id);
@@ -38,7 +39,7 @@ export async function completeWorkOrderWithStock(row: OrderRow, onDone?: () => v
       const cost = await query<{ materials_minor: number | string }>('work_order_cost', { work_order_id: row.id });
       materialsCost = Number(cost.rows[0]?.materials_minor ?? 0);
     } catch (e) {
-      toast(`Estoque registrado, ordem ainda em inspeção: ${actionDetail(e)}. Tente concluir de novo.`, 'error');
+      toast(t('Stock recorded, order still in inspection: {{error}}. Try completing it again.', { error: actionDetail(e) }), 'error');
       onDone?.();
       return;
     }
@@ -46,7 +47,7 @@ export async function completeWorkOrderWithStock(row: OrderRow, onDone?: () => v
       await action('complete_work_order', { id: row.id, materials_cost_minor: materialsCost });
     } catch (e) {
       const msg = actionDetail(e);
-      toast(/COST_CHANGED|consumo de material mudou/i.test(msg) ? 'O consumo de material mudou no Estoque; recarregue a ordem e tente de novo.' : msg, 'error');
+      toast(/COST_CHANGED|consumo de material mudou/i.test(msg) ? t('Material consumption changed in Inventory; reload the order and try again.') : msg, 'error');
       onDone?.();
       return;
     }
@@ -54,12 +55,12 @@ export async function completeWorkOrderWithStock(row: OrderRow, onDone?: () => v
       try {
         await action('mark_stock_synced', { id: row.id });
       } catch {
-        toast('Ordem concluída, mas não foi possível marcar a sincronização de estoque.', 'error');
+        toast(t('Order completed, but the stock synchronization could not be marked.'), 'error');
         onDone?.();
         return;
       }
     }
-    toast('Ordem concluída.', 'success');
+    toast(t('Order completed.'), 'success');
     onDone?.();
   } finally {
     completeInFlight.delete(row.id);
@@ -69,18 +70,18 @@ export async function completeWorkOrderWithStock(row: OrderRow, onDone?: () => v
 export async function syncWorkOrderStock(row: OrderRow, onDone?: () => void): Promise<void> {
   const { lines } = stockLines(row);
   if (!lines.length) {
-    toast(NO_LINES, 'error');
+    toast(noLines(), 'error');
     onDone?.();
     return;
   }
   try {
     await action('inventory.post_work_order_stock_v1', { ref: row.id, lines });
     const marked = await run('mark_stock_synced', { id: row.id });
-    if (marked) toast('Estoque atualizado.', 'success');
+    if (marked) toast(t('Stock updated.'), 'success');
     onDone?.();
   } catch (e) {
     const detail = actionDetail(e);
-    toast(`Ordem concluída. Estoque não atualizado: ${detail}. Você pode tentar de novo na ordem.`, 'error');
+    toast(t('Order completed. Stock not updated: {{detail}}. You can try again on the order.', { detail }), 'error');
     onDone?.();
   }
 }
@@ -110,10 +111,10 @@ export function WorkOrderFlow({ row, onChanged }: { row: OrderRow; onChanged: ()
 
   return (
     <div className="pr-wo-flow" style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-      <InputNumber aria-label="Quantidade produzida" min={0} precision={0} value={qty} onChange={setQty} style={{ width: 140 }} />
-      <Button disabled={busy || qty == null} onClick={apurar}>Apurar produção</Button>
+      <InputNumber aria-label={t('Produced quantity')} min={0} precision={0} value={qty} onChange={setQty} style={{ width: 140 }} />
+      <Button disabled={busy || qty == null} onClick={apurar}>{t('Record production')}</Button>
       {row.produced_qty > 0 && (
-        <Button type="primary" disabled={busy} onClick={toQc}>Enviar para inspeção</Button>
+        <Button type="primary" disabled={busy} onClick={toQc}>{t('Send to inspection')}</Button>
       )}
     </div>
   );
@@ -127,7 +128,7 @@ export function WorkOrderStockSync({ row, onChanged }: { row: OrderRow; onChange
   return (
     <div className="pr-stock-sync">
       <Tag color={synced ? 'success' : 'orange'}>
-        {synced ? `Estoque atualizado em ${fmtDate(synced)}` : 'Estoque pendente'}
+        {synced ? t('Stock updated on {{date}}', { date: fmtDate(synced) }) : t('Stock pending')}
       </Tag>
       {!synced && (
         <Button
@@ -143,7 +144,7 @@ export function WorkOrderStockSync({ row, onChanged }: { row: OrderRow; onChange
             }
           }}
         >
-          Atualizar estoque
+          {t('Update stock')}
         </Button>
       )}
     </div>
@@ -161,7 +162,7 @@ type CostRow = {
   unit_cost_minor: number | string | null;
 };
 
-const kindLabel = (k: string) => (k === 'assembly_output' ? 'Entrada de produto acabado' : 'Consumo');
+const kindLabel = (k: string) => (k === 'assembly_output' ? t('Finished product receipt') : t('Consumption'));
 
 export function WorkOrderStockPanel({ row }: { row: OrderRow }) {
   const show = !!row.bom || row.stage === 'concluida';
@@ -174,8 +175,8 @@ export function WorkOrderStockPanel({ row }: { row: OrderRow }) {
 
   return (
     <div className="pr-wo-stock" style={{ marginTop: 12 }}>
-      <p><strong>Estoque e custo</strong></p>
-      {!!movesQ.error && <p className="k-muted">Não foi possível carregar os movimentos. <Button size="small" onClick={() => movesQ.refetch()}>Tentar de novo</Button></p>}
+      <p><strong>{t('Stock and cost')}</strong></p>
+      {!!movesQ.error && <p className="k-muted">{t('Could not load the movements.')} <Button size="small" onClick={() => movesQ.refetch()}>{t('Retry')}</Button></p>}
       {!movesQ.error && (
         <Table
           size="small"
@@ -183,15 +184,15 @@ export function WorkOrderStockPanel({ row }: { row: OrderRow }) {
           pagination={false}
           rowKey={(r) => `${r.number}-${r.kind}-${r.created_at}`}
           dataSource={movesQ.rows}
-          locale={{ emptyText: 'Nenhum movimento de estoque para esta ordem.' }}
+          locale={{ emptyText: t('No stock movements for this order.') }}
           columns={[
-            { title: 'Movimento', dataIndex: 'number', width: 96 },
-            { title: 'Tipo', dataIndex: 'kind', width: 168, render: kindLabel },
+            { title: t('Movement'), dataIndex: 'number', width: 96 },
+            { title: t('Type'), dataIndex: 'kind', width: 168, render: kindLabel },
             { title: 'SKU', dataIndex: 'sku', width: 88, render: (v: string | null) => v ?? '—' },
-            { title: 'Qtd', dataIndex: 'qty', width: 72, align: 'right' as const },
-            { title: 'Custo unit.', dataIndex: 'unit_cost_minor', width: 96, align: 'right' as const, render: (v: number | string | null) => (v != null ? brl(n(v)) : '—') },
+            { title: t('Qty'), dataIndex: 'qty', width: 72, align: 'right' as const },
+            { title: t('Unit cost'), dataIndex: 'unit_cost_minor', width: 96, align: 'right' as const, render: (v: number | string | null) => (v != null ? brl(n(v)) : '—') },
             {
-              title: 'Total',
+              title: t('Total'),
               width: 96,
               align: 'right' as const,
               render: (_: unknown, r: MoveRow) => brl(Math.round(n(r.qty) * n(r.unit_cost_minor))),
@@ -199,18 +200,18 @@ export function WorkOrderStockPanel({ row }: { row: OrderRow }) {
           ]}
         />
       )}
-      {!!costQ.error && <p className="k-muted">Não foi possível carregar o custo.</p>}
+      {!!costQ.error && <p className="k-muted">{t('Could not load the cost.')}</p>}
       {cost && !costQ.error && (
         <Descriptions size="small" column={2} style={{ marginTop: 12 }}>
-          <Descriptions.Item label="Materiais">{brl(n(cost.materials_minor))}</Descriptions.Item>
-          <Descriptions.Item label="Mão de obra">{brl(n(cost.labor_minor))}</Descriptions.Item>
-          <Descriptions.Item label="Máquina">{brl(n(cost.machine_minor))}</Descriptions.Item>
-          <Descriptions.Item label="Rateio">{brl(n(cost.overhead_minor))}</Descriptions.Item>
-          <Descriptions.Item label="Total">{brl(n(cost.total_minor))}</Descriptions.Item>
-          <Descriptions.Item label="Custo unitário">{cost.unit_cost_minor != null ? brl(n(cost.unit_cost_minor)) : '—'}</Descriptions.Item>
+          <Descriptions.Item label={t('Materials')}>{brl(n(cost.materials_minor))}</Descriptions.Item>
+          <Descriptions.Item label={t('Labor')}>{brl(n(cost.labor_minor))}</Descriptions.Item>
+          <Descriptions.Item label={t('Machine')}>{brl(n(cost.machine_minor))}</Descriptions.Item>
+          <Descriptions.Item label={t('Overhead')}>{brl(n(cost.overhead_minor))}</Descriptions.Item>
+          <Descriptions.Item label={t('Total')}>{brl(n(cost.total_minor))}</Descriptions.Item>
+          <Descriptions.Item label={t('Unit cost')}>{cost.unit_cost_minor != null ? brl(n(cost.unit_cost_minor)) : '—'}</Descriptions.Item>
           {cost.frozen && (
             <Descriptions.Item label=" " span={2}>
-              <Tag>Custo congelado</Tag>
+              <Tag>{t('Frozen cost')}</Tag>
             </Descriptions.Item>
           )}
         </Descriptions>

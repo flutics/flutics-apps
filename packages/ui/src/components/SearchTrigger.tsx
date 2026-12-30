@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { t } from '../i18n';
 import { SearchOutlined } from '@ant-design/icons';
 import { theme } from 'antd';
 
@@ -20,7 +21,7 @@ export function SearchTrigger({
       type="button"
       onClick={onOpen}
       className={className}
-      aria-label={`Buscar (atalho ${shortcut})`}
+      aria-label={t('Search (shortcut {{key}})', { key: shortcut })}
       style={{
         all: 'unset',
         boxSizing: 'border-box',
@@ -40,7 +41,7 @@ export function SearchTrigger({
     >
       <SearchOutlined />
       <span style={{ flex: 1 }}>{label}</span>
-      <kbd className="inv-kbd" title={`Atalho: ${shortcut}`}>
+      <kbd className="inv-kbd" title={t('Shortcut: {{key}}', { key: shortcut })}>
         {shortcut}
       </kbd>
     </button>
@@ -83,7 +84,7 @@ export function SearchField({
       />
       {allowClear && value ? (
         <button type="button" onClick={() => onChange?.('')} style={{ fontSize: 13, color: token.colorTextSecondary }}>
-          Limpar
+          {t('Clear')}
         </button>
       ) : null}
       {addon}

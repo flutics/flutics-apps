@@ -1,5 +1,7 @@
 # Faturamento (billing)
 
+Localization: the UI follows the shell locale (`@flutics/sdk`), with English source copy and a Brazilian Portuguese catalog under `src/locales/`; manifest display labels live in `flutics.yaml` under `labels:`.
+
 App Flutics v1 para faturas, parcelas e recebíveis da demo **Lumina Bronze Iluminação**.
 
 Integração opcional com **Vendas** (`sales.order_lines_v2`, `sales.accounts_v1`). O app funciona standalone com clientes locais.

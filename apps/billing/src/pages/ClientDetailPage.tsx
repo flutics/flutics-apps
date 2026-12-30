@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Typography } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
@@ -16,9 +17,9 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
   const [form, setForm] = useState<'edit' | 'invoice' | null>(null);
   const c = detail.rows[0];
 
-  const fallback = queryFallback(detail, 'Cliente');
+  const fallback = queryFallback(detail, t('Customer'));
   if (fallback) return fallback;
-  if (!c) return <EmptyState title="Cliente não encontrado" description="Ele pode ter sido removido." action={{ label: 'Ver clientes', onClick: () => navigateApp('/clientes') }} />;
+  if (!c) return <EmptyState title={t('Customer not found')} description={t('It may have been removed.')} action={{ label: t('View customers'), onClick: () => navigateApp('/clientes') }} />;
 
   // save_client requires the legal name on every call; other omitted fields keep their value.
   const save = (field: string) => async (value: unknown) => {
@@ -29,16 +30,16 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
   return (
     <>
       <PageHeader
-        back={{ to: '/clientes', label: 'Clientes' }}
-        title={c.trade_name ?? c.legal_name ?? 'Cliente'}
-        subtitle={<Pill tone={c.status === 'active' ? 'success' : 'neutral'}>{c.status === 'active' ? 'Ativo' : 'Inativo'}</Pill>}
+        back={{ to: '/clientes', label: t('Customers') }}
+        title={c.trade_name ?? c.legal_name ?? t('Customer')}
+        subtitle={<Pill tone={c.status === 'active' ? 'success' : 'neutral'}>{c.status === 'active' ? t('Enabled') : t('Inactive')}</Pill>}
         extra={
           <>
             <Button icon={<EditOutlined />} onClick={() => setForm('edit')}>
-              Documento e moeda
+              {t('Document and currency')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setForm('invoice')}>
-              Nova fatura
+              {t('New invoice')}
             </Button>
           </>
         }
@@ -46,22 +47,22 @@ export function ClientDetailPage({ clientId }: { clientId: string }) {
       <div style={{ display: 'grid', gap: 16 }}>
         <Panel>
           <StatGrid min={160}>
-            <Field label="Em aberto">{receivables.error ? '—' : sum()}</Field>
-            <Field label="Vencido">{receivables.error ? '—' : sum(true)}</Field>
-            <Field label="Razão social"><InlineField kind="text" label="Razão social" required maxLength={240} value={c.legal_name} onSave={save('legal_name')} /></Field>
-            <Field label="Documento">{c.tax_id ?? '—'}</Field>
+            <Field label={t('Open')}>{receivables.error ? '—' : sum()}</Field>
+            <Field label={t('Overdue')}>{receivables.error ? '—' : sum(true)}</Field>
+            <Field label={t('Legal name')}><InlineField kind="text" label={t('Legal name')} required maxLength={240} value={c.legal_name} onSave={save('legal_name')} /></Field>
+            <Field label={t('Document')}>{c.tax_id ?? '—'}</Field>
             <Field label="E-mail"><InlineField kind="text" label="E-mail" maxLength={320} value={c.email} onSave={save('email')} /></Field>
-            <Field label="Telefone"><InlineField kind="text" label="Telefone" maxLength={40} value={c.phone} onSave={save('phone')} /></Field>
-            <Field label="Pagamento"><InlineField kind="text" label="Pagamento" maxLength={120} value={c.payment_terms} onSave={save('payment_terms')} /></Field>
+            <Field label={t('Phone')}><InlineField kind="text" label={t('Phone')} maxLength={40} value={c.phone} onSave={save('phone')} /></Field>
+            <Field label={t('Payment')}><InlineField kind="text" label={t('Payment')} maxLength={120} value={c.payment_terms} onSave={save('payment_terms')} /></Field>
             {c.sales_account_id && (
-              <Field label="Empresa em Vendas">
-                <Typography.Link onClick={() => openRecordTab('sales', 'account', c.sales_account_id!)}>Abrir empresa</Typography.Link>
+              <Field label={t('Company in Sales')}>
+                <Typography.Link onClick={() => openRecordTab('sales', 'account', c.sales_account_id!)}>{t('Open company')}</Typography.Link>
               </Field>
             )}
           </StatGrid>
-          <Field label="Observações"><InlineField kind="text" multiline label="Observações" maxLength={4000} value={c.notes} onSave={save('notes')} /></Field>
+          <Field label={t('Notes')}><InlineField kind="text" multiline label={t('Notes')} maxLength={4000} value={c.notes} onSave={save('notes')} /></Field>
         </Panel>
-        <Panel title="Faturas" padded={false} style={{ overflow: 'hidden' }}>
+        <Panel title={t('Invoices')} padded={false} style={{ overflow: 'hidden' }}>
           <InvoiceTable rows={invoices.rows} loading={invoices.loading} showClient={false} />
         </Panel>
       </div>

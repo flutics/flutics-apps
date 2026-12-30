@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Button, Input, Space, Table, Typography, theme } from 'antd';
 import { DownloadOutlined, MergeCellsOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
@@ -42,38 +43,38 @@ export function ContactsPage() {
   const filtered = Boolean(term);
   const clearFilters = () => setQ('');
 
-  const fallback = queryFallback(list, 'Contatos');
+  const fallback = queryFallback(list, t('Contacts'));
   if (fallback) return fallback;
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
-        title="Contatos"
-        subtitle="Pessoas ligadas às empresas do funil e dos pedidos."
+        title={t('Contacts')}
+        subtitle={t('People linked to the funnel and order companies.')}
         extra={
           <>
             <Button
               icon={<DownloadOutlined />}
               disabled={!rows.length}
               onClick={() => {
-                if (rows.length >= 200) toast('A lista tem o limite de 200 linhas. Refine a busca para exportar o restante.');
+                if (rows.length >= 200) toast(t('The list is limited to 200 rows. Refine the search to export the rest.'));
                 void exportCsv(
                   'contatos.csv',
-                  ['Nome', 'Cargo', 'E-mail', 'Telefone', 'WhatsApp', 'Responsável', 'Empresas'],
+                  [t('Name'), t('Job title'), 'E-mail', t('Phone'), 'WhatsApp', t('Assignee'), t('Companies')],
                   rows.map((r) => [r.full_name, r.job_title, r.email, r.phone, r.whatsapp, r.owner_name, r.companies_count]),
                 );
               }}
             >
-              Exportar CSV
+              {t('Export CSV')}
             </Button>
             <Button icon={<MergeCellsOutlined />} onClick={() => navigateApp('/duplicados')}>
-              Duplicados
+              {t('Duplicates')}
             </Button>
             <Button icon={<UploadOutlined />} onClick={() => navigateApp('/contatos/importar')}>
-              Importar CSV
+              {t('Import CSV')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              Novo contato
+              {t('New contact')}
             </Button>
           </>
         }
@@ -82,15 +83,15 @@ export function ContactsPage() {
       <MetricStrip
         compact={mobile}
         items={[
-          { label: 'Contatos', value: kpis.total },
-          { label: 'Com e-mail', value: kpis.withEmail },
-          { label: 'Com telefone', value: kpis.withWhats },
-          { label: 'Vinculados a empresa', value: kpis.linked },
+          { label: t('Contacts'), value: kpis.total },
+          { label: t('With email'), value: kpis.withEmail },
+          { label: t('With telephone'), value: kpis.withWhats },
+          { label: t('Linked to the company'), value: kpis.linked },
         ]}
       />
 
       <Input
-        placeholder="Buscar nome ou e-mail"
+        placeholder={t('Search name or email')}
         value={q}
         onChange={(e) => setQ(e.target.value)}
         style={{ width: mobile ? '100%' : 320 }}
@@ -100,13 +101,13 @@ export function ContactsPage() {
       {!rows.length && !list.loading ? (
         <Panel>
           {filtered ? (
-            <EmptyState title="Nenhum contato encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+            <EmptyState title={t('No contacts found')} description={t('Adjust the search or filters.')} action={{ label: t('Clear filters'), onClick: clearFilters }} />
           ) : (
             <EmptyState
-              title="Nenhum contato"
-              description="Adicione um contato ou importe um CSV."
-              action={{ label: 'Novo contato', onClick: () => setCreating(true) }}
-              secondary={{ label: 'Importar CSV', onClick: () => navigateApp('/contatos/importar') }}
+              title={t('No contact')}
+              description={t('Add a contact or import a CSV.')}
+              action={{ label: t('New contact'), onClick: () => setCreating(true) }}
+              secondary={{ label: t('Import CSV'), onClick: () => navigateApp('/contatos/importar') }}
             />
           )}
         </Panel>
@@ -120,7 +121,7 @@ export function ContactsPage() {
           sticky
           columns={[
             {
-              title: 'Contato',
+              title: t('Contact'),
               render: (_, r) => (
                 <Space align="start">
                   <EntityAvatar label={r.full_name} id={r.id} />
@@ -138,12 +139,12 @@ export function ContactsPage() {
               ),
             },
             {
-              title: 'Empresas',
+              title: t('Companies'),
               align: 'center',
               render: (_, r) => r.companies_count ?? '—',
             },
             {
-              title: 'Canais',
+              title: t('Channels'),
               render: (_, r) => (
                 <Space direction="vertical" size={0}>
                   {r.email ? <Typography.Text style={{ fontSize: 12 }}>{r.email}</Typography.Text> : null}
@@ -157,7 +158,7 @@ export function ContactsPage() {
               ),
             },
             {
-              title: 'Responsável',
+              title: t('Assignee'),
               render: (_, r) =>
                 r.owner_name ? (
                   <Space size={6}>

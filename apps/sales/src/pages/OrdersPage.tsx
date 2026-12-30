@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
+import { t } from '../i18n';
 import { Button, Input, Select, Space, Table, theme } from 'antd';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link, useQuery } from '@flutics/sdk';
-import { useDebounced, useRefetchOnChange } from '../flutics-ui';
+import { useDebounced, useRefetchOnChange, localizedList } from '../flutics-ui';
 import { OrderForm } from '../components/orderForms';
 import { exportCsv } from '../utils/exportCsv';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback } from '../components/ui';
@@ -30,13 +31,13 @@ type OrderRow = {
 
 type LineStageAgg = { order_id: string; stage: string; stage_no: number };
 
-const STATUS_TABS = [
-  { key: 'open', label: 'Abertos' },
-  { key: 'draft', label: 'Rascunho' },
-  { key: 'delivered', label: 'Entregues' },
-  { key: 'cancelled', label: 'Cancelados' },
-  { key: 'all', label: 'Todos' },
-];
+const STATUS_TABS = localizedList([
+  { key: 'open', label: 'Open' },
+  { key: 'draft', label: 'Draft' },
+  { key: 'delivered', label: 'Delivered' },
+  { key: 'cancelled', label: 'Cancelled' },
+  { key: 'all', label: 'All' },
+]);
 
 function matchesTab(status: string, tab: string) {
   if (tab === 'all') return true;
@@ -100,7 +101,7 @@ export function OrdersPage() {
   const onExport = () =>
     exportCsv(
       'pedidos.csv',
-      ['Pedido', 'Cliente', 'Status', 'Reserva', 'Entrega prometida', 'Valor', 'Moeda'],
+      [t('Order'), t('Customer'), 'Status', t('Reservation'), t('Promised delivery'), t('Amount'), t('Currency')],
       filteredRows.map((r) => [r.number, r.trade_name ?? r.legal_name, ORDER_STATUS_LABEL[r.status], RESERVATION_LABEL[r.reservation_state], r.promised_date, Number(r.total_minor) / 100, r.currency]),
     );
 
@@ -111,7 +112,7 @@ export function OrdersPage() {
     setQ('');
   };
 
-  const fallback = queryFallback(list, 'Pedidos');
+  const fallback = queryFallback(list, t('Orders'));
   if (fallback) {
     return fallback;
   }
@@ -119,15 +120,15 @@ export function OrdersPage() {
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
-        title="Pedidos"
-        subtitle="Pedidos confirmados, produção e entrega ligados ao estoque."
+        title={t('Orders')}
+        subtitle={t('Confirmed orders, production, and delivery linked to stock.')}
         extra={
           <>
             <Button icon={<DownloadOutlined />} onClick={onExport} disabled={!filteredRows.length}>
-              Exportar CSV
+              {t('Export CSV')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              Novo pedido
+              {t('New order')}
             </Button>
           </>
         }
@@ -136,11 +137,11 @@ export function OrdersPage() {
       <MetricStrip
         compact={mobile}
         items={[
-          { label: 'Pedidos abertos', value: kpis.openCount },
-          { label: 'Valor em aberto', value: formatMinor(kpis.openValue, kpis.currency) },
-          { label: 'Aguardando reserva', value: kpis.awaiting, emphasize: kpis.awaiting ? 'warning' : 'default' },
-          { label: 'Itens aguardando produção', value: kpis.shortLines },
-          { label: 'Entrega nos próximos 7 dias', value: kpis.dueSoon },
+          { label: t('Open orders'), value: kpis.openCount },
+          { label: t('Open value'), value: formatMinor(kpis.openValue, kpis.currency) },
+          { label: t('Awaiting reservation'), value: kpis.awaiting, emphasize: kpis.awaiting ? 'warning' : 'default' },
+          { label: t('Items awaiting production'), value: kpis.shortLines },
+          { label: t('Delivery in the next 7 days'), value: kpis.dueSoon },
         ]}
       />
 
@@ -150,7 +151,7 @@ export function OrdersPage() {
 
       <Space wrap style={{ width: '100%', marginTop: token.marginSM }}>
         <Input
-          placeholder="Buscar pedido ou cliente"
+          placeholder={t('Search order or customer')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           style={{ width: mobile ? '100%' : 280 }}
@@ -158,15 +159,15 @@ export function OrdersPage() {
         />
         <Select
           allowClear
-          placeholder="Reserva: todas"
+          placeholder={t('Reservation: all')}
           style={{ minWidth: 160 }}
           value={reservation}
           onChange={setReservation}
           options={[
-            { value: 'pending', label: 'Pendente' },
-            { value: 'partial', label: 'Parcial' },
-            { value: 'full', label: 'Completa' },
-            { value: 'none', label: 'Sem reserva' },
+            { value: 'pending', label: t('Pending') },
+            { value: 'partial', label: t('Partial') },
+            { value: 'full', label: t('Full') },
+            { value: 'none', label: t('No reservation') },
           ]}
         />
       </Space>
@@ -174,9 +175,9 @@ export function OrdersPage() {
       {!filteredRows.length && !list.loading ? (
         <Panel>
           {filtered ? (
-            <EmptyState title="Nenhum pedido encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+            <EmptyState title={t('No orders found')} description={t('Adjust the search or filters.')} action={{ label: t('Clear filters'), onClick: clearFilters }} />
           ) : (
-            <EmptyState title="Nenhum pedido" description="Confirme um orçamento ou crie um pedido direto." action={{ label: 'Novo pedido', onClick: () => setCreating(true) }} />
+            <EmptyState title={t('No orders')} description={t('Confirm a quote or create an order directly.')} action={{ label: t('New order'), onClick: () => setCreating(true) }} />
           )}
         </Panel>
       ) : (
@@ -188,10 +189,10 @@ export function OrdersPage() {
           pagination={{ pageSize: 10, showTotal: (t, range) => `${range[0]}-${range[1]} de ${t}` }}
           scroll={{ x: mobile ? 980 : undefined }}
           sticky={{ offsetHeader: 0 }}
-          locale={{ emptyText: 'Nenhum pedido' }}
+          locale={{ emptyText: t('No orders') }}
           columns={[
             {
-              title: 'Pedido',
+              title: t('Order'),
               dataIndex: 'number',
               fixed: mobile ? undefined : 'left',
               render: (n: string, r) => (
@@ -201,32 +202,32 @@ export function OrdersPage() {
               ),
             },
             {
-              title: 'Cliente',
+              title: t('Customer'),
               render: (_, r) => r.trade_name ?? r.legal_name,
             },
             {
-              title: 'Valor',
+              title: t('Amount'),
               dataIndex: 'total_minor',
               align: 'right',
               render: (v: number, r) => <span style={tabularNums}>{formatMinor(v, r.currency)}</span>,
             },
             {
-              title: 'Entrega prometida',
+              title: t('Promised delivery'),
               dataIndex: 'promised_date',
               render: (d: string | null) => <span style={tabularNums}>{formatDatePt(d)}</span>,
             },
             {
-              title: 'Situação',
+              title: t('Status'),
               dataIndex: 'payment_hold',
-              render: (h: boolean) => (h ? <Pill tone="warning">Aguardando pagamento</Pill> : null),
+              render: (h: boolean) => (h ? <Pill tone="warning">{t('Awaiting payment')}</Pill> : null),
             },
             {
-              title: 'Reserva',
+              title: t('Reservation'),
               dataIndex: 'reservation_state',
               render: (s: string) => <ReservationChip state={s} />,
             },
             {
-              title: 'Itens por etapa',
+              title: t('Items by stage'),
               render: (_, r) => <StageChipGroup stages={stagesByOrder.get(r.id) ?? []} />,
             },
           ]}

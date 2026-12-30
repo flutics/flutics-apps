@@ -32,3 +32,7 @@ Canonical token sources live under [`docs/design/tokens/`](../../docs/design/tok
 ## Placeholder data
 
 Types under `src/placeholders/` document the row shapes used by official apps. Screenshot harnesses should keep fixture objects aligned with these types so UI work can swap to live queries without reshaping screens.
+
+## Localization
+
+`src/i18n.ts` initializes i18next with shared `en` and `pt-BR` base catalogs and exports `setupAppI18n(en, ptBR)`, `t`, `localized`, `localizedMeta`, `antdLocale` and `validateMessages`. Each app calls `setupAppI18n` from its `src/i18n.ts` with its own catalogs and follows `getLocale()`/`useLocale()` from `@flutics/sdk`. Run `./scripts/sync-ui.sh <app>` after changing shared UI or its base catalogs.

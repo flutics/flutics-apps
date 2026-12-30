@@ -1,9 +1,10 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Button, Segmented, theme } from 'antd';
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useQuery } from '@flutics/sdk';
-import { toneColors, useRefetchOnChange, type SalesActivityRow, type Tone } from '../flutics-ui';
+import { currentLocale, toneColors, useRefetchOnChange, type SalesActivityRow, type Tone } from '../flutics-ui';
 import { ActivityKind } from './ActivityKind';
 import { isOverdue } from '../domain/activities';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -11,9 +12,9 @@ import { ACTIVITY_KIND_LABEL } from '../utils/labels';
 
 const TZ = 'America/Sao_Paulo';
 const key = (d: Date | Dayjs) => (dayjs.isDayjs(d) ? d.format('YYYY-MM-DD') : d.toLocaleDateString('en-CA', { timeZone: TZ }));
-const time = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+const time = (iso: string) => new Date(iso).toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit', timeZone: TZ });
 // Intl, not dayjs locales: embedded apps can only import the bare packages.
-const pt = (d: Dayjs, o: Intl.DateTimeFormatOptions) => d.toDate().toLocaleDateString('pt-BR', o);
+const pt = (d: Dayjs, o: Intl.DateTimeFormatOptions) => d.toDate().toLocaleDateString(currentLocale(), o);
 const monday = (d: Dayjs) => d.subtract((d.day() + 6) % 7, 'day');
 const KIND_TONE: Record<string, Tone> = { call: 'info', visit: 'success', email: 'neutral', note: 'neutral', task: 'primary' };
 export type CalendarView = 'week' | 'month';
@@ -124,9 +125,9 @@ export function ActivityCalendar({ rows, view, onOpen }: { rows: SalesActivityRo
           <div key={key(d)}>
             <div style={{ marginBottom: 4 }}>
               {pt(d, { weekday: 'long', day: 'numeric', month: 'long' })}
-              {key(d) === today && <span style={{ color: token.colorPrimary, fontWeight: 600 }}> · hoje</span>}
+              {key(d) === today && <span style={{ color: token.colorPrimary, fontWeight: 600 }}> {t('· today')}</span>}
             </div>
-            <div style={{ display: 'grid', gap: 4 }}>{items.length ? items.map((r) => chip(r)) : <span style={{ color: token.colorTextTertiary, fontSize: 13 }}>Sem atividades</span>}</div>
+            <div style={{ display: 'grid', gap: 4 }}>{items.length ? items.map((r) => chip(r)) : <span style={{ color: token.colorTextTertiary, fontSize: 13 }}>{t('No activities')}</span>}</div>
           </div>
         );
       })}
@@ -137,12 +138,12 @@ export function ActivityCalendar({ rows, view, onOpen }: { rows: SalesActivityRo
   return (
     <div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 12 }}>
-        <Button aria-label="Anterior" icon={<LeftOutlined />} onClick={() => step(-1)} />
-        <Button aria-label="Próximo" icon={<RightOutlined />} onClick={() => step(1)} />
-        <Button onClick={() => setAnchor(dayjs(today))}>Hoje</Button>
+        <Button aria-label={t('Previous')} icon={<LeftOutlined />} onClick={() => step(-1)} />
+        <Button aria-label={t('Next')} icon={<RightOutlined />} onClick={() => step(1)} />
+        <Button onClick={() => setAnchor(dayjs(today))}>{t('Today')}</Button>
         <strong style={{ fontSize: 16, marginLeft: 4 }}>{title.charAt(0).toUpperCase() + title.slice(1)}</strong>
         <span style={{ flex: 1 }} />
-        <Segmented value={onlyTasks ? 'tasks' : 'all'} onChange={(v) => setOnlyTasks(v === 'tasks')} options={[{ value: 'all', label: 'Tudo' }, { value: 'tasks', label: 'Só tarefas' }]} />
+        <Segmented value={onlyTasks ? 'tasks' : 'all'} onChange={(v) => setOnlyTasks(v === 'tasks')} options={[{ value: 'all', label: t('Everything') }, { value: 'tasks', label: t('Tasks only') }]} />
       </div>
 
       {mobile && view === 'week' ? (
@@ -188,7 +189,7 @@ export function ActivityCalendar({ rows, view, onOpen }: { rows: SalesActivityRo
                   ) : (
                     <>
                       {items.slice(0, limit).map((r) => chip(r, view === 'month'))}
-                      {items.length > limit && <span style={{ fontSize: 12, color: token.colorTextSecondary }}>+{items.length - limit} mais</span>}
+                      {items.length > limit && <span style={{ fontSize: 12, color: token.colorTextSecondary }}>{t('+{{n}} more', { n: items.length - limit })}</span>}
                     </>
                   )}
                 </div>
@@ -204,7 +205,7 @@ export function ActivityCalendar({ rows, view, onOpen }: { rows: SalesActivityRo
         {Object.keys(ACTIVITY_KIND_LABEL).map((k) => (
           <ActivityKind key={k} kind={k} />
         ))}
-        {unscheduled > 0 && <span>{unscheduled} sem prazo (fora do calendário)</span>}
+        {unscheduled > 0 && <span>{t('{{n}} without a due date (outside the calendar)', { n: unscheduled })}</span>}
       </div>
     </div>
   );

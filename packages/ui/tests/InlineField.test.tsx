@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { InlineField } from '../src/InlineField';
 
 const toast = vi.hoisted(() => vi.fn());
-vi.mock('@flutics/sdk', () => ({ toast, action: vi.fn(), query: vi.fn(), getShellOrigin: () => '', recordHref: vi.fn(), shellHref: () => '/', config: { app: 'x' } }));
+vi.mock('@flutics/sdk', () => ({ toast, action: vi.fn(), query: vi.fn(), getShellOrigin: () => '', recordHref: vi.fn(), shellHref: () => '/', config: { app: 'x' }, getLocale: () => 'pt-BR', formatDate: (v: string, o?: Intl.DateTimeFormatOptions) => new Date(v).toLocaleDateString('pt-BR', o), formatNumber: (v: number, o?: Intl.NumberFormatOptions) => new Intl.NumberFormat('pt-BR', o).format(v), formatCurrency: (v: number, c: string) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: c }).format(v) }));
 
 afterEach(() => {
   cleanup();

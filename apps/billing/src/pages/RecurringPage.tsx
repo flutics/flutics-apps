@@ -1,9 +1,10 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Button, DatePicker, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Tabs, Typography } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, toast, useQuery } from '@flutics/sdk';
-import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, queryFallback, tabular, useRefetchOnChange } from '../flutics-ui';
+import { FormDrawer, MoneyInput, blankToNull, friendlyError, notifyChanged, queryFallback, tabular, useRefetchOnChange, localizedList } from '../flutics-ui';
 import { InvoiceLineItemsList, useClientOptions } from '../components/forms';
 import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
@@ -57,11 +58,11 @@ type BillDrawerValues = {
   notes?: string;
 };
 
-const FREQUENCY_OPTIONS = [
-  { value: 'monthly', label: 'Mensal' },
-  { value: 'quarterly', label: 'Trimestral' },
-  { value: 'yearly', label: 'Anual' },
-];
+const FREQUENCY_OPTIONS = localizedList([
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'quarterly', label: 'Quarterly' },
+  { value: 'yearly', label: 'Annual' },
+]);
 
 export function RecurringPage() {
   const [tab, setTab] = useState('invoices');
@@ -70,8 +71,8 @@ export function RecurringPage() {
       activeKey={tab}
       onChange={setTab}
       items={[
-        { key: 'invoices', label: 'Faturas recorrentes', children: <InvoiceTemplatesPanel /> },
-        { key: 'bills', label: 'Contas a pagar recorrentes', children: <BillTemplatesPanel /> },
+        { key: 'invoices', label: t('Recurring invoices'), children: <InvoiceTemplatesPanel /> },
+        { key: 'bills', label: t('Recurring accounts payable'), children: <BillTemplatesPanel /> },
       ]}
     />
   );
@@ -101,7 +102,7 @@ function InvoiceTemplatesPanel() {
     setBusy('due-inv');
     try {
       await action('generate_due_invoice_templates', {});
-      toast('Faturas vencidas geradas');
+      toast(t('Overdue invoices generated'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -115,7 +116,7 @@ function InvoiceTemplatesPanel() {
     setBusy(row.id);
     try {
       await action('generate_from_template', { template_id: row.id, expected_run: templateRunKey(row.next_run) });
-      toast('Fatura gerada');
+      toast(t('Invoice generated'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -130,7 +131,7 @@ function InvoiceTemplatesPanel() {
     setBusy(row.id);
     try {
       await action('set_invoice_template_status', { id: row.id, status: next });
-      toast(next === 'paused' ? 'Modelo pausado' : 'Modelo retomado');
+      toast(next === 'paused' ? t('Paused model') : t('Template resumed'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -144,7 +145,7 @@ function InvoiceTemplatesPanel() {
     setBusy(id);
     try {
       await action('delete_invoice_template', { id });
-      toast('Modelo excluído');
+      toast(t('Deleted model'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -153,27 +154,26 @@ function InvoiceTemplatesPanel() {
     }
   };
 
-  const fallback = queryFallback(result, 'Recorrentes');
+  const fallback = queryFallback(result, t('Recurring'));
   if (fallback) return fallback;
 
   return (
     <>
       <PageHeader
-        title="Faturas recorrentes"
+        title={t('Recurring invoices')}
         extra={
           <Space wrap>
             <Button disabled={!!busy} onClick={generateDue}>
-              Gerar vencidas agora
+              {t('Generate dues now')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setDrawer('new')}>
-              Novo modelo
+              {t('New model')}
             </Button>
           </Space>
         }
       />
       <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-        Modelos ativos com data vencida geram faturas automaticamente uma vez por dia. Para gerar já, use &quot;Gerar fatura agora&quot; ou &quot;Gerar
-        vencidas agora&quot;.
+        {t('Active templates with a past due date generate invoices automatically once a day. To generate now, use "Generate invoice now" or "Generate overdue invoices now".')}
       </Typography.Text>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         <Table<typeof rows[number]>
@@ -185,15 +185,15 @@ function InvoiceTemplatesPanel() {
           locale={{
             emptyText: (
               <EmptyState
-                title="Nenhum modelo recorrente"
-                description="Crie um modelo para emitir faturas no mesmo dia de cada período."
-                action={{ label: 'Novo modelo', onClick: () => setDrawer('new') }}
+                title={t('No recurring models')}
+                description={t('Create a template to issue invoices on the same day of each period.')}
+                action={{ label: t('New model'), onClick: () => setDrawer('new') }}
               />
             ),
           }}
           columns={[
             {
-              title: 'Modelo',
+              title: t('Template'),
               key: 'name',
               render: (_: unknown, r) => (
                 <>
@@ -202,16 +202,16 @@ function InvoiceTemplatesPanel() {
                 </>
               ),
             },
-            { title: 'Periodicidade', dataIndex: 'frequency', render: (f: TemplateFrequency) => frequencyLabel(f) },
+            { title: t('Periodicity'), dataIndex: 'frequency', render: (f: TemplateFrequency) => frequencyLabel(f) },
             {
-              title: 'Situação',
+              title: t('Status'),
               key: 'status',
               render: (_: unknown, r) => (
                 <Pill tone={r.status === 'active' ? 'success' : 'neutral'}>{templateStatusLabel(r.status)}</Pill>
               ),
             },
             {
-              title: 'Próxima geração',
+              title: t('Next generation'),
               key: 'next',
               render: (_: unknown, r) => (
                 <>
@@ -219,14 +219,14 @@ function InvoiceTemplatesPanel() {
                   {r.status === 'active' && isTemplateDue(r.next_run) && (
                     <>
                       {' '}
-                      <Pill tone="warning">Pendente</Pill>
+                      <Pill tone="warning">{t('Pending')}</Pill>
                     </>
                   )}
                 </>
               ),
             },
             {
-              title: 'Data final',
+              title: t('End date'),
               key: 'end',
               render: (_: unknown, r) => (r.end_date ? formatDatePt(r.end_date) : '—'),
             },
@@ -245,19 +245,19 @@ function InvoiceTemplatesPanel() {
               render: (_: unknown, r) => (
                 <Space wrap size="small">
                   <Button size="small" disabled={!!busy} onClick={() => toggleStatus(r)}>
-                    {r.status === 'active' ? 'Pausar' : 'Retomar'}
+                    {r.status === 'active' ? t('Pause') : t('Resume')}
                   </Button>
-                  <Popconfirm title="Gerar fatura agora?" okText="Gerar" cancelText="Voltar" onConfirm={() => generate(r)}>
+                  <Popconfirm title={t('Generate invoice now?')} okText={t('Generate')} cancelText={t('Back')} onConfirm={() => generate(r)}>
                     <Button size="small" type="primary" disabled={!!busy || r.status !== 'active'}>
-                      Gerar fatura agora
+                      {t('Generate invoice now')}
                     </Button>
                   </Popconfirm>
                   <Button size="small" disabled={!!busy} onClick={() => setDrawer(r)}>
-                    Editar
+                    {t('Edit')}
                   </Button>
-                  <Popconfirm title={`Excluir ${r.name}?`} okText="Excluir" cancelText="Voltar" onConfirm={() => remove(r.id)}>
+                  <Popconfirm title={t('Delete {{name}}?', { name: r.name })} okText={t('Delete')} cancelText={t('Back')} onConfirm={() => remove(r.id)}>
                     <Button size="small" danger disabled={!!busy}>
-                      Excluir
+                      {t('Delete')}
                     </Button>
                   </Popconfirm>
                 </Space>
@@ -293,15 +293,15 @@ function InvoiceTemplateDrawer({ open, record, onClose }: { open: boolean; recor
       open={open}
       onClose={onClose}
       width={560}
-      title={record ? 'Editar modelo' : 'Novo modelo'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar modelo'}
+      title={record ? t('Edit template') : t('New model')}
+      submitLabel={record ? t('Save changes') : t('Create template')}
       form={form}
       recordId={record?.id}
       initialValues={initialValues}
       onSubmit={async (v, id) => {
         const lines = v.items.map((i, n) => ({ ...blankToNull(i), line_no: n + 1 }));
         const sum = templateTotalMinor(v.items);
-        if (sum <= 0) throw new Error('O total precisa ser maior que zero.');
+        if (sum <= 0) throw new Error(t('The total must be greater than zero.'));
         await action('save_invoice_template', {
           id,
           client_id: v.client_id,
@@ -314,25 +314,25 @@ function InvoiceTemplateDrawer({ open, record, onClose }: { open: boolean; recor
           end_date: v.end_date ? v.end_date.format('YYYY-MM-DD') : '',
         });
         notifyChanged();
-        toast(record ? 'Modelo atualizado' : 'Modelo criado');
+        toast(record ? t('Template updated') : t('Template created'));
       }}
     >
-      <Form.Item name="client_id" label="Cliente" rules={[{ required: true, message: 'Escolha o cliente' }]}>
+      <Form.Item name="client_id" label={t('Customer')} rules={[{ required: true, message: t('Choose the customer') }]}>
         <Select showSearch optionFilterProp="label" loading={clients.loading} options={clients.options} />
       </Form.Item>
-      <Form.Item name="name" label="Nome do modelo" rules={[{ required: true, whitespace: true, message: 'Informe o nome' }]}>
+      <Form.Item name="name" label={t('Model name')} rules={[{ required: true, whitespace: true, message: t('Enter the name') }]}>
         <Input maxLength={120} />
       </Form.Item>
-      <Form.Item name="frequency" label="Periodicidade" rules={[{ required: true }]}>
+      <Form.Item name="frequency" label={t('Periodicity')} rules={[{ required: true }]}>
         <Select options={FREQUENCY_OPTIONS} />
       </Form.Item>
-      <Form.Item name="next_run" label="Próxima geração" rules={[{ required: true }]}>
+      <Form.Item name="next_run" label={t('Next generation')} rules={[{ required: true }]}>
         <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="end_date" label="Data final (opcional)">
+      <Form.Item name="end_date" label={t('End date (optional)')}>
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="due_days" label="Vencimento (dias após gerar)" rules={[{ required: true, type: 'number', min: 0, max: 365 }]}>
+      <Form.Item name="due_days" label={t('Due date (days after generating)')} rules={[{ required: true, type: 'number', min: 0, max: 365 }]}>
         <InputNumber min={0} max={365} precision={0} style={{ width: '100%' }} />
       </Form.Item>
       <InvoiceLineItemsList listName="items" />
@@ -368,7 +368,7 @@ function BillTemplatesPanel() {
     setBusy('due-bill');
     try {
       await action('generate_due_bill_templates', {});
-      toast('Contas vencidas geradas');
+      toast(t('Overdue bills generated'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -383,7 +383,7 @@ function BillTemplatesPanel() {
     setBusy(row.id);
     try {
       await action('set_bill_template_status', { id: row.id, status: next });
-      toast(next === 'paused' ? 'Modelo pausado' : 'Modelo retomado');
+      toast(next === 'paused' ? t('Paused model') : t('Template resumed'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -397,7 +397,7 @@ function BillTemplatesPanel() {
     setBusy(id);
     try {
       await action('delete_bill_template', { id });
-      toast('Modelo excluído');
+      toast(t('Deleted model'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -406,26 +406,26 @@ function BillTemplatesPanel() {
     }
   };
 
-  const fallback = queryFallback(result, 'Recorrentes');
+  const fallback = queryFallback(result, t('Recurring'));
   if (fallback) return fallback;
 
   return (
     <>
       <PageHeader
-        title="Contas a pagar recorrentes"
+        title={t('Recurring accounts payable')}
         extra={
           <Space wrap>
             <Button disabled={!!busy} onClick={generateDue}>
-              Gerar vencidas agora
+              {t('Generate dues now')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setDrawer('new')}>
-              Novo modelo
+              {t('New model')}
             </Button>
           </Space>
         }
       />
       <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-        Modelos ativos com vencimento em atraso geram contas automaticamente (agenda diária).
+        {t('Active models with late due dates automatically generate bills (daily schedule).')}
       </Typography.Text>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         <Table<typeof rows[number]>
@@ -437,33 +437,33 @@ function BillTemplatesPanel() {
           locale={{
             emptyText: (
               <EmptyState
-                title="Nenhum modelo de conta recorrente"
-                description="Cadastre aluguel, assinaturas e outras despesas fixas."
-                action={{ label: 'Novo modelo', onClick: () => setDrawer('new') }}
+                title={t('No recurring account model')}
+                description={t('Register rent, subscriptions and other fixed expenses.')}
+                action={{ label: t('New model'), onClick: () => setDrawer('new') }}
               />
             ),
           }}
           columns={[
-            { title: 'Fornecedor', dataIndex: 'supplier' },
-            { title: 'Documento', dataIndex: 'document', render: (v: string | null) => v || '—' },
-            { title: 'Categoria', dataIndex: 'category', render: (v: string | null) => v || '—' },
+            { title: t('Supplier'), dataIndex: 'supplier' },
+            { title: t('Document'), dataIndex: 'document', render: (v: string | null) => v || '—' },
+            { title: t('Category'), dataIndex: 'category', render: (v: string | null) => v || '—' },
             {
-              title: 'Valor',
+              title: t('Amount'),
               dataIndex: 'amount_minor',
               align: 'right',
               onCell: () => ({ style: tabularNums }),
               render: (v: number) => formatMinor(v, 'BRL'),
             },
-            { title: 'Periodicidade', dataIndex: 'frequency', render: (f: TemplateFrequency) => frequencyLabel(f) },
+            { title: t('Periodicity'), dataIndex: 'frequency', render: (f: TemplateFrequency) => frequencyLabel(f) },
             {
-              title: 'Situação',
+              title: t('Status'),
               key: 'status',
               render: (_: unknown, r) => (
                 <Pill tone={r.status === 'active' ? 'success' : 'neutral'}>{templateStatusLabel(r.status)}</Pill>
               ),
             },
             {
-              title: 'Próximo vencimento',
+              title: t('Next due date'),
               key: 'due',
               render: (_: unknown, r) => (
                 <>
@@ -471,19 +471,19 @@ function BillTemplatesPanel() {
                   {r.status === 'active' && isTemplateDue(r.next_due_date) && !isPastTemplateEnd(r.end_date, r.next_due_date) && (
                     <>
                       {' '}
-                      <Pill tone="warning">Pendente</Pill>
+                      <Pill tone="warning">{t('Pending')}</Pill>
                     </>
                   )}
                 </>
               ),
             },
             {
-              title: 'Data final',
+              title: t('End date'),
               key: 'end',
               render: (_: unknown, r) => (r.end_date ? formatDatePt(r.end_date) : '—'),
             },
             {
-              title: 'Geradas',
+              title: t('Generated'),
               key: 'gen',
               render: (_: unknown, r) => (r.generated_count > 0 ? `${r.generated_count}` : '—'),
             },
@@ -495,14 +495,14 @@ function BillTemplatesPanel() {
               render: (_: unknown, r) => (
                 <Space wrap size="small">
                   <Button size="small" disabled={!!busy} onClick={() => toggleStatus(r)}>
-                    {r.status === 'active' ? 'Pausar' : 'Retomar'}
+                    {r.status === 'active' ? t('Pause') : t('Resume')}
                   </Button>
                   <Button size="small" disabled={!!busy} onClick={() => setDrawer(r)}>
-                    Editar
+                    {t('Edit')}
                   </Button>
-                  <Popconfirm title={`Excluir ${r.supplier}?`} okText="Excluir" cancelText="Voltar" onConfirm={() => remove(r.id)}>
+                  <Popconfirm title={t('Delete {{name}}?', { name: r.supplier })} okText={t('Delete')} cancelText={t('Back')} onConfirm={() => remove(r.id)}>
                     <Button size="small" danger disabled={!!busy}>
-                      Excluir
+                      {t('Delete')}
                     </Button>
                   </Popconfirm>
                 </Space>
@@ -536,13 +536,13 @@ function BillTemplateDrawer({ open, record, onClose }: { open: boolean; record: 
       open={open}
       onClose={onClose}
       width={520}
-      title={record ? 'Editar modelo' : 'Novo modelo'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar modelo'}
+      title={record ? t('Edit template') : t('New model')}
+      submitLabel={record ? t('Save changes') : t('Create template')}
       form={form}
       recordId={record?.id}
       initialValues={initialValues}
       onSubmit={async (v, id) => {
-        if (v.amount_minor < 1) throw new Error('O valor precisa ser maior que zero.');
+        if (v.amount_minor < 1) throw new Error(t('The value must be greater than zero.'));
         await action('save_bill_template', {
           id,
           supplier: v.supplier.trim(),
@@ -556,31 +556,31 @@ function BillTemplateDrawer({ open, record, onClose }: { open: boolean; record: 
           expected_due: record ? templateRunKey(record.next_due_date) : '',
         });
         notifyChanged();
-        toast(record ? 'Modelo atualizado' : 'Modelo criado');
+        toast(record ? t('Template updated') : t('Template created'));
       }}
     >
-      <Form.Item name="supplier" label="Fornecedor" rules={[{ required: true, whitespace: true, message: 'Informe o fornecedor' }]}>
+      <Form.Item name="supplier" label={t('Supplier')} rules={[{ required: true, whitespace: true, message: t('Inform the supplier') }]}>
         <Input maxLength={240} />
       </Form.Item>
-      <Form.Item name="document" label="Documento / prefixo">
-        <Input maxLength={120} placeholder="Ex.: ALUGUEL" />
+      <Form.Item name="document" label={t('Document/prefix')}>
+        <Input maxLength={120} placeholder={t('Example: RENTAL')} />
       </Form.Item>
-      <Form.Item name="category" label="Categoria">
-        <Input maxLength={80} placeholder="Ex.: Utilidades" />
+      <Form.Item name="category" label={t('Category')}>
+        <Input maxLength={80} placeholder={t('e.g. Utilities')} />
       </Form.Item>
-      <Form.Item name="amount_minor" label="Valor" rules={[{ required: true, type: 'number', min: 1 }]}>
+      <Form.Item name="amount_minor" label={t('Amount')} rules={[{ required: true, type: 'number', min: 1 }]}>
         <MoneyInput currency="BRL" />
       </Form.Item>
-      <Form.Item name="frequency" label="Periodicidade" rules={[{ required: true }]}>
+      <Form.Item name="frequency" label={t('Periodicity')} rules={[{ required: true }]}>
         <Select options={FREQUENCY_OPTIONS} />
       </Form.Item>
-      <Form.Item name="next_due_date" label="Próximo vencimento" rules={[{ required: true }]}>
+      <Form.Item name="next_due_date" label={t('Next due date')} rules={[{ required: true }]}>
         <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="end_date" label="Data final (opcional)">
+      <Form.Item name="end_date" label={t('End date (optional)')}>
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="notes" label="Observações">
+      <Form.Item name="notes" label={t('Notes')}>
         <Input.TextArea maxLength={2000} rows={3} />
       </Form.Item>
     </FormDrawer>

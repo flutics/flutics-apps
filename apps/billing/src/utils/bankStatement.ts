@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 export type ParsedLine = {
   dedupe_key: string;
   fitid?: string;
@@ -115,7 +116,7 @@ function parseDateField(raw: string): string | null {
 function parseCsvRows(text: string): { headers: string[]; rows: { cells: string[]; line: number }[]; errors: string[] } {
   const errors: string[] = [];
   const lines = text.split(/\r?\n/).filter((l, i, a) => l.length > 0 || i < a.length - 1);
-  if (!lines.length) return { headers: [], rows: [], errors: ['Arquivo vazio.'] };
+  if (!lines.length) return { headers: [], rows: [], errors: [t('Empty file.')] };
   const headerLine = lines[0];
   let delim = ';';
   const semi = (headerLine.match(/;/g) ?? []).length;
@@ -143,7 +144,7 @@ function parseCsvRows(text: string): { headers: string[]; rows: { cells: string[
     }
     out.push(cur);
     if (q) {
-      errors.push(`Linha ${lineNo}: aspas não fechadas.`);
+      errors.push(t('Line {{line}}: unclosed quotes.', { line: lineNo }));
       return null;
     }
     return out;
@@ -186,21 +187,21 @@ function parseCsv(text: string): { lines: ParsedLine[]; errors: string[] } {
 
   const iDate = headerIndex(headers, ['data', 'date']);
   const iDesc = headerIndex(headers, [
-    'descrição',
+    t('description'),
     'descricao',
-    'histórico',
+    t('history'),
     'historico',
     'memo',
-    'lançamento',
+    t('release'),
     'lancamento',
     'description',
   ]);
   const iVal = headerIndex(headers, ['valor', 'amount']);
-  const iCred = headerIndex(headers, ['crédito', 'credito']);
-  const iDeb = headerIndex(headers, ['débito', 'debito']);
+  const iCred = headerIndex(headers, [t('credit'), 'credito']);
+  const iDeb = headerIndex(headers, [t('debit'), 'debito']);
 
   if (iDate < 0 || iDesc < 0 || (iVal < 0 && iCred < 0 && iDeb < 0)) {
-    return { lines: [], errors: [...errors, 'Cabeçalho CSV não reconhecido (data, descrição e valor).'] };
+    return { lines: [], errors: [...errors, t('Unrecognized CSV header (date, description and value).')] };
   }
 
   const parsed: Omit<ParsedLine, 'dedupe_key'>[] = [];
@@ -208,7 +209,7 @@ function parseCsv(text: string): { lines: ParsedLine[]; errors: string[] } {
     const dateRaw = row[iDate] ?? '';
     const date = parseDateField(dateRaw);
     if (!date) {
-      errors.push(`Linha ${lineNo}: data inválida "${dateRaw}".`);
+      errors.push(t('Line {{line}}: invalid date "{{date}}".', { line: lineNo, date: dateRaw }));
       continue;
     }
     const description = (row[iDesc] ?? '').trim() || '—';
@@ -223,7 +224,7 @@ function parseCsv(text: string): { lines: ParsedLine[]; errors: string[] } {
       if ((credRaw && cred === null) || (debRaw && debParsed === null)) {
         amount_minor = null;
       } else if (cred !== null && cred !== 0 && debParsed !== null && debParsed !== 0) {
-        errors.push(`Linha ${lineNo}: crédito e débito preenchidos na mesma linha.`);
+        errors.push(t('Line {{line}}: credit and debit filled on the same line.', { line: lineNo }));
         continue;
       } else if (cred !== null && cred !== 0) {
         amount_minor = Math.abs(cred);
@@ -234,7 +235,7 @@ function parseCsv(text: string): { lines: ParsedLine[]; errors: string[] } {
       }
     }
     if (amount_minor === null) {
-      errors.push(`Linha ${lineNo}: valor inválido.`);
+      errors.push(t('Line {{line}}: invalid amount.', { line: lineNo }));
       continue;
     }
     if (amount_minor === 0) continue;
@@ -259,10 +260,10 @@ function parseOfx(text: string): { lines: ParsedLine[]; errors: string[] } {
   const errors: string[] = [];
   const upper = text.toUpperCase();
   if (!upper.includes('<OFX') || !upper.includes('<STMTTRN>')) {
-    return { lines: [], errors: ['Arquivo OFX não reconhecido.'] };
+    return { lines: [], errors: [t('OFX file not recognized.')] };
   }
   const cur = ofxTag(text, 'CURDEF');
-  if (cur && cur.toUpperCase() !== 'BRL') return { lines: [], errors: [`Moeda ${cur} não suportada; só BRL.`] };
+  if (cur && cur.toUpperCase() !== 'BRL') return { lines: [], errors: [t('Currency {{currency}} not supported; BRL only.', { currency: cur })] };
   const blocks = text.split(/<STMTTRN>/i).slice(1);
   const parsed: Omit<ParsedLine, 'dedupe_key'>[] = [];
   for (let bi = 0; bi < blocks.length; bi++) {
@@ -276,11 +277,11 @@ function parseOfx(text: string): { lines: ParsedLine[]; errors: string[] } {
     const amount_minor = parseAmountToMinor(amtRaw);
     const lineNo = bi + 1;
     if (!dt) {
-      errors.push(`Lançamento OFX ${lineNo}: data inválida.`);
+      errors.push(t('OFX entry {{line}}: invalid date.', { line: lineNo }));
       continue;
     }
     if (amount_minor === null) {
-      errors.push(`Lançamento OFX ${lineNo}: valor inválido.`);
+      errors.push(t('OFX entry {{line}}: invalid amount.', { line: lineNo }));
       continue;
     }
     if (amount_minor === 0) continue;

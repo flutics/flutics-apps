@@ -26,6 +26,24 @@ Shared TypeScript types for `@flutics/sdk` live under [`toolchain/sdk.d.ts`](too
 
 Shared UI primitives live in [`packages/ui`](packages/ui/README.md) (`@flutics/ui`). Design tokens are under [`docs/design/tokens`](docs/design/tokens/). Agent guidance: [`skills/flutics-frontend-design/SKILL.md`](skills/flutics-frontend-design/SKILL.md).
 
+## Localization
+
+Business Suite apps ship English (`en`) source copy and a Brazilian Portuguese (`pt-BR`) catalog under `apps/<slug>/src/locales/`. They follow the shell locale from `@flutics/sdk` (`useLocale()` / `getLocale()`) and format dates, numbers and currencies with its `formatDate` / `formatNumber` / `formatCurrency` Intl helpers. The shell resolves the locale from the user setting, then the browser/OS language, else English. Shared `@flutics/ui` components use the same locale and base catalogs; apps must keep both catalog key sets and interpolation placeholders identical (`apps/i18n-catalogs.test.ts`).
+
+Manifest `name` and `description` stay in English; localized display labels live in top-level `labels:` with `en` and `pt-BR` entries:
+
+```yaml
+name: Sales
+description: Sales CRM, quotes, and orders for commercial operations.
+labels:
+  en:
+    name: "Sales"
+    description: "Sales CRM, quotes, and orders for commercial operations."
+  pt-BR:
+    name: "Vendas"
+    description: "CRM de vendas, orçamentos e pedidos para operações comerciais."
+```
+
 ## Local checks
 
 From the repo root:

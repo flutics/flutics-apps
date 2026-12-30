@@ -13,18 +13,19 @@ User-visible copy, docs, commits, and PR text use **Flutics** only.
 
 ## Stack
 
-- React 18 + **antd 5** + [`@flutics/sdk`](../../toolchain/sdk.d.ts)
+- React 18 + **antd 5** + **i18next/react-i18next** + [`@flutics/sdk`](../../toolchain/sdk.d.ts)
 - Theme: `buildFluticsTheme(mode, accent)` with per-app accent (`inventory` | `sales` | `billing` | `inbox`)
 - Components: edit `packages/ui`, run `./scripts/sync-ui.sh <app>`, import `from '../flutics-ui'` (see package README)
 
 ## Design guidelines
 
-1. **Layout** — App shell with sidebar (desktop), sticky header, mobile tab bar, max content width ~1320px. Use `fluticsShellCss`, `fluticsPageMainStyle`, `fluticsPtBrLocale`.
+1. **Layout** — App shell with sidebar (desktop), sticky header, mobile tab bar, max content width ~1320px. Use `fluticsShellCss`, `fluticsPageMainStyle` and `antdLocale`/`validateMessages` with `useLocale()`.
 2. **Typography** — Inter (via `global.css`), page titles 24px/650, secondary 13–14px, KPIs use `tabular` nums.
 3. **Surfaces** — `Panel` for cards, 14px radius, light shadow in light mode only (`Panel`, `StatTile`).
 4. **Status** — `Pill` / `StatusChip` with `Tone` from domain label maps; never raw color hex in pages.
 5. **Tables** — ant `Table` inside `inv-root` (or your root class) so shared table CSS applies; clickable rows use `inv-clickrows`.
 6. **States** — `PageSkeleton` while loading, `EmptyState` for zero rows, `ErrorState` with retry for query failures.
+7. **Locale** — English source copy wrapped in `t()` from `../i18n`; ship `src/locales/en.ts` and `src/locales/pt-BR.ts` with identical keys and placeholders. Manifest `name`/`description` stay English and display labels go under `labels: { en, pt-BR }`.
 
 ## New official app UI (checklist)
 

@@ -1,3 +1,4 @@
+import './i18n';
 import { AppShell } from './layout/AppShell';
 import { OverviewDetailPage } from './pages/overview/OverviewDetailPage';
 import { OverviewPage } from './pages/overview/OverviewPage';

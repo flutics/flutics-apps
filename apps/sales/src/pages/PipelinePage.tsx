@@ -1,8 +1,9 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Badge, Button, Card, Col, Form, Input, Row, Select, Space, Table, Tag, Typography, theme } from 'antd';
 import { DownloadOutlined, MessageOutlined, PlusOutlined, ProjectOutlined } from '@ant-design/icons';
 import { action, navigateApp, useQuery } from '@flutics/sdk';
-import { FormDrawer, notifyChanged, useRefetchOnChange, useRun } from '../flutics-ui';
+import { FormDrawer, currentLocale, localizedList, notifyChanged, useRefetchOnChange, useRun } from '../flutics-ui';
 import { OpportunityForm } from '../components/crmForms';
 import { exportCsv } from '../utils/exportCsv';
 import { ListSegmentTabs } from '../components/ListSegmentTabs';
@@ -20,10 +21,10 @@ const TZ = 'America/Sao_Paulo';
 const monthKey = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: TZ }).slice(0, 7);
 
 const BOARD_STAGES = ['lead', 'qualified', 'proposal', 'negotiation', 'won'] as const;
-const VIEW_TABS = [
-  { key: 'board', label: 'Quadro' },
-  { key: 'list', label: 'Lista' },
-];
+const VIEW_TABS = localizedList([
+  { key: 'board', label: 'Board' },
+  { key: 'list', label: 'List' },
+]);
 
 export function PipelinePage({ view }: { view: 'board' | 'list' }) {
   const { token } = theme.useToken();
@@ -63,12 +64,12 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
 
   const onMove = (row: OppRow, stage: string) => {
     if (stage === 'lost') setLosing(row);
-    else void run('move_opportunity', { id: row.id, stage, lost_reason: null }, 'Etapa atualizada', row.id);
+    else void run('move_opportunity', { id: row.id, stage, lost_reason: null }, t('Updated step'), row.id);
   };
   const onExport = () =>
     exportCsv(
       'pipeline.csv',
-      ['Oportunidade', 'Empresa', 'Etapa', 'Valor', 'Probabilidade', 'Fechamento previsto', 'Responsável'],
+      [t('Opportunity'), t('Company'), t('Stage'), t('Amount'), t('Probability'), t('Expected closure'), t('Assignee')],
       visible.map((r) => [r.title, r.account_name, PIPELINE_STAGE_LABEL[r.stage], Number(r.value_minor) / 100, r.probability, r.expected_close, r.owner_name]),
     );
 
@@ -79,14 +80,14 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
         title="Pipeline"
-        subtitle="Oportunidades por etapa, valor ponderado e conversão do mês."
+        subtitle={t('Opportunities by stage, weighted value and conversion for the month.')}
         extra={
           <>
             <Button icon={<DownloadOutlined />} onClick={onExport} disabled={!visible.length}>
-              Exportar CSV
+              {t('Export CSV')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setEditing({})}>
-              Nova oportunidade
+              {t('New opportunity')}
             </Button>
           </>
         }
@@ -95,12 +96,12 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
       <MetricStrip
         compact={mobile}
         items={[
-          { label: 'Pipeline aberto', value: formatMinor(metrics.openValue) },
-          { label: 'Ponderado', value: formatMinor(Math.round(metrics.weighted)) },
-          { label: 'Taxa de conversão', value: `${metrics.conversion}%` },
-          { label: 'Propostas vencidas', value: metrics.expiring, emphasize: metrics.expiring ? 'warning' : 'default' },
+          { label: t('Open pipeline'), value: formatMinor(metrics.openValue) },
+          { label: t('Weighted'), value: formatMinor(Math.round(metrics.weighted)) },
+          { label: t('Conversion rate'), value: `${metrics.conversion}%` },
+          { label: t('Expired quotes'), value: metrics.expiring, emphasize: metrics.expiring ? 'warning' : 'default' },
           {
-            label: `Ganho em ${new Date().toLocaleDateString('pt-BR', { month: 'long', timeZone: TZ })}`,
+            label: t('Won in {{month}}', { month: new Date().toLocaleDateString(currentLocale(), { month: 'long', timeZone: TZ }) }),
             value: formatMinor(metrics.wonMonth),
             emphasize: 'success',
             fullWidth: true,
@@ -109,13 +110,13 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
       />
 
       <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-        <Select allowClear placeholder="Origem: todas" aria-label="Origem" style={{ minWidth: 160 }} value={source} onChange={setSource} options={options(SOURCE_LABEL)} />
+        <Select allowClear placeholder={t('Origin: all')} aria-label={t('Source')} style={{ minWidth: 160 }} value={source} onChange={setSource} options={options(SOURCE_LABEL)} />
         <ListSegmentTabs tabs={VIEW_TABS} active={view} onChange={(k) => navigateApp(k === 'list' ? '/pipeline/lista' : '/pipeline')} />
       </div>
 
       {!pipeline.rows.length ? (
         <Panel>
-          <EmptyState icon={<ProjectOutlined />} title="Nenhuma oportunidade" description="Crie uma oportunidade para começar o pipeline." action={{ label: 'Nova oportunidade', onClick: () => setEditing({}) }} />
+          <EmptyState icon={<ProjectOutlined />} title={t('No opportunity')} description={t('Create an opportunity to start the pipeline.')} action={{ label: t('New opportunity'), onClick: () => setEditing({}) }} />
         </Panel>
       ) : view === 'list' ? (
         <StageList byStage={byStage} onOpen={(record) => setEditing({ record })} />
@@ -146,7 +147,7 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
                         <Typography.Link strong style={{ lineHeight: 1.3, color: token.colorText }} onClick={() => setEditing({ record: o })}>
                           {o.title}
                         </Typography.Link>
-                        {o.source === 'inbox' && <MessageOutlined aria-label="Veio do Inbox" />}
+                        {o.source === 'inbox' && <MessageOutlined aria-label={t('Came from Inbox')} />}
                       </div>
                       <Typography.Text type="secondary" style={{ fontSize: 12, display: 'block', marginTop: 4 }}>
                         {o.account_name ?? '—'}
@@ -159,23 +160,23 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
                           {o.quote_number}
                           {o.quote_expired && (
                             <Tag bordered={false} color="error" style={{ marginLeft: 6, fontSize: 11 }}>
-                              Vencido
+                              {t('Overdue')}
                             </Tag>
                           )}
                         </Typography.Text>
                       )}
                       {o.expected_close && (
                         <Typography.Text type="secondary" style={{ fontSize: 11, display: 'block' }}>
-                          Fechamento: {formatDatePt(o.expected_close)}
+                          {t('Closing:')} {formatDatePt(o.expected_close)}
                         </Typography.Text>
                       )}
                       <div style={{ display: 'flex', alignItems: mobile ? 'stretch' : 'center', justifyContent: 'space-between', flexDirection: mobile ? 'column' : 'row', gap: mobile ? 8 : 0, marginTop: 10 }}>
-                        {o.owner_name ? <span title={`Responsável: ${o.owner_name}`}><EntityAvatar label={o.owner_name} id={o.owner_name} size={26} /></span> : <span />}
+                        {o.owner_name ? <span title={t('Owner: {{name}}', { name: o.owner_name })}><EntityAvatar label={o.owner_name} id={o.owner_name} size={26} /></span> : <span />}
                         <Select
                           size="small"
                           style={{ width: mobile ? '100%' : 130 }}
                           value={o.stage}
-                          aria-label={`Etapa de ${o.title}`}
+                          aria-label={t('Stage for {{title}}', { title: o.title })}
                           loading={busy === o.id}
                           disabled={!!busy}
                           onChange={(v) => onMove(o, v)}
@@ -194,32 +195,32 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
       <OpportunityForm open={!!editing} record={editing?.record} onClose={() => setEditing(null)} />
       <FormDrawer<{ lost_reason: string }>
         open={!!losing}
-        title={losing ? `Perdida: ${losing.title}` : ''}
-        submitLabel="Marcar como perdida"
+        title={losing ? t('Lost: {{title}}', { title: losing.title }) : ''}
+        submitLabel={t('Mark as lost')}
         onClose={() => setLosing(null)}
         onSubmit={async ({ lost_reason }) => {
           await action('move_opportunity', { id: losing!.id, stage: 'lost', lost_reason });
           notifyChanged();
         }}
       >
-        <Form.Item name="lost_reason" label="Motivo da perda" rules={[{ required: true, whitespace: true, message: 'Informe o motivo' }]}>
+        <Form.Item name="lost_reason" label={t('Reason for loss')} rules={[{ required: true, whitespace: true, message: t('State the reason') }]}>
           <Input.TextArea rows={3} maxLength={400} autoFocus />
         </Form.Item>
       </FormDrawer>
     </Space>
   );
 }
-const LIST_COLUMNS = [
-  { title: 'Oportunidade', dataIndex: 'title', width: '30%', render: (v: string) => <Typography.Link>{v}</Typography.Link> },
-  { title: 'Empresa', dataIndex: 'account_name', render: (v: string | null) => v ?? '—' },
+const LIST_COLUMNS = localizedList([
+  { title: 'Opportunity', dataIndex: 'title', width: '30%', render: (v: string) => <Typography.Link>{v}</Typography.Link> },
+  { title: 'Company', dataIndex: 'account_name', render: (v: string | null) => v ?? '—' },
   {
-    title: 'Valor',
+    title: 'Amount',
     dataIndex: 'value_minor',
     align: 'right' as const,
     render: (v: number, r: OppRow) => <span style={tabularNums}>{formatMinor(v, r.currency)}</span>,
   },
   {
-    title: 'Orçamento',
+    title: 'Quote',
     dataIndex: 'quote_number',
     render: (v: string | null, r: OppRow) =>
       v ? (
@@ -227,7 +228,7 @@ const LIST_COLUMNS = [
           {v}
           {r.quote_expired && (
             <Tag bordered={false} color="error" style={{ marginLeft: 6 }}>
-              Vencido
+              {t('Overdue')}
             </Tag>
           )}
         </>
@@ -235,9 +236,9 @@ const LIST_COLUMNS = [
         '—'
       ),
   },
-  { title: 'Fechamento previsto', dataIndex: 'expected_close', render: (v: string | null) => (v ? formatDatePt(v) : '—') },
-  { title: 'Responsável', dataIndex: 'owner_name', render: (v: string | null) => v ?? '—' },
-];
+  { title: 'Expected closure', dataIndex: 'expected_close', render: (v: string | null) => (v ? formatDatePt(v) : '—') },
+  { title: 'Assignee', dataIndex: 'owner_name', render: (v: string | null) => v ?? '—' },
+]);
 
 /** List view grouped by stage (includes Perdido, which the board hides). */
 function StageList({ byStage, onOpen }: { byStage: Map<string, OppRow[]>; onOpen: (row: OppRow) => void }) {
@@ -268,7 +269,7 @@ function StageList({ byStage, onOpen }: { byStage: Map<string, OppRow[]>; onOpen
               dataSource={rows}
               pagination={false}
               scroll={{ x: 760 }}
-              locale={{ emptyText: <div style={{ padding: '14px 0', color: token.colorTextSecondary, fontSize: 13 }}>Nenhuma oportunidade nesta etapa.</div> }}
+              locale={{ emptyText: <div style={{ padding: '14px 0', color: token.colorTextSecondary, fontSize: 13 }}>{t('No opportunities at this stage.')}</div> }}
             />
           </Panel>
         );

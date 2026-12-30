@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t } from '../i18n';
 import { Table, theme } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
 import { ErrorState, Panel } from './ui';
@@ -39,7 +40,7 @@ export function RelatedPanel<T extends object>({
       style={{ overflow: 'hidden' }}
     >
       {query.error ? (
-        <ErrorState title={`Não foi possível carregar ${title.toLowerCase()}`} onRetry={() => void query.refetch()} />
+        <ErrorState title={t('Could not load {{title}}', { title: title.toLowerCase() })} onRetry={() => void query.refetch()} />
       ) : (
         <Table<T>
           size="small"

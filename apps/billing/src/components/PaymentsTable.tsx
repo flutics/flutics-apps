@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Form, Input, Modal, theme } from 'antd';
 import { Link } from '@flutics/sdk';
@@ -19,7 +20,7 @@ export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; 
     setReversing(null);
     form.resetFields();
   };
-  if (!rows.length && !loading) return <EmptyState title="Nenhum pagamento" description="Registre um pagamento na tela da fatura." />;
+  if (!rows.length && !loading) return <EmptyState title={t('No payments')} description={t('Record a payment on the invoice screen.')} />;
   return (
     <>
       <ResponsiveTable<PayRow>
@@ -44,13 +45,13 @@ export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; 
         columns={[
           ...(showInvoice
             ? [
-                { title: 'Fatura', dataIndex: 'invoice_number', render: (n: string, r: PayRow) => <Link to={`/faturas/${r.invoice_id}`}>{n}</Link> },
-                { title: 'Cliente', dataIndex: 'client_name' },
+                { title: t('Invoice'), dataIndex: 'invoice_number', render: (n: string, r: PayRow) => <Link to={`/faturas/${r.invoice_id}`}>{n}</Link> },
+                { title: t('Customer'), dataIndex: 'client_name' },
               ]
             : []),
-          { title: 'Data', dataIndex: 'paid_at', render: (d: string) => formatDatePt(d) },
-          { title: 'Método', dataIndex: 'method', render: paymentMethodLabel },
-          { title: 'Valor', dataIndex: 'amount_minor', align: 'right' as const, render: (v: number, r: PayRow) => <b style={tabular}>{formatMinor(v, r.currency)}</b> },
+          { title: t('Date'), dataIndex: 'paid_at', render: (d: string) => formatDatePt(d) },
+          { title: t('Method'), dataIndex: 'method', render: paymentMethodLabel },
+          { title: t('Amount'), dataIndex: 'amount_minor', align: 'right' as const, render: (v: number, r: PayRow) => <b style={tabular}>{formatMinor(v, r.currency)}</b> },
           {
             title: '',
             key: 'actions',
@@ -58,7 +59,7 @@ export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; 
             width: 100,
             render: (_: unknown, r: PayRow) => (
               <Button size="small" onClick={() => setReversing(r)}>
-                Estornar
+                {t('Reverse')}
               </Button>
             ),
           },
@@ -66,21 +67,21 @@ export function PaymentsTable({ rows, loading, showInvoice }: { rows: PayRow[]; 
       />
       <Modal
         open={!!reversing}
-        title={reversing ? `Estornar ${formatMinor(reversing.amount_minor, reversing.currency)}?` : ''}
-        okText="Estornar pagamento"
+        title={reversing ? t('Reverse {{amount}}?', { amount: formatMinor(reversing.amount_minor, reversing.currency) }) : ''}
+        okText={t('Reverse payment')}
         okButtonProps={{ danger: true }}
-        cancelText="Voltar"
+        cancelText={t('Back')}
         confirmLoading={busy === 'reverse_payment'}
         onCancel={close}
         onOk={async () => {
           const { reason } = await form.validateFields();
-          const ok = await run('reverse_payment', { payment_id: reversing!.id, reason: reason.trim() }, 'Pagamento estornado');
+          const ok = await run('reverse_payment', { payment_id: reversing!.id, reason: reason.trim() }, t('Payment reversed'));
           if (!ok) return;
           close();
         }}
       >
         <Form form={form} layout="vertical">
-          <Form.Item name="reason" label="Motivo" rules={[{ required: true, whitespace: true, message: 'Informe o motivo' }]}>
+          <Form.Item name="reason" label={t('Reason')} rules={[{ required: true, whitespace: true, message: t('State the reason') }]}>
             <Input maxLength={400} />
           </Form.Item>
         </Form>

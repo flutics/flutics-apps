@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Table, theme } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel, Pill, Sku, StatGrid, StatTile, queryFallback, tabular } from '../components/ui';
@@ -16,7 +17,7 @@ export function ReorderPage() {
   useRefetchOnChange(list);
   useRefetchOnChange(alerts);
 
-  const fallback = queryFallback(list, 'Mínimos e alertas');
+  const fallback = queryFallback(list, t('Minimums and alerts'));
   if (fallback) return fallback;
 
   const items: Item[] = list.rows.map((r) => ({ id: String(r.id), sku: String(r.sku), name: String(r.name), uom: String(r.uom), available: num(r.available), min_qty: num(r.min_qty), reorder_qty: num(r.reorder_qty) }));
@@ -26,10 +27,10 @@ export function ReorderPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Compras" title="Mínimos e alertas" />
+      <PageHeader eyebrow={t('Purchasing')} title={t('Minimums and alerts')} />
       <StatGrid min={200}>
-        <StatTile label="Alertas abertos" value={open.length} tone={open.length ? 'danger' : undefined} />
-        <StatTile label="Itens com mínimo" value={items.filter((i) => i.min_qty > 0).length} />
+        <StatTile label={t('Open alerts')} value={open.length} tone={open.length ? 'danger' : undefined} />
+        <StatTile label={t('Items with minimum')} value={items.filter((i) => i.min_qty > 0).length} />
       </StatGrid>
       <div style={{ display: 'grid', gap: 20, gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', alignItems: 'start' }}>
         <Panel padded={false} style={{ overflow: 'hidden' }}>
@@ -41,28 +42,28 @@ export function ReorderPage() {
             scroll={{ x: 520 }}
             columns={[
               { title: 'Item', key: 'n', render: (_: unknown, r) => <><div>{r.name}</div><Sku>{r.sku}</Sku></> },
-              { title: 'Disponível', dataIndex: 'available', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
-              { title: 'Mínimo', dataIndex: 'min_qty', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => <InlineField kind="number" label={`Estoque mínimo de ${r.name}`} align="right" suffix={r.uom} value={v} required onSave={setQty(r, 'min_qty')} /> },
-              { title: 'Lote', dataIndex: 'reorder_qty', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => <InlineField kind="number" label={`Lote de recompra de ${r.name}`} align="right" suffix={r.uom} value={v} required onSave={setQty(r, 'reorder_qty')} /> },
+              { title: t('Available'), dataIndex: 'available', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
+              { title: t('Minimum'), dataIndex: 'min_qty', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => <InlineField kind="number" label={t('Minimum stock for {{name}}', { name: r.name })} align="right" suffix={r.uom} value={v} required onSave={setQty(r, 'min_qty')} /> },
+              { title: t('Lot'), dataIndex: 'reorder_qty', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => <InlineField kind="number" label={t('Reorder lot for {{name}}', { name: r.name })} align="right" suffix={r.uom} value={v} required onSave={setQty(r, 'reorder_qty')} /> },
             ]}
           />
         </Panel>
         <Panel padded={false}>
           {open.length === 0 ? (
-            <EmptyState title="Nenhum alerta aberto" description="Itens abaixo do mínimo aparecem aqui." />
+            <EmptyState title={t('No open alerts')} description={t('Items below the minimum appear here.')} />
           ) : (
             open.map((a, n) => {
               const uom = items.find((i) => i.sku === a.sku)?.uom ?? 'un';
               return (
                 <div key={a.id} style={{ padding: '14px 18px', borderTop: n ? `1px solid ${token.colorBorderSecondary}` : undefined, display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center' }}>
                   <div>
-                    <Pill tone="danger">Abaixo do mínimo</Pill>
+                    <Pill tone="danger">{t('Below minimum')}</Pill>
                     <div style={{ fontWeight: 600, marginTop: 6 }}>{a.item_name}</div>
                     <Sku>{a.sku}</Sku>
                   </div>
                   <div style={{ textAlign: 'right', ...tabular }}>
                     <div>{formatQty(a.available_now, uom)}</div>
-                    <div style={{ fontSize: 12, color: token.colorTextTertiary }}>mín. {formatQty(a.min_qty, uom)}</div>
+                    <div style={{ fontSize: 12, color: token.colorTextTertiary }}>{t('min. {{qty}}', { qty: formatQty(a.min_qty, uom) })}</div>
                   </div>
                 </div>
               );

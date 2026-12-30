@@ -1,5 +1,7 @@
 // Dependency-free SVG/CSS charts. Motion is CSS-only and disabled by prefers-reduced-motion (see css.ts).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { t } from '../i18n';
+import { currentLocale } from '../flutics-ui';
 
 export const reducedMotion = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -30,8 +32,8 @@ export function useMounted() {
 }
 
 export const brl = (minor: number, compact = false) =>
-  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0, notation: compact ? 'compact' : 'standard' }).format(minor / 100);
-export const num = (n: number, d = 0) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: d, minimumFractionDigits: d }).format(n);
+  new Intl.NumberFormat(currentLocale(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0, notation: compact ? 'compact' : 'standard' }).format(minor / 100);
+export const num = (n: number, d = 0) => new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: d, minimumFractionDigits: d }).format(n);
 export const pct = (n: number, d = 0) => `${num(n, d)}%`;
 
 function smooth(pts: [number, number][], floor = Infinity) {
@@ -65,7 +67,7 @@ function SparkLine({ data, color = 'currentColor', w = 96, h = 30 }: SparkProps)
 export interface Series { name: string; color: string; data: number[] }
 
 type AreaProps = { labels: string[]; series: Series[]; height?: number; format?: (n: number) => string; label: string };
-export const AreaChart = (props: AreaProps) => (props.labels.length > 1 ? <AreaLines {...props} /> : <p className="k-muted">Sem dados no período.</p>);
+export const AreaChart = (props: AreaProps) => (props.labels.length > 1 ? <AreaLines {...props} /> : <p className="k-muted">{t('No data for the period.')}</p>);
 function AreaLines({ labels, series, height = 220, format = (n: number) => num(n), label }: AreaProps) {
   const [hover, setHover] = useState<number | null>(null);
   const W = 600;
@@ -191,7 +193,7 @@ export function Funnel({ steps }: { steps: { label: string; value: number }[] })
           <div className="k-fn-bar" style={{ width: on ? `${top > 0 ? Math.max(8, (s.value / top) * 100) : 8}%` : '8%', transitionDelay: `${i * 90}ms`, opacity: 1 - i * 0.12 }}>
             <b>{num(s.value)}</b>
           </div>
-          <span>{s.label}{i > 0 && <small>{pct(steps[i - 1].value ? (s.value / steps[i - 1].value) * 100 : 0, 1)} da etapa anterior</small>}</span>
+          <span>{s.label}{i > 0 && <small>{t('{{pct}} of the previous stage', { pct: pct(steps[i - 1].value ? (s.value / steps[i - 1].value) * 100 : 0, 1) })}</small>}</span>
         </li>
       ))}
     </ol>

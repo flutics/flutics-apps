@@ -1,3 +1,5 @@
+import './i18n';
+import { t } from './i18n';
 import { useMemo } from 'react';
 import { App, Button, ConfigProvider, theme } from 'antd';
 import {
@@ -9,7 +11,7 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { AutomationsPanel } from './flutics-ui';
-import { navigateApp, useAppRoute, useQuery } from '@flutics/sdk';
+import { navigateApp, useAppRoute, useLocale, useQuery } from '@flutics/sdk';
 import { AreaChart, Funnel, HBars, Heat, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, fmtDate, usePhone, type Noun } from './kit/workspace';
@@ -17,28 +19,31 @@ import { useBoard, useConfig } from './kit/backend';
 import { DOCK_COLS, costByCarrier, dispatchedToday, dockHeat, flow, freightPerKg, funnel, onTimePct, shipmentApi, type DeliveryRow, type DepartureRow, type PerfRow, type ShipmentRow } from './model';
 import { Board } from './Hero';
 import { CarrierFields, Deliveries, TrackingTimeline, isOwnFleet } from './tracking';
-import { ptBR } from './kit/locale';
+import { antdLocale, validateMessages } from './flutics-ui';
 
-const NOUN: Noun = { one: 'remessa', many: 'remessas', add: 'Nova remessa', gender: 'f', amount: 'Valor da carga' };
-const WIDGETS = [
-  { key: 'board', label: 'Painel de saídas', hint: 'Próximas coletas por doca' },
-  { key: 'kpis', label: 'Indicadores', hint: 'Despachos, trânsito, prazo e frete' },
-  { key: 'flow', label: 'Despachos e entregas', hint: 'Últimos 10 dias úteis' },
-  { key: 'carriers', label: 'Entrega no prazo por transportadora', hint: 'Comparação entre parceiros' },
-  { key: 'issues', label: 'Ocorrências abertas', hint: 'Remessas que precisam de ação' },
-];
 const LOOK = { accent: '#13788C', accentDark: '#4CC9E5', ink: '#071E2A', ink2: '#0E3A4D' };
-const TABS = [
-  { path: '/overview', label: 'Visão geral', icon: <DashboardOutlined /> },
-  { path: '/shipments', label: 'Remessas', icon: <CarOutlined /> },
-  { path: '/deliveries', label: 'Entregas', icon: <CheckSquareOutlined /> },
-  { path: '/analytics', label: 'Análises', icon: <BarChartOutlined /> },
-  { path: '/customize', label: 'Personalizar', icon: <SlidersOutlined /> },
-  { path: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> },
+const WIDGET_DEFS = [
+  { key: 'board', label: 'Outbound board', hint: 'Upcoming dock pickups' },
+  { key: 'kpis', label: 'KPIs', hint: 'Dispatches, transit, on-time, and freight' },
+  { key: 'flow', label: 'Dispatches and deliveries', hint: 'Last 10 business days' },
+  { key: 'carriers', label: 'On-time delivery by carrier', hint: 'Partner comparison' },
+  { key: 'issues', label: 'Open issues', hint: 'Shipments that need action' },
+];
+const TAB_DEFS = [
+  { path: '/overview', label: 'Overview', icon: <DashboardOutlined /> },
+  { path: '/shipments', label: 'Shipments', icon: <CarOutlined /> },
+  { path: '/deliveries', label: 'Deliveries', icon: <CheckSquareOutlined /> },
+  { path: '/analytics', label: 'Analytics', icon: <BarChartOutlined /> },
+  { path: '/customize', label: 'Customize', icon: <SlidersOutlined /> },
+  { path: '/automacoes', label: 'Automations', icon: <ThunderboltOutlined /> },
 ];
 
 export default function ShippingApp() {
   const { token } = theme.useToken();
+  const locale = useLocale();
+  const NOUN = useMemo<Noun>(() => ({ one: t('shipment'), many: t('shipments'), add: t('New shipment'), gender: 'f', amount: t('Cargo value') }), [locale]);
+  const WIDGETS = useMemo(() => WIDGET_DEFS.map((w) => ({ ...w, label: t(w.label), hint: t(w.hint) })), [locale]);
+  const TABS = useMemo(() => TAB_DEFS.map((tab) => ({ ...tab, label: t(tab.label) })), [locale]);
   const { path } = useAppRoute();
   const phone = usePhone();
   const { config, update, reset, refetch: reloadConfig } = useConfig('shipments');
@@ -54,22 +59,22 @@ export default function ShippingApp() {
   const counts = useMemo(() => store.items.reduce<Record<string, number>>((a, i) => ({ ...a, [i.stage]: (a[i.stage] ?? 0) + 1 }), {}), [store.items]);
   const issues = rows.filter((r) => r.stage === 'ocorrencia');
   const days = useMemo(() => flow(rows), [rows]);
-  const steps = useMemo(() => funnel(rows), [rows]);
+  const steps = useMemo(() => funnel(rows), [rows, locale]);
   const heat = useMemo(() => dockHeat(rows), [rows]);
   const cost = useMemo(() => costByCarrier(rows), [rows]);
-  const carriers = perf.rows.map((p) => ({ label: p.name, value: Number(p.on_time_pct ?? 0), note: p.avg_days == null ? undefined : `${num(Number(p.avg_days), 1)} dias em média` }));
+  const carriers = perf.rows.map((p) => ({ label: p.name, value: Number(p.on_time_pct ?? 0), note: p.avg_days == null ? undefined : t('{{n}} days on average', { n: num(Number(p.avg_days), 1) }) }));
   const reload = () => { reloadConfig(); store.refetch(); departures.refetch(); perf.refetch(); mine.refetch(); };
   const empty = !store.loading && !rows.length;
-  const funnelEl = steps[0].value ? <Funnel steps={steps} /> : <p className="k-muted">Sem remessas.</p>;
+  const funnelEl = steps[0].value ? <Funnel steps={steps} /> : <p className="k-muted">{t('No shipments.')}</p>;
 
   return (
-    <ConfigProvider locale={ptBR}>
+    <ConfigProvider key={locale} locale={antdLocale(locale)} form={{ validateMessages: validateMessages(locale) }}>
       <App>
         <style>{kitCss(token, LOOK)}{css}</style>
-        <Shell title="Expedição" tabs={TABS.map((t) => (t.path === '/shipments' ? { ...t, badge: issues.length } : t))} current={current} phone={phone}>
+        <Shell title={t('Shipping')} tabs={TABS.map((t) => (t.path === '/shipments' ? { ...t, badge: issues.length } : t))} current={current} phone={phone}>
           {empty && current === '/overview' && (
-            <Panel title="Nenhuma remessa ainda">
-              <p className="k-muted">Cadastre remessas para acompanhar coletas, entregas e fretes.</p>
+            <Panel title={t('No shipments yet')}>
+              <p className="k-muted">{t('Create shipments to track pickups, deliveries, and freight.')}</p>
               <Button type="primary" style={{ marginTop: 12 }} onClick={() => navigateApp('/shipments')}>{NOUN.add}</Button>
             </Panel>
           )}
@@ -78,31 +83,31 @@ export default function ShippingApp() {
               {show('board') && (
                 <section className="k-hero">
                   <div className="k-hero-head">
-                    <div><h2>Saídas de hoje</h2><p>Horários de coleta por doca. Toque em uma linha para abrir as remessas.</p></div>
-                    <span className="k-live">{store.items.filter((i) => i.stage === 'coleta').length} cargas aguardando coleta</span>
+                    <div><h2>{t('Today outbound')}</h2><p>{t('Dock pickup times. Tap a row to open the shipments.')}</p></div>
+                    <span className="k-live">{t('{{n}} loads waiting for pickup', { n: store.items.filter((i) => i.stage === 'coleta').length })}</span>
                   </div>
                   <Board rows={departures.rows} onPick={() => navigateApp('/shipments')} />
                 </section>
               )}
               {show('kpis') && (
                 <div className="k-kpis">
-                  <Metric label="Despachados hoje" value={dispatchedToday(rows)} spark={days.dispatched} />
-                  <Metric label="Em trânsito" value={rows.filter((r) => r.stage === 'transito').length} />
-                  <Metric label="Entregas no prazo (30 dias)" value={onTimePct(perf.rows)} format={(n) => `${num(n, 1)}%`} />
-                  <Metric label="Frete por kg" value={freightPerKg(rows) / 100} format={(n) => `R$ ${num(n, 2)}`} goodWhenUp={false} />
+                  <Metric label={t('Dispatched today')} value={dispatchedToday(rows)} spark={days.dispatched} />
+                  <Metric label={t('In transit')} value={rows.filter((r) => r.stage === 'transito').length} />
+                  <Metric label={t('On-time deliveries (30 days)')} value={onTimePct(perf.rows)} format={(n) => `${num(n, 1)}%`} />
+                  <Metric label={t('Freight per kg')} value={freightPerKg(rows) / 100} format={(n) => `R$ ${num(n, 2)}`} goodWhenUp={false} />
                 </div>
               )}
               {(show('flow') || show('carriers')) && (
                 <div className="k-grid2">
-                  {show('flow') && <Panel title="Despachos e entregas"><AreaChart label="Despachos e entregas por dia" labels={days.labels} height={240} series={[{ name: 'Despachados', color: LOOK.accent, data: days.dispatched }, { name: 'Entregues', color: '#2FBF71', data: days.delivered }]} /></Panel>}
-                  {show('carriers') && <Panel title="Entrega no prazo">{carriers.length ? <HBars rows={carriers} format={(n) => `${n}%`} /> : <p className="k-muted">Nenhuma entrega nos últimos 30 dias.</p>}</Panel>}
+                  {show('flow') && <Panel title={t('Dispatches and deliveries')}><AreaChart label={t('Dispatches and deliveries per day')} labels={days.labels} height={240} series={[{ name: t('Dispatched'), color: LOOK.accent, data: days.dispatched }, { name: t('Delivered'), color: '#2FBF71', data: days.delivered }]} /></Panel>}
+                  {show('carriers') && <Panel title={t('On-time delivery')}>{carriers.length ? <HBars rows={carriers} format={(n) => `${n}%`} /> : <p className="k-muted">{t('No deliveries in the last 30 days.')}</p>}</Panel>}
                 </div>
               )}
               {show('issues') && (
-                <Panel title="Ocorrências abertas">
+                <Panel title={t('Open issues')}>
                   <ul className="sh-issues">
-                    {issues.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{[i.destination_city, i.destination_uf].filter(Boolean).join(', ')} · {i.issue ?? 'Sem descrição'}</small></span><time className="k-late">{fmtDate(i.due_date ?? undefined)}</time></li>)}
-                    {!issues.length && <li className="k-muted">Nenhuma ocorrência aberta.</li>}
+                    {issues.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{[i.destination_city, i.destination_uf].filter(Boolean).join(', ')} · {i.issue ?? t('No description')}</small></span><time className="k-late">{fmtDate(i.due_date ?? undefined)}</time></li>)}
+                    {!issues.length && <li className="k-muted">{t('No open issues.')}</li>}
                   </ul>
                 </Panel>
               )}
@@ -113,16 +118,16 @@ export default function ShippingApp() {
           {current === '/analytics' && (
             <>
               <div className="k-grid2 k-even">
-                <Panel title="Cargas por doca e dia da semana">{heat.length ? <Heat rows={heat} cols={DOCK_COLS} /> : <p className="k-muted">Nenhuma coleta com doca definida.</p>}</Panel>
-                <Panel title="Frete por quilo (R$)">{cost.length ? <HBars rows={cost} format={(n) => `R$ ${num(n / 100, 2)}`} /> : <p className="k-muted">Sem fretes registrados.</p>}</Panel>
+                <Panel title={t('Loads by dock and weekday')}>{heat.length ? <Heat rows={heat} cols={DOCK_COLS.map((c) => t(c))} /> : <p className="k-muted">{t('No pickups with a defined dock.')}</p>}</Panel>
+                <Panel title={t('Freight per kilogram (BRL)')}>{cost.length ? <HBars rows={cost} format={(n) => `R$ ${num(n / 100, 2)}`} /> : <p className="k-muted">{t('No freight recorded.')}</p>}</Panel>
               </div>
-              <Panel title="Do pedido liberado à entrega">{funnelEl}</Panel>
+              <Panel title={t('From released order to delivery')}>{funnelEl}</Panel>
             </>
           )}
           {current === '/customize' && <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />}
           {current === '/automacoes' && (
-            <Panel title="Automações">
-              <p className="k-muted" style={{ marginTop: 0 }}>Inscrições, entregas recentes e eventos que este app publica.</p>
+            <Panel title={t('Automations')}>
+              <p className="k-muted" style={{ marginTop: 0 }}>{t('Subscriptions, recent deliveries, and events this app publishes.')}</p>
               <AutomationsPanel />
             </Panel>
           )}

@@ -1,6 +1,7 @@
 /**
- * Dolibarr CSV import engine (pure TS, no runtime imports).
+ * Dolibarr CSV import engine (pure TS, no runtime imports besides the i18n helper).
  */
+import { t } from './i18n';
 
 export type PresetId = 'dolibarr' | 'generic';
 export type EntityId =
@@ -784,66 +785,66 @@ const ENTITY_FIELDS: Record<EntityId, FieldId[]> = {
 };
 
 export const FIELD_LABEL: Record<FieldId, string> = {
-  id: 'ID externo',
-  code: 'Código',
-  name: 'Nome',
-  trade_name: 'Nome fantasia',
-  tax_id: 'Documento',
-  email: 'E-mail',
-  phone: 'Telefone',
-  line1: 'Endereço',
-  city: 'Cidade',
-  region: 'Estado',
-  postal_code: 'CEP',
-  country: 'País',
-  account_id: 'ID da empresa',
-  account_code: 'Código da empresa',
-  account_name: 'Nome da empresa',
-  job_title: 'Cargo',
-  role: 'Papel',
-  sku: 'SKU',
-  price: 'Preço',
-  uom: 'Unidade',
-  category: 'Categoria',
-  min_qty: 'Estoque mínimo',
-  cost: 'Custo',
-  customer_id: 'ID do cliente',
-  customer_code: 'Código do cliente',
-  customer_name: 'Nome do cliente',
-  number: 'Número da fatura',
-  total: 'Total',
-  subtotal: 'Subtotal',
-  tax: 'Imposto',
-  status: 'Status',
-  paid: 'Pago (flag)',
-  issue_date: 'Data de emissão',
-  due_date: 'Vencimento',
-  close_date: 'Data de encerramento',
-  invoice_id: 'ID da fatura',
-  invoice_ref: 'Ref. da fatura',
-  amount: 'Valor',
-  paid_date: 'Data do pagamento',
-  method: 'Forma de pagamento',
-  payment_terms: 'Condições de pagamento',
-  supplier_name: 'Nome do fornecedor',
-  qty: 'Quantidade',
-  location: 'Local de estoque',
-  reason: 'Motivo',
-  quote_id: 'ID da proposta',
-  quote_ref: 'Ref. da proposta',
-  quote_date: 'Data da proposta',
-  valid_until: 'Validade',
-  promised_date: 'Data de entrega',
-  currency: 'Moeda',
-  discount: 'Desconto',
-  notes: 'Observações',
-  unit_price: 'Preço unitário (linha)',
-  line_discount: 'Desconto da linha (%)',
-  product_id: 'ID do produto (linha)',
-  product_code: 'Código do produto (linha)',
-  description: 'Descrição da linha',
-  contact_id: 'ID do contato',
-  contact_code: 'Código do contato',
+  get id() { return t("External ID"); },
+  get code() { return t("Code"); },
+  get name() { return t("Name"); },
+  get trade_name() { return t("Trade name"); },
+  get tax_id() { return t("Document"); },
+  get email() { return t("E-mail"); },
+  get phone() { return t("Phone"); },
+  get line1() { return t("Address"); },
+  get city() { return t("City"); },
+  get region() { return t("State"); },
+  get postal_code() { return t("Postal code"); },
+  get country() { return t("Country"); },
+  get account_id() { return t("Company ID"); },
+  get account_code() { return t("Company code"); },
+  get account_name() { return t("Company name"); },
+  get job_title() { return t("Job title"); },
+  get role() { return t("Role"); },
+  get sku() { return t("SKU"); },
+  get price() { return t("Price"); },
+  get uom() { return t("Unit"); },
+  get category() { return t("Category"); },
+  get min_qty() { return t("Minimum stock"); },
+  get cost() { return t("Cost"); },
+  get customer_id() { return t("Customer ID"); },
+  get customer_code() { return t("Customer code"); },
+  get customer_name() { return t("Customer name"); },
+  get number() { return t("Invoice number"); },
+  get total() { return t("Total"); },
+  get subtotal() { return t("Subtotal"); },
+  get tax() { return t("Tax"); },
+  get status() { return t("Status"); },
+  get paid() { return t("Paid (flag)"); },
+  get issue_date() { return t("Issue date"); },
+  get due_date() { return t("Due date"); },
+  get close_date() { return t("Close date"); },
+  get invoice_id() { return t("Invoice ID"); },
+  get invoice_ref() { return t("Invoice ref."); },
+  get amount() { return t("Amount"); },
+  get paid_date() { return t("Payment date"); },
+  get method() { return t("Payment method"); },
+  get payment_terms() { return t("Payment terms"); },
+  get supplier_name() { return t("Supplier name"); },
+  get qty() { return t("Quantity"); },
+  get location() { return t("Stock location"); },
+  get reason() { return t("Reason"); },
+  get quote_id() { return t("Quote ID"); },
+  get quote_ref() { return t("Quote ref."); },
+  get quote_date() { return t("Quote date"); },
+  get valid_until() { return t("Validity"); },
+  get promised_date() { return t("Delivery date"); },
+  get currency() { return t("Currency"); },
+  get discount() { return t("Discount"); },
+  get notes() { return t("Notes"); },
+  get unit_price() { return t("Unit price (line)"); },
+  get line_discount() { return t("Line discount (%)"); },
+  get product_id() { return t("Product ID (line)"); },
+  get product_code() { return t("Product code (line)"); },
+  get description() { return t("Line description"); },
+  get contact_id() { return t("Contact ID"); },
+  get contact_code() { return t("Contact code"); },
 };
 
 export function stripBom(text: string): string {
@@ -914,7 +915,7 @@ const EMAIL_FORMAT_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function pushEmailFormatError(email: string, messages: RowMessage[]): void {
   const e = email.trim();
-  if (e && !EMAIL_FORMAT_RE.test(e)) messages.push({ level: 'error', text: 'E-mail inválido' });
+  if (e && !EMAIL_FORMAT_RE.test(e)) messages.push({ level: 'error', text: t("Invalid e-mail") });
 }
 
 function prepareCsvParse(raw: string): { slice: string; headerLine: number; delimiter: ',' | ';' } | null {
@@ -1070,20 +1071,20 @@ function isoUtcFromParts(y: number, m: number, d: number, hh: number, mm: number
 
 export function parseDate(raw: string | undefined): { ok: true; iso: string } | { ok: false; reason: string } {
   const s = (raw ?? '').trim();
-  if (!s) return { ok: false, reason: 'Data vazia' };
+  if (!s) return { ok: false, reason: t("Empty date") };
   const isoDay =
     /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(s);
   if (isoDay) {
     const y = +isoDay[1];
     const m = +isoDay[2];
     const d = +isoDay[3];
-    if (!validYmd(y, m, d)) return { ok: false, reason: 'Data inválida' };
+    if (!validYmd(y, m, d)) return { ok: false, reason: t("Invalid date") };
     const hh = +(isoDay[4] ?? 0);
     const mm = +(isoDay[5] ?? 0);
     const ss = +(isoDay[6] ?? 0);
-    if (y < 1000 || hh > 23 || mm > 59 || ss > 59) return { ok: false, reason: 'Data inválida' };
+    if (y < 1000 || hh > 23 || mm > 59 || ss > 59) return { ok: false, reason: t("Invalid date") };
     const off = parseIsoOffset(isoDay[7]);
-    if (off === 'bad') return { ok: false, reason: 'Formato de data não reconhecido' };
+    if (off === 'bad') return { ok: false, reason: t("Unrecognized date format") };
     return { ok: true, iso: isoUtcFromParts(y, m, d, hh, mm, ss, off) };
   }
   const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/.exec(s);
@@ -1091,14 +1092,14 @@ export function parseDate(raw: string | undefined): { ok: true; iso: string } | 
     const d = +br[1];
     const m = +br[2];
     const y = +br[3];
-    if (!validYmd(y, m, d)) return { ok: false, reason: 'Data inválida' };
+    if (!validYmd(y, m, d)) return { ok: false, reason: t("Invalid date") };
     const hh = +(br[4] ?? 0);
     const mm = +(br[5] ?? 0);
     const ss = +(br[6] ?? 0);
-    if (hh > 23 || mm > 59 || ss > 59) return { ok: false, reason: 'Data inválida' };
+    if (hh > 23 || mm > 59 || ss > 59) return { ok: false, reason: t("Invalid date") };
     return { ok: true, iso: `${pad(y)}-${pad(m)}-${pad(d)}T${pad(hh)}:${pad(mm)}:${pad(ss)}Z` };
   }
-  return { ok: false, reason: 'Formato de data não reconhecido' };
+  return { ok: false, reason: t("Unrecognized date format") };
 }
 
 function pad(n: number): string {
@@ -1125,12 +1126,12 @@ function roundFracHalfUp(fracDigits: string): { cents: string; carry: bigint } {
 }
 
 function moneyToMinorUnits(intPart: string, fracDigits: string, neg: boolean): { ok: true; minor: number } | { ok: false; reason: string } {
-  if (!/^\d*$/.test(intPart) || !/^\d*$/.test(fracDigits)) return { ok: false, reason: 'Valor inválido' };
+  if (!/^\d*$/.test(intPart) || !/^\d*$/.test(fracDigits)) return { ok: false, reason: t("Invalid amount") };
   const { cents, carry } = roundFracHalfUp(fracDigits);
   const whole = (BigInt(intPart || '0') + carry).toString();
   const minor = BigInt(whole) * 100n + BigInt(cents);
   const n = Number(minor);
-  if (!Number.isSafeInteger(n)) return { ok: false, reason: 'Valor grande demais' };
+  if (!Number.isSafeInteger(n)) return { ok: false, reason: t("Amount too large") };
   return { ok: true, minor: neg ? -n : n };
 }
 
@@ -1182,18 +1183,18 @@ function parseMinQty(raw: string | undefined): { ok: true; qty: number | null } 
   if (!trimmed) return { ok: true, qty: null };
   const normalized = trimmed.replace(',', '.');
   const n = Number(normalized);
-  if (!Number.isFinite(n)) return { ok: false, reason: 'Estoque mínimo inválido' };
-  if (n < 0) return { ok: false, reason: 'Estoque mínimo negativo' };
+  if (!Number.isFinite(n)) return { ok: false, reason: t("Invalid minimum stock") };
+  if (n < 0) return { ok: false, reason: t("Negative minimum stock") };
   return { ok: true, qty: n };
 }
 
 export function parseMoneyToMinor(raw: string | undefined): { ok: true; minor: number } | { ok: false; reason: string } {
   const trimmed = (raw ?? '').trim();
-  if (!trimmed) return { ok: false, reason: 'Valor vazio' };
+  if (!trimmed) return { ok: false, reason: t("Empty amount") };
   const stripped = stripMoneyDecorations(trimmed);
-  if (!stripped) return { ok: false, reason: 'Valor inválido' };
+  if (!stripped) return { ok: false, reason: t("Invalid amount") };
   const shaped = shapeMoneyBody(stripped);
-  if (!shaped.ok) return { ok: false, reason: 'Valor inválido' };
+  if (!shaped.ok) return { ok: false, reason: t("Invalid amount") };
   let s = shaped.body;
   const neg = shaped.neg;
   const hasComma = s.includes(',');
@@ -1292,22 +1293,22 @@ const INVOICE_STATUS_LABEL: Record<number, Set<string>> = {
 export function mapInvoiceStatus(raw: string, paidFlag: string): { dolibarr_status?: number; error?: string } {
   const p = paidFlag.trim().toLowerCase();
   const paid = ['1', 'yes', 'sim', 's', 'y', 'true', 'pago', 'paid', 'oui'].includes(p);
-  const t = raw.trim();
-  const n = normLabel(t);
-  if (/^\d+$/.test(t)) {
-    const num = +t;
+  const v = raw.trim();
+  const n = normLabel(v);
+  if (/^\d+$/.test(v)) {
+    const num = +v;
     if (num >= 0 && num <= 3) {
       if (paid && num < 2) return { dolibarr_status: 2 };
       return { dolibarr_status: num };
     }
-    return { error: 'Status numérico inválido (use 0–3)' };
+    return { error: t("Invalid numeric status (use 0–3)") };
   }
   if (!n && paid) return { dolibarr_status: 2 };
-  if (!n) return { error: 'Status da fatura ausente' };
+  if (!n) return { error: t("Missing invoice status") };
   for (const [code, labels] of Object.entries(INVOICE_STATUS_LABEL)) {
     if (labels.has(n)) return { dolibarr_status: +code };
   }
-  return { error: `Status não reconhecido: ${raw}` };
+  return { error: t('Unrecognized status: {{value}}', { value: raw }) };
 }
 
 const SUPPLIER_ACTIVE_TRUE = new Set(['active', 'ativo', '1', 'open', 'aberta', 'aberto']);
@@ -1318,7 +1319,7 @@ export function mapSupplierActive(raw: string): { active?: boolean; error?: stri
   if (!n) return { active: true };
   if (SUPPLIER_ACTIVE_TRUE.has(n)) return { active: true };
   if (SUPPLIER_ACTIVE_FALSE.has(n)) return { active: false };
-  return { error: `Status não reconhecido: ${raw}` };
+  return { error: t('Unrecognized status: {{value}}', { value: raw }) };
 }
 
 const SUPPLIER_BILL_DRAFT = new Set(['rascunho', 'draft', 'brouillon']);
@@ -1347,23 +1348,23 @@ const SUPPLIER_BILL_OPEN = new Set([
 export function mapSupplierBillStatus(raw: string, paidFlag: string): { status?: 'open' | 'paid'; error?: string } {
   const p = paidFlag.trim().toLowerCase();
   const paid = ['1', 'yes', 'sim', 's', 'y', 'true', 'pago', 'paid', 'oui'].includes(p);
-  const t = raw.trim();
-  const n = normLabel(t);
-  if (/^\d+$/.test(t)) {
-    const num = +t;
-    if (num === 0) return { error: 'Rascunho não suportado' };
-    if (num === 3) return { error: 'Conta cancelada não suportada' };
+  const v = raw.trim();
+  const n = normLabel(v);
+  if (/^\d+$/.test(v)) {
+    const num = +v;
+    if (num === 0) return { error: t("Draft not supported") };
+    if (num === 3) return { error: t("Cancelled account not supported") };
     if (paid || num === 2) return { status: 'paid' };
     if (num === 1) return { status: 'open' };
-    return { error: 'Status numérico inválido (use 0–3)' };
+    return { error: t("Invalid numeric status (use 0–3)") };
   }
   if (!n && paid) return { status: 'paid' };
-  if (!n) return { error: 'Status da conta ausente' };
-  if (SUPPLIER_BILL_DRAFT.has(n)) return { error: 'Rascunho não suportado' };
-  if (SUPPLIER_BILL_CANCELLED.has(n)) return { error: 'Conta cancelada não suportada' };
+  if (!n) return { error: t("Missing account status") };
+  if (SUPPLIER_BILL_DRAFT.has(n)) return { error: t("Draft not supported") };
+  if (SUPPLIER_BILL_CANCELLED.has(n)) return { error: t("Cancelled account not supported") };
   if (SUPPLIER_BILL_PAID.has(n) || paid) return { status: 'paid' };
   if (SUPPLIER_BILL_OPEN.has(n)) return { status: 'open' };
-  return { error: `Status não reconhecido: ${raw}` };
+  return { error: t('Unrecognized status: {{value}}', { value: raw }) };
 }
 
 export function parseCountry(raw: string): { code: string; warning?: string } {
@@ -1372,7 +1373,7 @@ export function parseCountry(raw: string): { code: string; warning?: string } {
   const compact = normLabel(s).replace(/\s+/g, '');
   if (compact === 'brasil' || compact === 'brazil') return { code: 'BR' };
   if (/^[a-z]{2}$/i.test(s)) return { code: s.toUpperCase() };
-  return { code: '', warning: `País ignorado: ${raw}` };
+  return { code: '', warning: t('Ignored country: {{value}}', { value: raw }) };
 }
 
 export function mapRole(raw: string): string {
@@ -1411,10 +1412,10 @@ const QTY_RE = /^(?:\d+)(?:\.\d{1,4})?$/;
 
 export function parseImportQty(raw: string | undefined): { ok: true; qty: string } | { ok: false; reason: string } {
   const trimmed = (raw ?? '').trim().replace(',', '.');
-  if (!trimmed) return { ok: false, reason: 'Quantidade obrigatória' };
-  if (!QTY_RE.test(trimmed)) return { ok: false, reason: 'Quantidade inválida' };
+  if (!trimmed) return { ok: false, reason: t("Quantity required") };
+  if (!QTY_RE.test(trimmed)) return { ok: false, reason: t("Invalid quantity") };
   const n = Number(trimmed);
-  if (!Number.isFinite(n) || n <= 0) return { ok: false, reason: 'Quantidade deve ser positiva' };
+  if (!Number.isFinite(n) || n <= 0) return { ok: false, reason: t("Quantity must be positive") };
   const normalized = trimmed.includes('.') ? trimmed.replace(/\.?0+$/, '').replace(/\.$/, '') : trimmed;
   return { ok: true, qty: normalized.includes('.') ? normalized : trimmed };
 }
@@ -1440,22 +1441,22 @@ const QUOTE_STATUS_LABEL: Record<string, Set<string>> = {
 };
 
 export function mapQuoteStatus(raw: string): { status?: string; error?: string } {
-  const t = raw.trim();
-  const n = normLabel(t);
-  if (/^-?\d+$/.test(t)) {
-    const num = +t;
+  const v = raw.trim();
+  const n = normLabel(v);
+  if (/^-?\d+$/.test(v)) {
+    const num = +v;
     if (num === -1) return { status: 'declined' };
     if (num === 0) return { status: 'draft' };
     if (num === 1) return { status: 'sent' };
     if (num === 2 || num === 4) return { status: 'accepted' };
     if (num === 3) return { status: 'declined' };
-    return { error: 'Status numérico inválido' };
+    return { error: t("Invalid numeric status") };
   }
   if (!n) return { status: 'draft' };
   for (const [status, labels] of Object.entries(QUOTE_STATUS_LABEL)) {
     if (labels.has(n)) return { status };
   }
-  return { error: `Status não reconhecido: ${raw}` };
+  return { error: t('Unrecognized status: {{value}}', { value: raw }) };
 }
 
 const ORDER_STATUS_LABEL: Record<string, Set<string>> = {
@@ -1469,22 +1470,22 @@ const ORDER_STATUS_LABEL: Record<string, Set<string>> = {
 };
 
 export function mapOrderStatus(raw: string): { status?: string; error?: string } {
-  const t = raw.trim();
-  const n = normLabel(t);
-  if (/^-?\d+$/.test(t)) {
-    const num = +t;
+  const v = raw.trim();
+  const n = normLabel(v);
+  if (/^-?\d+$/.test(v)) {
+    const num = +v;
     if (num === -1) return { status: 'cancelled' };
     if (num === 0) return { status: 'draft' };
     if (num === 1) return { status: 'confirmed' };
     if (num === 2) return { status: 'in_fulfillment' };
     if (num === 3) return { status: 'delivered' };
-    return { error: 'Status numérico inválido' };
+    return { error: t("Invalid numeric status") };
   }
   if (!n) return { status: 'draft' };
   for (const [status, labels] of Object.entries(ORDER_STATUS_LABEL)) {
     if (labels.has(n)) return { status };
   }
-  return { error: `Status não reconhecido: ${raw}` };
+  return { error: t('Unrecognized status: {{value}}', { value: raw }) };
 }
 
 function fieldTrim(fields: Record<string, string>, key: string): string {
@@ -1704,7 +1705,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
           line: lineNo,
           externalRef: '',
           classification: 'error',
-          messages: [{ level: 'error', text: 'Chave estável ausente (id ou código)' }],
+          messages: [{ level: 'error', text: t("Missing stable key (id or code)") }],
         });
       }
 
@@ -1714,12 +1715,12 @@ export function buildPlan(input: BuildInput): ImportPlan {
         const headerFp = documentHeaderKey(entity, header0);
         for (let i = 1; i < group.fields.length; i += 1) {
           if (documentHeaderKey(entity, group.fields[i]) !== headerFp) {
-            messages.push({ level: 'error', text: 'Chave duplicada com dados diferentes' });
+            messages.push({ level: 'error', text: t("Duplicate key with different data") });
             break;
           }
         }
         const externalRef = makeExternalRef(entity, stable);
-        if (externalRef.length > 200) messages.push({ level: 'error', text: 'external_ref longo demais (máx. 200)' });
+        if (externalRef.length > 200) messages.push({ level: 'error', text: t("external_ref too long (max. 200)") });
 
         let classification: PlannedRow['classification'] =
           entity === 'quotes'
@@ -1737,21 +1738,21 @@ export function buildPlan(input: BuildInput): ImportPlan {
         });
         if (!clientRef) {
           if (header0.customer_id || header0.customer_code || header0.customer_name) {
-            messages.push({ level: 'error', text: 'Cliente não encontrado' });
+            messages.push({ level: 'error', text: t("Customer not found") });
           } else {
-            messages.push({ level: 'error', text: 'Cliente não encontrado' });
+            messages.push({ level: 'error', text: t("Customer not found") });
           }
         }
 
         const statusMap = entity === 'quotes' ? mapQuoteStatus(header0.status) : mapOrderStatus(header0.status);
         if (statusMap.error) messages.push({ level: 'error', text: statusMap.error });
 
-        if (header0.number.length > 32) messages.push({ level: 'error', text: 'Número longo demais (máx. 32)' });
+        if (header0.number.length > 32) messages.push({ level: 'error', text: t("Number too long (max. 32)") });
         const currency = header0.currency.trim().toUpperCase();
-        if (currency && !/^[A-Z]{3}$/.test(currency)) messages.push({ level: 'error', text: 'Moeda inválida (use 3 letras)' });
-        if (header0.notes.length > 4000) messages.push({ level: 'error', text: 'Observações longas demais (máx. 4000)' });
+        if (currency && !/^[A-Z]{3}$/.test(currency)) messages.push({ level: 'error', text: t("Invalid currency (use 3 letters)") });
+        if (header0.notes.length > 4000) messages.push({ level: 'error', text: t("Notes too long (max. 4000)") });
         if (entity === 'orders' && header0.payment_terms.length > 120) {
-          messages.push({ level: 'error', text: 'Condições de pagamento longas demais (máx. 120)' });
+          messages.push({ level: 'error', text: t("Payment terms too long (max. 120)") });
         }
 
         let quoteDateYmd = '';
@@ -1777,18 +1778,18 @@ export function buildPlan(input: BuildInput): ImportPlan {
         let quoteExt = '';
         if (entity === 'orders' && (header0.quote_id || header0.quote_ref)) {
           quoteExt = resolveQuoteRef(resolver, header0) ?? '';
-          if (!quoteExt) messages.push({ level: 'error', text: 'Proposta de origem não encontrada' });
+          if (!quoteExt) messages.push({ level: 'error', text: t("Source quote not found") });
         }
 
         const contactExt = resolveContactRef(resolver, header0) ?? '';
 
         const discountMinor = parseMoneyToMinor(header0.discount);
         if (header0.discount && !discountMinor.ok) messages.push({ level: 'error', text: discountMinor.reason });
-        else if (discountMinor.ok && discountMinor.minor < 0) messages.push({ level: 'error', text: 'Desconto negativo' });
+        else if (discountMinor.ok && discountMinor.minor < 0) messages.push({ level: 'error', text: t("Negative discount") });
 
         const taxMinor = parseMoneyToMinor(header0.tax);
         if (header0.tax && !taxMinor.ok) messages.push({ level: 'error', text: taxMinor.reason });
-        else if (taxMinor.ok && taxMinor.minor < 0) messages.push({ level: 'error', text: 'Imposto negativo' });
+        else if (taxMinor.ok && taxMinor.minor < 0) messages.push({ level: 'error', text: t("Negative tax") });
 
         const lines: SalesLine[] = [];
         for (const lf of group.fields) {
@@ -1797,7 +1798,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
           const hasQty = !!lf.qty.trim();
           if (!prod && !hasQty) continue;
           if (!prod || !hasQty) {
-            messages.push({ level: 'error', text: 'Linha incompleta (SKU e quantidade)' });
+            messages.push({ level: 'error', text: t("Incomplete line (SKU and quantity)") });
             continue;
           }
           if (!qtyP.ok) {
@@ -1809,23 +1810,23 @@ export function buildPlan(input: BuildInput): ImportPlan {
           if (prod.product_external_ref) line.product_external_ref = prod.product_external_ref;
           const price = parseMoneyToMinor(lf.unit_price);
           if (lf.unit_price && !price.ok) messages.push({ level: 'error', text: price.reason });
-          else if (price.ok && price.minor < 0) messages.push({ level: 'error', text: 'Preço negativo' });
+          else if (price.ok && price.minor < 0) messages.push({ level: 'error', text: t("Negative price") });
           else if (price.ok && lf.unit_price) line.unit_price_minor = String(price.minor);
           const discBp = parseDiscountBp(lf.line_discount);
-          if (lf.line_discount && !discBp.ok) messages.push({ level: 'error', text: 'Desconto da linha inválido' });
+          if (lf.line_discount && !discBp.ok) messages.push({ level: 'error', text: t("Invalid line discount") });
           else if (discBp.ok && discBp.bp > 0) line.discount_bp = String(discBp.bp);
           const desc = lf.description.trim();
-          if (desc.length > 400) messages.push({ level: 'error', text: 'Descrição da linha longa demais (máx. 400)' });
+          if (desc.length > 400) messages.push({ level: 'error', text: t("Line description too long (max. 400)") });
           else if (desc) line.description = desc;
           const uom = lf.uom.trim();
-          if (uom.length > 16) messages.push({ level: 'error', text: 'Unidade longa demais (máx. 16)' });
+          if (uom.length > 16) messages.push({ level: 'error', text: t("Unit too long (max. 16)") });
           else if (uom) line.uom = uom;
           lines.push(line);
         }
         if (!lines.length && !messages.some((m) => m.level === 'error')) {
-          messages.push({ level: 'error', text: 'Linhas do documento ausentes (SKU e quantidade)' });
+          messages.push({ level: 'error', text: t("Missing document lines (SKU and quantity)") });
         }
-        if (lines.length > 500) messages.push({ level: 'error', text: 'Documento com mais de 500 linhas' });
+        if (lines.length > 500) messages.push({ level: 'error', text: t("Document with more than 500 lines") });
 
         let payload: Record<string, unknown> | undefined;
         if (!messages.some((m) => m.level === 'error')) {
@@ -1861,7 +1862,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
         const prev = seenFingerprints[entity].get(stable);
         if (prev !== undefined) {
           if (prev === fp) continue;
-          messages.push({ level: 'error', text: 'Chave duplicada no arquivo' });
+          messages.push({ level: 'error', text: t("Duplicate key in the file") });
           hasError = true;
         } else {
           seenFingerprints[entity].set(stable, fp);
@@ -1887,7 +1888,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
           messages: [
             {
               level: 'error',
-              text: 'Aspas não fechadas: o restante do arquivo foi lido como um único campo',
+              text: t("Unclosed quotes: the rest of the file was read as a single field"),
             },
           ],
         });
@@ -1932,7 +1933,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
           const combined = `${fv} ${lv}`.trim();
           if (combined) fields.name = combined;
         }
-        if (!fields.name && fields.email) fields.name = fields.email.split('@')[0] ?? 'Contato';
+        if (!fields.name && fields.email) fields.name = fields.email.split('@')[0] ?? 'Contact';
       }
 
       let stable: string | null;
@@ -1963,10 +1964,10 @@ export function buildPlan(input: BuildInput): ImportPlan {
         stable = deriveStableKey(entity, fields);
       }
       if (!stable) {
-        messages.push({ level: 'error', text: 'Chave estável ausente (id, código ou nome)' });
+        messages.push({ level: 'error', text: t("Missing stable key (id, code, or name)") });
       }
       let externalRef = stable ? makeExternalRef(entity, stable) : '';
-      if (externalRef.length > 200) messages.push({ level: 'error', text: 'external_ref longo demais (máx. 200)' });
+      if (externalRef.length > 200) messages.push({ level: 'error', text: t("external_ref too long (max. 200)") });
 
       let classification: PlannedRow['classification'] = 'new';
       const existsSales =
@@ -2003,19 +2004,19 @@ export function buildPlan(input: BuildInput): ImportPlan {
 
       if (entity === 'customers') {
         const legal = fields.name.trim();
-        if (!legal) messages.push({ level: 'error', text: 'Nome obrigatório' });
+        if (!legal) messages.push({ level: 'error', text: t("Name required") });
         const tax = fields.tax_id.trim();
-        if (!externalRef && !tax) messages.push({ level: 'error', text: 'Informe external_ref ou documento' });
-        if (tax.length > 32) messages.push({ level: 'error', text: 'Documento longo demais (máx. 32)' });
-        if (legal.length > 240) messages.push({ level: 'error', text: 'Nome longo demais (máx. 240)' });
-        if (fields.email.length > 320) messages.push({ level: 'error', text: 'E-mail longo demais' });
+        if (!externalRef && !tax) messages.push({ level: 'error', text: t("Provide external_ref or document") });
+        if (tax.length > 32) messages.push({ level: 'error', text: t("Document too long (max. 32)") });
+        if (legal.length > 240) messages.push({ level: 'error', text: t("Name too long (max. 240)") });
+        if (fields.email.length > 320) messages.push({ level: 'error', text: t("E-mail too long") });
         pushEmailFormatError(fields.email, messages);
-        if (fields.phone.length > 40) messages.push({ level: 'error', text: 'Telefone longo demais (máx. 40)' });
-        if (fields.line1.length > 240) messages.push({ level: 'error', text: 'Endereço longo demais (máx. 240)' });
-        if (fields.city.length > 120) messages.push({ level: 'error', text: 'Cidade longa demais (máx. 120)' });
-        if (fields.region.length > 64) messages.push({ level: 'error', text: 'Estado longo demais (máx. 64)' });
-        if (fields.postal_code.length > 16) messages.push({ level: 'error', text: 'CEP longo demais (máx. 16)' });
-        if (fields.trade_name.length > 240) messages.push({ level: 'error', text: 'Nome fantasia longo demais (máx. 240)' });
+        if (fields.phone.length > 40) messages.push({ level: 'error', text: t("Phone too long (max. 40)") });
+        if (fields.line1.length > 240) messages.push({ level: 'error', text: t("Address too long (max. 240)") });
+        if (fields.city.length > 120) messages.push({ level: 'error', text: t("City too long (max. 120)") });
+        if (fields.region.length > 64) messages.push({ level: 'error', text: t("State too long (max. 64)") });
+        if (fields.postal_code.length > 16) messages.push({ level: 'error', text: t("Postal code too long (max. 16)") });
+        if (fields.trade_name.length > 240) messages.push({ level: 'error', text: t("Trade name too long (max. 240)") });
         const countryParsed = parseCountry(fields.country);
         if (countryParsed.warning) messages.push({ level: 'warning', text: countryParsed.warning });
         payload = {
@@ -2033,19 +2034,19 @@ export function buildPlan(input: BuildInput): ImportPlan {
         };
       } else if (entity === 'contacts') {
         const name = fields.name.trim();
-        if (!name) messages.push({ level: 'error', text: 'Nome obrigatório' });
-        if (name.length > 200) messages.push({ level: 'error', text: 'Nome longo demais (máx. 200)' });
+        if (!name) messages.push({ level: 'error', text: t("Name required") });
+        if (name.length > 200) messages.push({ level: 'error', text: t("Name too long (max. 200)") });
         const email = fields.email.trim();
-        if (!externalRef && !email) messages.push({ level: 'error', text: 'Informe external_ref ou e-mail' });
-        if (email.length > 320) messages.push({ level: 'error', text: 'E-mail longo demais' });
+        if (!externalRef && !email) messages.push({ level: 'error', text: t("Provide external_ref or e-mail") });
+        if (email.length > 320) messages.push({ level: 'error', text: t("E-mail too long") });
         pushEmailFormatError(email, messages);
-        if (fields.phone.length > 40) messages.push({ level: 'error', text: 'Telefone longo demais (máx. 40)' });
-        if (fields.job_title.length > 120) messages.push({ level: 'error', text: 'Cargo longo demais (máx. 120)' });
+        if (fields.phone.length > 40) messages.push({ level: 'error', text: t("Phone too long (max. 40)") });
+        if (fields.job_title.length > 120) messages.push({ level: 'error', text: t("Job title too long (max. 120)") });
         const accRef = resolveAccountRef(resolver, fields);
         if ((fields.account_id || fields.account_code || fields.account_name) && !accRef) {
-          messages.push({ level: 'error', text: 'Empresa não encontrada' });
+          messages.push({ level: 'error', text: t("Company not found") });
         } else if (!fields.account_id && !fields.account_code && !fields.account_name) {
-          messages.push({ level: 'warning', text: 'Contato sem empresa vinculada' });
+          messages.push({ level: 'warning', text: t("Contact without a linked company") });
         }
         payload = {
           external_ref: externalRef,
@@ -2059,21 +2060,21 @@ export function buildPlan(input: BuildInput): ImportPlan {
       } else if (entity === 'products') {
         const sku = (fields.sku || fields.code).trim();
         const name = fields.name.trim();
-        if (!sku) messages.push({ level: 'error', text: 'SKU obrigatório' });
-        if (!name) messages.push({ level: 'error', text: 'Nome obrigatório' });
-        if (sku.length > 64) messages.push({ level: 'error', text: 'SKU longo demais' });
-        if (name.length > 200) messages.push({ level: 'error', text: 'Nome longo demais (máx. 200)' });
-        if (fields.uom.length > 16) messages.push({ level: 'error', text: 'Unidade longa demais (máx. 16)' });
+        if (!sku) messages.push({ level: 'error', text: t("SKU required") });
+        if (!name) messages.push({ level: 'error', text: t("Name required") });
+        if (sku.length > 64) messages.push({ level: 'error', text: t("SKU too long") });
+        if (name.length > 200) messages.push({ level: 'error', text: t("Name too long (max. 200)") });
+        if (fields.uom.length > 16) messages.push({ level: 'error', text: t("Unit too long (max. 16)") });
         const price = parseMoneyToMinor(fields.price);
         if (fields.price && !price.ok) messages.push({ level: 'error', text: price.reason });
-        else if (price.ok && price.minor < 0) messages.push({ level: 'error', text: 'Preço negativo' });
+        else if (price.ok && price.minor < 0) messages.push({ level: 'error', text: t("Negative price") });
         const category = fields.category.trim();
-        if (category.length > 80) messages.push({ level: 'error', text: 'Categoria longa demais (máx. 80)' });
+        if (category.length > 80) messages.push({ level: 'error', text: t("Category too long (max. 80)") });
         const minQty = parseMinQty(fields.min_qty);
         if (fields.min_qty && !minQty.ok) messages.push({ level: 'error', text: minQty.reason });
         const cost = parseMoneyToMinor(fields.cost);
         if (fields.cost && !cost.ok) messages.push({ level: 'error', text: cost.reason });
-        else if (cost.ok && cost.minor < 0) messages.push({ level: 'error', text: 'Custo negativo' });
+        else if (cost.ok && cost.minor < 0) messages.push({ level: 'error', text: t("Negative cost") });
         payload = {
           external_ref: externalRef,
           sku,
@@ -2087,17 +2088,17 @@ export function buildPlan(input: BuildInput): ImportPlan {
         };
       } else if (entity === 'stockBalances') {
         const sku = (fields.sku || fields.code).trim();
-        if (!sku) messages.push({ level: 'error', text: 'SKU obrigatório' });
-        if (sku.length > 64) messages.push({ level: 'error', text: 'SKU longo demais (máx. 64)' });
+        if (!sku) messages.push({ level: 'error', text: t("SKU required") });
+        if (sku.length > 64) messages.push({ level: 'error', text: t("SKU too long (max. 64)") });
         const qtyP = parseImportQty(fields.qty);
         if (!qtyP.ok) messages.push({ level: 'error', text: qtyP.reason });
         const locRaw = fields.location.trim();
         const loc = locRaw ? importLocationCode(locRaw) : '';
-        if (locRaw && !loc) messages.push({ level: 'error', text: 'Código de local inválido' });
+        if (locRaw && !loc) messages.push({ level: 'error', text: t("Invalid location code") });
         const cost = parseMoneyToMinor(fields.cost);
         if (fields.cost && !cost.ok) messages.push({ level: 'error', text: cost.reason });
-        else if (cost.ok && cost.minor < 0) messages.push({ level: 'error', text: 'Custo negativo' });
-        if (fields.reason.length > 240) messages.push({ level: 'error', text: 'Motivo longo demais (máx. 240)' });
+        else if (cost.ok && cost.minor < 0) messages.push({ level: 'error', text: t("Negative cost") });
+        if (fields.reason.length > 240) messages.push({ level: 'error', text: t("Reason too long (max. 240)") });
         payload = {
           external_ref: externalRef,
           sku,
@@ -2109,21 +2110,21 @@ export function buildPlan(input: BuildInput): ImportPlan {
       } else if (entity === 'locations') {
         const codeRaw = (fields.code || fields.id).trim();
         const code = codeRaw ? importLocationCode(codeRaw) : '';
-        if (!code) messages.push({ level: 'error', text: 'Código do local obrigatório' });
+        if (!code) messages.push({ level: 'error', text: t("Location code required") });
         const name = (fields.name || codeRaw || code).trim();
-        if (name.length > 120) messages.push({ level: 'error', text: 'Nome do local longo demais (máx. 120)' });
+        if (name.length > 120) messages.push({ level: 'error', text: t("Location name too long (max. 120)") });
         payload = { code, name: name.slice(0, 120) };
       } else if (entity === 'suppliers') {
         const name = fields.name.trim();
-        if (!name) messages.push({ level: 'error', text: 'Nome obrigatório' });
-        if (name.length > 200) messages.push({ level: 'error', text: 'Nome longo demais (máx. 200)' });
+        if (!name) messages.push({ level: 'error', text: t("Name required") });
+        if (name.length > 200) messages.push({ level: 'error', text: t("Name too long (max. 200)") });
         const tax = fields.tax_id.trim();
-        if (tax.length > 32) messages.push({ level: 'error', text: 'Documento longo demais (máx. 32)' });
-        if (fields.email.length > 200) messages.push({ level: 'error', text: 'E-mail longo demais (máx. 200)' });
+        if (tax.length > 32) messages.push({ level: 'error', text: t("Document too long (max. 32)") });
+        if (fields.email.length > 200) messages.push({ level: 'error', text: t("E-mail too long (max. 200)") });
         pushEmailFormatError(fields.email, messages);
-        if (fields.phone.length > 40) messages.push({ level: 'error', text: 'Telefone longo demais (máx. 40)' });
+        if (fields.phone.length > 40) messages.push({ level: 'error', text: t("Phone too long (max. 40)") });
         if (fields.payment_terms.length > 120) {
-          messages.push({ level: 'error', text: 'Condições de pagamento longas demais (máx. 120)' });
+          messages.push({ level: 'error', text: t("Payment terms too long (max. 120)") });
         }
         const activeMap = mapSupplierActive(fields.status);
         if (activeMap.error) messages.push({ level: 'error', text: activeMap.error });
@@ -2140,15 +2141,15 @@ export function buildPlan(input: BuildInput): ImportPlan {
       } else if (entity === 'invoices') {
         const total = parseMoneyToMinor(fields.total);
         if (!total.ok) messages.push({ level: 'error', text: total.reason });
-        else if (total.minor < 0) messages.push({ level: 'error', text: 'Total negativo (nota de crédito não suportada)' });
-        else if (total.minor === 0) messages.push({ level: 'warning', text: 'Total zero' });
+        else if (total.minor < 0) messages.push({ level: 'error', text: t("Negative total (credit note not supported)") });
+        else if (total.minor === 0) messages.push({ level: 'warning', text: t("Zero total") });
         const clientRef = resolveAccountRef(resolver, {
           customer_id: fields.customer_id,
           customer_code: fields.customer_code,
           customer_name: fields.customer_name,
         });
-        if (!clientRef) messages.push({ level: 'error', text: 'Cliente não encontrado' });
-        if (fields.number.length > 32) messages.push({ level: 'error', text: 'Número da fatura longo demais (máx. 32)' });
+        if (!clientRef) messages.push({ level: 'error', text: t("Customer not found") });
+        if (fields.number.length > 32) messages.push({ level: 'error', text: t("Invoice number too long (max. 32)") });
         const st = mapInvoiceStatus(fields.status, fields.paid);
         if (st.error) messages.push({ level: 'error', text: st.error });
         const issue = fields.issue_date ? parseDate(fields.issue_date) : { ok: false as const, reason: '' };
@@ -2175,14 +2176,14 @@ export function buildPlan(input: BuildInput): ImportPlan {
       } else if (entity === 'payments') {
         const amount = parseMoneyToMinor(fields.amount);
         if (!amount.ok) messages.push({ level: 'error', text: amount.reason });
-        else if (amount.minor <= 0) messages.push({ level: 'error', text: 'Valor do pagamento deve ser positivo' });
+        else if (amount.minor <= 0) messages.push({ level: 'error', text: t("Payment amount must be positive") });
         const invRef = resolveInvoiceRef(resolver, fields);
-        if (!invRef) messages.push({ level: 'error', text: 'Fatura não encontrada' });
+        if (!invRef) messages.push({ level: 'error', text: t("Invoice not found") });
         else {
           const draftPlan = planned
             .filter((p) => p.entity === 'invoices' && p.externalRef === invRef)
             .some((p) => p.payload && p.payload.dolibarr_status === 0);
-          if (draftPlan) messages.push({ level: 'error', text: 'Pagamento em fatura rascunho' });
+          if (draftPlan) messages.push({ level: 'error', text: t("Payment on draft invoice") });
         }
         const pd = fields.paid_date ? parseDate(fields.paid_date) : { ok: false as const, reason: '' };
         if (fields.paid_date && !pd.ok) messages.push({ level: 'error', text: pd.reason });
@@ -2197,13 +2198,13 @@ export function buildPlan(input: BuildInput): ImportPlan {
         const amount = parseMoneyToMinor(fields.amount);
         if (!amount.ok) messages.push({ level: 'error', text: amount.reason });
         const minor = amount.ok ? Math.abs(amount.minor) : 0;
-        if (amount.ok && minor <= 0) messages.push({ level: 'error', text: 'Valor da nota de crédito deve ser positivo' });
+        if (amount.ok && minor <= 0) messages.push({ level: 'error', text: t("Credit note amount must be positive") });
         const invRef = resolveInvoiceRef(resolver, fields);
-        if (!invRef) messages.push({ level: 'error', text: 'Fatura de origem não encontrada' });
+        if (!invRef) messages.push({ level: 'error', text: t("Source invoice not found") });
         const issue = fields.issue_date ? parseDate(fields.issue_date) : { ok: false as const, reason: '' };
         if (fields.issue_date && !issue.ok) messages.push({ level: 'error', text: issue.reason });
-        const reason = (fields.reason || fields.notes || 'Nota de crédito').trim().slice(0, 400);
-        if (!reason) messages.push({ level: 'error', text: 'Motivo obrigatório' });
+        const reason = (fields.reason || fields.notes || 'Credit note').trim().slice(0, 400);
+        if (!reason) messages.push({ level: 'error', text: t("Reason required") });
         payload = {
           external_ref: externalRef,
           invoice_external_ref: invRef ?? '',
@@ -2213,25 +2214,25 @@ export function buildPlan(input: BuildInput): ImportPlan {
         };
       } else if (entity === 'supplierBills') {
         const supplierName = fields.supplier_name.trim();
-        if (!supplierName) messages.push({ level: 'error', text: 'Nome do fornecedor obrigatório' });
+        if (!supplierName) messages.push({ level: 'error', text: t("Supplier name required") });
         if (supplierName.length > 240) {
-          messages.push({ level: 'error', text: 'Nome do fornecedor longo demais (máx. 240)' });
+          messages.push({ level: 'error', text: t("Supplier name too long (max. 240)") });
         }
         const total = parseMoneyToMinor(fields.total);
         if (!total.ok) messages.push({ level: 'error', text: total.reason });
-        else if (total.minor < 0) messages.push({ level: 'error', text: 'Total negativo (nota de crédito não suportada)' });
-        else if (total.minor === 0) messages.push({ level: 'error', text: 'Valor deve ser positivo' });
+        else if (total.minor < 0) messages.push({ level: 'error', text: t("Negative total (credit note not supported)") });
+        else if (total.minor === 0) messages.push({ level: 'error', text: t("Amount must be positive") });
         const st = mapSupplierBillStatus(fields.status, fields.paid);
         if (st.error) messages.push({ level: 'error', text: st.error });
         const issue = fields.issue_date ? parseDate(fields.issue_date) : { ok: false as const, reason: '' };
         const due = fields.due_date ? parseDate(fields.due_date) : { ok: false as const, reason: '' };
         const close = fields.close_date ? parseDate(fields.close_date) : { ok: false as const, reason: '' };
         if (fields.issue_date && !issue.ok) messages.push({ level: 'error', text: issue.reason });
-        if (!fields.due_date) messages.push({ level: 'error', text: 'Vencimento obrigatório' });
+        if (!fields.due_date) messages.push({ level: 'error', text: t("Due date required") });
         else if (!due.ok) messages.push({ level: 'error', text: due.reason });
         if (fields.close_date && !close.ok) messages.push({ level: 'error', text: close.reason });
         const document = (fields.number || fields.code).trim();
-        if (document.length > 120) messages.push({ level: 'error', text: 'Documento longo demais (máx. 120)' });
+        if (document.length > 120) messages.push({ level: 'error', text: t("Document too long (max. 120)") });
         let paidAt = '';
         if (st.status === 'paid') {
           if (close.ok) paidAt = close.iso.slice(0, 10);
@@ -2257,7 +2258,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
         const prev = seenFingerprints[entity].get(stable);
         if (prev !== undefined) {
           if (prev === fp) return;
-          messages.push({ level: 'error', text: 'Chave duplicada no arquivo' });
+          messages.push({ level: 'error', text: t("Duplicate key in the file") });
         } else {
           seenFingerprints[entity].set(stable, fp);
         }
@@ -2301,7 +2302,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
         messages: [
           {
             level: 'error',
-            text: 'Aspas não fechadas: o restante do arquivo foi lido como um único campo',
+            text: t("Unclosed quotes: the rest of the file was read as a single field"),
           },
         ],
       });
@@ -2543,7 +2544,7 @@ async function flushInventoryImport(
       // Only this chunk failed; earlier chunks are already counted.
       for (const item of batch) {
         result.items.failed += 1;
-        result.errors.push({ entity: 'products', line: item.row, externalRef: item.externalRef, text: `Estoque: ${String((e as Error).message ?? e)}` });
+        result.errors.push({ entity: 'products', line: item.row, externalRef: item.externalRef, text: t('Stock: {{message}}', { message: String((e as Error).message ?? e) }) });
       }
       continue;
     }
@@ -2555,7 +2556,7 @@ async function flushInventoryImport(
       row = undefined;
     }
     if (!row) {
-      result.errors.push({ entity: 'products', line: batch[0].row, externalRef: batch[0].externalRef, text: `Estoque: resultado de ${batch.length} itens não confirmado` });
+      result.errors.push({ entity: 'products', line: batch[0].row, externalRef: batch[0].externalRef, text: t('Stock: result for {{n}} items not confirmed', { n: batch.length }) });
       continue;
     }
     result.items.created += Number(row.imported ?? 0);
@@ -2565,14 +2566,14 @@ async function flushInventoryImport(
     const errList = Array.isArray(errs) ? errs : [];
     for (const err of errList) {
       const line = Number((err as { row?: unknown }).row ?? 0);
-      const message = String((err as { message?: unknown }).message ?? 'Falha no estoque');
+      const message = String((err as { message?: unknown }).message ?? t('Stock failure'));
       result.items.failed += 1;
       const planLine = batch.find((b) => b.row === line);
       result.errors.push({
         entity: 'products',
         line: line || planLine?.row || 0,
         externalRef: planLine?.externalRef ?? '',
-        text: `Estoque: ${message}`,
+        text: t('Stock: {{message}}', { message }),
       });
     }
   }
@@ -2591,7 +2592,7 @@ export async function runImport(
   for (const row of plan.rows) {
     if (row.classification !== 'error') continue;
     result.skipped += 1;
-    const text = row.messages.filter((m) => m.level === 'error').map((m) => m.text).join('; ') || 'Linha rejeitada na prévia';
+    const text = row.messages.filter((m) => m.level === 'error').map((m) => m.text).join('; ') || t('Line rejected in preview');
     result.errors.push({ entity: row.entity, line: row.line, externalRef: row.externalRef, text });
   }
   const okRows = plan.rows.filter((r) => r.classification !== 'error' && r.payload);
@@ -2737,9 +2738,10 @@ export async function runImport(
         const msg = String((e as Error).message ?? e);
         const pt =
           /outra quantidade|IMPORT_FAILED/i.test(msg)
-            ? `Saldo inicial: importação rejeitada — ${msg.includes('quantidade') ? msg : 'saldo já importado com outra quantidade'}`
+            ? t('Opening stock: import rejected — {{reason}}', { reason: /quantidade|quantity/i.test(msg) ? msg : t('balance already imported with a different quantity') })
             : msg;
-        fail(row, pt.startsWith('Saldo') ? pt : `Saldo inicial: ${msg}`);
+        const opening = t('Opening stock: ');
+        fail(row, pt.startsWith(opening.trim()) ? pt : `${opening}${msg}`);
       }
     } else if (row.entity === 'quotes' && row.payload) {
       const p = row.payload;

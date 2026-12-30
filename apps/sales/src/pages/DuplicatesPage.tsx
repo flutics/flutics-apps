@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, Popconfirm, Space, Typography, theme } from 'antd';
 import { CheckCircleFilled, SwapOutlined } from '@ant-design/icons';
@@ -58,10 +59,10 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
   const listed = useMemo(() => groupPairs(source.rows), [source.rows]);
   // A carried group stays until the server lists all of its records together again.
   const carried = carry.filter((c) => c.kind === kind && !listed.some((g) => c.rows.every((r) => g.rows.some((x) => x.id === r.id))));
-  const groups = [...carried.map((c) => ({ rows: c.rows, reasons: ['ainda no grupo'] })), ...listed];
+  const groups = [...carried.map((c) => ({ rows: c.rows, reasons: [t('still in the group')] })), ...listed];
   const counts = useMemo(() => ({ contacts: groupPairs(contacts.rows).length, companies: groupPairs(accounts.rows).length }), [contacts.rows, accounts.rows]);
 
-  const fallback = queryFallback(source, 'Duplicados');
+  const fallback = queryFallback(source, t('Duplicates'));
   if (fallback) return fallback;
 
   const group = groups[Math.min(selected, groups.length - 1)];
@@ -71,14 +72,20 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
 
   const moved = (id: string) =>
     kind === 'contacts'
-      ? `${activities.rows.filter((x) => x.contact_id === id).length} atividades e ${links.rows.filter((x) => x.contact_id === id).length} vínculos com empresas`
-      : `${activities.rows.filter((x) => x.account_id === id).length} atividades e ${links.rows.filter((x) => x.account_id === id).length} contatos`;
+      ? t('{{activities}} activities and {{links}} links to companies', {
+          activities: activities.rows.filter((x) => x.contact_id === id).length,
+          links: links.rows.filter((x) => x.contact_id === id).length,
+        })
+      : t('{{activities}} activities and {{links}} contacts', {
+          activities: activities.rows.filter((x) => x.account_id === id).length,
+          links: links.rows.filter((x) => x.account_id === id).length,
+        });
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
-      <PageHeader title="Duplicados" subtitle="Registros que parecem ser a mesma pessoa ou empresa. Escolha o que vale de cada um e mescle." />
+      <PageHeader title={t('Duplicates')} subtitle={t('Records that appear to be the same person or company. Choose what’s worth from each one and mix them together.')} />
       <ListSegmentTabs
-        tabs={[{ key: 'contacts', label: tabLabel('contacts', 'Contatos') }, { key: 'companies', label: tabLabel('companies', 'Empresas') }]}
+        tabs={[{ key: 'contacts', label: tabLabel('contacts', t('Contacts')) }, { key: 'companies', label: tabLabel('companies', t('Companies')) }]}
         active={kind}
         onChange={(k) => {
           setKind(k as Kind);
@@ -90,11 +97,11 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
       {done && <Alert type="success" showIcon icon={<CheckCircleFilled />} closable onClose={() => setDone(null)} message={done} />}
       {!group || !pair ? (
         <Panel>
-          <EmptyState title={`Nenhum ${cfg.noun} duplicado`} description={`Quando dois ${cfg.plural} tiverem o mesmo e-mail, telefone, documento ou nome, eles aparecem aqui.`} />
+          <EmptyState title={t('No duplicate records')} description={t('When two records share the same e-mail, phone, document, or name, they appear here.')} />
         </Panel>
       ) : (
         <div style={{ display: 'grid', gap: 16, gridTemplateColumns: mobile ? '1fr' : '260px minmax(0, 1fr)', alignItems: 'start' }}>
-          <div style={{ display: 'grid', gap: 8 }} role="list" aria-label="Grupos de duplicados">
+          <div style={{ display: 'grid', gap: 8 }} role="list" aria-label={t('Duplicate groups')}>
             {groups.map((g, i) => (
               <RowCard key={g.rows[0].id} active={g === group} onClick={() => setSelected(i)}>
                 {g.rows.map((r) => (
@@ -125,7 +132,7 @@ export function DuplicatesPage({ initial = 'contacts' }: { initial?: Kind }) {
               const others = carry.filter((c) => c.kind !== kind || !c.rows.some((r) => r.id === pair[0].id || r.id === pair[1].id));
               setCarry(rest.length ? [{ kind, rows: rest }, ...others] : others);
               setSelected(0);
-              setDone(`${cfg.name(pair[0])} mesclado. O registro duplicado foi arquivado.${rest.length ? ' Os outros do grupo continuam abaixo.' : ''}`);
+              setDone(`${t('{{name}} merged. The duplicate record was archived.', { name: cfg.name(pair[0]) })}${rest.length ? ` ${t('The others in the group remain below.')}` : ''}`);
             }}
           />
         </div>
@@ -152,7 +159,7 @@ function Compare({ kind, a, b, extra, moved, canMerge, merging, onSwap, onMerge 
         type="button"
         role="radio"
         aria-checked={on}
-        aria-label={`${f.label}: ${text || 'vazio'}`}
+        aria-label={t('{{field}}: {{value}}', { field: f.label, value: text || t('empty') })}
         disabled={!choosable}
         onClick={() => setPicks({ ...picks, [f.key]: side })}
         style={{
@@ -179,19 +186,19 @@ function Compare({ kind, a, b, extra, moved, canMerge, merging, onSwap, onMerge 
   return (
     <Panel
       padded={false}
-      title={`Mesclar ${cfg.plural === 'contatos' ? 'contatos' : 'empresas'}`}
+      title={t('Merge {{kind}}', { kind: t(kind === 'contacts' ? 'contacts' : 'companies') })}
       extra={
         <Button size="small" icon={<SwapOutlined />} onClick={onSwap}>
-          Trocar principal
+          {t('Swap main record')}
         </Button>
       }
     >
       <div style={{ padding: 18 }}>
         <div style={{ display: 'grid', gridTemplateColumns: cols, gap: '4px 8px', alignItems: 'center' }}>
           {!mobile && <span />}
-          <Head label="Principal" name={cfg.name(a)} id={a.id} to={cfg.detail} />
-          <Head label="Duplicado" name={cfg.name(b)} id={b.id} to={cfg.detail} />
-          {!mobile && <Head label="Resultado" name="Registro final" />}
+          <Head label={t('Main')} name={cfg.name(a)} id={a.id} to={cfg.detail} />
+          <Head label={t('Duplicate')} name={cfg.name(b)} id={b.id} to={cfg.detail} />
+          {!mobile && <Head label={t('Result')} name={t('Final record')} />}
           {cfg.fields.map((f) => (
             <FieldRow key={f.key} mobile={mobile} label={f.label} conflict={isConflict(f, a, b)} role={mobile ? undefined : 'radiogroup'}>
               {cell(f, 'a', a)}
@@ -202,7 +209,7 @@ function Compare({ kind, a, b, extra, moved, canMerge, merging, onSwap, onMerge 
         </div>
         {mobile && (
           <div style={{ marginTop: 14, padding: 12, borderRadius: 10, background: token.colorFillQuaternary }}>
-            <div style={{ fontSize: 12, color: token.colorTextTertiary, marginBottom: 6 }}>Resultado</div>
+            <div style={{ fontSize: 12, color: token.colorTextTertiary, marginBottom: 6 }}>{t('Result')}</div>
             {cfg.fields.map((f) => (
               <div key={f.key} style={{ fontSize: 13.5 }}>
                 <span style={{ color: token.colorTextSecondary }}>{f.label}: </span>
@@ -212,19 +219,19 @@ function Compare({ kind, a, b, extra, moved, canMerge, merging, onSwap, onMerge 
           </div>
         )}
         <Typography.Paragraph type="secondary" style={{ margin: '16px 0 0', fontSize: 13 }}>
-          Vão para o registro principal: {moved}. {extra > 0 ? `Outros ${extra} ${extra === 1 ? 'registro continua' : 'registros continuam'} neste grupo.` : ''}
+          {t('Go to the main record: {{moved}}.', { moved })} {extra > 0 ? (extra === 1 ? t('{{n}} other record continues in this group.', { n: extra }) : t('{{n}} other records continue in this group.', { n: extra })) : ''}
         </Typography.Paragraph>
       </div>
       <div style={{ padding: '12px 18px', borderTop: `1px solid ${token.colorBorderSecondary}`, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        {!canMerge && <Typography.Text type="secondary">Só gerentes de vendas podem mesclar cadastros.</Typography.Text>}
+        {!canMerge && <Typography.Text type="secondary">{t('Only sales managers can merge records.')}</Typography.Text>}
         <Popconfirm
-          title="Mesclar e arquivar o duplicado?"
-          description="O registro duplicado sai das listas e o histórico dele passa para o principal."
-          okText="Mesclar"
-          cancelText="Voltar"
+          title={t('Merge and archive the duplicate?')}
+          description={t('The duplicate record leaves the lists and its history passes to the main one.')}
+          okText={t('Merge')}
+          cancelText={t('Back')}
           onConfirm={() => onMerge(pickedFromDuplicate(cfg.fields, b, picks))}
         >
-          <Button type="primary" disabled={!canMerge} loading={merging}>Mesclar registros</Button>
+          <Button type="primary" disabled={!canMerge} loading={merging}>{t('Merge records')}</Button>
         </Popconfirm>
       </div>
     </Panel>
@@ -254,7 +261,7 @@ function FieldRow({ label, conflict, mobile, role, children }: { label: string; 
     <>
       <div style={{ gridColumn: mobile ? '1 / -1' : undefined, fontSize: 13, color: token.colorTextSecondary, paddingTop: mobile ? 8 : 0, display: 'flex', alignItems: mobile ? 'center' : 'flex-start', flexDirection: mobile ? 'row' : 'column', gap: mobile ? 6 : 2 }}>
         {label}
-        {conflict && <Pill tone="warning" dot={false}>diferente</Pill>}
+        {conflict && <Pill tone="warning" dot={false}>{t('different')}</Pill>}
       </div>
       {mobile ? kids : <div role={role} aria-label={label} style={{ display: 'contents' }}>{kids}</div>}
     </>

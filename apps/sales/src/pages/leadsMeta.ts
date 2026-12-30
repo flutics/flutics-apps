@@ -1,3 +1,5 @@
+import { localized } from '../flutics-ui';
+import '../i18n';
 // Lead row shape and labels for the Leads screen.
 export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'converted' | 'discarded';
 export type Lead = {
@@ -13,5 +15,5 @@ export type Lead = {
   next_step: string;
 };
 
-export const STATUS_LABEL: Record<LeadStatus, string> = { new: 'Novo', contacted: 'Em contato', qualified: 'Qualificado', converted: 'Convertido', discarded: 'Descartado' };
+export const STATUS_LABEL: Record<LeadStatus, string> = localized({ new: 'New', contacted: 'In contact', qualified: 'Qualified', converted: 'Converted', discarded: 'Discarded' });
 export const STATUS_TONE: Record<LeadStatus, 'info' | 'primary' | 'warning' | 'success' | 'neutral'> = { new: 'info', contacted: 'primary', qualified: 'warning', converted: 'success', discarded: 'neutral' };

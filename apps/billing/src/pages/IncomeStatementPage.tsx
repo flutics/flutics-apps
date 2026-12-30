@@ -1,8 +1,9 @@
+import { t } from '../i18n';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Segmented, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel } from '../components/ui';
-import { queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { currentLocale, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 
@@ -11,7 +12,7 @@ type Basis = 'accrual' | 'cash';
 type Line = { month: string; credits: number; inn: number; out: number; result: number };
 const money = (n: number) => formatMinor(n);
 
-const monthLabel = (iso: string) => new Date(`${String(iso).slice(0, 7)}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+const monthLabel = (iso: string) => new Date(`${String(iso).slice(0, 7)}-15T12:00:00`).toLocaleDateString(currentLocale(), { month: 'short', year: 'numeric' });
 
 /** Income by month on one of two bases; both come from the same query so the toggle never refetches. */
 export function IncomeStatementPage() {
@@ -28,7 +29,7 @@ export function IncomeStatementPage() {
     [q.rows, basis],
   );
 
-  const fallback = queryFallback(q, 'Resultado');
+  const fallback = queryFallback(q, t('Income statement'));
   if (fallback) return fallback;
 
   const sum = (f: (r: Line) => number) => rows.reduce((s, r) => s + f(r), 0);
@@ -37,36 +38,36 @@ export function IncomeStatementPage() {
 
   return (
     <>
-      <PageHeader title="Resultado" extra={<Segmented<Basis> value={basis} onChange={setBasis} options={[{ value: 'accrual', label: 'Competência' }, { value: 'cash', label: 'Caixa' }]} />} />
+      <PageHeader title={t('Income statement')} extra={<Segmented<Basis> value={basis} onChange={setBasis} options={[{ value: 'accrual', label: t('Accrual') }, { value: 'cash', label: t('Cash') }]} />} />
       <MetricStrip
         items={[
-          { label: accrual ? 'Receita líquida' : 'Recebido', value: formatMinor(sum((r) => r.inn)), emphasize: 'success' },
-          { label: accrual ? 'Despesas' : 'Pago', value: formatMinor(sum((r) => r.out)) },
-          { label: 'Resultado', value: formatMinor(sum((r) => r.result)) },
+          { label: accrual ? t('Net income') : t('Received'), value: formatMinor(sum((r) => r.inn)), emphasize: 'success' },
+          { label: accrual ? t('Expenses') : t('Paid'), value: formatMinor(sum((r) => r.out)) },
+          { label: t('Income statement'), value: formatMinor(sum((r) => r.result)) },
         ]}
       />
-      <Panel title="Por mês" padded={false} style={{ overflow: 'hidden', marginTop: 16 }}>
+      <Panel title={t('Per month')} padded={false} style={{ overflow: 'hidden', marginTop: 16 }}>
         <Table<Line>
           size="middle"
           pagination={false}
           dataSource={rows}
           rowKey="month"
           scroll={{ x: 640 }}
-          locale={{ emptyText: <EmptyState title="Sem movimento no período" /> }}
+          locale={{ emptyText: <EmptyState title={t('No movement during the period')} /> }}
           columns={[
-            { title: 'Mês', dataIndex: 'month', render: (m: string) => monthLabel(m) },
-            { title: accrual ? 'Receita líquida' : 'Recebido', dataIndex: 'inn', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-            ...(accrual ? [{ title: 'Créditos já abatidos', dataIndex: 'credits', align: 'right' as const, onCell: () => ({ style: tabularNums }), render: money }] : []),
-            { title: accrual ? 'Despesas' : 'Pago', dataIndex: 'out', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-            { title: 'Resultado', dataIndex: 'result', align: 'right', onCell: (r) => ({ style: neg(r.result) }), render: money },
+            { title: t('Month'), dataIndex: 'month', render: (m: string) => monthLabel(m) },
+            { title: accrual ? t('Net income') : t('Received'), dataIndex: 'inn', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+            ...(accrual ? [{ title: t('Credits already written off'), dataIndex: 'credits', align: 'right' as const, onCell: () => ({ style: tabularNums }), render: money }] : []),
+            { title: accrual ? t('Expenses') : t('Paid'), dataIndex: 'out', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+            { title: t('Income statement'), dataIndex: 'result', align: 'right', onCell: (r) => ({ style: neg(r.result) }), render: money },
           ]}
         />
       </Panel>
       <p style={{ marginTop: 12, opacity: 0.65, fontSize: 13 }}>
         {accrual
-          ? 'Competência: a receita entra no mês em que a fatura é emitida, menos as notas de crédito do mês; a despesa entra no dia em que a conta é lançada (compras, no recebimento). Faturas anuladas e contas canceladas ou rejeitadas ficam de fora.'
-          : 'Caixa: o que foi recebido e pago de fato em cada mês, igual ao fluxo de caixa.'}{' '}
-        Só em reais; precisa de acesso ao financeiro.
+          ? t('Accrual: revenue comes in the month in which the invoice is issued, minus credit notes for the month; the expense is entered on the day the account is posted (purchases, upon receipt). Voided invoices and canceled or rejected accounts are left out.')
+          : t('Cash: what was actually received and paid each month, equal to cash flow.')}{' '}
+        {t('BRL only; requires finance access.')}
       </p>
     </>
   );

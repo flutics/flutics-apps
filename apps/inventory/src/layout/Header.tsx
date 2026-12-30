@@ -1,4 +1,5 @@
 import { Button, theme } from 'antd';
+import { t } from '../i18n';
 import { SearchOutlined, SwapOutlined } from '@ant-design/icons';
 import { navigateApp } from '@flutics/sdk';
 import { Brand } from './Sidebar';
@@ -27,7 +28,7 @@ export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; 
           <div style={{ flex: 1 }}>
             <Brand />
           </div>
-          <Button shape="circle" icon={<SearchOutlined />} aria-label="Buscar" onClick={onSearchOpen} />
+          <Button shape="circle" icon={<SearchOutlined />} aria-label={t('Search')} onClick={onSearchOpen} />
         </>
       ) : (
         <>
@@ -35,7 +36,7 @@ export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; 
             type="button"
             onClick={onSearchOpen}
             className="inv-searchbtn"
-            aria-label="Buscar (atalho /)"
+            aria-label={t('Search (shortcut /)')}
             style={{
               all: 'unset',
               boxSizing: 'border-box',
@@ -54,12 +55,12 @@ export function HeaderBar({ onSearchOpen, mobile }: { onSearchOpen: () => void; 
             }}
           >
             <SearchOutlined />
-            <span style={{ flex: 1 }}>Buscar itens, fornecedores, minutas…</span>
-            <kbd className="inv-kbd" title="Atalho: /">/</kbd>
+            <span style={{ flex: 1 }}>{t('Search items, suppliers, purchase drafts…')}</span>
+            <kbd className="inv-kbd" title={t('Shortcut: /')}>/</kbd>
           </button>
           <div style={{ flex: 1 }} />
           <Button type="primary" icon={<SwapOutlined />} onClick={() => navigateApp('/movimentar')}>
-            Movimentar
+            {t('Move stock')}
           </Button>
         </>
       )}

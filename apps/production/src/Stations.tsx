@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from './i18n';
 import { Button, Empty, Input, Popconfirm, Tooltip } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { run } from './kit/backend';
@@ -21,29 +22,29 @@ export function StationEditor({ stations, refetch }: { stations: Station[]; refe
   const rename = (s: Station, value: string) => { if (value.trim() && value.trim() !== s.name && !taken(value, s.id)) save([{ id: s.id, name: value.trim() }]); };
   const shift = (i: number, d: number) => save([{ id: stations[i].id, position: stations[i + d].position }, { id: stations[i + d].id, position: stations[i].position }]);
   return (
-    <Panel title="Estações do chão de fábrica">
+    <Panel title={t('Shop floor stations')}>
       {stations.length ? (
         <ol className="k-stage-list">
           {stations.map((s, i) => (
             <li key={`${s.id}:${s.name}`}>
-              <Input defaultValue={s.name} maxLength={64} aria-label={`Nome da estação ${i + 1}`} disabled={busy}
+              <Input defaultValue={s.name} maxLength={64} aria-label={t('Station {{n}} name', { n: i + 1 })} disabled={busy}
                 onBlur={(e) => rename(s, e.target.value)} onPressEnter={(e) => e.currentTarget.blur()} />
               <span className="k-btns">
-                <Button type="text" size="small" icon={<ArrowUpOutlined />} disabled={busy || i === 0} onClick={() => shift(i, -1)} aria-label={`Subir ${s.name}`} />
-                <Button type="text" size="small" icon={<ArrowDownOutlined />} disabled={busy || i === stations.length - 1} onClick={() => shift(i, 1)} aria-label={`Descer ${s.name}`} />
-                <Tooltip title={s.op ? `${s.op} está em andamento nesta estação` : undefined}>
-                  <Popconfirm title="Remover estação?" description="O histórico de paradas é mantido." okText="Remover" cancelText="Cancelar" disabled={!!s.op} onConfirm={() => save([{ id: s.id, active: false, name: `${s.name.slice(0, 40)} (removida ${s.id.slice(0, 8)})` }])}>
-                    <Button type="text" size="small" danger icon={<DeleteOutlined />} disabled={busy || !!s.op} aria-label={`Remover ${s.name}`} />
+                <Button type="text" size="small" icon={<ArrowUpOutlined />} disabled={busy || i === 0} onClick={() => shift(i, -1)} aria-label={t('Move up {{name}}', { name: s.name })} />
+                <Button type="text" size="small" icon={<ArrowDownOutlined />} disabled={busy || i === stations.length - 1} onClick={() => shift(i, 1)} aria-label={t('Move down {{name}}', { name: s.name })} />
+                <Tooltip title={s.op ? t('{{op}} is in progress at this station', { op: s.op }) : undefined}>
+                  <Popconfirm title={t('Remove station?')} description={t('Downtime history is kept.')} okText={t('Remove')} cancelText={t('Cancel')} disabled={!!s.op} onConfirm={() => save([{ id: s.id, active: false, name: `${s.name.slice(0, 40)} ${t('(removed {{id}})', { id: s.id.slice(0, 8) })}` }])}>
+                    <Button type="text" size="small" danger icon={<DeleteOutlined />} disabled={busy || !!s.op} aria-label={t('Remove {{name}}', { name: s.name })} />
                   </Popconfirm>
                 </Tooltip>
               </span>
             </li>
           ))}
         </ol>
-      ) : <Empty description="Nenhuma estação. Adicione a primeira abaixo." />}
+      ) : <Empty description={t('No stations. Add the first one below.')} />}
       <form className="k-addfield" onSubmit={async (e) => { e.preventDefault(); if (!clean || taken(clean) || busy) return; if (await save([{ id: crypto.randomUUID(), name: clean, position: Math.max(-1, ...stations.map((x) => x.position)) + 1 }])) setName(''); }}>
-        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Nome da nova estação" maxLength={64} aria-label="Nome da nova estação" status={clean && taken(clean) ? 'error' : undefined} />
-        <Button htmlType="submit" type="primary" icon={<PlusOutlined />} disabled={!clean || taken(clean) || busy} loading={busy}>Adicionar estação</Button>
+        <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('New station name')} maxLength={64} aria-label={t('New station name')} status={clean && taken(clean) ? 'error' : undefined} />
+        <Button htmlType="submit" type="primary" icon={<PlusOutlined />} disabled={!clean || taken(clean) || busy} loading={busy}>{t('Add station')}</Button>
       </form>
     </Panel>
   );

@@ -1,3 +1,5 @@
+import { localized } from '../flutics-ui';
+import '../i18n';
 import dayjs from 'dayjs';
 import { lineTotalMinor } from '../domain/aging';
 
@@ -27,16 +29,16 @@ export type BillTemplateRow = {
   generated_count: number;
 };
 
-const FREQUENCY_LABELS: Record<TemplateFrequency, string> = {
-  monthly: 'Mensal',
-  quarterly: 'Trimestral',
-  yearly: 'Anual',
-};
+const FREQUENCY_LABELS: Record<TemplateFrequency, string> = localized({
+  monthly: 'Monthly',
+  quarterly: 'Quarterly',
+  yearly: 'Annual',
+});
 
-const STATUS_LABELS: Record<TemplateStatus, string> = {
-  active: 'Ativo',
-  paused: 'Pausado',
-};
+const STATUS_LABELS: Record<TemplateStatus, string> = localized({
+  active: 'Enabled',
+  paused: 'Paused',
+});
 
 export function frequencyLabel(freq: string): string {
   return FREQUENCY_LABELS[freq as TemplateFrequency] ?? freq;

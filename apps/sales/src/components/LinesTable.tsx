@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Popconfirm, theme } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
@@ -44,22 +45,22 @@ export function LinesTable<T extends DocLine>({
   };
   return (
     <Panel
-      title="Itens"
+      title={t('Items')}
       padded={false}
       style={{ overflow: 'hidden' }}
       extra={
         editable ? (
           <Button size="small" icon={<PlusOutlined />} onClick={() => setEditing({})}>
-            Adicionar item
+            {t('Add item')}
           </Button>
         ) : undefined
       }
     >
       {!lines.length && !loading ? (
         <EmptyState
-          title="Nenhum item"
-          description={editable ? 'Adicione os produtos e quantidades.' : undefined}
-          action={editable ? { label: 'Adicionar item', onClick: () => setEditing({}) } : undefined}
+          title={t('No items')}
+          description={editable ? t('Add products and quantities.') : undefined}
+          action={editable ? { label: t('Add item'), onClick: () => setEditing({}) } : undefined}
         />
       ) : (
         <ResponsiveTable<T>
@@ -87,7 +88,7 @@ export function LinesTable<T extends DocLine>({
           columns={[
             { title: '#', dataIndex: 'line_no', width: 48 },
             {
-              title: 'Produto',
+              title: t('Product'),
               key: 'product',
               render: (_, l) => {
                 const label = (
@@ -99,8 +100,8 @@ export function LinesTable<T extends DocLine>({
                 return productLink ? productLink(l, label) : label;
               },
             },
-            { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v, l) => <span style={tabular}><InlineField kind="number" label={`Quantidade do item ${l.line_no}`} align="right" min={0.0001} required readOnly={!editable} suffix={l.uom} value={Number(v)} onSave={saveLine(l, 'qty')} /></span> },
-            { title: 'Unitário', dataIndex: 'unit_price_minor', align: 'right', render: (v, l) => <span style={tabular}><InlineField kind="money" label={`Preço unitário do item ${l.line_no}`} align="right" currency={currency} required readOnly={!editable} value={v == null ? null : Number(v)} onSave={saveLine(l, 'unit_price_minor')} /></span> },
+            { title: t('Qty'), dataIndex: 'qty', align: 'right', render: (v, l) => <span style={tabular}><InlineField kind="number" label={t('Item {{n}} quantity', { n: l.line_no })} align="right" min={0.0001} required readOnly={!editable} suffix={l.uom} value={Number(v)} onSave={saveLine(l, 'qty')} /></span> },
+            { title: t('Unitary'), dataIndex: 'unit_price_minor', align: 'right', render: (v, l) => <span style={tabular}><InlineField kind="money" label={t('Item {{n}} unit price', { n: l.line_no })} align="right" currency={currency} required readOnly={!editable} value={v == null ? null : Number(v)} onSave={saveLine(l, 'unit_price_minor')} /></span> },
             ...extraColumns,
             { title: 'Total', dataIndex: 'line_total_minor', align: 'right', render: (v) => <b style={tabular}>{formatMinor(v, currency)}</b> },
             ...(editable
@@ -112,15 +113,15 @@ export function LinesTable<T extends DocLine>({
                     align: 'right',
                     render: (_, l) => (
                       <span style={{ whiteSpace: 'nowrap' }}>
-                        <Button type="text" icon={<EditOutlined />} aria-label={`Editar item ${l.line_no}`} onClick={() => setEditing({ record: l })} />
+                        <Button type="text" icon={<EditOutlined />} aria-label={t('Edit item {{n}}', { n: l.line_no })} onClick={() => setEditing({ record: l })} />
                         <Popconfirm
-                          title="Remover este item?"
-                          okText="Remover"
+                          title={t('Remove this item?')}
+                          okText={t('Remove')}
                           okButtonProps={{ danger: true }}
-                          cancelText="Cancelar"
-                          onConfirm={() => run(`delete_${kind}_line`, { line_id: l.id }, 'Item removido', l.id)}
+                          cancelText={t('Cancel')}
+                          onConfirm={() => run(`delete_${kind}_line`, { line_id: l.id }, t('Item removed'), l.id)}
                         >
-                          <Button type="text" danger icon={<DeleteOutlined />} loading={busy === l.id} aria-label={`Remover item ${l.line_no}`} />
+                          <Button type="text" danger icon={<DeleteOutlined />} loading={busy === l.id} aria-label={t('Remove item {{n}}', { n: l.line_no })} />
                         </Popconfirm>
                       </span>
                     ),

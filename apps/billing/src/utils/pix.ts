@@ -1,4 +1,5 @@
 /** CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF), as the BR Code payload requires. */
+import { t } from '../i18n';
 export function crc16(payload: string): number {
   let crc = 0xffff;
   for (let i = 0; i < payload.length; i++) {
@@ -13,7 +14,7 @@ export function crc16(payload: string): number {
 /** EMV field: id + two-digit length + value. */
 function emv(id: string, value: string): string {
   const len = String(value.length).padStart(2, '0');
-  if (value.length > 99) throw new Error(`Campo Pix ${id} longo demais.`);
+  if (value.length > 99) throw new Error(t('Pix field {{id}} too long.', { id }));
   return id + len + value;
 }
 

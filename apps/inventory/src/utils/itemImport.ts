@@ -1,18 +1,19 @@
-import { parseMoneyInput } from '../flutics-ui';
+import { t } from '../i18n';
+import { localizedList, parseMoneyInput } from '../flutics-ui';
 import { ITEM_KIND } from './labels';
 
 export type ItemImportField = 'sku' | 'name' | 'kind' | 'uom' | 'category' | 'min_qty' | 'reorder_qty' | 'cost';
 
-export const ITEM_IMPORT_FIELDS: { key: ItemImportField; label: string; required: boolean }[] = [
+export const ITEM_IMPORT_FIELDS: { key: ItemImportField; label: string; required: boolean }[] = localizedList([
   { key: 'sku', label: 'SKU', required: true },
-  { key: 'name', label: 'Nome', required: true },
-  { key: 'kind', label: 'Tipo', required: false },
-  { key: 'uom', label: 'Unidade', required: false },
-  { key: 'category', label: 'Categoria', required: false },
-  { key: 'min_qty', label: 'Estoque mínimo', required: false },
-  { key: 'reorder_qty', label: 'Qtd. recompra', required: false },
-  { key: 'cost', label: 'Custo unitário', required: false },
-];
+  { key: 'name', label: 'Name', required: true },
+  { key: 'kind', label: 'Type', required: false },
+  { key: 'uom', label: 'Unit', required: false },
+  { key: 'category', label: 'Category', required: false },
+  { key: 'min_qty', label: 'Reorder level', required: false },
+  { key: 'reorder_qty', label: 'Repurchase quantity', required: false },
+  { key: 'cost', label: 'Unit cost', required: false },
+]);
 
 const KIND_KEYS = new Set(Object.keys(ITEM_KIND));
 
@@ -32,7 +33,7 @@ export const FIELD_ALIASES: Record<ItemImportField, string[]> = {
   kind: ['kind', 'tipo', 'type'],
   uom: ['unit', 'unidade', 'uom', 'um'],
   category: ['category', 'categoria', 'familia', 'família'],
-  min_qty: ['min qty', 'minimo', 'mínimo', 'estoque minimo', 'estoque mínimo', 'min_qty'],
+  min_qty: ['min qty', 'minimo', 'mínimo', 'estoque minimo', 'estoque mínimo', 'minimum stock', 'min_qty'],
   reorder_qty: ['reorder', 'reorder qty', 'recompra', 'reorder_qty'],
   cost: [
     'unit price (excl.)',
@@ -40,6 +41,7 @@ export const FIELD_ALIASES: Record<ItemImportField, string[]> = {
     'preco unit. (liq.)',
     'preço unit. (liq.)',
     'preço unit liq',
+    'liquid unit price',
     'unit price',
     'preco unit. total',
     'preço unit. total',
@@ -121,40 +123,40 @@ export function buildRows(
     const issues: string[] = [];
     const sku = cell(raw, skuCol);
     const name = cell(raw, nameCol);
-    if (!sku) issues.push('SKU obrigatório');
-    else if (sku.length > 64) issues.push('SKU deve ter no máximo 64 caracteres');
-    if (!name) issues.push('Nome obrigatório');
-    else if (name.length > 200) issues.push('Nome deve ter no máximo 200 caracteres');
+    if (!sku) issues.push(t('SKU required'));
+    else if (sku.length > 64) issues.push(t('SKU must have a maximum of 64 characters'));
+    if (!name) issues.push(t('Name required'));
+    else if (name.length > 200) issues.push(t('Name must have a maximum of 200 characters'));
 
     let kind: string | undefined;
     const kindRaw = cell(raw, colOf('kind'));
     if (kindRaw) {
       const k = kindRaw.replace(/\s+/g, '_').toLowerCase();
-      if (!KIND_KEYS.has(k)) issues.push('Tipo de item inválido');
+      if (!KIND_KEYS.has(k)) issues.push(t('Invalid item type'));
       else kind = k;
     }
 
     let uom: string | undefined;
     const uomRaw = cell(raw, colOf('uom'));
     if (uomRaw) {
-      if (uomRaw.length > 16) issues.push('Unidade deve ter no máximo 16 caracteres');
+      if (uomRaw.length > 16) issues.push(t('Unit must have a maximum of 16 characters'));
       else uom = uomRaw;
     }
 
     const category = cell(raw, colOf('category'));
-    if (category.length > 80) issues.push('Categoria deve ter no máximo 80 caracteres');
+    if (category.length > 80) issues.push(t('Category must have a maximum of 80 characters'));
 
     const minRaw = cell(raw, colOf('min_qty'));
     const minQty = parseQty(minRaw);
-    if (minQty === 'invalid') issues.push('Estoque mínimo não pode ser negativo');
+    if (minQty === 'invalid') issues.push(t('Minimum stock cannot be negative'));
 
     const reorderRaw = cell(raw, colOf('reorder_qty'));
     const reorderQty = parseQty(reorderRaw);
-    if (reorderQty === 'invalid') issues.push('Quantidade de recompra não pode ser negativa');
+    if (reorderQty === 'invalid') issues.push(t('Repurchase amount cannot be negative'));
 
     const costRaw = cell(raw, colOf('cost'));
     const costMinor = parseMoneyToMinor(costRaw);
-    if (costMinor === 'invalid') issues.push('Custo inválido');
+    if (costMinor === 'invalid') issues.push(t('Invalid cost'));
 
     if (issues.length) {
       errors.push({ row: rowNum, message: issues.join('. ') });

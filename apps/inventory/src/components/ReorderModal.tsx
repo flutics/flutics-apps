@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Form, InputNumber, Modal, Select, theme } from 'antd';
 import { navigateApp, query, useQuery } from '@flutics/sdk';
@@ -116,9 +117,9 @@ export function ReorderModal({
   return (
     <Modal
       open={open}
-      title="Gerar pedido de compra"
-      okText="Gerar minuta"
-      cancelText="Cancelar"
+      title={t('Generate purchase order')}
+      okText={t('Generate draft')}
+      cancelText={t('Cancel')}
       onOk={submit}
       onCancel={() => {
         form.resetFields();
@@ -130,20 +131,20 @@ export function ReorderModal({
       width={560}
     >
       <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 12 }}>
-        <Form.Item name="supplier_id" label="Fornecedor" rules={[{ required: true, message: 'Escolha o fornecedor' }]}>
+        <Form.Item name="supplier_id" label={t('Supplier')} rules={[{ required: true, message: t('Choose the supplier') }]}>
           <Select
             showSearch
             optionFilterProp="label"
-            placeholder="Busque por nome"
+            placeholder={t('Search by name')}
             loading={suppliers.loading}
             options={supplierOptions}
-            notFoundContent="Nenhum fornecedor cadastrado"
+            notFoundContent={t('No suppliers registered')}
           />
         </Form.Item>
       </Form>
       {invalidQty && items.length > 0 && (
         <div role="alert" style={{ color: token.colorError, fontSize: 13, marginBottom: 8 }}>
-          Cada item precisa de quantidade maior que zero.
+          {t('Each item needs quantity greater than zero.')}
         </div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxHeight: 360, overflowY: 'auto' }}>
@@ -159,11 +160,11 @@ export function ReorderModal({
             <div style={{ fontWeight: 600, lineHeight: 1.35 }}>{r.name}</div>
             <Sku>{r.sku}</Sku>
             <div style={{ ...tabular, fontSize: 12.5, color: token.colorTextSecondary, marginTop: 8, lineHeight: 1.5 }}>
-              Em estoque {formatQty(r.on_hand, r.uom)} · Em pedido {formatQty(r.incoming_qty, r.uom)} · Mínimo {formatQty(r.min_qty, r.uom)}
+              {t('On hand {{onHand}} · On order {{onOrder}} · Minimum {{min}}', { onHand: formatQty(r.on_hand, r.uom), onOrder: formatQty(r.incoming_qty, r.uom), min: formatQty(r.min_qty, r.uom) })}
             </div>
             <div style={{ marginTop: 10 }}>
               <label htmlFor={`reorder-qty-${r.id}`} style={{ display: 'block', marginBottom: 4, fontSize: 13 }}>
-                Quantidade
+                {t('Quantity')}
               </label>
               <InputNumber
                 id={`reorder-qty-${r.id}`}

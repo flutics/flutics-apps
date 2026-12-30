@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t } from '../i18n';
 import {
   BarChartOutlined,
   LineChartOutlined,
@@ -23,28 +24,28 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
   return {
     groups: [
       {
-        title: 'Financeiro',
+        title: t('Finance'),
         items: [
-          { key: '/', label: 'Recebíveis', icon: <DollarOutlined /> },
-          { key: '/faturas', label: 'Faturas', icon: <UnorderedListOutlined /> },
-          { key: '/recorrentes', label: 'Recorrentes', icon: <SyncOutlined /> },
-          { key: '/cobranca', label: 'Cobrança', icon: <NotificationOutlined /> },
-          { key: '/clientes', label: 'Clientes', icon: <TeamOutlined /> },
-          { key: '/pagar', label: 'Contas a pagar', icon: <SolutionOutlined /> },
-          { key: '/aprovacoes', label: 'Aprovações', icon: <AuditOutlined /> },
-          { key: '/caixa', label: 'Fluxo de caixa', icon: <LineChartOutlined /> },
-          { key: '/resultado', label: 'Resultado', icon: <BarChartOutlined /> },
-          { key: '/creditos', label: 'Notas de crédito', icon: <FileDoneOutlined /> },
-          { key: '/pagamentos', label: 'Pagamentos', icon: <AccountBookOutlined /> },
-          { key: '/conciliacao', label: 'Conciliação', icon: <SwapOutlined /> },
+          { key: '/', label: t('Receivables'), icon: <DollarOutlined /> },
+          { key: '/faturas', label: t('Invoices'), icon: <UnorderedListOutlined /> },
+          { key: '/recorrentes', label: t('Recurring'), icon: <SyncOutlined /> },
+          { key: '/cobranca', label: t('Collections'), icon: <NotificationOutlined /> },
+          { key: '/clientes', label: t('Customers'), icon: <TeamOutlined /> },
+          { key: '/pagar', label: t('Payables'), icon: <SolutionOutlined /> },
+          { key: '/aprovacoes', label: t('Approvals'), icon: <AuditOutlined /> },
+          { key: '/caixa', label: t('Cash flow'), icon: <LineChartOutlined /> },
+          { key: '/resultado', label: t('Income statement'), icon: <BarChartOutlined /> },
+          { key: '/creditos', label: t('Credit notes'), icon: <FileDoneOutlined /> },
+          { key: '/pagamentos', label: t('Payments'), icon: <AccountBookOutlined /> },
+          { key: '/conciliacao', label: t('Reconciliation'), icon: <SwapOutlined /> },
         ],
       },
       {
-        title: 'Integração',
+        title: t('Integrations'),
         items: [
-          { key: '/importar', label: 'Importar', icon: <ImportOutlined /> },
-          { key: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> },
-          { key: '/ajustes', label: 'Ajustes', icon: <SettingOutlined /> },
+          { key: '/importar', label: t('Import'), icon: <ImportOutlined /> },
+          { key: '/automacoes', label: t('Automations'), icon: <ThunderboltOutlined /> },
+          { key: '/ajustes', label: t('Settings'), icon: <SettingOutlined /> },
         ],
       },
     ],

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, DatePicker, Form, Input, InputNumber, Popconfirm, Select, Table } from 'antd';
 import { PlusOutlined, PrinterOutlined } from '@ant-design/icons';
@@ -36,19 +37,19 @@ export function CreditNotesPage() {
   const voidNote = async (id: string) => {
     if (busy) return;
     setBusy(id);
-    try { await action('void_credit_note', { id }); toast('Nota anulada'); } catch (e) { toast(friendlyError(e), 'error'); } finally { setBusy(null); notifyChanged(); }
+    try { await action('void_credit_note', { id }); toast(t('Note canceled')); } catch (e) { toast(friendlyError(e), 'error'); } finally { setBusy(null); notifyChanged(); }
   };
 
-  const fallback = queryFallback(result, 'Notas de crédito');
+  const fallback = queryFallback(result, t('Credit notes'));
   if (fallback) return fallback;
 
   return (
     <>
-      <PageHeader title="Notas de crédito" extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Nova nota de crédito</Button>} />
+      <PageHeader title={t('Credit notes')} extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New credit note')}</Button>} />
       <MetricStrip
         items={[
-          { label: 'Notas emitidas', value: String(issued.length) },
-          { label: 'Total creditado', value: formatMinor(issued.reduce((s, c) => s + c.amount_minor, 0)) },
+          { label: t('Notes issued'), value: String(issued.length) },
+          { label: t('Total credited'), value: formatMinor(issued.reduce((s, c) => s + c.amount_minor, 0)) },
         ]}
       />
       <Panel padded={false} style={{ overflow: 'hidden', marginTop: 16 }}>
@@ -58,21 +59,21 @@ export function CreditNotesPage() {
           dataSource={credits}
           rowKey="id"
           scroll={{ x: 960 }}
-          locale={{ emptyText: <EmptyState title="Nenhuma nota de crédito" description="As notas emitidas aparecem aqui." /> }}
+          locale={{ emptyText: <EmptyState title={t('No credit note')} description={t('The notes issued appear here.')} /> }}
           columns={[
-            { title: 'Nota', dataIndex: 'number', render: (n: string, r) => <>{n}{r.status === 'void' && <> <Pill tone="neutral">Anulada</Pill></>}</> },
-            { title: 'Fatura', key: 'inv', render: (_: unknown, r) => <><div>{r.invoice_number}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.client_name}</div></> },
-            { title: 'Emissão', dataIndex: 'issued_on', render: (d: string | null) => (d ? formatDatePt(String(d).slice(0, 10)) : '—') },
-            { title: 'Motivo', dataIndex: 'reason' },
-            { title: 'Crédito', dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
+            { title: t('Note'), dataIndex: 'number', render: (n: string, r) => <>{n}{r.status === 'void' && <> <Pill tone="neutral">{t('Void')}</Pill></>}</> },
+            { title: t('Invoice'), key: 'inv', render: (_: unknown, r) => <><div>{r.invoice_number}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.client_name}</div></> },
+            { title: t('Emission'), dataIndex: 'issued_on', render: (d: string | null) => (d ? formatDatePt(String(d).slice(0, 10)) : '—') },
+            { title: t('Reason'), dataIndex: 'reason' },
+            { title: t('Credit'), dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
             {
-              title: 'Saldo da fatura',
+              title: t('Invoice balance'),
               key: 'bal',
               align: 'right',
               onCell: () => ({ style: tabularNums }),
               render: (_: unknown, r) => {
                 const bal = r.total_minor - r.settled_minor;
-                return bal < 0 ? `A devolver ${formatMinor(-bal)}` : formatMinor(bal);
+                return bal < 0 ? t('To refund {{amount}}', { amount: formatMinor(-bal) }) : formatMinor(bal);
               },
             },
             {
@@ -88,12 +89,12 @@ export function CreditNotesPage() {
                     onClick={() => setPrintNote(r)}
                     style={{ marginRight: 8 }}
                   >
-                    Imprimir / PDF
+                    {t('Print/PDF')}
                   </Button>
                   {r.status === 'issued' ? (
-                    <Popconfirm title={`Anular ${r.number}?`} okText="Anular" cancelText="Voltar" onConfirm={() => voidNote(r.id)}>
+                    <Popconfirm title={t('Void {{number}}?', { number: r.number })} okText={t('Void')} cancelText={t('Back')} onConfirm={() => voidNote(r.id)}>
                       <Button size="small" danger disabled={!!busy}>
-                        Anular
+                        {t('Void')}
                       </Button>
                     </Popconfirm>
                   ) : null}
@@ -157,8 +158,8 @@ export function NewCreditDrawer({ open, onClose, invoice }: { open: boolean; onC
     <FormDrawer<FormValues>
       open={open}
       onClose={() => { form.resetFields(); onClose(); }}
-      title="Nova nota de crédito"
-      submitLabel="Emitir nota"
+      title={t('New credit note')}
+      submitLabel={t('Issue note')}
       form={form}
       onSubmit={async (v) => {
         try {
@@ -174,29 +175,29 @@ export function NewCreditDrawer({ open, onClose, invoice }: { open: boolean; onC
         }
         ref.current = crypto.randomUUID();
         form.resetFields();
-        toast('Nota emitida');
+        toast(t('Note issued'));
       }}
     >
-      <Form.Item name="invoice_id" label="Fatura" rules={[{ required: true, message: 'Escolha a fatura' }]}>
+      <Form.Item name="invoice_id" label={t('Invoice')} rules={[{ required: true, message: t('Choose the invoice') }]}>
         <Select disabled={locked} loading={!locked && invoices.loading} options={opts.map((i) => ({ value: i.id, label: `${i.number} · ${i.client_name}` }))} showSearch optionFilterProp="label" />
       </Form.Item>
-      <Form.Item name="issued_on" label="Data" rules={[{ required: true, message: 'Informe a data' }]}>
+      <Form.Item name="issued_on" label={t('Date')} rules={[{ required: true, message: t('Enter the date') }]}>
         <DatePicker format="DD/MM/YYYY" allowClear={false} disabledDate={(d) => d.isAfter(saoPauloToday(), 'day')} style={{ width: '100%' }} />
       </Form.Item>
       <Form.Item
         name="amount"
-        label="Valor do crédito"
-        rules={[{ required: true, type: 'number', min: 0.01, message: 'Informe o valor' }, { type: 'number', max: maxCredit, message: 'Maior que o valor da fatura' }]}
+        label={t('Credit value')}
+        rules={[{ required: true, type: 'number', min: 0.01, message: t('Enter the value') }, { type: 'number', max: maxCredit, message: t('Greater than the invoice value') }]}
       >
         <InputNumber prefix="R$" min={0} step={10} style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="reason" label="Motivo" rules={[{ required: true, whitespace: true, message: 'Informe o motivo' }]}>
+      <Form.Item name="reason" label={t('Reason')} rules={[{ required: true, whitespace: true, message: t('State the reason') }]}>
         <Input maxLength={400} />
       </Form.Item>
       {inv && balance != null && after != null && (
         <Panel style={{ ...tabularNums }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Saldo em aberto</span><span>{formatMinor(balance)}</span></div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}><span>{after < 0 ? 'A devolver' : 'Após o crédito'}</span><span>{formatMinor(after < 0 ? -after : after)}</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>{t('Open balance')}</span><span>{formatMinor(balance)}</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 600 }}><span>{after < 0 ? t('To be returned') : t('After credit')}</span><span>{formatMinor(after < 0 ? -after : after)}</span></div>
         </Panel>
       )}
     </FormDrawer>

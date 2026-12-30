@@ -1,5 +1,7 @@
 // Row shapes returned by the queries in flutics.yaml, plus the mappings that turn them into board items and charts.
 import type { BomSnapshot } from './bom';
+import { t } from './i18n';
+import { localized } from './flutics-ui';
 import type { BoardApi } from './kit/backend';
 
 // bigint columns can arrive as strings.
@@ -24,7 +26,7 @@ export const orderApi: BoardApi<OrderRow> = {
   toItem: (r) => ({
     id: r.id, title: r.title, sub: r.subtitle ?? undefined, stage: r.stage, owner: r.owner_name ?? undefined, ownerId: r.owner ?? undefined, due: r.due_date ?? undefined,
     amount: n(r.amount_minor) || undefined, progress: r.progress, flag: r.flag === 'normal' ? undefined : r.flag, tags: r.tags ?? undefined, custom: r.custom ?? undefined,
-    fields: { Produto: r.product ?? '—', Estação: r.station ?? '—', Planejado: n(r.qty), Produzido: n(r.produced_qty), Refugo: n(r.scrap_qty) },
+    fields: { [t('Product')]: r.product ?? '—', [t('Station')]: r.station ?? '—', [t('Planned')]: n(r.qty), [t('Produced')]: n(r.produced_qty), [t('Scrap')]: n(r.scrap_qty) },
   }),
   createArgs: (i, owner) => ({ title: i.title, stage: i.stage, owner, due_date: i.due, qty: i.qty, amount_minor: i.amount, client_ref: crypto.randomUUID() }),
   patchArgs: (p, owner) => ({ ...(p.owner !== undefined && { owner }), due_date: p.due, custom: p.custom }),
@@ -40,10 +42,10 @@ export const toStation = (r: StationRow): Station => ({
   id: r.id, name: r.name, position: n(r.position), status: r.status, op: r.order_title ?? undefined, done: n(r.produced_qty), plan: n(r.qty), note: r.status_note ?? undefined,
 });
 
-export const CAUSE_LABEL: Record<string, string> = {
-  tool_change: 'Troca de ferramenta', material_shortage: 'Falta de material', corrective_maintenance: 'Manutenção corretiva',
-  setup: 'Setup', quality_adjustment: 'Ajuste de qualidade', other: 'Outras',
-};
+export const CAUSE_LABEL: Record<string, string> = localized({
+  tool_change: 'Tool change', material_shortage: 'Material shortage', corrective_maintenance: 'Corrective maintenance',
+  setup: 'Setup', quality_adjustment: 'Quality adjustment', other: 'Other',
+});
 export interface DowntimeRow { cause: string; minutes: number | string }
 export const downtimeRows = (rows: DowntimeRow[]) => rows.map((r) => ({ label: CAUSE_LABEL[r.cause] ?? r.cause, value: n(r.minutes) }));
 

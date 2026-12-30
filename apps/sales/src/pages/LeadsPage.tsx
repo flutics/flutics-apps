@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Form, Input, InputNumber, Popconfirm, Segmented, Select, Table, theme } from 'antd';
 import { DownloadOutlined, PlusOutlined, RocketOutlined } from '@ant-design/icons';
@@ -37,12 +38,12 @@ export function LeadsPage() {
       notifyChanged(); // also after a failure: the write may have landed before the response was lost
     }
   };
-  const setStatus = (id: string, status: LeadStatus) => run(id, () => action('set_lead_status', { id, status }), 'Lead atualizado');
+  const setStatus = (id: string, status: LeadStatus) => run(id, () => action('set_lead_status', { id, status }), t('Updated lead'));
   const convert = (id: string) =>
     run(id, async () => {
       await action('convert_lead', { id });
       navigateApp('/pipeline');
-    }, 'Lead convertido em oportunidade');
+    }, t('Lead converted into opportunity'));
   const active = leads.filter((l) => ACTIVE.includes(l.status));
   const converted = leads.filter((l) => l.status === 'converted').length;
   const closed = leads.filter((l) => l.status === 'converted' || l.status === 'discarded').length;
@@ -56,7 +57,7 @@ export function LeadsPage() {
     <>
       <PageHeader
         title="Leads"
-        subtitle="Contatos que ainda não são oportunidade. Qualifique e converta em empresa, contato e negócio."
+        subtitle={t('Contacts that are not yet an opportunity. Qualify and convert into company, contact and business.')}
         extra={
           <>
             <Button
@@ -65,15 +66,15 @@ export function LeadsPage() {
               onClick={() =>
                 void exportCsv(
                   'leads.csv',
-                  ['Empresa', 'Interesse', 'Origem', 'Situação', 'Nota', 'Valor estimado', 'Próximo passo'],
+                  [t('Company'), t('Interest'), t('Source'), t('Status'), t('Note'), t('Estimated value'), t('Next step')],
                   rows.map((r) => [r.company, r.interest, SOURCE_LABEL[r.source] ?? r.source, STATUS_LABEL[r.status], r.score, fromMinor(r.est_value_minor), r.next_step]),
                 )
               }
             >
-              Exportar CSV
+              {t('Export CSV')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              Novo lead
+              {t('New lead')}
             </Button>
           </>
         }
@@ -82,38 +83,38 @@ export function LeadsPage() {
       <MetricStrip
         compact
         items={[
-          { label: 'Leads ativos', value: String(active.length) },
-          { label: 'Valor estimado', value: formatMinor(active.reduce((s, l) => s + Number(l.est_value_minor), 0)) },
-          { label: 'Novos sem contato', value: String(leads.filter((l) => l.status === 'new').length), emphasize: leads.some((l) => l.status === 'new') ? 'warning' : 'default' },
-          { label: 'Taxa de conversão', value: `${closed ? Math.round((converted / closed) * 100) : 0}%`, emphasize: 'success' },
+          { label: t('Active leads'), value: String(active.length) },
+          { label: t('Estimated value'), value: formatMinor(active.reduce((s, l) => s + Number(l.est_value_minor), 0)) },
+          { label: t('New contactless'), value: String(leads.filter((l) => l.status === 'new').length), emphasize: leads.some((l) => l.status === 'new') ? 'warning' : 'default' },
+          { label: t('Conversion rate'), value: `${closed ? Math.round((converted / closed) * 100) : 0}%`, emphasize: 'success' },
         ]}
       />
       <div style={{ margin: '16px 0', overflowX: 'auto' }}>
         <Segmented
-          aria-label="Filtrar leads"
+          aria-label={t('Filter leads')}
           value={filter}
           onChange={(v) => setFilter(v as Filter)}
           style={{ display: 'inline-flex', flexShrink: 0 }}
           options={[
-            { value: 'active', label: `Ativos · ${active.length}` },
-            { value: 'new', label: 'Novos' },
-            { value: 'contacted', label: 'Em contato' },
-            { value: 'qualified', label: 'Qualificados' },
-            { value: 'converted', label: 'Convertidos' },
-            { value: 'discarded', label: 'Descartados' },
+            { value: 'active', label: `${t('Active')} · ${active.length}` },
+            { value: 'new', label: t('New') },
+            { value: 'contacted', label: t('In contact') },
+            { value: 'qualified', label: t('Qualified') },
+            { value: 'converted', label: t('Converted') },
+            { value: 'discarded', label: t('Discarded') },
           ]}
         />
       </div>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {!rows.length && !result.loading ? (
           filtered ? (
-            <EmptyState icon={<RocketOutlined />} title="Nenhum lead nesta situação" description="Escolha outra situação ou cadastre um lead." action={filter === 'active' ? { label: 'Novo lead', onClick: () => setCreating(true) } : { label: 'Ver ativos', onClick: () => setFilter('active') }} />
+            <EmptyState icon={<RocketOutlined />} title={t('No leads in this status')} description={t('Choose another status or register a lead.')} action={filter === 'active' ? { label: t('New lead'), onClick: () => setCreating(true) } : { label: t('View assets'), onClick: () => setFilter('active') }} />
           ) : (
             <EmptyState
               icon={<RocketOutlined />}
-              title="Nenhum lead"
-              description="Leads do site, do Inbox e de indicações aparecem aqui até virarem oportunidade."
-              action={{ label: 'Novo lead', onClick: () => setCreating(true) }}
+              title={t('No leads')}
+              description={t('Leads from the website, Inbox and referrals appear here until they become opportunities.')}
+              action={{ label: t('New lead'), onClick: () => setCreating(true) }}
             />
           )
         ) : (
@@ -125,31 +126,31 @@ export function LeadsPage() {
           dataSource={rows}
           scroll={{ x: 900 }}
           columns={[
-            { title: 'Empresa', dataIndex: 'company', render: (c: string, r) => (<><div style={{ fontWeight: 600 }}>{c}</div><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.contact_role}</div></>) },
-            { title: 'Interesse', dataIndex: 'interest', width: 280 },
-            { title: 'Origem', dataIndex: 'source', render: (s: string) => SOURCE_LABEL[s] ?? s },
-            { title: 'Situação', dataIndex: 'status', render: (s: LeadStatus) => <Pill tone={STATUS_TONE[s]}>{STATUS_LABEL[s]}</Pill> },
-            { title: 'Nota', dataIndex: 'score', align: 'right', onCell: () => ({ style: tabularNums }) },
-            { title: 'Valor estimado', dataIndex: 'est_value_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
-            { title: 'Próximo passo', dataIndex: 'next_step' },
+            { title: t('Company'), dataIndex: 'company', render: (c: string, r) => (<><div style={{ fontWeight: 600 }}>{c}</div><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.contact_role}</div></>) },
+            { title: t('Interest'), dataIndex: 'interest', width: 280 },
+            { title: t('Source'), dataIndex: 'source', render: (s: string) => SOURCE_LABEL[s] ?? s },
+            { title: t('Status'), dataIndex: 'status', render: (s: LeadStatus) => <Pill tone={STATUS_TONE[s]}>{STATUS_LABEL[s]}</Pill> },
+            { title: t('Note'), dataIndex: 'score', align: 'right', onCell: () => ({ style: tabularNums }) },
+            { title: t('Estimated value'), dataIndex: 'est_value_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
+            { title: t('Next step'), dataIndex: 'next_step' },
             {
-              title: 'Ação',
+              title: t('Action'),
               key: 'act',
               align: 'right',
               render: (_: unknown, r) => {
-                if (r.status === 'discarded') return <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'new')} aria-label={`Reabrir ${r.company}`}>Reabrir</Button>;
-                if (r.status === 'converted') return <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{r.received_days_ago} dias atrás</span>;
+                if (r.status === 'discarded') return <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'new')} aria-label={t('Reopen {{company}}', { company: r.company })}>{t('Reopen')}</Button>;
+                if (r.status === 'converted') return <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{t('{{n}} days ago', { n: r.received_days_ago })}</span>;
                 return (
                   <span style={{ display: 'inline-flex', gap: 8 }}>
-                    {r.status === 'new' && <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'contacted')} aria-label={`Marcar ${r.company} como em contato`}>Em contato</Button>}
-                    {r.status === 'contacted' && <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'qualified')} aria-label={`Qualificar ${r.company}`}>Qualificar</Button>}
+                    {r.status === 'new' && <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'contacted')} aria-label={t('Mark {{company}} as contacted', { company: r.company })}>{t('In contact')}</Button>}
+                    {r.status === 'contacted' && <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => setStatus(r.id, 'qualified')} aria-label={t('Qualify {{company}}', { company: r.company })}>{t('Qualify')}</Button>}
                     {r.status === 'qualified' && (
-                      <Popconfirm title="Criar empresa, contato e oportunidade?" okText="Converter" cancelText="Voltar" onConfirm={() => convert(r.id)}>
-                        <Button size="small" type="primary" loading={busy === r.id} disabled={!!busy} aria-label={`Converter ${r.company}`}>Converter</Button>
+                      <Popconfirm title={t('Create company, contact and opportunity?')} okText={t('Convert')} cancelText={t('Back')} onConfirm={() => convert(r.id)}>
+                        <Button size="small" type="primary" loading={busy === r.id} disabled={!!busy} aria-label={t('Convert {{company}}', { company: r.company })}>{t('Convert')}</Button>
                       </Popconfirm>
                     )}
-                    <Popconfirm title="Descartar este lead?" okText="Descartar" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={() => setStatus(r.id, 'discarded')}>
-                      <Button size="small" type="text" danger loading={busy === r.id} disabled={!!busy} aria-label={`Descartar ${r.company}`}>Descartar</Button>
+                    <Popconfirm title={t('Discard this lead?')} okText={t('Discard')} okButtonProps={{ danger: true }} cancelText={t('Back')} onConfirm={() => setStatus(r.id, 'discarded')}>
+                      <Button size="small" type="text" danger loading={busy === r.id} disabled={!!busy} aria-label={t('Discard {{company}}', { company: r.company })}>{t('Discard')}</Button>
                     </Popconfirm>
                   </span>
                 );
@@ -168,40 +169,40 @@ function NewLeadDrawer({ open, onClose }: { open: boolean; onClose: () => void }
     <FormDrawer<Record<string, unknown>>
       open={open}
       onClose={onClose}
-      title="Novo lead"
-      submitLabel="Criar lead"
+      title={t('New lead')}
+      submitLabel={t('Create lead')}
       initialValues={{ source: 'other', est_value_minor: 0, score: 50 }}
       onSubmit={async (v, id) => {
         await action('save_lead', { id, ...blankToNull(v), est_value_minor: Number(v.est_value_minor ?? 0) });
-        toast('Lead criado');
+        toast(t('Lead created'));
         notifyChanged();
       }}
     >
-      <Form.Item name="company" label="Empresa" rules={[{ required: true, whitespace: true }]}>
+      <Form.Item name="company" label={t('Company')} rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={240} autoFocus />
       </Form.Item>
-      <Form.Item name="contact_name" label="Contato">
+      <Form.Item name="contact_name" label={t('Contact')}>
         <Input maxLength={200} />
       </Form.Item>
-      <Form.Item name="contact_role" label="Cargo">
+      <Form.Item name="contact_role" label={t('Job title')}>
         <Input maxLength={120} />
       </Form.Item>
-      <Form.Item name="email" label="E-mail" rules={[{ type: 'email', message: 'E-mail inválido' }]}>
+      <Form.Item name="email" label="E-mail" rules={[{ type: 'email', message: t('Invalid e-mail') }]}>
         <Input maxLength={320} />
       </Form.Item>
-      <Form.Item name="phone" label="Telefone">
+      <Form.Item name="phone" label={t('Phone')}>
         <Input maxLength={40} />
       </Form.Item>
-      <Form.Item name="source" label="Origem">
+      <Form.Item name="source" label={t('Source')}>
         <Select options={options(SOURCE_LABEL)} />
       </Form.Item>
-      <Form.Item name="interest" label="Interesse">
+      <Form.Item name="interest" label={t('Interest')}>
         <Input.TextArea maxLength={400} rows={2} />
       </Form.Item>
-      <Form.Item name="est_value_minor" label="Valor estimado">
+      <Form.Item name="est_value_minor" label={t('Estimated value')}>
         <MoneyInput />
       </Form.Item>
-      <Form.Item name="score" label="Nota">
+      <Form.Item name="score" label={t('Note')}>
         <InputNumber min={0} max={100} precision={0} style={{ width: '100%' }} />
       </Form.Item>
     </FormDrawer>

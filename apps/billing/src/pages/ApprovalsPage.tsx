@@ -1,8 +1,9 @@
+import { t } from '../i18n';
 import { useEffect, useMemo, useState } from 'react';
 import { Button, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Table } from 'antd';
 import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
 import { action, toast, useQuery } from '@flutics/sdk';
-import { friendlyError, notifyChanged, queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { friendlyError, notifyChanged, queryFallback, useRefetchOnChange, localizedList } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
@@ -13,11 +14,11 @@ type Bill = {
   id: string; supplier: string; document: string | null; category: string | null; due: string; amount_minor: number;
   status: string; approval: Decision; decision_reason: string | null; needs_approval: boolean;
 };
-const STATUS = {
-  pending: { label: 'Aguardando', tone: 'warning' },
-  approved: { label: 'Aprovada', tone: 'success' },
-  rejected: { label: 'Rejeitada', tone: 'danger' },
-} as const;
+const STATUS = localizedList({
+  pending: { label: 'Waiting', tone: 'warning' },
+  approved: { label: 'Approved', tone: 'success' },
+  rejected: { label: 'Rejected', tone: 'danger' },
+} as const);
 
 export function ApprovalsPage() {
   const result = useQuery<Bill>('bills_list');
@@ -51,24 +52,24 @@ export function ApprovalsPage() {
     try { await fn(); toast(done); } catch (e) { toast(friendlyError(e), 'error'); } finally { setBusy(null); notifyChanged(); }
   };
 
-  const fallback = queryFallback(result, 'Aprovação de contas');
+  const fallback = queryFallback(result, t('Account approval'));
   if (fallback) return fallback;
 
   return (
     <>
-      <PageHeader title="Aprovação de contas" />
+      <PageHeader title={t('Account approval')} />
       <MetricStrip
         items={[
-          { label: 'Aguardando', value: String(by('pending').length), emphasize: by('pending').length ? 'warning' : 'default' },
-          { label: 'Valor aguardando', value: formatMinor(sum(by('pending'))) },
-          { label: 'Aprovado', value: formatMinor(sum(by('approved'))), emphasize: 'success' },
+          { label: t('Waiting'), value: String(by('pending').length), emphasize: by('pending').length ? 'warning' : 'default' },
+          { label: t('Value awaiting'), value: formatMinor(sum(by('pending'))) },
+          { label: t('Approved'), value: formatMinor(sum(by('approved'))), emphasize: 'success' },
         ]}
       />
       <Panel style={{ margin: '16px 0' }}>
         <Form layout="inline" style={{ rowGap: 12 }}>
-          <Form.Item label="Limite de aprovação">
+          <Form.Item label={t('Approval threshold')}>
             <InputNumber
-              aria-label="Limite de aprovação"
+              aria-label={t('Approval threshold')}
               min={0}
               step={100}
               disabled={!canApprove}
@@ -80,8 +81,8 @@ export function ApprovalsPage() {
           </Form.Item>
           {canApprove && (
             <Form.Item>
-              <Button disabled={threshold === savedThreshold || busy === 'threshold'} onClick={() => run('threshold', () => action('set_bill_approval_threshold', { amount_minor: threshold }), 'Limite salvo')}>
-                Salvar limite
+              <Button disabled={threshold === savedThreshold || busy === 'threshold'} onClick={() => run('threshold', () => action('set_bill_approval_threshold', { amount_minor: threshold }), t('Limit saved'))}>
+                {t('Save limit')}
               </Button>
             </Form.Item>
           )}
@@ -89,7 +90,7 @@ export function ApprovalsPage() {
       </Panel>
       <div style={{ marginBottom: 16 }}>
         <Segmented
-          aria-label="Filtrar contas"
+          aria-label={t('Filter accounts')}
           value={filter}
           onChange={(v) => setFilter(v as Decision)}
           options={(Object.keys(STATUS) as Decision[]).map((k) => ({ value: k, label: `${STATUS[k].label} · ${by(k).length}` }))}
@@ -102,14 +103,14 @@ export function ApprovalsPage() {
           dataSource={rows}
           rowKey="id"
           scroll={{ x: 760 }}
-          locale={{ emptyText: <EmptyState title="Nenhuma conta aqui" description="As contas desta situação aparecem aqui." /> }}
+          locale={{ emptyText: <EmptyState title={t('No accounts here')} description={t('Accounts with this status appear here.')} /> }}
           columns={[
-            { title: 'Fornecedor', dataIndex: 'supplier' },
-            { title: 'Documento', dataIndex: 'document', render: (d: string | null, r) => (<><div>{d ?? '—'}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.category ?? ''}</div></>) },
-            { title: 'Vencimento', dataIndex: 'due', render: (d: string) => formatDatePt(d) },
-            { title: 'Valor', dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
+            { title: t('Supplier'), dataIndex: 'supplier' },
+            { title: t('Document'), dataIndex: 'document', render: (d: string | null, r) => (<><div>{d ?? '—'}</div><div style={{ fontSize: 12, opacity: 0.65 }}>{r.category ?? ''}</div></>) },
+            { title: t('Due date'), dataIndex: 'due', render: (d: string) => formatDatePt(d) },
+            { title: t('Amount'), dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
             {
-              title: 'Situação',
+              title: t('Status'),
               key: 'st',
               render: (_: unknown, r) => (
                 <>
@@ -119,16 +120,16 @@ export function ApprovalsPage() {
               ),
             },
             {
-              title: 'Ação',
+              title: t('Action'),
               key: 'act',
               align: 'right',
               render: (_: unknown, r) =>
                 r.approval !== 'pending' || !canApprove ? null : (
                   <span style={{ whiteSpace: 'nowrap' }}>
-                    <Popconfirm title={`Aprovar ${formatMinor(r.amount_minor)}?`} okText="Aprovar" cancelText="Voltar" onConfirm={() => run(r.id, () => action('approve_bill', { id: r.id }), 'Conta aprovada')}>
-                      <Button size="small" type="primary" icon={<CheckOutlined />} disabled={!!busy}>Aprovar</Button>
+                    <Popconfirm title={t('Approve {{amount}}?', { amount: formatMinor(r.amount_minor) })} okText={t('Approve')} cancelText={t('Back')} onConfirm={() => run(r.id, () => action('approve_bill', { id: r.id }), t('Account approved'))}>
+                      <Button size="small" type="primary" icon={<CheckOutlined />} disabled={!!busy}>{t('Approve')}</Button>
                     </Popconfirm>{' '}
-                    <Button size="small" danger icon={<CloseOutlined />} disabled={!!busy} onClick={() => { setReason(''); setRejecting(r); }}>Rejeitar</Button>
+                    <Button size="small" danger icon={<CloseOutlined />} disabled={!!busy} onClick={() => { setReason(''); setRejecting(r); }}>{t('Reject')}</Button>
                   </span>
                 ),
             },
@@ -137,15 +138,15 @@ export function ApprovalsPage() {
       </Panel>
       <Modal
         open={!!rejecting}
-        title={rejecting ? `Rejeitar ${rejecting.document ?? rejecting.supplier}` : ''}
-        okText="Rejeitar conta"
-        cancelText="Voltar"
+        title={rejecting ? t('Reject {{name}}', { name: rejecting.document ?? rejecting.supplier }) : ''}
+        okText={t('Reject account')}
+        cancelText={t('Back')}
         okButtonProps={{ danger: true, disabled: !reason.trim() || !!busy }}
         onCancel={() => setRejecting(null)}
-        onOk={() => { const b = rejecting; setRejecting(null); if (b) void run(b.id, () => action('reject_bill', { id: b.id, reason: reason.trim() }), 'Conta rejeitada'); }}
+        onOk={() => { const b = rejecting; setRejecting(null); if (b) void run(b.id, () => action('reject_bill', { id: b.id, reason: reason.trim() }), t('Account rejected')); }}
       >
         <Form layout="vertical" style={{ marginTop: 16 }}>
-          <Form.Item label="Motivo" required>
+          <Form.Item label={t('Reason')} required>
             <Input.TextArea rows={3} maxLength={400} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
           </Form.Item>
         </Form>

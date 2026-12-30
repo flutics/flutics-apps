@@ -1,3 +1,4 @@
+import './i18n';
 import { useAppRoute } from '@flutics/sdk';
 import { AppShell } from './layout/AppShell';
 import { ConversationsPage } from './pages/ConversationsPage';

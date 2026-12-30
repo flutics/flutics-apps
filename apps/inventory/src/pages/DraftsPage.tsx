@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Alert, Button, Form, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Table, Tooltip, theme } from 'antd';
 import { CheckOutlined, DownloadOutlined, FilePdfOutlined, FileTextOutlined, InboxOutlined, LockOutlined, PlusOutlined, PrinterOutlined, SendOutlined, StopOutlined } from '@ant-design/icons';
@@ -34,17 +35,17 @@ export function DraftsPage() {
   const rows = list.rows.filter((d) => scope === 'all' || OPEN.includes(String(d.status)));
   const selected = draftId ?? (mobile ? undefined : String(rows[0]?.id ?? list.rows[0]?.id ?? ''));
 
-  const fallback = queryFallback(list, 'Minutas de compra');
+  const fallback = queryFallback(list, t('Purchase drafts'));
   if (fallback) return fallback;
 
   const generate = () =>
-    run('generate_purchase_drafts', { scope: 'low_stock', client_ref: crypto.randomUUID() }, { success: 'Minutas de reposição geradas', refetch: [list] });
+    run('generate_purchase_drafts', { scope: 'low_stock', client_ref: crypto.randomUUID() }, { success: t('Replenishment purchase drafts generated'), refetch: [list] });
 
   const localDate = (v: unknown) => new Date(String(v)).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const exportMinutasCsv = () => {
     void exportCsv(
       'minutas.csv',
-      ['Número', 'Fornecedor', 'Status', 'Origem', 'Moeda', 'Total', 'Previsão de entrega', 'Atualizada em'],
+      [t('Number'), t('Supplier'), 'Status', t('Source'), t('Currency'), 'Total', t('Delivery forecast'), t('Updated in')],
       rows.map((d) => [
         String(d.number),
         d.supplier ? String(d.supplier) : '',
@@ -61,15 +62,15 @@ export function DraftsPage() {
   const listPanel = (
     <Panel
       padded={false}
-      title="Minutas"
+      title={t('Purchase drafts')}
       extra={
         <Segmented
           size="small"
           value={scope}
           onChange={(v) => setScope(v as 'open' | 'all')}
           options={[
-            { value: 'open', label: `Abertas · ${list.rows.filter((d) => OPEN.includes(String(d.status))).length}${lateCount ? ` (${lateCount} atrasadas)` : ''}` },
-            { value: 'all', label: 'Todas' },
+            { value: 'open', label: `${t('Open')} · ${list.rows.filter((d) => OPEN.includes(String(d.status))).length}${lateCount ? ` (${lateCount} ${t('late')})` : ''}` },
+            { value: 'all', label: t('All') },
           ]}
         />
       }
@@ -77,9 +78,9 @@ export function DraftsPage() {
       {rows.length === 0 ? (
         <EmptyState
           icon={<FileTextOutlined />}
-          title={scope === 'open' ? 'Nenhuma minuta aberta' : 'Nenhuma minuta ainda'}
-          description="Use Novo pedido para criar uma minuta manual, ou gere minutas pelos alertas de estoque e pela reposição automática."
-          action={{ label: 'Gerar minutas de reposição', onClick: generate, loading: busy === 'generate_purchase_drafts' }}
+          title={scope === 'open' ? t('No open drafts') : t('No drafts yet')}
+          description={t('Use New Order to create a manual draft, or generate drafts via stock alerts and automatic replenishment.')}
+          action={{ label: t('Generate replenishment drafts'), onClick: generate, loading: busy === 'generate_purchase_drafts' }}
         />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8 }}>
@@ -90,13 +91,13 @@ export function DraftsPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
                   <span style={{ fontWeight: 650, ...tabular }}>{String(d.number)}</span>
                   <span style={{ display: 'flex', gap: 6 }}>
-                    {isLateOrder(d.status, d.expected_on, today) && <Pill tone="danger">Atrasada</Pill>}
+                    {isLateOrder(d.status, d.expected_on, today) && <Pill tone="danger">{t('Late')}</Pill>}
                     <Pill tone={st.tone}>{st.label}</Pill>
                   </span>
                 </div>
-                <div style={{ fontSize: 13, marginTop: 4, color: d.supplier ? token.colorText : token.colorWarning }}>{d.supplier ? String(d.supplier) : 'Sem fornecedor'}</div>
+                <div style={{ fontSize: 13, marginTop: 4, color: d.supplier ? token.colorText : token.colorWarning }}>{d.supplier ? String(d.supplier) : t('No supplier')}</div>
                 <div style={{ ...tabular, fontSize: 12, color: token.colorTextTertiary, marginTop: 2 }}>
-                  {formatMinor(Number(d.total_minor ?? 0), String(d.currency ?? 'BRL'))} · {d.expected_on && OPEN.includes(String(d.status)) ? `Previsão ${formatDate(d.expected_on)}` : relativeTime(d.updated_at)}
+                  {formatMinor(Number(d.total_minor ?? 0), String(d.currency ?? 'BRL'))} · {d.expected_on && OPEN.includes(String(d.status)) ? t('Expected {{date}}', { date: formatDate(d.expected_on) }) : relativeTime(d.updated_at)}
                 </div>
               </RowCard>
             );
@@ -112,19 +113,19 @@ export function DraftsPage() {
     <>
       <div className="no-print">
         <PageHeader
-          eyebrow="Compras"
-          title="Minutas de compra"
-          subtitle="Pedidos de compra manuais ou gerados pelos alertas. Revise, aprove e envie ao fornecedor."
+          eyebrow={t('Purchasing')}
+          title={t('Purchase drafts')}
+          subtitle={t('Manual purchase orders or those generated by alerts. Review, approve and submit to supplier.')}
           extra={
             <>
               <Button type="primary" icon={<PlusOutlined />} onClick={() => setNewOrderOpen(true)}>
-                Novo pedido
+                {t('New order')}
               </Button>
               <Button icon={<DownloadOutlined />} onClick={exportMinutasCsv} disabled={!rows.length}>
                 CSV
               </Button>
               <Button icon={<FileTextOutlined />} loading={busy === 'generate_purchase_drafts'} onClick={generate}>
-                Gerar minutas
+                {t('Generate purchase drafts')}
               </Button>
             </>
           }
@@ -135,7 +136,7 @@ export function DraftsPage() {
       ) : (
         <div className="inv-split" style={{ display: 'grid', gridTemplateColumns: '300px minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
           <div className="no-print">{listPanel}</div>
-          {selected ? <DraftDetail key={selected} id={selected} onChanged={list} mobile={false} /> : <Panel><EmptyState title="Selecione uma minuta" /></Panel>}
+          {selected ? <DraftDetail key={selected} id={selected} onChanged={list} mobile={false} /> : <Panel><EmptyState title={t('Select a draft')} /></Panel>}
         </div>
       )}
       <NewPurchaseDraftModal
@@ -154,8 +155,8 @@ export function DraftsPage() {
 }
 
 export function buildReceiveReason(note?: string) {
-  const t = note?.trim();
-  return t ? `Recebimento de minuta · ${t}` : 'Recebimento de minuta';
+  const text = note?.trim();
+  return text ? t('Receipt of draft · {{note}}', { note: text }) : t('Receipt of draft');
 }
 
 export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: Refetchable; mobile: boolean }) {
@@ -172,12 +173,12 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
   const [form] = Form.useForm();
   const d = detail.rows[0];
 
-  const fallback = queryFallback(detail, 'Minuta');
+  const fallback = queryFallback(detail, t('Draft'));
   if (fallback) return fallback;
   if (!d)
     return (
       <Panel>
-        <EmptyState title="Minuta não encontrada" description="Ela pode ter sido removida." action={{ label: 'Ver minutas', onClick: () => navigateApp('/minutas') }} />
+        <EmptyState title={t('Draft not found')} description={t('It may have been removed.')} action={{ label: t('View drafts'), onClick: () => navigateApp('/minutas') }} />
       </Panel>
     );
 
@@ -196,11 +197,11 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
       setEdits((e) => ({ ...e, [String(line.id)]: null }));
       return;
     }
-    await run('edit_draft_line', { line_id: line.id, qty: v }, { success: 'Quantidade atualizada', refetch: refresh });
+    await run('edit_draft_line', { line_id: line.id, qty: v }, { success: t('Updated quantity'), refetch: refresh });
     setEdits((e) => ({ ...e, [String(line.id)]: null }));
   };
 
-  const hdr = ['SKU', 'Item', 'Qtd', 'Un.', 'Preço unit.', 'Total'];
+  const hdr = ['SKU', 'Item', t('Qty'), 'Un.', t('Unit price.'), 'Total'];
   const csvRows = () =>
     lines.rows.map((l) => [String(l.sku), String(l.item_name), Number(l.qty), String(l.uom ?? ''), fromMinor(Number(l.unit_price_minor), currency), fromMinor(Number(l.line_total_minor), currency)]);
   const pdfRows = () =>
@@ -211,10 +212,10 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
   const exportPdf = async () => {
     const rows = pdfRows();
     try {
-      await savePdf(`minuta-${String(d.number)}.pdf`, `Minuta ${String(d.number)} - ${String(d.supplier ?? 'Sem fornecedor')} - Total ${money(d.total_minor)}`, hdr, rows);
-      toast('PDF exportado');
+      await savePdf(`draft-${String(d.number)}.pdf`, `${t('Draft')} ${String(d.number)} - ${String(d.supplier ?? t('No supplier'))} - ${t('Total')} ${money(d.total_minor)}`, hdr, rows);
+      toast(t('Exported PDF'));
     } catch {
-      toast('Não foi possível exportar o PDF', 'error');
+      toast(t('Unable to export PDF'), 'error');
     }
   };
 
@@ -229,7 +230,7 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
     const res = await run(
       'receive_draft_line',
       { line_id: l.id, item_id: l.item_id, qty: v.qty, location_id: v.location_id, reason: buildReceiveReason(v.note) },
-      { success: 'Recebimento registrado', flushAlerts: true, refetch: refresh },
+      { success: t('Registered receipt'), flushAlerts: true, refetch: refresh },
     );
     if (res) setReceiving(null);
   };
@@ -239,8 +240,8 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
   const qtyCell = (l: Row) => {
     const key = String(l.id);
     const lock = l.qty_locked ? (
-      <Tooltip title="Quantidade definida manualmente; a reposição automática não a altera">
-        <LockOutlined style={{ color: token.colorWarning }} aria-label="Quantidade manual" />
+      <Tooltip title={t('Manually defined quantity; automatic reset does not change it')}>
+        <LockOutlined style={{ color: token.colorWarning }} aria-label={t('Manual quantity')} />
       </Tooltip>
     ) : null;
     if (!editable)
@@ -262,7 +263,7 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
         onPressEnter={() => commitQty(l)}
         suffix={String(l.uom ?? '') || undefined}
         style={{ width: 120 }}
-        aria-label={`Quantidade de ${String(l.sku)}`}
+        aria-label={t('Quantity of {{sku}}', { sku: String(l.sku) })}
       />
       </span>
     );
@@ -277,35 +278,35 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
   const receiveBtn = (l: Row) =>
     RECEIVABLE.includes(status) && Number(l.received_qty ?? 0) < Number(l.qty) ? (
       <Button size="small" icon={<InboxOutlined />} onClick={() => openReceive(l)}>
-        Receber
+        {t('Receive')}
       </Button>
     ) : null;
 
   const actions = (
     <>
       <Button icon={<PrinterOutlined />} onClick={() => window.print()} disabled={!lines.rows.length}>
-        Imprimir
+        {t('Print')}
       </Button>
       <Button icon={<DownloadOutlined />} onClick={onExportCsv} disabled={!lines.rows.length}>CSV</Button>
       <Button icon={<FilePdfOutlined />} onClick={exportPdf} disabled={!lines.rows.length}>PDF</Button>
       {CANCELLABLE.includes(status) && !hasReceipts && (
-        <Popconfirm title="Cancelar esta minuta?" description="Ela deixa de contar como “a receber”." okText="Cancelar minuta" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={() => act('cancel_purchase_draft', 'Minuta cancelada')}>
-          <Button danger type="text" icon={<StopOutlined />} loading={busy === 'cancel_purchase_draft'}>Cancelar</Button>
+        <Popconfirm title={t('Cancel this draft?')} description={t('It no longer counts as “receivable”.')} okText={t('Cancel draft')} okButtonProps={{ danger: true }} cancelText={t('Back')} onConfirm={() => act('cancel_purchase_draft', t('Draft canceled'))}>
+          <Button danger type="text" icon={<StopOutlined />} loading={busy === 'cancel_purchase_draft'}>{t('Cancel')}</Button>
         </Popconfirm>
       )}
       {status === 'draft' && d.supplier_id && (
         <Button icon={<PlusOutlined />} onClick={() => setAddLineOpen(true)}>
-          Adicionar item
+          {t('Add item')}
         </Button>
       )}
       {status === 'draft' && (
-        <Button type="primary" icon={<CheckOutlined />} loading={busy === 'approve_purchase_draft'} disabled={!d.supplier_id || !lines.rows.length} onClick={() => act('approve_purchase_draft', 'Minuta aprovada')}>
-          Aprovar
+        <Button type="primary" icon={<CheckOutlined />} loading={busy === 'approve_purchase_draft'} disabled={!d.supplier_id || !lines.rows.length} onClick={() => act('approve_purchase_draft', t('Approved draft'))}>
+          {t('Approve')}
         </Button>
       )}
       {status === 'approved' && (
-        <Popconfirm title="Enviar ao fornecedor?" description="Os contatos que recebem minutas serão notificados por e-mail." okText="Enviar" cancelText="Voltar" onConfirm={() => act('send_purchase_draft', 'Minuta enviada ao fornecedor')}>
-          <Button type="primary" icon={<SendOutlined />} loading={busy === 'send_purchase_draft'}>Enviar ao fornecedor</Button>
+        <Popconfirm title={t('Send to supplier?')} description={t('Contacts who receive drafts will be notified by email.')} okText={t('Send')} cancelText={t('Back')} onConfirm={() => act('send_purchase_draft', t('Draft sent to supplier'))}>
+          <Button type="primary" icon={<SendOutlined />} loading={busy === 'send_purchase_draft'}>{t('Send to supplier')}</Button>
         </Popconfirm>
       )}
     </>
@@ -313,7 +314,7 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
 
   const footer = (
     <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 24, padding: '14px 18px', borderTop: `1px solid ${token.colorBorderSecondary}` }}>
-      <span style={{ color: token.colorTextSecondary }}>Total da minuta</span>
+      <span style={{ color: token.colorTextSecondary }}>{t('Total of the draft')}</span>
       <b style={{ ...tabular, fontSize: 16 }}>{money(d.total_minor)}</b>
     </div>
   );
@@ -321,25 +322,25 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
       <section className="print-only" style={{ marginBottom: 8 }}>
-        <div style={{ fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em', marginBottom: 12 }}>Pedido de compra {String(d.number)}</div>
+        <div style={{ fontSize: 22, fontWeight: 650, letterSpacing: '-0.02em', marginBottom: 12 }}>{t('Purchase order {{number}}', { number: String(d.number) })}</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px 24px', fontSize: 14 }}>
-          <div><div style={{ fontSize: 12, color: '#666' }}>Fornecedor</div><div>{d.supplier ? String(d.supplier) : '—'}</div></div>
-          <div><div style={{ fontSize: 12, color: '#666' }}>Condição de pagamento</div><div>{d.payment_terms ? String(d.payment_terms) : '—'}</div></div>
-          <div><div style={{ fontSize: 12, color: '#666' }}>Data do pedido</div><div>{d.created_at ? formatDate(d.created_at) : '—'}</div></div>
-          <div><div style={{ fontSize: 12, color: '#666' }}>Previsão de entrega</div><div>{d.expected_on ? formatDate(d.expected_on) : '—'}</div></div>
-          <div><div style={{ fontSize: 12, color: '#666' }}>Moeda</div><div>{currency}</div></div>
+          <div><div style={{ fontSize: 12, color: '#666' }}>{t('Supplier')}</div><div>{d.supplier ? String(d.supplier) : '—'}</div></div>
+          <div><div style={{ fontSize: 12, color: '#666' }}>{t('Payment term')}</div><div>{d.payment_terms ? String(d.payment_terms) : '—'}</div></div>
+          <div><div style={{ fontSize: 12, color: '#666' }}>{t('Order date')}</div><div>{d.created_at ? formatDate(d.created_at) : '—'}</div></div>
+          <div><div style={{ fontSize: 12, color: '#666' }}>{t('Delivery forecast')}</div><div>{d.expected_on ? formatDate(d.expected_on) : '—'}</div></div>
+          <div><div style={{ fontSize: 12, color: '#666' }}>{t('Currency')}</div><div>{currency}</div></div>
         </div>
       </section>
       {mobile && (
         <div className="no-print">
-          <PageHeader back={{ to: '/minutas', label: 'Minutas' }} title={String(d.number)} />
+          <PageHeader back={{ to: '/minutas', label: t('Purchase drafts') }} title={String(d.number)} />
         </div>
       )}
       <div className="no-print">
       <Panel>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
           <div>
-            {!mobile && <div style={{ fontSize: 20, fontWeight: 650, letterSpacing: '-0.01em', ...tabular }}>Minuta {String(d.number)}</div>}
+            {!mobile && <div style={{ fontSize: 20, fontWeight: 650, letterSpacing: '-0.01em', ...tabular }}>{t('Draft')} {String(d.number)}</div>}
             <div style={{ display: 'flex', gap: 6, marginTop: mobile ? 0 : 6, flexWrap: 'wrap' }}>
               <Pill tone={st.tone}>{st.label}</Pill>
               <Pill tone="neutral" dot={false}>{DRAFT_ORIGIN[String(d.origin)] ?? String(d.origin ?? 'Manual')}</Pill>
@@ -348,25 +349,25 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{actions}</div>
         </div>
         {status === 'draft' && !d.supplier_id && (
-          <Alert className="no-print" style={{ marginTop: 16 }} type="warning" showIcon message="Minuta sem fornecedor" description="Defina um fornecedor preferido nos itens para poder aprovar." />
+          <Alert className="no-print" style={{ marginTop: 16 }} type="warning" showIcon message={t('Draft without supplier')} description={t('Set a preferred supplier on items so you can approve.')} />
         )}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16, marginTop: 18, paddingTop: 16, borderTop: `1px solid ${token.colorBorderSecondary}` }}>
-          <Field label="Fornecedor">{d.supplier_id ? <Link to={`/fornecedores/${String(d.supplier_id)}`}>{String(d.supplier)}</Link> : <span style={{ color: token.colorWarning }}>Sem fornecedor</span>}</Field>
-          <Field label="Condição de pagamento">{d.payment_terms ? String(d.payment_terms) : '—'}</Field>
-          <Field label="Previsão de entrega">{d.expected_on ? formatDate(d.expected_on) : '—'}</Field>
+          <Field label={t('Supplier')}>{d.supplier_id ? <Link to={`/fornecedores/${String(d.supplier_id)}`}>{String(d.supplier)}</Link> : <span style={{ color: token.colorWarning }}>{t('No supplier')}</span>}</Field>
+          <Field label={t('Payment term')}>{d.payment_terms ? String(d.payment_terms) : '—'}</Field>
+          <Field label={t('Delivery forecast')}>{d.expected_on ? formatDate(d.expected_on) : '—'}</Field>
           <Field label="Total">
             <span style={{ ...tabular, fontSize: 18 }}>{money(d.total_minor)}</span>
             <span style={{ display: 'block', fontSize: 12, fontWeight: 400, color: token.colorTextTertiary }}>
-              {lines.rows.length} {lines.rows.length === 1 ? 'item' : 'itens'} · {currency}
+              {lines.rows.length === 1 ? t('{{n}} item', { n: 1 }) : t('{{n}} items', { n: lines.rows.length })} · {currency}
             </span>
           </Field>
         </div>
       </Panel>
       </div>
 
-      <Panel title={`Itens · ${lines.rows.length}`} padded={false}>
+      <Panel title={`${t('Items')} · ${lines.rows.length}`} padded={false}>
         {lines.rows.length === 0 ? (
-          <EmptyState title="Minuta sem itens" description="Use Adicionar item ou aguarde um alerta de estoque vinculado a este fornecedor." />
+          <EmptyState title={t('Draft without items')} description={t('Use Add Item or wait for a stock alert linked to this supplier.')} />
         ) : mobile ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
             {lines.rows.map((l) => {
@@ -389,7 +390,7 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
                   </div>
                   {RECEIVABLE.includes(status) && (
                     <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 10 }}>
-                      <span style={{ fontSize: 12.5 }}>Recebido {receivedCell(l)}</span>
+                      <span style={{ fontSize: 12.5 }}>{t('Received')} {receivedCell(l)}</span>
                       {receiveBtn(l)}
                     </div>
                   )}
@@ -414,11 +415,11 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
                   </div>
                 ),
               },
-              { title: 'Motivo', className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), dataIndex: 'reason', width: 150, render: (v: string) => (LINE_REASON[v] ? <Pill tone={LINE_REASON[v].tone}>{LINE_REASON[v].label}</Pill> : '—') },
-              { title: 'Sugerido', className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), dataIndex: 'qty_suggested', align: 'right', width: 90, render: (v) => <span style={{ ...tabular, color: token.colorTextSecondary }}>{v == null ? '—' : formatQty(Number(v))}</span> },
-              { title: 'Quantidade', key: 'qty', align: 'right', width: 170, render: (_, l) => qtyCell(l) },
-              ...(RECEIVABLE.includes(status) || status === 'received' ? [{ title: 'Recebido', className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), key: 'rec', align: 'right' as const, width: 110, render: (_: unknown, l: Row) => receivedCell(l) }] : []),
-              { title: 'Preço unit.', dataIndex: 'unit_price_minor', align: 'right', width: 120, render: (v) => <span style={tabular}>{money(v)}</span> },
+              { title: t('Reason'), className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), dataIndex: 'reason', width: 150, render: (v: string) => (LINE_REASON[v] ? <Pill tone={LINE_REASON[v].tone}>{LINE_REASON[v].label}</Pill> : '—') },
+              { title: t('Suggested'), className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), dataIndex: 'qty_suggested', align: 'right', width: 90, render: (v) => <span style={{ ...tabular, color: token.colorTextSecondary }}>{v == null ? '—' : formatQty(Number(v))}</span> },
+              { title: t('Quantity'), key: 'qty', align: 'right', width: 170, render: (_, l) => qtyCell(l) },
+              ...(RECEIVABLE.includes(status) || status === 'received' ? [{ title: t('Received'), className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), key: 'rec', align: 'right' as const, width: 110, render: (_: unknown, l: Row) => receivedCell(l) }] : []),
+              { title: t('Unit price.'), dataIndex: 'unit_price_minor', align: 'right', width: 120, render: (v) => <span style={tabular}>{money(v)}</span> },
               { title: 'Total', dataIndex: 'line_total_minor', align: 'right', width: 130, render: (v) => <b style={tabular}>{money(v)}</b> },
               ...(RECEIVABLE.includes(status) ? [{ title: '', className: 'no-print', onHeaderCell: () => ({ className: 'no-print' }), key: 'act', align: 'right' as const, width: 110, render: (_: unknown, l: Row) => receiveBtn(l) }] : []),
             ]}
@@ -428,14 +429,14 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
       </Panel>
 
       {receipts.rows.length > 0 ? (
-        <Panel title="Histórico de recebimentos" padded={false}>
+        <Panel title={t('Receipt history')} padded={false}>
           {mobile ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10 }}>
               {receipts.rows.map((r) => (
                 <RowCard key={String(r.id)}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
                     <span style={{ ...tabular, fontSize: 13, color: token.colorTextSecondary }}>{formatDate(r.created_at)}</span>
-                    {r.reversed ? <Pill tone="neutral">Estornado</Pill> : null}
+                    {r.reversed ? <Pill tone="neutral">{t('Reversed')}</Pill> : null}
                   </div>
                   <div style={{ marginTop: 6, fontWeight: 600 }}>
                     {String(r.item_name)} <Sku>{String(r.sku)}</Sku>
@@ -455,7 +456,7 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
               pagination={false}
               scroll={{ x: 720 }}
               columns={[
-                { title: 'Data', dataIndex: 'created_at', width: 120, render: (v) => <span style={tabular}>{formatDate(v)}</span> },
+                { title: t('Date'), dataIndex: 'created_at', width: 120, render: (v) => <span style={tabular}>{formatDate(v)}</span> },
                 {
                   title: 'Item',
                   key: 'item',
@@ -466,14 +467,14 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
                     </div>
                   ),
                 },
-                { title: 'Qtd', dataIndex: 'qty', align: 'right', width: 90, render: (v, r) => <span style={tabular}>{formatQty(Number(v), String(r.uom ?? ''))}</span> },
-                { title: 'Local', dataIndex: 'location', width: 140, render: (v) => (v ? String(v) : '—') },
-                { title: 'Nota', dataIndex: 'reason', ellipsis: true, render: (v) => (v ? String(v) : '—') },
+                { title: t('Qty'), dataIndex: 'qty', align: 'right', width: 90, render: (v, r) => <span style={tabular}>{formatQty(Number(v), String(r.uom ?? ''))}</span> },
+                { title: t('Location'), dataIndex: 'location', width: 140, render: (v) => (v ? String(v) : '—') },
+                { title: t('Note'), dataIndex: 'reason', ellipsis: true, render: (v) => (v ? String(v) : '—') },
                 {
                   title: '',
                   key: 'rev',
                   width: 100,
-                  render: (_, r) => (r.reversed ? <Pill tone="neutral">Estornado</Pill> : null),
+                  render: (_, r) => (r.reversed ? <Pill tone="neutral">{t('Reversed')}</Pill> : null),
                 },
               ]}
             />
@@ -482,12 +483,12 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
       ) : null}
 
       {d.notes ? (
-        <Panel title="Observações para o fornecedor">
+        <Panel title={t('Notes to supplier')}>
           <div style={{ whiteSpace: 'pre-wrap' }}>{String(d.notes)}</div>
         </Panel>
       ) : null}
       <div className="no-print" style={{ fontSize: 12, color: token.colorTextTertiary }}>
-        Sugerido = faltas abertas + (mínimo − disponível − a receber), arredondado para o lote mínimo e a embalagem do fornecedor.
+        {t('Suggested = open shortages + (minimum − available − receivable), rounded up to the minimum batch and the supplier\'s packaging.')}
       </div>
 
       <AddDraftLineModal
@@ -500,26 +501,26 @@ export function DraftDetail({ id, onChanged, mobile }: { id: string; onChanged: 
       />
       <Modal
         open={Boolean(receiving)}
-        title={receiving ? `Receber ${String(receiving.sku)}` : ''}
-        okText="Registrar recebimento"
-        cancelText="Cancelar"
+        title={receiving ? t('Receive {{sku}}', { sku: String(receiving.sku) }) : ''}
+        okText={t('Register receipt')}
+        cancelText={t('Cancel')}
         onOk={submitReceive}
         onCancel={() => setReceiving(null)}
         confirmLoading={busy === 'receive_draft_line'}
         forceRender
       >
         <div style={{ fontSize: 13, color: token.colorTextSecondary, marginTop: 4 }}>
-          Restante: {formatQty(receiveRemaining, receiving?.uom ? String(receiving.uom) : undefined)}
+          {t('Remaining:')} {formatQty(receiveRemaining, receiving?.uom ? String(receiving.uom) : undefined)}
         </div>
         <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 12 }}>
-          <Form.Item name="qty" label="Quantidade recebida" rules={[{ required: true, message: 'Informe a quantidade' }, { type: 'number', min: 0.0001, message: 'Deve ser maior que zero' }]}>
+          <Form.Item name="qty" label={t('Quantity received')} rules={[{ required: true, message: t('Enter the quantity') }, { type: 'number', min: 0.0001, message: t('Must be greater than zero') }]}>
             <InputNumber style={{ width: '100%' }} suffix={receiving?.uom ? String(receiving.uom) : undefined} />
           </Form.Item>
-          <Form.Item name="location_id" label="Local de destino" rules={[{ required: true, message: 'Escolha o local' }]}>
-            <Select options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} notFoundContent="Nenhum local cadastrado. Crie o primeiro em Movimentar." />
+          <Form.Item name="location_id" label={t('Destination location')} rules={[{ required: true, message: t('Choose the location') }]}>
+            <Select options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} notFoundContent={t('No locations registered. Create the first one in Move stock.')} />
           </Form.Item>
-          <Form.Item name="note" label="Observação / NF" rules={[{ max: 200, message: 'Máximo de 200 caracteres' }]}>
-            <Input.TextArea rows={2} maxLength={200} placeholder="Número da NF ou observação (opcional)" />
+          <Form.Item name="note" label={t('Observation / NF')} rules={[{ max: 200, message: t('Maximum 200 characters') }]}>
+            <Input.TextArea rows={2} maxLength={200} placeholder={t('NF number or observation (optional)')} />
           </Form.Item>
         </Form>
       </Modal>

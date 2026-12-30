@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
+import { t } from '../i18n';
 import { Popover, theme } from 'antd';
 import { config } from '@flutics/sdk';
 import { openApp } from '../forms';
@@ -47,7 +48,7 @@ export function AppSwitcherSection({ onNavigate }: { onNavigate?: () => void }) 
   return (
     <div style={{ marginBottom: 12 }}>
       <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: token.colorTextTertiary, padding: '4px 10px 8px' }}>
-        Apps
+        {t('Apps')}
       </div>
       <AppSwitcherList onNavigate={onNavigate} />
     </div>
@@ -60,7 +61,7 @@ export function AppSwitcherPopover({ children }: { children: ReactNode }) {
     <Popover trigger="click" placement="bottomLeft" content={<AppSwitcherList />} arrow={false}>
       <button
         type="button"
-        aria-label="Trocar de app"
+        aria-label={t('Switch app')}
         style={{
           all: 'unset',
           cursor: 'pointer',

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Table } from 'antd';
 import { action, useQuery } from '@flutics/sdk';
@@ -21,7 +22,7 @@ type PaymentRow = {
   payment_hold: boolean;
 };
 
-const gateText = (g: string, pct: number) => (g === 'percent' ? `${pct}% pago` : GATE_LABEL[g] ?? g);
+const gateText = (g: string, pct: number) => (g === 'percent' ? t('{{pct}}% paid', { pct }) : GATE_LABEL[g] ?? g);
 
 export function OrderPaymentPanel({ orderId, currency, status }: { orderId: string; currency: string; status: string }) {
   const pay = useQuery<PaymentRow>('order_payment', { order_id: orderId });
@@ -33,26 +34,26 @@ export function OrderPaymentPanel({ orderId, currency, status }: { orderId: stri
   const live = ['confirmed', 'in_fulfillment'].includes(status);
   return (
     <Panel
-      title="Pagamento"
+      title={t('Payment')}
       extra={
         live && canSet.rows[0]?.gate ? (
-          <Button onClick={() => setEditing(true)}>Alterar liberação</Button>
+          <Button onClick={() => setEditing(true)}>{t('Change release')}</Button>
         ) : undefined
       }
     >
       <div style={{ display: 'grid', gap: 16 }}>
         <StatGrid min={150}>
-          <Field label="Condição">{r.term_name ?? '—'}</Field>
-          <Field label="Pago">{formatMinor(Number(r.paid_minor), currency)}</Field>
-          <Field label="Produção">
+          <Field label={t('Payment term')}>{r.term_name ?? '—'}</Field>
+          <Field label={t('Paid')}>{formatMinor(Number(r.paid_minor), currency)}</Field>
+          <Field label={t('Production')}>
             <Pill tone={r.production_open ? 'success' : 'warning'}>
-              {r.production_open ? 'Liberada' : 'Aguardando pagamento'}
+              {r.production_open ? t('Released') : t('Awaiting payment')}
             </Pill>{' '}
             {gateText(r.production_gate, r.production_gate_pct)}
           </Field>
-          <Field label="Expedição">
+          <Field label={t('Shipping')}>
             <Pill tone={r.shipping_open ? 'success' : 'warning'}>
-              {r.shipping_open ? 'Liberada' : 'Aguardando pagamento'}
+              {r.shipping_open ? t('Released') : t('Awaiting payment')}
             </Pill>{' '}
             {gateText(r.shipping_gate, 0)}
           </Field>
@@ -65,9 +66,9 @@ export function OrderPaymentPanel({ orderId, currency, status }: { orderId: stri
             dataSource={r.schedule}
             scroll={{ x: 320 }}
             columns={[
-              { title: 'Parcela', dataIndex: 'seq' },
-              { title: 'Vencimento', dataIndex: 'due_date', render: (d: string) => <span style={tabular}>{formatDatePt(d)}</span> },
-              { title: 'Valor', dataIndex: 'amount_minor', align: 'right', render: (v: number) => <span style={tabular}>{formatMinor(Number(v), currency)}</span> },
+              { title: t('Installment'), dataIndex: 'seq' },
+              { title: t('Due date'), dataIndex: 'due_date', render: (d: string) => <span style={tabular}>{formatDatePt(d)}</span> },
+              { title: t('Amount'), dataIndex: 'amount_minor', align: 'right', render: (v: number) => <span style={tabular}>{formatMinor(Number(v), currency)}</span> },
             ]}
           />
         )}
@@ -76,8 +77,8 @@ export function OrderPaymentPanel({ orderId, currency, status }: { orderId: stri
         open={editing}
         onClose={() => setEditing(false)}
         recordId={orderId}
-        title="Liberação deste pedido"
-        submitLabel="Salvar"
+        title={t('Release of this order')}
+        submitLabel={t('Save')}
         initialValues={{
           production_gate: r.gate_overridden ? r.production_gate : '',
           production_gate_pct: r.production_gate_pct,

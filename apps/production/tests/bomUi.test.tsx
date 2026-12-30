@@ -17,6 +17,8 @@ vi.mock('../src/kit/backend', () => ({
 }));
 
 vi.mock('@flutics/sdk', () => ({
+  getLocale: () => 'pt-BR',
+  useLocale: () => 'pt-BR',
   toast: (...args: unknown[]) => sdk.toast(...args),
   query: (...args: unknown[]) => sdk.query(...args),
   useQuery: (id: string, args?: Record<string, unknown>) => sdk.useQuery(id, args),

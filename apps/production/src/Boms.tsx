@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { t } from './i18n';
 import { Button, DatePicker, Empty, Form, Input, InputNumber, Modal, Popconfirm, Select, Spin, Table, Tag, Tooltip } from 'antd';
 import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
@@ -82,15 +83,15 @@ function ItemSkuSelect({ value, onChange, onPick, disabled }: {
         options={options}
         aria-label="SKU"
       />
-      {showUnknown && <Tag color="warning" style={{ marginTop: 4 }}>SKU não encontrado</Tag>}
+      {showUnknown && <Tag color="warning" style={{ marginTop: 4 }}>{t('SKU not found')}</Tag>}
     </span>
   );
 }
 
 function materialStatusTag(row: MaterialAvailRow) {
-  if (row.status === 'short') return <Tag color="error">Falta {formatQty(row.short)}</Tag>;
-  if (row.status === 'missing_sku') return <Tag>sem SKU</Tag>;
-  if (row.status === 'unknown_sku') return <Tag color="warning">SKU não encontrado</Tag>;
+  if (row.status === 'short') return <Tag color="error">{t('Missing {{qty}}', { qty: formatQty(row.short) })}</Tag>;
+  if (row.status === 'missing_sku') return <Tag>{t('no SKU')}</Tag>;
+  if (row.status === 'unknown_sku') return <Tag color="warning">{t('SKU not found')}</Tag>;
   return null;
 }
 
@@ -107,14 +108,14 @@ function MaterialsAvailabilityTable({ required, stockRows, loading, estCost }: {
       <Table size="small" pagination={false} loading={loading} rowKey={(_, i) => String(i)} dataSource={rows}
         columns={[
           { title: 'SKU', dataIndex: 'sku', width: 88 },
-          { title: 'Material', dataIndex: 'name' },
-          { title: 'Qtd', dataIndex: 'qty', width: 72, render: (v: number) => formatQty(v) },
-          { title: 'Un.', dataIndex: 'uom', width: 48 },
-          { title: 'Disponível', width: 88, render: (_: unknown, r: MaterialAvailRow) => (r.available != null ? formatQty(r.available) : '—') },
-          { title: 'Falta', width: 88, render: (_: unknown, r: MaterialAvailRow) => (r.short > 0 ? formatQty(r.short) : '—') },
+          { title: t('Material'), dataIndex: 'name' },
+          { title: t('Qty'), dataIndex: 'qty', width: 72, render: (v: number) => formatQty(v) },
+          { title: t('Un.'), dataIndex: 'uom', width: 48 },
+          { title: t('Available'), width: 88, render: (_: unknown, r: MaterialAvailRow) => (r.available != null ? formatQty(r.available) : '—') },
+          { title: t('Missing'), width: 88, render: (_: unknown, r: MaterialAvailRow) => (r.short > 0 ? formatQty(r.short) : '—') },
           { title: ' ', width: 140, render: (_: unknown, r: MaterialAvailRow) => materialStatusTag(r) },
         ]} />
-      {estCost != null && <p className="k-muted" style={{ marginTop: 8 }}>Custo estimado de materiais: {brl(estCost)}</p>}
+      {estCost != null && <p className="k-muted" style={{ marginTop: 8 }}>{t('Estimated material cost: {{value}}', { value: brl(estCost) })}</p>}
     </>
   );
 }
@@ -174,17 +175,17 @@ export function BomFormModal({ open, initial, onClose, onSaved }: {
     const oq = parseComponentQty(outputQty);
     const components = buildComponents(comps);
     const issues: string[] = [];
-    if (!p) issues.push('informe o produto');
-    if (!(oq >= 0.001)) issues.push('informe a quantidade por lote (mínimo 0,001)');
-    if (!components) issues.push('adicione ao menos um material com nome e quantidade maior que zero');
+    if (!p) issues.push(t('enter the product'));
+    if (!(oq >= 0.001)) issues.push(t('enter the quantity per batch (minimum 0.001)'));
+    if (!components) issues.push(t('add at least one material with a name and quantity greater than zero'));
     if (issues.length) {
-      toast(`Não foi possível salvar: ${issues.join('; ')}.`, 'error');
+      toast(t('Could not save: {{issues}}.', { issues: issues.join('; ') }), 'error');
       return;
     }
     const skuList = [sku, ...comps.map((c) => c.sku)].filter((s) => s.trim());
     const inv = await skusExistInInventory(skuList);
     if (!inv.lookupFailed && !inv.ok) {
-      toast('Não foi possível salvar: um ou mais SKUs não existem no Estoque.', 'error');
+      toast(t('Could not save: one or more SKUs do not exist in Inventory.'), 'error');
       return;
     }
     setBusy(true);
@@ -195,39 +196,39 @@ export function BomFormModal({ open, initial, onClose, onSaved }: {
       sku: sku.trim() || null,
       output_qty: oq,
       components,
-    }, initial ? 'Lista atualizada' : 'Lista criada');
+    }, initial ? t('List updated') : t('List created'));
     setBusy(false);
     if (ok) { onSaved(); onClose(); }
   };
 
   return (
     <Modal
-      title={initial ? 'Editar lista de materiais' : 'Nova lista de materiais'}
+      title={initial ? t('Edit bill of materials') : t('New bill of materials')}
       open={open}
       onCancel={onClose}
       onOk={submit}
-      okText={initial ? 'Salvar' : 'Criar'}
-      cancelText="Cancelar"
+      okText={initial ? t('Save') : t('Create')}
+      cancelText={t('Cancel')}
       confirmLoading={busy}
       destroyOnClose
       width={640}
     >
-      <p className="k-muted" style={{ marginBottom: 12 }}>As quantidades dos componentes referem-se a um lote que produz a quantidade de saída indicada abaixo.</p>
+      <p className="k-muted" style={{ marginBottom: 12 }}>{t('Component quantities refer to a batch that produces the output quantity shown below.')}</p>
       <Form layout="vertical" onFinish={submit}>
-        <Form.Item label="Produto" required>
-          <Input value={product} onChange={(e) => setProduct(e.target.value)} maxLength={240} aria-label="Produto" />
+        <Form.Item label={t('Product')} required>
+          <Input value={product} onChange={(e) => setProduct(e.target.value)} maxLength={240} aria-label={t('Product')} />
         </Form.Item>
-        <Form.Item label="SKU do produto">
+        <Form.Item label={t('Product SKU')}>
           <ItemSkuSelect value={sku} onChange={setSku} disabled={busy} />
         </Form.Item>
-        <Form.Item label="Quantidade por lote" required>
-          <InputNumber style={{ width: '100%' }} min={0.001} step={1} decimalSeparator="," value={outputQty === '' ? null : Number(outputQty)} onChange={(v) => setOutputQty(v == null ? '' : String(v))} aria-label="Quantidade por lote" />
+        <Form.Item label={t('Quantity per batch')} required>
+          <InputNumber style={{ width: '100%' }} min={0.001} step={1} decimalSeparator="," value={outputQty === '' ? null : Number(outputQty)} onChange={(v) => setOutputQty(v == null ? '' : String(v))} aria-label={t('Quantity per batch')} />
         </Form.Item>
-        <Form.Item label="Componentes" required>
+        <Form.Item label={t('Components')} required>
           <div className="pr-bom-rows">
             {comps.map((c, i) => (
               <div key={c.key} className="pr-bom-row">
-                <Input placeholder="Material" value={c.name} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, name: e.target.value } : x)))} aria-label={`Nome do material ${i + 1}`} />
+                <Input placeholder={t('Material')} value={c.name} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, name: e.target.value } : x)))} aria-label={t('Material {{n}} name', { n: i + 1 })} />
                 <ItemSkuSelect
                   value={c.sku}
                   disabled={busy}
@@ -239,13 +240,13 @@ export function BomFormModal({ open, initial, onClose, onSaved }: {
                     uom: x.uom.trim() ? x.uom : row.uom,
                   } : x)))}
                 />
-                <Input placeholder="Qtd" value={c.qty} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, qty: e.target.value } : x)))} aria-label={`Quantidade ${i + 1}`} />
-                <Input placeholder="Un." value={c.uom} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, uom: e.target.value } : x)))} aria-label={`Unidade ${i + 1}`} />
-                <Button type="text" danger icon={<DeleteOutlined />} disabled={comps.length <= 1 || busy} onClick={() => setComps((xs) => xs.filter((x) => x.key !== c.key))} aria-label={`Remover componente ${i + 1}`} />
+                <Input placeholder={t('Qty')} value={c.qty} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, qty: e.target.value } : x)))} aria-label={t('Quantity {{n}}', { n: i + 1 })} />
+                <Input placeholder={t('Un.')} value={c.uom} onChange={(e) => setComps((xs) => xs.map((x) => (x.key === c.key ? { ...x, uom: e.target.value } : x)))} aria-label={t('Unit {{n}}', { n: i + 1 })} />
+                <Button type="text" danger icon={<DeleteOutlined />} disabled={comps.length <= 1 || busy} onClick={() => setComps((xs) => xs.filter((x) => x.key !== c.key))} aria-label={t('Remove component {{n}}', { n: i + 1 })} />
               </div>
             ))}
           </div>
-          <Button type="dashed" icon={<PlusOutlined />} onClick={() => setComps((xs) => [...xs, emptyComp()])} disabled={busy || comps.length >= 100}>Adicionar material</Button>
+          <Button type="dashed" icon={<PlusOutlined />} onClick={() => setComps((xs) => [...xs, emptyComp()])} disabled={busy || comps.length >= 100}>{t('Add material')}</Button>
         </Form.Item>
       </Form>
     </Modal>
@@ -293,15 +294,15 @@ export function OrderFromBomModal({ open, boms, firstStage, initialBomId, onClos
       bom_id: bomId,
       due_date: due ? due.format('YYYY-MM-DD') : undefined,
       client_ref: crypto.randomUUID(),
-    }, 'Ordem criada');
+    }, t('Work order created'));
     setBusy(false);
     if (ok) { onCreated(); onClose(); }
   };
 
   return (
-    <Modal title="Ordem a partir da lista de materiais" open={open} onCancel={onClose} onOk={submit} okText="Criar ordem" cancelText="Cancelar" confirmLoading={busy} destroyOnClose>
+    <Modal title={t('Work order from bill of materials')} open={open} onCancel={onClose} onOk={submit} okText={t('Create order')} cancelText={t('Cancel')} confirmLoading={busy} destroyOnClose>
       <Form layout="vertical">
-        <Form.Item label="Lista de materiais" required>
+        <Form.Item label={t('Bill of materials')} required>
           <Select
             value={bomId}
             options={boms.map((b) => ({ value: b.id, label: b.sku ? `${b.product} · ${b.sku}` : b.product }))}
@@ -311,16 +312,16 @@ export function OrderFromBomModal({ open, boms, firstStage, initialBomId, onClos
               const row = boms.find((b) => b.id === v);
               if (row) setTitle((t) => (!t.trim() || (prev && t === prev.product) ? row.product : t));
             }}
-            aria-label="Lista de materiais"
+            aria-label={t('Bill of materials')}
           />
         </Form.Item>
-        <Form.Item label="Título" required><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={240} aria-label="Título da ordem" /></Form.Item>
-        <Form.Item label="Quantidade planejada" required>
-          <InputNumber min={1} precision={0} style={{ width: '100%' }} value={qty} onChange={setQty} aria-label="Quantidade planejada" />
+        <Form.Item label={t('Title')} required><Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={240} aria-label={t('Work order title')} /></Form.Item>
+        <Form.Item label={t('Planned quantity')} required>
+          <InputNumber min={1} precision={0} style={{ width: '100%' }} value={qty} onChange={setQty} aria-label={t('Planned quantity')} />
         </Form.Item>
-        <Form.Item label="Prazo"><DatePicker style={{ width: '100%' }} value={due} onChange={setDue} format="DD/MM/YYYY" aria-label="Prazo" /></Form.Item>
+        <Form.Item label={t('Due date')}><DatePicker style={{ width: '100%' }} value={due} onChange={setDue} format="DD/MM/YYYY" aria-label={t('Due date')} /></Form.Item>
         {!!preview.length && (
-          <Form.Item label="Materiais necessários (escala)">
+          <Form.Item label={t('Required materials (scaled)')}>
             <MaterialsAvailabilityTable required={preview} stockRows={stockQ.rows} loading={stockQ.loading} estCost={estCost} />
           </Form.Item>
         )}
@@ -336,7 +337,7 @@ export function BomMaterialsPanel({ snapshot, orderQty, workOrderId }: { snapsho
   if (!rows.length) return null;
   return (
     <div className="pr-wo-bom">
-      <p><strong>Materiais necessários</strong> <span className="k-muted">(para {orderQty} un.; quantidades do componente são por lote de {formatQty(Number(snapshot?.output_qty ?? 0))} un.)</span></p>
+      <p><strong>{t('Required materials')}</strong> <span className="k-muted">{t('(for {{qty}} un.; component quantities are per batch of {{batch}} un.)', { qty: orderQty, batch: formatQty(Number(snapshot?.output_qty ?? 0)) })}</span></p>
       <MaterialsAvailabilityTable required={rows} stockRows={stockQ.rows} loading={stockQ.loading} estCost={estCost} />
     </div>
   );
@@ -356,7 +357,7 @@ export function WorkOrderBomSelect({ row, boms, locked, onChanged }: {
   const options = [
     ...boms.map((b) => ({ value: b.id, label: b.sku ? `${b.product} · ${b.sku}` : b.product })),
     ...(row.bom_id && snap && !boms.some((b) => b.id === row.bom_id)
-      ? [{ value: row.bom_id, label: snap.sku ? `${snap.product} · ${snap.sku} (removida)` : `${snap.product} (removida)` }]
+      ? [{ value: row.bom_id, label: snap.sku ? `${snap.product} · ${snap.sku} ${t('(removed)')}` : `${snap.product} ${t('(removed)')}` }]
       : []),
   ];
 
@@ -372,17 +373,17 @@ export function WorkOrderBomSelect({ row, boms, locked, onChanged }: {
 
   return (
     <div className="pr-wo-bom" style={{ marginTop: 12 }}>
-      <label className="k-field-label" htmlFor="wo-bom-select">Lista de materiais</label>
+      <label className="k-field-label" htmlFor="wo-bom-select">{t('Bill of materials')}</label>
       <Select
         id="wo-bom-select"
         allowClear
-        placeholder="Selecione uma lista"
+        placeholder={t('Select a bill of materials')}
         style={{ width: '100%' }}
         disabled={locked || busy}
         value={value}
         options={options}
         onChange={(v) => change(v)}
-        aria-label="Lista de materiais"
+        aria-label={t('Bill of materials')}
       />
       <BomMaterialsPanel snapshot={snap ?? undefined} orderQty={Number(row.qty) || 0} workOrderId={row.id} />
     </div>
@@ -407,7 +408,7 @@ export function BomsPanel({ boms, loading, error, refetch, firstStage, onOrderCr
       render: (_: unknown, r: BomRow) => {
         const sku = r.sku?.trim();
         const k = r.components?.length ?? 0;
-        const meta = [sku, `rende ${formatQty(Number(r.output_qty))}`, `${k} ${k === 1 ? 'material' : 'materiais'}`].filter(Boolean).join(' · ');
+        const meta = [sku, t('yields {{qty}}', { qty: formatQty(Number(r.output_qty)) }), k === 1 ? t('{{n}} material', { n: k }) : t('{{n}} materials', { n: k })].filter(Boolean).join(' · ');
         return (
           <div>
             <div style={{ fontWeight: 600, whiteSpace: 'normal', wordBreak: 'break-word' }}>{r.product}</div>
@@ -420,14 +421,14 @@ export function BomsPanel({ boms, loading, error, refetch, firstStage, onOrderCr
       key: 'act',
       render: (_: unknown, r: BomRow) => (
         <span className="k-btns" style={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          <Button size="small" onClick={() => { setOrderBom(r.id); }}>Criar ordem</Button>
-          <Tooltip title="Editar"><Button type="text" size="small" icon={<EditOutlined />} onClick={() => setEdit(r)} aria-label={`Editar ${r.product}`} /></Tooltip>
-          <Popconfirm title="Excluir lista?" okText="Excluir" cancelText="Cancelar" onConfirm={async () => {
+          <Button size="small" onClick={() => { setOrderBom(r.id); }}>{t('Create order')}</Button>
+          <Tooltip title={t('Edit')}><Button type="text" size="small" icon={<EditOutlined />} onClick={() => setEdit(r)} aria-label={t('Edit {{name}}', { name: r.product })} /></Tooltip>
+          <Popconfirm title={t('Delete bill of materials?')} okText={t('Delete')} cancelText={t('Cancel')} onConfirm={async () => {
             setBusy(true);
-            if (await run('delete_bom', { id: r.id }, 'Lista removida')) await refetch();
+            if (await run('delete_bom', { id: r.id }, t('List removed'))) await refetch();
             setBusy(false);
           }}>
-            <Button type="text" size="small" danger icon={<DeleteOutlined />} disabled={busy} aria-label={`Excluir ${r.product}`} />
+            <Button type="text" size="small" danger icon={<DeleteOutlined />} disabled={busy} aria-label={t('Delete {{name}}', { name: r.product })} />
           </Popconfirm>
         </span>
       ),
@@ -435,9 +436,9 @@ export function BomsPanel({ boms, loading, error, refetch, firstStage, onOrderCr
   ];
 
   return (
-    <Panel title="Lista de Materiais (BOM)" extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setEdit(null)}>Nova lista</Button>}>
-      {!!error && <p className="k-muted">Não foi possível carregar as listas. <Button size="small" onClick={() => refetch()}>Tentar de novo</Button></p>}
-      {!error && !loading && !boms.length && <Empty description="Nenhuma lista cadastrada." />}
+    <Panel title={t('Bill of Materials (BOM)')} extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setEdit(null)}>{t('New list')}</Button>}>
+      {!!error && <p className="k-muted">{t('Could not load the lists.')} <Button size="small" onClick={() => refetch()}>{t('Retry')}</Button></p>}
+      {!error && !loading && !boms.length && <Empty description={t('No lists yet.')} />}
       {!!boms.length && <Table size="small" rowKey="id" loading={loading} pagination={false} dataSource={boms} columns={cols} tableLayout="fixed" showHeader={false} />}
       <BomFormModal open={edit !== undefined} initial={edit ?? undefined} onClose={() => setEdit(undefined)} onSaved={() => refetch()} />
       <OrderFromBomModal open={!!orderBom} boms={boms} firstStage={firstStage} initialBomId={orderBom} onClose={() => setOrderBom(undefined)} onCreated={onOrderCreated} />
@@ -456,7 +457,7 @@ export function OrdersBomToolbar({ boms, firstStage, onCreated, children }: {
   return (
   <>
     {children}
-    <Button onClick={() => setOpen(true)}>Ordem por BOM</Button>
+    <Button onClick={() => setOpen(true)}>{t('Order from BOM')}</Button>
     <OrderFromBomModal open={open} boms={boms} firstStage={firstStage} onClose={() => setOpen(false)} onCreated={onCreated} />
   </>
   );

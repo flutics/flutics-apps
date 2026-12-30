@@ -3,6 +3,7 @@ import { Button, Drawer, Form, InputNumber, type FormInstance, type InputNumberP
 import { action, getShellOrigin, query, recordHref, shellHref, config, toast } from '@flutics/sdk';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { formatMoneyInput, friendlyError, fromMinor, parseMoneyInput, toMinor } from './format';
+import { t } from './i18n';
 
 /** Fired after any successful action so every mounted query can reload. */
 export const CHANGED_EVENT = 'flutics:changed';
@@ -209,6 +210,6 @@ export async function openRecordTab(app: string, type: string, id: string | numb
   try {
     openUrl(await recordHref(app, type, id));
   } catch (e) {
-    toast(e instanceof Error ? e.message : 'Não foi possível abrir o registro', 'error');
+    toast(e instanceof Error ? e.message : t('Could not open the record'), 'error');
   }
 }

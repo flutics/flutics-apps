@@ -1,14 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ConfigProvider, theme } from 'antd';
+import { useLocale } from '@flutics/sdk';
 import { Sidebar } from './Sidebar';
 import { HeaderBar } from './Header';
 import { MobileTabBar } from './MobileTabBar';
 import { GlobalSearchModal } from '../components/GlobalSearchModal';
 import {
-  fluticsFormValidateMessages,
   fluticsPageMainStyle,
-  fluticsPtBrLocale,
   fluticsShellCss,
+  antdLocale,
+  validateMessages,
   isDarkToken,
 } from '../flutics-ui';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -24,6 +25,7 @@ function isTyping(el: EventTarget | null) {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { token } = theme.useToken();
+  const locale = useLocale();
   const dark = isDarkToken(token);
   const mobile = useBreakpoint(767);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -43,8 +45,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <ConfigProvider
-      locale={fluticsPtBrLocale}
-      form={{ validateMessages: fluticsFormValidateMessages }}
+      key={locale}
+      locale={antdLocale(locale)}
+      form={{ validateMessages: validateMessages(locale) }}
       theme={{
         components: {
           Table: { cellPaddingBlock: 13, cellPaddingInline: 16, headerBorderRadius: 0, rowHoverBg: dark ? '#1b2130' : '#F7FAF9' },

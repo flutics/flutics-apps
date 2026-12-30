@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { localizedList } from '../flutics-ui';
 import { useMemo, useState } from 'react';
 import { Button, Col, Row, Segmented, Select, Switch, theme } from 'antd';
 import { ArrowDownOutlined, CheckCircleOutlined, CheckOutlined, LinkOutlined, LockOutlined, MailOutlined, ShopOutlined } from '@ant-design/icons';
@@ -26,11 +28,11 @@ type AlertRow = {
 
 type Settings = { auto_draft_on_alert?: boolean; draft_approval_required?: boolean; alert_email_enabled?: boolean };
 
-const STATUSES = [
-  { key: 'open', label: 'Abertos' },
-  { key: 'acknowledged', label: 'Reconhecidos' },
-  { key: 'resolved', label: 'Resolvidos' },
-];
+const STATUSES = localizedList([
+  { key: 'open', label: 'Open' },
+  { key: 'acknowledged', label: 'Recognized' },
+  { key: 'resolved', label: 'Resolved' },
+]);
 
 export function AlertsPage() {
   const { token } = theme.useToken();
@@ -57,18 +59,18 @@ export function AlertsPage() {
   const live = list.rows.filter((a) => a.status !== 'resolved');
   const draftId = (n: string | null) => drafts.rows.find((d) => d.number === n)?.id;
 
-  const fallback = queryFallback(list, 'Alertas de estoque');
+  const fallback = queryFallback(list, t('Stock Alerts'));
   if (fallback) return fallback;
 
   return (
     <>
-      <PageHeader eyebrow="Compras" title="Alertas de estoque" subtitle="Um alerta por item quando o disponível cai abaixo do mínimo ou falta material para pedidos." />
+      <PageHeader eyebrow={t('Purchasing')} title={t('Stock Alerts')} subtitle={t('An alert per item when availability drops below the minimum or there is a lack of material for orders.')} />
 
       <StatGrid min={mobile ? 100 : 200}>
-        <StatTile label="Abertos" value={counts.open} tone={counts.open ? 'danger' : undefined} hint="aguardando ação" />
-        <StatTile label="Falta p/ pedidos" value={live.filter((a) => a.severity === 'shortage').length} tone={live.some((a) => a.severity === 'shortage') ? 'danger' : undefined} hint="pedidos sem material" />
-        <StatTile label="Sem minuta" value={live.filter((a) => !a.draft_number).length} tone={live.some((a) => !a.draft_number) ? 'warning' : undefined} hint="defina um fornecedor" />
-        {!mobile && <StatTile label="Reconhecidos" value={counts.acknowledged} hint="em acompanhamento" />}
+        <StatTile label={t('Open')} value={counts.open} tone={counts.open ? 'danger' : undefined} hint={t('awaiting action')} />
+        <StatTile label={t('Short for orders')} value={live.filter((a) => a.severity === 'shortage').length} tone={live.some((a) => a.severity === 'shortage') ? 'danger' : undefined} hint={t('orders without material')} />
+        <StatTile label={t('No draft')} value={live.filter((a) => !a.draft_number).length} tone={live.some((a) => !a.draft_number) ? 'warning' : undefined} hint={t('define a supplier')} />
+        {!mobile && <StatTile label={t('Recognized')} value={counts.acknowledged} hint={t('in follow-up')} />}
       </StatGrid>
 
       <Row gutter={[20, 20]}>
@@ -87,17 +89,17 @@ export function AlertsPage() {
                 onChange={setSort}
                 style={{ width: mobile ? '100%' : 190 }}
                 options={[
-                  { value: 'severity', label: 'Mais graves primeiro' },
-                  { value: 'recent', label: 'Mais recentes' },
-                  { value: 'triggers', label: 'Mais disparos' },
+                  { value: 'severity', label: t('Most severe first') },
+                  { value: 'recent', label: t('Most recent') },
+                  { value: 'triggers', label: t('More shots') },
                 ]}
               />
             </div>
             {rows.length === 0 ? (
               <EmptyState
                 icon={<CheckCircleOutlined />}
-                title={status === 'open' ? 'Nenhum alerta aberto' : status === 'acknowledged' ? 'Nenhum alerta reconhecido' : 'Nenhum alerta resolvido'}
-                description={status === 'open' ? 'Tudo em dia: nenhum item abaixo do mínimo agora.' : 'Alertas aparecem aqui conforme mudam de situação.'}
+                title={status === 'open' ? t('No open alerts') : status === 'acknowledged' ? t('No alerts recognized') : t('No alerts resolved')}
+                description={status === 'open' ? t('Everything up to date: no items below the minimum now.') : t('Alerts appear here as status changes.')}
               />
             ) : (
               rows.map((a, i) => {
@@ -124,15 +126,15 @@ export function AlertsPage() {
                     <div style={{ flex: mobile ? '1 1 100%' : '0 0 170px', minWidth: 0 }}>
                       <div style={{ ...tabular, fontSize: 13, marginBottom: 6 }}>
                         <b style={{ color: c.fg }}>{formatQty(a.available_now)}</b>
-                        <span style={{ color: token.colorTextTertiary }}> de mín. {formatQty(a.min_qty)}</span>
+                        <span style={{ color: token.colorTextTertiary }}> {t('of min. {{qty}}', { qty: formatQty(a.min_qty) })}</span>
                       </div>
                       <Meter value={Number(a.available_now)} min={Number(a.min_qty)} tone={sev.tone} />
-                      {Number(a.shortage_qty) > 0 && <div style={{ ...tabular, fontSize: 12, color: c.fg, marginTop: 6 }}>faltam {formatQty(a.shortage_qty)} p/ pedidos</div>}
+                      {Number(a.shortage_qty) > 0 && <div style={{ ...tabular, fontSize: 12, color: c.fg, marginTop: 6 }}>{t('missing {{qty}} for orders', { qty: formatQty(a.shortage_qty) })}</div>}
                     </div>
                     <div style={{ flex: mobile ? '1 1 100%' : '0 0 auto', display: 'flex', gap: 8, alignItems: 'center', justifyContent: mobile ? 'space-between' : 'flex-end', minWidth: mobile ? 0 : 230, flexWrap: 'wrap' }}>
                       {a.status !== 'resolved' && (
                         <Button size="small" icon={<ArrowDownOutlined />} onClick={() => navigateApp('/movimentar', stockReceiptMoveSearch(a.item_id))}>
-                          Repor estoque
+                          {t('Restock')}
                         </Button>
                       )}
                       {a.draft_number ? (
@@ -141,7 +143,7 @@ export function AlertsPage() {
                         </Link>
                       ) : (
                         <Button size="small" icon={<ShopOutlined />} onClick={() => navigateApp(`/item/${a.item_id}`)}>
-                          Definir fornecedor
+                          {t('Define supplier')}
                         </Button>
                       )}
                       {a.status === 'open' && (
@@ -151,9 +153,9 @@ export function AlertsPage() {
                           ghost
                           icon={<CheckOutlined />}
                           loading={busy === `ack:${a.id}`}
-                          onClick={() => run('acknowledge_alert', { alert_id: a.id }, { success: 'Alerta reconhecido', refetch: [list, events], key: `ack:${a.id}` })}
+                          onClick={() => run('acknowledge_alert', { alert_id: a.id }, { success: t('Alert acknowledged'), refetch: [list, events], key: `ack:${a.id}` })}
                         >
-                          Reconhecer
+                          {t('Acknowledge')}
                         </Button>
                       )}
                     </div>
@@ -165,38 +167,38 @@ export function AlertsPage() {
         </Col>
 
         <Col xs={24} xl={8}>
-          <Panel title="Regras" style={{ marginBottom: 20 }}>
+          <Panel title={t('Rules')} style={{ marginBottom: 20 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                 <div>
-                  <div style={{ fontWeight: 550 }}>Criar minuta automática</div>
-                  <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>Adiciona o item à minuta do fornecedor preferido.</div>
+                  <div style={{ fontWeight: 550 }}>{t('Create automatic draft')}</div>
+                  <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{t('Adds the item to the preferred supplier\'s draft.')}</div>
                 </div>
                 <Switch
                   checked={Boolean(s?.auto_draft_on_alert ?? true)}
                   loading={busy === 'save_settings'}
                   disabled={!s}
-                  aria-label="Criar minuta automática"
-                  onChange={(v) => run('save_settings', { singleton: 'main', auto_draft_on_alert: v }, { success: v ? 'Minutas automáticas ativadas' : 'Minutas automáticas desativadas', refetch: [settings] })}
+                  aria-label={t('Create automatic draft')}
+                  onChange={(v) => run('save_settings', { singleton: 'main', auto_draft_on_alert: v }, { success: v ? t('Automatic drafts enabled') : t('Automatic drafts disabled'), refetch: [settings] })}
                 />
               </div>
               {[
-                { icon: <LockOutlined />, title: 'Aprovação da minuta', on: s?.draft_approval_required ?? true, text: 'Minutas exigem aprovação antes do envio.' },
-                { icon: <MailOutlined />, title: 'E-mail para compras', on: s?.alert_email_enabled ?? true, text: 'Novos alertas e agravamentos notificam o grupo compras.' },
+                { icon: <LockOutlined />, title: t('Approval of the draft'), on: s?.draft_approval_required ?? true, text: t('Drafts require approval before submission.') },
+                { icon: <MailOutlined />, title: t('Email for purchases'), on: s?.alert_email_enabled ?? true, text: t('New alerts and escalations notify the purchasing group.') },
               ].map((r) => (
                 <div key={r.title} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
                   <div>
                     <div style={{ fontWeight: 550 }}>{r.title}</div>
                     <div style={{ fontSize: 12.5, color: token.colorTextSecondary }}>{r.text}</div>
                   </div>
-                  <Pill tone={r.on ? 'success' : 'neutral'}>{r.on ? 'Ligado' : 'Desligado'}</Pill>
+                  <Pill tone={r.on ? 'success' : 'neutral'}>{r.on ? t('On') : t('Off')}</Pill>
                 </div>
               ))}
             </div>
           </Panel>
-          <Panel title="Histórico recente">
+          <Panel title={t('Recent history')}>
             {events.rows.length === 0 ? (
-              <div style={{ color: token.colorTextTertiary, fontSize: 13 }}>Sem eventos recentes.</div>
+              <div style={{ color: token.colorTextTertiary, fontSize: 13 }}>{t('No recent events.')}</div>
             ) : (
               <ol style={{ listStyle: 'none', margin: 0, padding: 0 }}>
                 {events.rows.map((e, i) => {

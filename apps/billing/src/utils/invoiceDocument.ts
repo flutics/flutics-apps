@@ -1,5 +1,7 @@
+import { t } from '../i18n';
 import { files, toast } from '@flutics/sdk';
 import { formatMinor } from './formatMoney';
+import { currentLocale } from '../flutics-ui';
 import { formatDatePt } from './labels';
 import { buildPixPayload } from './pix';
 
@@ -86,7 +88,7 @@ th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#5b6570}.t
 .slip:last-child{page-break-after:auto}.slip .amount{font-size:22px;font-weight:700}.slip .row{display:flex;justify-content:space-between;gap:16px}`;
 
 function issuerHtml(company: DocCompany): string {
-  const name = line(company.trade_name) || line(company.legal_name) || 'Empresa';
+  const name = line(company.trade_name) || line(company.legal_name) || t('Company');
   const legal = line(company.trade_name) && line(company.legal_name) ? `<div>${esc(company.legal_name)}</div>` : '';
   const doc = [line(company.tax_id_label), line(company.tax_id)].filter(Boolean).join(' ');
   const place = [line(company.address_line), [line(company.city), line(company.state)].filter(Boolean).join('/'), line(company.zip)].filter(Boolean).join(' · ');
@@ -97,34 +99,34 @@ function issuerHtml(company: DocCompany): string {
 function clientHtml(client: DocClient): string {
   const doc = [line(client.client_tax_id_type)?.toUpperCase(), line(client.client_tax_id)].filter(Boolean).join(' ');
   const contact = [line(client.client_email), line(client.client_phone)].filter(Boolean).join(' · ');
-  return `<div class="block"><div class="muted">Cliente</div><strong>${esc(client.client_name)}</strong>${doc ? `<div>${doc}</div>` : ''}${contact ? `<div class="muted">${contact}</div>` : ''}</div>`;
+  return `<div class="block"><div class="muted">${t('Customer')}</div><strong>${esc(client.client_name)}</strong>${doc ? `<div>${doc}</div>` : ''}${contact ? `<div class="muted">${contact}</div>` : ''}</div>`;
 }
 
 function creditReferenceHtml(n: CreditNoteDoc): string {
-  const order = n.sales_order_number?.trim() ? `<div>Pedido ${esc(n.sales_order_number)}</div>` : '';
-  return `<div class="block"><div class="muted">Referência</div><div>Fatura original <strong>${esc(n.invoice_number)}</strong></div><div class="muted">Emitida em ${date(n.invoice_issued_at)}</div>${order}</div>`;
+  const order = n.sales_order_number?.trim() ? `<div>${t('Order')} ${esc(n.sales_order_number)}</div>` : '';
+  return `<div class="block"><div class="muted">${t('Reference')}</div><div>${t('Original invoice')} <strong>${esc(n.invoice_number)}</strong></div><div class="muted">${t('Issued on')} ${date(n.invoice_issued_at)}</div>${order}</div>`;
 }
 
 /** Printable credit note: issuer, client, invoice reference, reason and credited amount. */
 export function buildCreditNoteHtml(company: DocCompany, n: CreditNoteDoc): string {
-  const voidLabel = n.status === 'void' ? '<div><strong>Anulada</strong></div>' : '';
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nota de crédito ${esc(n.number)}</title><style>${STYLE}</style></head><body>
-<div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">Nota de crédito</div><div class="number">${esc(n.number)}</div><div class="muted">Emitida em ${date(n.issued_on)}</div>${voidLabel}</div></div>
+  const voidLabel = n.status === 'void' ? `<div><strong>${t('Voided')}</strong></div>` : '';
+  return `<!doctype html><html lang="${currentLocale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t('Credit note')} ${esc(n.number)}</title><style>${STYLE}</style></head><body>
+<div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">${t('Credit note')}</div><div class="number">${esc(n.number)}</div><div class="muted">${t('Issued on')} ${date(n.issued_on)}</div>${voidLabel}</div></div>
 <div class="meta">${clientHtml(n)}${creditReferenceHtml(n)}</div>
-<h2>Motivo</h2>
-<table><thead><tr><th>Descrição</th><th class="right">Valor creditado</th></tr></thead><tbody><tr><td>${esc(n.reason)}</td><td class="right nowrap">${money(n.amount_minor, n.currency)}</td></tr></tbody></table>
-<div class="summary block"><div class="row"><span>Total da fatura</span><strong>${money(n.invoice_total_minor, n.currency)}</strong></div><div class="row"><span>Crédito desta nota</span><strong>${money(n.amount_minor, n.currency)}</strong></div></div>
-<div class="footer">Documento gerado pelo Faturamento Flutics.</div>
+<h2>${t('Reason')}</h2>
+<table><thead><tr><th>${t('Description')}</th><th class="right">${t('Credited amount')}</th></tr></thead><tbody><tr><td>${esc(n.reason)}</td><td class="right nowrap">${money(n.amount_minor, n.currency)}</td></tr></tbody></table>
+<div class="summary block"><div class="row"><span>${t('Invoice total')}</span><strong>${money(n.invoice_total_minor, n.currency)}</strong></div><div class="row"><span>${t('Credit from this note')}</span><strong>${money(n.amount_minor, n.currency)}</strong></div></div>
+<div class="footer">${t('Document generated by Flutics Billing.')}</div>
 </body></html>`;
 }
 
-function pixBlock(code: string | null, label = 'Pix copia e cola'): string {
+function pixBlock(code: string | null, label = t('Pix copy and paste')): string {
   return code ? `<div class="pix"><strong>${esc(label)}</strong><code>${esc(code)}</code></div>` : '';
 }
 
 function boletoBlock(inv: InvoiceDoc): string {
   return inv.boleto_linha_digitavel
-    ? `<div class="pix"><strong>Linha digitável do boleto</strong><code>${esc(inv.boleto_linha_digitavel)}</code></div>`
+    ? `<div class="pix"><strong>${t('Boleto payment line')}</strong><code>${esc(inv.boleto_linha_digitavel)}</code></div>`
     : '';
 }
 
@@ -161,19 +163,19 @@ export function buildInvoiceHtml(company: DocCompany, inv: InvoiceDoc): string {
     )
     .join('');
   const extras = [
-    inv.tax_minor ? `<div>Impostos ${money(inv.tax_minor, inv.currency)}</div>` : '',
-    inv.discount_minor ? `<div>Desconto ${money(inv.discount_minor, inv.currency)}</div>` : '',
+    inv.tax_minor ? `<div>${t('Taxes')} ${money(inv.tax_minor, inv.currency)}</div>` : '',
+    inv.discount_minor ? `<div>${t('Discount')} ${money(inv.discount_minor, inv.currency)}</div>` : '',
   ].join('');
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fatura ${esc(inv.number)}</title><style>${STYLE}</style></head><body>
-<div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">Fatura</div><div class="number">${esc(inv.number)}</div><div class="muted">Emitida em ${date(inv.issued_at)}</div></div></div>
-<div class="meta">${clientHtml(inv)}<div class="block"><div class="muted">Resumo</div><div class="row"><span>Total</span><strong>${money(total, inv.currency)}</strong></div><div class="row"><span>Em aberto</span><strong>${money(inv.balance_minor ?? total, inv.currency)}</strong></div></div></div>
-${rows ? `<h2>Itens</h2><table><thead><tr><th>#</th><th>Item</th><th class="right">Qtd.</th><th class="right">Unitário</th><th class="right">Total</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
-${installments ? `<h2 style="margin-top:18px">Parcelas</h2><table><thead><tr><th>#</th><th>Vencimento</th><th class="right">Valor</th><th>Situação</th></tr></thead><tbody>${installments}</tbody></table>` : ''}
+  return `<!doctype html><html lang="${currentLocale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t('Invoice')} ${esc(inv.number)}</title><style>${STYLE}</style></head><body>
+<div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">${t('Invoice')}</div><div class="number">${esc(inv.number)}</div><div class="muted">${t('Issued on')} ${date(inv.issued_at)}</div></div></div>
+<div class="meta">${clientHtml(inv)}<div class="block"><div class="muted">${t('Summary')}</div><div class="row"><span>Total</span><strong>${money(total, inv.currency)}</strong></div><div class="row"><span>${t('Open')}</span><strong>${money(inv.balance_minor ?? total, inv.currency)}</strong></div></div></div>
+${rows ? `<h2>${t('Items')}</h2><table><thead><tr><th>#</th><th>${t('Item')}</th><th class="right">${t('Qty')}</th><th class="right">${t('Unit')}</th><th class="right">Total</th></tr></thead><tbody>${rows}</tbody></table>` : ''}
+${installments ? `<h2 style="margin-top:18px">${t('Installments')}</h2><table><thead><tr><th>#</th><th>${t('Due date')}</th><th class="right">${t('Amount')}</th><th>${t('Status')}</th></tr></thead><tbody>${installments}</tbody></table>` : ''}
 <div class="total"><span>Total</span><span>${money(total, inv.currency)}</span></div>${extras}
 ${pixBlock(pixCode)}
 ${boletoBlock(inv)}
 ${inv.notes ? `<div class="notes">${esc(inv.notes)}</div>` : ''}
-<div class="footer">Documento gerado pelo Faturamento Flutics.</div>
+<div class="footer">${t('Document generated by Flutics Billing.')}</div>
 </body></html>`;
 }
 
@@ -186,15 +188,15 @@ export function buildCarneHtml(company: DocCompany, inv: InvoiceDoc, installment
       const amount = inst.open_minor ?? inst.amount_minor;
       const pixCode = amount > 0 ? (pixFor(company, inv, amount) ?? inv.pix_copy_paste ?? null) : null;
       return `<section class="slip">
-<div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">Carnê</div><div class="number">Parcela ${esc(inst.seq)}/${esc(total)}</div><div class="muted">Fatura ${esc(inv.number)}</div></div></div>
-<div class="meta"><div class="block"><div class="muted">Cliente</div><strong>${esc(inv.client_name)}</strong>${inv.client_tax_id ? `<div>${esc(inv.client_tax_id)}</div>` : ''}</div><div class="block"><div class="muted">Vencimento</div><div class="amount">${money(amount, inv.currency)}</div><div>${date(inst.due_date)}</div></div></div>
-${pixBlock(pixCode, `Pix copia e cola — parcela ${inst.seq}`)}
+<div class="header">${issuerHtml(company)}<div class="doc-title"><div class="muted">${t('Payment book')}</div><div class="number">${t('Installment {{seq}}/{{total}}', { seq: esc(inst.seq), total: esc(total) })}</div><div class="muted">${t('Invoice')} ${esc(inv.number)}</div></div></div>
+<div class="meta"><div class="block"><div class="muted">${t('Customer')}</div><strong>${esc(inv.client_name)}</strong>${inv.client_tax_id ? `<div>${esc(inv.client_tax_id)}</div>` : ''}</div><div class="block"><div class="muted">${t('Due date')}</div><div class="amount">${money(amount, inv.currency)}</div><div>${date(inst.due_date)}</div></div></div>
+${pixBlock(pixCode, t('Pix copy and paste — installment {{seq}}', { seq: inst.seq }))}
 ${boletoBlock(inv)}
-<div class="footer">Pague até o vencimento. Documento ${idx + 1} de ${count}.</div>
+<div class="footer">${t('Pay by the due date. Document {{n}} of {{total}}.', { n: idx + 1, total: count })}</div>
 </section>`;
     })
     .join('');
-  return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Carnê ${esc(inv.number)}</title><style>${STYLE}</style></head><body>${slips}</body></html>`;
+  return `<!doctype html><html lang="${currentLocale()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${t('Payment book')} ${esc(inv.number)}</title><style>${STYLE}</style></head><body>${slips}</body></html>`;
 }
 
 const safeName = (text: string) => text.replace(/[^\w.-]/g, '-');
@@ -204,22 +206,22 @@ async function save(build: () => string, filename: string, message: string) {
     await files.save(build(), { filename, contentType: 'text/html' });
     toast(message);
   } catch {
-    toast('Não foi possível gerar o documento', 'error');
+    toast(t('Unable to generate document'), 'error');
   }
 }
 
 export function saveInvoiceHtml(company: DocCompany, inv: InvoiceDoc) {
-  return save(() => buildInvoiceHtml(company, inv), `fatura-${safeName(inv.number)}.html`, 'Fatura salva. Abra o arquivo e imprima ou salve como PDF.');
+  return save(() => buildInvoiceHtml(company, inv), `fatura-${safeName(inv.number)}.html`, t('Invoice saved. Open the file and print or save as a PDF.'));
 }
 
 export function saveCarneHtml(company: DocCompany, inv: InvoiceDoc, installments: DocInstallment[]) {
-  return save(() => buildCarneHtml(company, inv, installments), `carne-${safeName(inv.number)}.html`, 'Carnê salvo. Abra o arquivo e imprima ou salve como PDF.');
+  return save(() => buildCarneHtml(company, inv, installments), `carne-${safeName(inv.number)}.html`, t('Carnet saved. Open the file and print or save as a PDF.'));
 }
 
 export function saveInstallmentHtml(company: DocCompany, inv: InvoiceDoc, installment: DocInstallment) {
   return save(
     () => buildCarneHtml(company, inv, [installment]),
     `fatura-${safeName(inv.number)}-parcela-${safeName(String(installment.seq))}.html`,
-    'Parcela salva. Abra o arquivo e imprima ou salve como PDF.',
+    t('Installment saved. Open the file and print or save as a PDF.'),
   );
 }

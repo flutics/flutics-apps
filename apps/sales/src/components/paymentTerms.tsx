@@ -1,23 +1,24 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Form, Input, InputNumber, Popconfirm, Select, Space, Table, Typography } from 'antd';
 import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
 import { action } from '@flutics/sdk';
-import { FormDrawer, notifyChanged, tabular, useOptions, useRun } from '../flutics-ui';
+import { FormDrawer, localizedList, notifyChanged, tabular, useOptions, useRun } from '../flutics-ui';
 import { Panel } from './ui';
 
 export type TermInstallment = { bp: number; days: number; from: 'confirm' | 'promised' };
 export type PaymentTerm = { id: string; name: string; installments: TermInstallment[] };
 
-const FROM_OPTIONS = [
-  { value: 'confirm', label: 'da confirmação' },
-  { value: 'promised', label: 'da entrega prometida' },
-];
+const FROM_OPTIONS = localizedList([
+  { value: 'confirm', label: 'of confirmation' },
+  { value: 'promised', label: 'of promised delivery' },
+]);
 
 export const usePaymentTermOptions = (open: boolean) =>
   useOptions<PaymentTerm>('payment_terms_list', open ? {} : null, (t) => ({ value: t.id, label: t.name }));
 
 /** Select bound to a payment term id; used by account, quote and order forms. */
-export function PaymentTermSelect({ open, label = 'Condição de pagamento' }: { open: boolean; label?: string }) {
+export function PaymentTermSelect({ open, label = t('Payment term') }: { open: boolean; label?: string }) {
   const terms = usePaymentTermOptions(open);
   return (
     <Form.Item name="payment_term_id" label={label} normalize={(v) => v ?? null}>
@@ -26,8 +27,8 @@ export function PaymentTermSelect({ open, label = 'Condição de pagamento' }: {
   );
 }
 
-const summary = (t: PaymentTerm) =>
-  t.installments.map((i) => `${i.bp / 100}% em ${i.days} d${i.from === 'promised' ? ' (entrega)' : ''}`).join(' · ');
+const summary = (term: PaymentTerm) =>
+  term.installments.map((i) => `${t('{{pct}}% in {{days}} d', { pct: i.bp / 100, days: i.days })}${i.from === 'promised' ? ` ${t('(delivery)')}` : ''}`).join(' · ');
 
 type TermValues = { name: string; rows: { pct: number; days: number; from: 'confirm' | 'promised' }[] };
 
@@ -41,15 +42,15 @@ function PaymentTermForm({ open, onClose, record }: { open: boolean; onClose: ()
       open={open}
       onClose={onClose}
       recordId={record?.id}
-      title={record ? 'Editar condição' : 'Nova condição'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar condição'}
+      title={record ? t('Edit payment term') : t('New payment term')}
+      submitLabel={record ? t('Save changes') : t('Create payment term')}
       initialValues={
         record
           ? { name: record.name, rows: record.installments.map((i) => ({ pct: i.bp / 100, days: i.days, from: i.from })) }
           : { rows: [{ pct: 100, days: 0, from: 'confirm' }] }
       }
       onSubmit={async (v, id) => {
-        if (sum !== 10000) throw new Error('As parcelas devem somar 100%.');
+        if (sum !== 10000) throw new Error(t('The installments must add up to 100%.'));
         await action('save_payment_term', {
           id,
           name: v.name,
@@ -58,7 +59,7 @@ function PaymentTermForm({ open, onClose, record }: { open: boolean; onClose: ()
         notifyChanged();
       }}
     >
-      <Form.Item name="name" label="Nome" rules={[{ required: true, whitespace: true, message: 'Informe o nome' }]}>
+      <Form.Item name="name" label={t('Name')} rules={[{ required: true, whitespace: true, message: t('Enter the name') }]}>
         <Input maxLength={80} placeholder="30/60/90" />
       </Form.Item>
       <Form.List name="rows">
@@ -69,20 +70,20 @@ function PaymentTermForm({ open, onClose, record }: { open: boolean; onClose: ()
                 <Form.Item name={[f.name, 'pct']} label={i === 0 ? '%' : undefined} rules={[{ required: true, message: '%' }]}>
                   <InputNumber min={0.01} max={100} step={5} precision={2} style={{ width: 96, ...tabular }} />
                 </Form.Item>
-                <Form.Item name={[f.name, 'days']} label={i === 0 ? 'Dias' : undefined} rules={[{ required: true, message: 'Dias' }]}>
+                <Form.Item name={[f.name, 'days']} label={i === 0 ? t('days') : undefined} rules={[{ required: true, message: t('days') }]}>
                   <InputNumber min={0} max={3650} precision={0} style={{ width: 80, ...tabular }} />
                 </Form.Item>
-                <Form.Item name={[f.name, 'from']} label={i === 0 ? 'Contados' : undefined}>
+                <Form.Item name={[f.name, 'from']} label={i === 0 ? t('Counted') : undefined}>
                   <Select style={{ width: 190 }} options={FROM_OPTIONS} />
                 </Form.Item>
                 <Form.Item label={i === 0 ? ' ' : undefined}>
-                  <Button aria-label="Remover parcela" icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(f.name)} />
+                  <Button aria-label={t('Remove installment')} icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(f.name)} />
                 </Form.Item>
               </Space>
             ))}
             <Space style={{ width: '100%', justifyContent: 'space-between' }}>
               <Button icon={<PlusOutlined />} disabled={fields.length >= 24} onClick={() => add({ pct: 0, days: 0, from: 'confirm' })}>
-                Parcela
+                {t('Installment')}
               </Button>
               <Typography.Text type={sum === 10000 ? 'secondary' : 'danger'} style={tabular}>
                 Soma {sum / 100}%
@@ -102,10 +103,10 @@ export function PaymentTermsPanel() {
   const { run, busy } = useRun();
   return (
     <Panel
-      title="Condições de pagamento"
+      title={t('Payment terms')}
       extra={
         <Button icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-          Nova condição
+          {t('New payment term')}
         </Button>
       }
     >
@@ -116,24 +117,24 @@ export function PaymentTermsPanel() {
         pagination={false}
         loading={terms.loading}
         dataSource={terms.rows}
-        locale={{ emptyText: 'Nenhuma condição cadastrada' }}
+        locale={{ emptyText: t('No payment terms registered') }}
         scroll={{ x: 400 }}
         columns={[
-          { dataIndex: 'name', render: (n: string, t) => <Button type="link" style={{ padding: 0 }} onClick={() => setEditing(t)}>{n}</Button> },
-          { key: 'sum', render: (_, t) => <Typography.Text type="secondary">{summary(t)}</Typography.Text> },
+          { dataIndex: 'name', render: (n: string, term) => <Button type="link" style={{ padding: 0 }} onClick={() => setEditing(term)}>{n}</Button> },
+          { key: 'sum', render: (_, term) => <Typography.Text type="secondary">{summary(term)}</Typography.Text> },
           {
             key: 'del',
             align: 'right',
-            render: (_, t) => (
+            render: (_, term) => (
               <Popconfirm
-                title="Excluir esta condição?"
-                description="Empresas, orçamentos e pedidos em rascunho que a usam ficam sem condição."
-                okText="Excluir"
+                title={t('Delete this payment term?')}
+                description={t('Companies, quotes and draft orders that use it are left without a payment term.')}
+                okText={t('Delete')}
                 okButtonProps={{ danger: true }}
-                cancelText="Voltar"
-                onConfirm={() => run('delete_payment_term', { term_id: t.id }, 'Condição excluída', t.id)}
+                cancelText={t('Back')}
+                onConfirm={() => run('delete_payment_term', { term_id: term.id }, t('Payment term deleted'), term.id)}
               >
-                <Button aria-label="Excluir condição" danger type="text" icon={<DeleteOutlined />} loading={busy === t.id} />
+                <Button aria-label={t('Delete payment term')} danger type="text" icon={<DeleteOutlined />} loading={busy === term.id} />
               </Popconfirm>
             ),
           },

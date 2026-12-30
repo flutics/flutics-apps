@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { useMemo, useState } from 'react';
 import { Alert, Segmented, Table, theme } from 'antd';
 import { Link, useQuery } from '@flutics/sdk';
@@ -19,7 +20,7 @@ export function MarginCell({ profit, margin, unknown }: { profit: number; margin
   return (
     <div style={{ textAlign: 'right', ...tabularNums }}>
       <div style={{ fontWeight: 600 }}>{formatMinor(profit)}</div>
-      <div style={{ fontSize: 12, color }}>{unknown ? 'custo incompleto' : pctText(margin)}</div>
+      <div style={{ fontSize: 12, color }}>{unknown ? t('incomplete cost') : pctText(margin)}</div>
     </div>
   );
 }
@@ -32,22 +33,22 @@ export function OverviewPage() {
   useRefetchOnChange(result);
   const orders = useMemo(() => toOrders(result.rows), [result.rows]);
   const rows = useMemo(() => ordersAtStage(orders, stage), [orders, stage]);
-  const fallback = queryFallback(result, 'Acompanhamento');
+  const fallback = queryFallback(result, t('Tracking'));
   if (fallback) return fallback;
-  const tabs = [{ key: 'all', label: `Todos · ${orders.length}` }, ...STAGES.map((s) => ({ key: s.key, label: `${s.label} · ${ordersAtStage(orders, s.key).length}` }))];
+  const tabs = [{ key: 'all', label: `${t('All')} · ${orders.length}` }, ...STAGES.map((s) => ({ key: s.key, label: `${s.label} · ${ordersAtStage(orders, s.key).length}` }))];
   const open = orders.filter((o) => orderProgress(o).delivered < 1);
   const total = orders.map(orderMoney);
 
   return (
     <>
-      <PageHeader title="Acompanhamento" subtitle="Cada pedido da venda até a entrega, com o resultado de cada item." />
-      {orders.length >= ORDER_LIMIT && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={`Mostrando os ${ORDER_LIMIT} pedidos mais recentes. Totais e lucro cobrem só esses.`} />}
+      <PageHeader title={t('Tracking')} subtitle={t('Each order from sale to delivery, with the result of each item.')} />
+      {orders.length >= ORDER_LIMIT && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t('Showing the {{n}} most recent orders. Totals and profit cover only these.', { n: ORDER_LIMIT })} />}
       <MetricStrip
         items={[
-          { label: 'Pedidos em andamento', value: String(open.length) },
-          { label: 'Aguardando entrega', value: String(ordersAtStage(orders, 'awaiting').length) },
-          { label: 'Receita', value: formatMinor(total.reduce((s, m) => s + m.revenue, 0)) },
-          { label: 'Lucro', value: formatMinor(total.reduce((s, m) => s + m.profit, 0)), emphasize: 'success' },
+          { label: t('Orders in progress'), value: String(open.length) },
+          { label: t('Awaiting delivery'), value: String(ordersAtStage(orders, 'awaiting').length) },
+          { label: t('Revenue'), value: formatMinor(total.reduce((s, m) => s + m.revenue, 0)) },
+          { label: t('Profit'), value: formatMinor(total.reduce((s, m) => s + m.profit, 0)), emphasize: 'success' },
         ]}
       />
       <div style={{ margin: '16px 0' }}>
@@ -61,10 +62,10 @@ export function OverviewPage() {
           rowKey="id"
           dataSource={rows}
           scroll={{ x: 880 }}
-          locale={{ emptyText: <EmptyState title={orders.length ? 'Nenhum pedido nesta etapa' : 'Nenhum pedido confirmado'} description={orders.length ? 'Escolha outra etapa para ver os pedidos.' : 'Os pedidos aparecem aqui assim que são confirmados.'} /> }}
+          locale={{ emptyText: <EmptyState title={orders.length ? t('No requests at this stage') : t('No orders confirmed')} description={orders.length ? t('Choose another step to view orders.') : t('Orders appear here as soon as they are confirmed.')} /> }}
           columns={[
             {
-              title: 'Pedido',
+              title: t('Order'),
               dataIndex: 'number',
               render: (n: string, o) => (
                 <>
@@ -73,18 +74,18 @@ export function OverviewPage() {
                 </>
               ),
             },
-            { title: 'Andamento', key: 'rail', width: 300, render: (_: unknown, o) => <Rail value={orderProgress(o)} /> },
-            { title: 'Itens', key: 'n', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, o) => o.lines.length },
-            { title: 'Prometido', dataIndex: 'promised_date', render: (d: string | null) => formatDateShort(d) },
-            { title: 'Receita', key: 'rev', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, o) => formatMinor(orderMoney(o).revenue) },
-            { title: 'Lucro', key: 'profit', align: 'right', render: (_: unknown, o) => { const m = orderMoney(o); return <MarginCell profit={m.profit} margin={m.margin} unknown={m.missingCost > 0} />; } },
+            { title: t('Progress'), key: 'rail', width: 300, render: (_: unknown, o) => <Rail value={orderProgress(o)} /> },
+            { title: t('Items'), key: 'n', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, o) => o.lines.length },
+            { title: t('Promised'), dataIndex: 'promised_date', render: (d: string | null) => formatDateShort(d) },
+            { title: t('Revenue'), key: 'rev', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, o) => formatMinor(orderMoney(o).revenue) },
+            { title: t('Profit'), key: 'profit', align: 'right', render: (_: unknown, o) => { const m = orderMoney(o); return <MarginCell profit={m.profit} margin={m.margin} unknown={m.missingCost > 0} />; } },
           ]}
         />
       </Panel>
 
       <div style={{ margin: '24px 0 12px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>Lucro</h2>
-        <Segmented aria-label="Agrupar lucro" value={profitBy} onChange={(v) => setProfitBy(v as 'order' | 'product')} options={[{ value: 'order', label: 'Por pedido' }, { value: 'product', label: 'Por produto' }]} />
+        <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{t('Profit')}</h2>
+        <Segmented aria-label={t('Group profit')} value={profitBy} onChange={(v) => setProfitBy(v as 'order' | 'product')} options={[{ value: 'order', label: t('By order') }, { value: 'product', label: t('By product') }]} />
       </div>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {profitBy === 'order' ? <ProfitByOrder orders={orders} /> : <ProfitByProduct orders={orders} />}
@@ -105,9 +106,9 @@ function ProfitByOrder({ orders }: { orders: OverviewOrder[] }) {
       dataSource={data}
       scroll={{ x: 820 }}
       columns={[
-        { title: 'Pedido', key: 'o', render: (_: unknown, r) => <Link to={`/acompanhamento/${r.o.id}`}>{r.o.number}</Link> },
-        ...(['revenue', 'cogs', 'delivery', 'taxes'] as const).map((k) => ({ title: { revenue: 'Receita', cogs: 'Custo', delivery: 'Entrega', taxes: 'Impostos' }[k], key: k, align: 'right' as const, onCell: () => ({ style: tabularNums }), render: (_: unknown, r: (typeof data)[number]) => money(k)(_, r.m) })),
-        { title: 'Lucro', key: 'p', align: 'right', render: (_: unknown, r) => <MarginCell profit={r.m.profit} margin={r.m.margin} unknown={r.m.missingCost > 0} /> },
+        { title: t('Order'), key: 'o', render: (_: unknown, r) => <Link to={`/acompanhamento/${r.o.id}`}>{r.o.number}</Link> },
+        ...(['revenue', 'cogs', 'delivery', 'taxes'] as const).map((k) => ({ title: { revenue: t('Revenue'), cogs: t('Cost'), delivery: t('Delivery'), taxes: t('Taxes') }[k], key: k, align: 'right' as const, onCell: () => ({ style: tabularNums }), render: (_: unknown, r: (typeof data)[number]) => money(k)(_, r.m) })),
+        { title: t('Profit'), key: 'p', align: 'right', render: (_: unknown, r) => <MarginCell profit={r.m.profit} margin={r.m.margin} unknown={r.m.missingCost > 0} /> },
       ]}
     />
   );
@@ -123,10 +124,10 @@ function ProfitByProduct({ orders }: { orders: OverviewOrder[] }) {
       dataSource={data}
       scroll={{ x: 820 }}
       columns={[
-        { title: 'Produto', key: 'p', render: (_: unknown, r) => (<><div style={{ fontWeight: 600 }}>{r.name}</div><div style={{ fontSize: 12, opacity: 0.6 }}>{r.code}</div></>) },
-        { title: 'Qtd.', dataIndex: 'qty', align: 'right', onCell: () => ({ style: tabularNums }) },
-        ...(['revenue', 'cogs', 'delivery', 'taxes'] as const).map((k) => ({ title: { revenue: 'Receita', cogs: 'Custo', delivery: 'Entrega', taxes: 'Impostos' }[k], key: k, align: 'right' as const, onCell: () => ({ style: tabularNums }), render: (_: unknown, r: (typeof data)[number]) => money(k)(_, r) })),
-        { title: 'Lucro', key: 'pr', align: 'right', render: (_: unknown, r) => <MarginCell profit={r.profit} margin={r.margin} unknown={r.missingCost > 0} /> },
+        { title: t('Product'), key: 'p', render: (_: unknown, r) => (<><div style={{ fontWeight: 600 }}>{r.name}</div><div style={{ fontSize: 12, opacity: 0.6 }}>{r.code}</div></>) },
+        { title: t('Qty.'), dataIndex: 'qty', align: 'right', onCell: () => ({ style: tabularNums }) },
+        ...(['revenue', 'cogs', 'delivery', 'taxes'] as const).map((k) => ({ title: { revenue: t('Revenue'), cogs: t('Cost'), delivery: t('Delivery'), taxes: t('Taxes') }[k], key: k, align: 'right' as const, onCell: () => ({ style: tabularNums }), render: (_: unknown, r: (typeof data)[number]) => money(k)(_, r) })),
+        { title: t('Profit'), key: 'pr', align: 'right', render: (_: unknown, r) => <MarginCell profit={r.profit} margin={r.margin} unknown={r.missingCost > 0} /> },
       ]}
     />
   );

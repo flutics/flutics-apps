@@ -1,8 +1,9 @@
+import { t } from '../i18n';
 import { useMemo, useRef, useState } from 'react';
 import { Button, DatePicker, Form, InputNumber, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, navigateApp, useQuery } from '@flutics/sdk';
-import { queryFallback, useRun } from '../flutics-ui';
+import { currentLocale, queryFallback, useRun } from '../flutics-ui';
 import { SchedulePreview, useClientOptions } from '../components/forms';
 import { EmptyState, PageHeader, Panel, tabular } from '../components/ui';
 import { lineTotalMinor, netUnitMinor, schedule } from '../domain/aging';
@@ -47,7 +48,7 @@ export function InvoiceFromOrderPage({ orderId }: { orderId: string }) {
               sales_order_line_id: l.sales_order_line_id,
               product_id: l.product_id,
               product_code: l.product_code,
-              description: `Pedido ${orderNumber}, item ${l.line_no}`,
+              description: t('Order {{number}}, item {{line}}', { number: orderNumber, line: l.line_no }),
               qty: qtyOf(l),
               uom: l.uom,
               unit_price_minor: Number(l.unit_price_minor),
@@ -55,16 +56,16 @@ export function InvoiceFromOrderPage({ orderId }: { orderId: string }) {
         });
         navigateApp('/faturas');
       },
-      'Fatura emitida',
+      t('Invoice issued'),
     );
 
-  const fallback = queryFallback(lines, 'Faturar pedido');
+  const fallback = queryFallback(lines, t('Invoice order'));
   if (fallback) return fallback;
-  if (!orderLines.length) return <EmptyState title="Pedido sem saldo a faturar" description="Todos os itens já foram faturados ou o pedido não existe." action={{ label: 'Voltar', onClick: () => navigateApp('/importar') }} />;
+  if (!orderLines.length) return <EmptyState title={t('Order with no balance to be invoiced')} description={t('All items have already been invoiced or the order does not exist.')} action={{ label: t('Back'), onClick: () => navigateApp('/importar') }} />;
 
   return (
     <>
-      <PageHeader back={{ to: '/importar', label: 'Importar de Vendas' }} title={`Faturar ${orderNumber}`} />
+      <PageHeader back={{ to: '/importar', label: t('Import from Sales') }} title={t('Invoice {{order}}', { order: orderNumber })} />
       <div style={{ display: 'grid', gap: 16 }}>
         <Panel padded={false} style={{ overflow: 'hidden' }}>
           <Table<OrderLine>
@@ -74,14 +75,14 @@ export function InvoiceFromOrderPage({ orderId }: { orderId: string }) {
             scroll={{ x: 520 }}
             columns={[
               { title: 'Item', dataIndex: 'line_no', width: 64 },
-              { title: 'Saldo', dataIndex: 'open_qty', align: 'right', render: (v) => <span style={tabular}>{Number(v).toLocaleString('pt-BR')}</span> },
+              { title: t('Balance'), dataIndex: 'open_qty', align: 'right', render: (v) => <span style={tabular}>{Number(v).toLocaleString(currentLocale())}</span> },
               {
-                title: 'Faturar agora',
+                title: t('Invoice now'),
                 key: 'qty',
                 align: 'right',
                 render: (_, r) => (
                   <InputNumber
-                    aria-label={`Quantidade do item ${r.line_no}`}
+                    aria-label={t('Item {{n}} quantity', { n: r.line_no })}
                     min={0}
                     max={Number(r.open_qty)}
                     decimalSeparator=","
@@ -91,27 +92,27 @@ export function InvoiceFromOrderPage({ orderId }: { orderId: string }) {
                   />
                 ),
               },
-              { title: 'Unitário', dataIndex: 'unit_price_minor', align: 'right', render: (v: number) => <span style={tabular}>{formatMinor(v)}</span> },
+              { title: t('Unitary'), dataIndex: 'unit_price_minor', align: 'right', render: (v: number) => <span style={tabular}>{formatMinor(v)}</span> },
               { title: 'Total', key: 'total', align: 'right', render: (_, r) => <b style={tabular}>{formatMinor(lineTotalMinor(qtyOf(r), Number(r.unit_price_minor)))}</b> },
             ]}
           />
         </Panel>
         <Panel>
           <Form layout="vertical" onFinish={submit} style={{ maxWidth: 480 }}>
-            <Form.Item label="Cliente" required extra={!clients.loading && !clients.rows.length ? 'Importe ou cadastre o cliente antes de faturar.' : undefined}>
-              <Select aria-label="Cliente" showSearch optionFilterProp="label" placeholder="Selecione" loading={clients.loading} options={clients.options} value={clientId} onChange={setClientId} />
+            <Form.Item label={t('Customer')} required extra={!clients.loading && !clients.rows.length ? t('Import or register the customer before invoicing.') : undefined}>
+              <Select aria-label={t('Customer')} showSearch optionFilterProp="label" placeholder={t('Select')} loading={clients.loading} options={clients.options} value={clientId} onChange={setClientId} />
             </Form.Item>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-              <Form.Item label="Parcelas">
-                <InputNumber aria-label="Parcelas" min={1} max={36} precision={0} value={count} onChange={(v) => setCount(v ?? 1)} style={{ width: '100%' }} />
+              <Form.Item label={t('Installments')}>
+                <InputNumber aria-label={t('Installments')} min={1} max={36} precision={0} value={count} onChange={(v) => setCount(v ?? 1)} style={{ width: '100%' }} />
               </Form.Item>
-              <Form.Item label="Primeiro vencimento">
-                <DatePicker aria-label="Primeiro vencimento" format="DD/MM/YYYY" allowClear={false} value={first} onChange={(v) => v && setFirst(v)} style={{ width: '100%' }} />
+              <Form.Item label={t('First due date')}>
+                <DatePicker aria-label={t('First due date')} format="DD/MM/YYYY" allowClear={false} value={first} onChange={(v) => v && setFirst(v)} style={{ width: '100%' }} />
               </Form.Item>
             </div>
             <SchedulePreview total={total} plan={plan} />
             <Button type="primary" htmlType="submit" loading={busy === 'invoice'} disabled={!clientId || total <= 0} style={{ marginTop: 16 }}>
-              Emitir fatura
+              {t('Issue invoice')}
             </Button>
           </Form>
         </Panel>

@@ -1,9 +1,10 @@
+import { t } from '../i18n';
 import { useMemo, useState, type CSSProperties } from 'react';
 import { Alert, Button, Segmented, Table, theme } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
-import { queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { currentLocale, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import {
   AGING_BUCKETS,
@@ -31,7 +32,7 @@ import { AGING_LABELS, formatDatePt, todaySaoPaulo } from '../utils/labels';
 
 const monthLabel = (iso: string) => {
   const d = new Date(`${String(iso).slice(0, 7)}-15T12:00:00`);
-  return d.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(currentLocale(), { month: 'short', year: 'numeric' });
 };
 
 const sideAmount = (summary: CashAgingSummary, buckets: readonly AgingBucket[], side: 'in' | 'out') =>
@@ -65,7 +66,7 @@ export function CashFlowPage() {
   const canExport = !aging.loading && agingItems.length > 0;
   const showAging = !aging.error;
 
-  const fallback = queryFallback(flow, 'Fluxo de caixa');
+  const fallback = queryFallback(flow, t('Cash flow'));
   if (fallback) return fallback;
 
   const money = (n: number) => formatMinor(n);
@@ -77,8 +78,8 @@ export function CashFlowPage() {
   return (
     <>
       <PageHeader
-        title="Fluxo de caixa"
-        subtitle="Vencimentos de contas a receber e a pagar, previsão e realizado."
+        title={t('Cash flow')}
+        subtitle={t('Maturities of accounts receivable and payable, forecast and realized.')}
         extra={
           showAging ? (
             <>
@@ -87,14 +88,14 @@ export function CashFlowPage() {
                 disabled={!canExport}
                 onClick={() => void exportCsv('fluxo-de-caixa-resumo.csv', [...SUMMARY_CSV_HEADER], summaryCsvRows(agingSummary))}
               >
-                Exportar resumo
+                {t('Export summary')}
               </Button>
               <Button
                 icon={<DownloadOutlined />}
                 disabled={!canExport}
                 onClick={() => void exportCsv('fluxo-de-caixa-itens.csv', [...ITEMS_CSV_HEADER], itemsCsvRows(agingItems, today))}
               >
-                Exportar itens
+                {t('Export items')}
               </Button>
             </>
           ) : undefined
@@ -102,25 +103,25 @@ export function CashFlowPage() {
       />
       <MetricStrip
         items={[
-          { label: 'A receber em aberto', value: money(sideAmount(agingSummary, AGING_BUCKETS, 'in')), emphasize: 'success' },
-          { label: 'A pagar em aberto', value: money(sideAmount(agingSummary, AGING_BUCKETS, 'out')), emphasize: 'warning' },
+          { label: t('Open receivable'), value: money(sideAmount(agingSummary, AGING_BUCKETS, 'in')), emphasize: 'success' },
+          { label: t('Open payment'), value: money(sideAmount(agingSummary, AGING_BUCKETS, 'out')), emphasize: 'warning' },
           {
-            label: 'Vencido a receber',
+            label: t('Due to receive'),
             value: money(sideAmount(agingSummary, overdueBuckets, 'in')),
             emphasize: sideAmount(agingSummary, overdueBuckets, 'in') > 0 ? 'danger' : 'default',
           },
           {
-            label: 'Vencido a pagar',
+            label: t('Due to pay'),
             value: money(sideAmount(agingSummary, overdueBuckets, 'out')),
             emphasize: sideAmount(agingSummary, overdueBuckets, 'out') > 0 ? 'danger' : 'default',
           },
         ]}
       />
       <div style={{ display: 'grid', gap: 16, marginTop: 16 }}>
-        <Panel title="Previsão de caixa" extra={
+        <Panel title={t('Cash forecast')} extra={
           <Segmented<CashHorizon>
             size="small"
-            aria-label="Horizonte da previsão"
+            aria-label={t('Forecast horizon')}
             value={horizon}
             onChange={setHorizon}
             options={CASH_HORIZONS.map((days) => ({ value: days, label: CASH_HORIZON_LABELS[days] }))}
@@ -132,7 +133,7 @@ export function CashFlowPage() {
             dataSource={forecastRows}
             rowKey="month"
             scroll={{ x: 1060 }}
-            locale={{ emptyText: <EmptyState title="Sem movimento no período" /> }}
+            locale={{ emptyText: <EmptyState title={t('No movement during the period')} /> }}
             summary={() =>
               forecastRows.length ? (
                 <Table.Summary.Row>
@@ -149,33 +150,33 @@ export function CashFlowPage() {
               ) : null
             }
             columns={[
-              { title: 'Mês', dataIndex: 'month', render: (m: string) => monthLabel(m) },
+              { title: t('Month'), dataIndex: 'month', render: (m: string) => monthLabel(m) },
               {
-                title: 'Entradas',
+                title: t('Entries'),
                 children: [
-                  { title: 'Previsto', dataIndex: 'in_expected', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-                  { title: 'Realizado', dataIndex: 'in_actual', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: t('Forecast'), dataIndex: 'in_expected', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: t('Actual'), dataIndex: 'in_actual', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
                 ],
               },
               {
-                title: 'Saídas',
+                title: t('Outputs'),
                 children: [
-                  { title: 'Previsto', dataIndex: 'out_expected', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-                  { title: 'Realizado', dataIndex: 'out_actual', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: t('Forecast'), dataIndex: 'out_expected', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: t('Actual'), dataIndex: 'out_actual', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
                 ],
               },
               {
-                title: 'Saldo do período',
+                title: t('Balance of the period'),
                 children: [
-                  { title: 'Previsto', dataIndex: 'expected_period', align: 'right', onCell: (r) => ({ style: neg(r.expected_period) }), render: money },
-                  { title: 'Realizado', dataIndex: 'realized_period', align: 'right', onCell: (r) => ({ style: neg(r.realized_period) }), render: money },
+                  { title: t('Forecast'), dataIndex: 'expected_period', align: 'right', onCell: (r) => ({ style: neg(r.expected_period) }), render: money },
+                  { title: t('Actual'), dataIndex: 'realized_period', align: 'right', onCell: (r) => ({ style: neg(r.realized_period) }), render: money },
                 ],
               },
               {
-                title: 'Saldo acumulado',
+                title: t('Accumulated balance'),
                 children: [
-                  { title: 'Previsto', dataIndex: 'expected_accum', align: 'right', onCell: (r) => ({ style: neg(r.expected_accum) }), render: money },
-                  { title: 'Realizado', dataIndex: 'realized_accum', align: 'right', onCell: (r) => ({ style: neg(r.realized_accum) }), render: money },
+                  { title: t('Forecast'), dataIndex: 'expected_accum', align: 'right', onCell: (r) => ({ style: neg(r.expected_accum) }), render: money },
+                  { title: t('Actual'), dataIndex: 'realized_accum', align: 'right', onCell: (r) => ({ style: neg(r.realized_accum) }), render: money },
                 ],
               },
             ]}
@@ -184,7 +185,7 @@ export function CashFlowPage() {
 
         {showAging ? (
           <>
-            <Panel title="Vencimentos (Aging)" padded={false} style={{ overflow: 'hidden' }}>
+            <Panel title={t('Maturities (Aging)')} padded={false} style={{ overflow: 'hidden' }}>
               <Table
                 size="middle"
                 pagination={false}
@@ -196,10 +197,10 @@ export function CashFlowPage() {
                   onClick: () => toggleBucket(row.bucket),
                   style: { cursor: 'pointer', background: bucketFilter === row.bucket ? token.colorFillSecondary : undefined },
                 })}
-                locale={{ emptyText: <EmptyState title="Nenhum vencimento em aberto" description="Parcelas e contas em aberto aparecem aqui após o lançamento." /> }}
+                locale={{ emptyText: <EmptyState title={t('No open due dates')} description={t('Installments and open accounts appear here after posting.')} /> }}
                 columns={[
                   {
-                    title: 'Faixa',
+                    title: t('Bucket'),
                     dataIndex: 'bucket',
                     render: (bucket: AgingBucket) => (
                       <Button
@@ -215,24 +216,24 @@ export function CashFlowPage() {
                       </Button>
                     ),
                   },
-                  { title: 'A receber (qtd)', dataIndex: ['in', 'count'], align: 'right', onCell: () => ({ style: tabularNums }) },
-                  { title: 'A receber', dataIndex: ['in', 'total_minor'], align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-                  { title: 'A pagar (qtd)', dataIndex: ['out', 'count'], align: 'right', onCell: () => ({ style: tabularNums }) },
-                  { title: 'A pagar', dataIndex: ['out', 'total_minor'], align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: t('Receivable (count)'), dataIndex: ['in', 'count'], align: 'right', onCell: () => ({ style: tabularNums }) },
+                  { title: t('Incoming'), dataIndex: ['in', 'total_minor'], align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: t('Payable (count)'), dataIndex: ['out', 'count'], align: 'right', onCell: () => ({ style: tabularNums }) },
+                  { title: t('To pay'), dataIndex: ['out', 'total_minor'], align: 'right', onCell: () => ({ style: tabularNums }), render: money },
                 ]}
               />
             </Panel>
 
-            {truncated ? <Alert type="warning" showIcon message="Mais de 5.000 itens em aberto: vencimentos e previsão estão incompletos." /> : null}
+            {truncated ? <Alert type="warning" showIcon message={t('More than 5,000 open items: due dates and forecast are incomplete.')} /> : null}
 
             <Panel
-              title="Por cliente ou fornecedor"
+              title={t('By customer or supplier')}
               extra={
                 bucketFilter !== 'all' ? (
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                     <Pill tone="info">{AGING_LABELS[bucketFilter]}</Pill>
                     <Button type="link" size="small" style={{ padding: 0 }} onClick={() => setBucketFilter('all')}>
-                      Ver todas
+                      {t('See all')}
                     </Button>
                   </div>
                 ) : undefined
@@ -247,19 +248,19 @@ export function CashFlowPage() {
                 scroll={{ x: 640 }}
                 rowKey={(row) => `${row.side}:${row.party}`}
                 dataSource={drillRows}
-                locale={{ emptyText: <EmptyState title="Nenhum valor neste filtro" description="Escolha outra faixa ou veja todas as pendências." /> }}
+                locale={{ emptyText: <EmptyState title={t('No values in this filter')} description={t('Choose another track or see all pending issues.')} /> }}
                 columns={[
-                  { title: 'Tipo', dataIndex: 'side', render: (side: 'in' | 'out') => (side === 'in' ? 'Cliente' : 'Fornecedor') },
-                  { title: 'Cliente ou fornecedor', dataIndex: 'party' },
-                  { title: 'Documentos', dataIndex: 'count', align: 'right', onCell: () => ({ style: tabularNums }) },
-                  { title: 'Vencimento mais antigo', dataIndex: 'oldest_due', render: (d: string) => formatDatePt(d) },
-                  { title: 'Dias de atraso', dataIndex: 'days_overdue', align: 'right', onCell: () => ({ style: tabularNums }), render: (days: number) => (days > 0 ? days : '—') },
-                  { title: 'Saldo em aberto', dataIndex: 'total_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: t('Type'), dataIndex: 'side', render: (side: 'in' | 'out') => (side === 'in' ? t('Customer') : t('Supplier')) },
+                  { title: t('Customer or supplier'), dataIndex: 'party' },
+                  { title: t('Documents'), dataIndex: 'count', align: 'right', onCell: () => ({ style: tabularNums }) },
+                  { title: t('Oldest maturity'), dataIndex: 'oldest_due', render: (d: string) => formatDatePt(d) },
+                  { title: t('Days overdue'), dataIndex: 'days_overdue', align: 'right', onCell: () => ({ style: tabularNums }), render: (days: number) => (days > 0 ? days : '—') },
+                  { title: t('Open balance'), dataIndex: 'total_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
                 ]}
               />
             </Panel>
 
-            <Panel title="Previsão por faixa" padded={false} style={{ overflow: 'hidden' }}>
+            <Panel title={t('Forecast by track')} padded={false} style={{ overflow: 'hidden' }}>
               <Table
                 size="middle"
                 pagination={false}
@@ -267,12 +268,12 @@ export function CashFlowPage() {
                 scroll={{ x: 420 }}
                 rowKey="window"
                 dataSource={agingItems.length ? FORECAST_WINDOWS.map((window) => ({ window, ...agingSummary.forecast[window] })) : []}
-                locale={{ emptyText: <EmptyState title="Nada a vencer no horizonte" description="Sem entradas ou saídas previstas nos próximos 90 dias." /> }}
+                locale={{ emptyText: <EmptyState title={t('Nothing due in the horizon')} description={t('No entries or exits planned in the next 90 days.')} /> }}
                 columns={[
-                  { title: 'Período', dataIndex: 'window', render: (w: (typeof FORECAST_WINDOWS)[number]) => FORECAST_LABELS[w] },
-                  { title: 'A receber', dataIndex: 'in_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-                  { title: 'A pagar', dataIndex: 'out_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
-                  { title: 'Líquido', dataIndex: 'net_minor', align: 'right', onCell: (r) => ({ style: neg(r.net_minor) }), render: money },
+                  { title: t('Period'), dataIndex: 'window', render: (w: (typeof FORECAST_WINDOWS)[number]) => FORECAST_LABELS[w] },
+                  { title: t('Incoming'), dataIndex: 'in_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: t('To pay'), dataIndex: 'out_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: money },
+                  { title: t('Net'), dataIndex: 'net_minor', align: 'right', onCell: (r) => ({ style: neg(r.net_minor) }), render: money },
                 ]}
               />
             </Panel>
@@ -280,8 +281,8 @@ export function CashFlowPage() {
         ) : null}
       </div>
       <p style={{ marginTop: 12, opacity: 0.65, fontSize: 13 }}>
-        Vencimentos somam saldos em aberto em reais após pagamentos e notas de crédito; faturas anuladas ou em rascunho e contas canceladas ou rejeitadas ficam de fora.
-        {showAging ? ' Previsto usa parcelas e contas em aberto; realizado usa pagamentos e contas pagas.' : ' Regime de caixa, só em reais; precisa de acesso ao financeiro.'}
+        {t('Maturities sum open balances in BRL after payments and credit notes; voided or draft invoices and canceled or rejected accounts are excluded.')}
+        {showAging ? ` ${t('Forecast uses installments and open accounts; actual uses payments and paid accounts.')}` : ` ${t('Cash basis, BRL only; requires finance access.')}`}
       </p>
     </>
   );

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { t } from '../i18n';
 import { Alert, Button, Popconfirm, theme } from 'antd';
 import { InstagramOutlined, LinkOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
@@ -38,7 +39,7 @@ export function ConnectionsPage() {
     return () => window.removeEventListener('focus', onFocus);
   }, [reload, busy, loaded]);
 
-  const fallback = queryFallback(channels, 'Conexões');
+  const fallback = queryFallback(channels, t('Connections'));
   if (fallback) return fallback;
   if (error && !loaded) return <ErrorState description={error} onRetry={reload} />;
 
@@ -46,18 +47,18 @@ export function ConnectionsPage() {
     return (
       <>
         <PageHeader
-          title="Conexões"
-          subtitle="Contas do Instagram ligadas a esta caixa de entrada pela Meta."
+          title={t('Connections')}
+          subtitle={t('Instagram accounts linked to this inbox by Meta.')}
           extra={
             <Button type="primary" icon={<InstagramOutlined />} disabled>
-              Conectar Instagram
+              {t('Connect Instagram')}
             </Button>
           }
         />
         <EmptyState
           icon={<InstagramOutlined />}
-          title="Instagram não está disponível neste servidor"
-          description="A integração com a Meta não está habilitada neste ambiente. Peça ao administrador da plataforma para configurá-la antes de conectar contas."
+          title={t('Instagram is not available on this server')}
+          description={t('The Meta integration is not enabled in this environment. Ask the platform administrator to configure it before connecting accounts.')}
         />
       </>
     );
@@ -70,8 +71,8 @@ export function ConnectionsPage() {
   return (
     <>
       <PageHeader
-        title="Conexões"
-        subtitle="Contas do Instagram ligadas a esta caixa de entrada pela Meta."
+        title={t('Connections')}
+        subtitle={t('Instagram accounts linked to this inbox by Meta.')}
         extra={
           <Button
             type="primary"
@@ -85,7 +86,7 @@ export function ConnectionsPage() {
               })
             }
           >
-            Conectar Instagram
+            {t('Connect Instagram')}
           </Button>
         }
       />
@@ -94,8 +95,8 @@ export function ConnectionsPage() {
           type="info"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Só administradores da organização gerenciam conexões"
-          description="Peça a um administrador para conectar ou desconectar contas do Instagram. As conversas já conectadas continuam funcionando."
+          message={t('Only organization administrators manage connections')}
+          description={t('Ask an administrator to connect or disconnect Instagram accounts. Conversations already connected keep working.')}
         />
       )}
       {!!loaded?.unsynced && (
@@ -103,8 +104,8 @@ export function ConnectionsPage() {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="As mensagens desta conta ainda não chegam à caixa de entrada"
-          description="Não foi possível criar o canal da conta. Peça a alguém do grupo sales-manager para abrir esta tela, ou cadastre o canal em Canais."
+          message={t('Messages from this account do not reach the inbox yet')}
+          description={t('The account channel could not be created. Ask someone in the sales-manager group to open this screen, or add the channel in Channels.')}
         />
       )}
       {blocked && (
@@ -112,10 +113,10 @@ export function ConnectionsPage() {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="O navegador bloqueou a nova aba"
+          message={t('The browser blocked the new tab')}
           description={
             <a href={blocked} target="_blank" rel="noopener noreferrer">
-              Abrir a autorização da Meta
+              {t('Open Meta authorization')}
             </a>
           }
         />
@@ -126,14 +127,14 @@ export function ConnectionsPage() {
         loading={!loaded}
         empty={{
           icon: <LinkOutlined />,
-          title: admin ? 'Nenhuma conta conectada' : 'Nenhuma conexão para mostrar',
+          title: admin ? t('No connected accounts') : t('No connections to show'),
           description: admin
-            ? 'Conecte uma conta do Instagram para receber mensagens aqui. Depois de autorizar na Meta, volte a esta tela.'
-            : 'Um administrador da organização precisa conectar a conta do Instagram.',
+            ? t('Connect an Instagram account to receive messages here. After authorizing on Meta, come back to this screen.')
+            : t('An organization administrator must connect the Instagram account.'),
           ...(admin
             ? {
                 action: {
-                  label: 'Conectar Instagram',
+                  label: t('Connect Instagram'),
                   onClick: () =>
                     runTask('connect', async () => {
                       const r = await startConnect();
@@ -144,10 +145,10 @@ export function ConnectionsPage() {
             : {}),
         }}
         columns={[
-          { title: 'Conta', dataIndex: 'name', render: (v: string) => <strong style={{ fontWeight: 550 }}>{v}</strong> },
-          { title: 'Id na Meta', dataIndex: 'account_id', render: (v: string) => <span style={{ color: token.colorTextSecondary }}>{v}</span> },
-          { title: 'Status', dataIndex: 'account_id', render: (v: string) => <Status s={statusOf(v)} /> },
-          { title: '', key: 'x', align: 'right', render: (_: unknown, r: Row) => <Disconnect row={r} disabled={!admin} busy={busy === r.id} onConfirm={() => runTask(r.id, () => disconnectAccount(r.id).then(reload), 'Conta desconectada')} /> },
+          { title: t('Account'), dataIndex: 'name', render: (v: string) => <strong style={{ fontWeight: 550 }}>{v}</strong> },
+          { title: t('Meta ID'), dataIndex: 'account_id', render: (v: string) => <span style={{ color: token.colorTextSecondary }}>{v}</span> },
+          { title: t('Status'), dataIndex: 'account_id', render: (v: string) => <Status s={statusOf(v)} /> },
+          { title: '', key: 'x', align: 'right', render: (_: unknown, r: Row) => <Disconnect row={r} disabled={!admin} busy={busy === r.id} onConfirm={() => runTask(r.id, () => disconnectAccount(r.id).then(reload), t('Account disconnected'))} /> },
         ]}
         card={(r) => (
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -157,7 +158,7 @@ export function ConnectionsPage() {
             </span>
             <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
               <Status s={statusOf(r.account_id)} />
-              <Disconnect row={r} disabled={!admin} busy={busy === r.id} onConfirm={() => runTask(r.id, () => disconnectAccount(r.id).then(reload), 'Conta desconectada')} />
+              <Disconnect row={r} disabled={!admin} busy={busy === r.id} onConfirm={() => runTask(r.id, () => disconnectAccount(r.id).then(reload), t('Account disconnected'))} />
             </span>
           </div>
         )}
@@ -166,21 +167,21 @@ export function ConnectionsPage() {
   );
 }
 
-const Status = ({ s }: { s?: string }) => <Pill tone={s ? CHANNEL_STATUS[s]?.tone : 'success'}>{s ? (CHANNEL_STATUS[s]?.label ?? s) : 'Conectada'}</Pill>;
+const Status = ({ s }: { s?: string }) => <Pill tone={s ? CHANNEL_STATUS[s]?.tone : 'success'}>{s ? (CHANNEL_STATUS[s]?.label ?? s) : t('Connected')}</Pill>;
 
 function Disconnect({ row, disabled, busy, onConfirm }: { row: Row; disabled: boolean; busy: boolean; onConfirm: () => void }) {
   return (
     <Popconfirm
-      title={`Desconectar ${row.name}?`}
-      description="A caixa de entrada deixa de receber e enviar mensagens por esta conta."
-      okText="Desconectar"
+      title={t('Disconnect {{name}}?', { name: row.name })}
+      description={t('The inbox stops receiving and sending messages for this account.')}
+      okText={t('Disconnect')}
       okButtonProps={{ danger: true }}
-      cancelText="Cancelar"
+      cancelText={t('Cancel')}
       onConfirm={onConfirm}
       disabled={disabled}
     >
       <Button danger size="small" disabled={disabled} loading={busy} onClick={(e) => e.stopPropagation()}>
-        Desconectar
+        {t('Disconnect')}
       </Button>
     </Popconfirm>
   );

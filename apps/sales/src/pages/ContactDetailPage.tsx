@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button } from 'antd';
 import { PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
@@ -30,23 +31,23 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
     notifyChanged();
   };
 
-  const fallback = queryFallback(detail, 'Contato');
+  const fallback = queryFallback(detail, t('Contact'));
   if (fallback) return fallback;
-  if (!row) return <EmptyState title="Contato não encontrado" description="Ele pode ter sido removido. Volte para a lista de contatos." />;
+  if (!row) return <EmptyState title={t('Contact not found')} description={t('It may have been removed. Go back to the contact list.')} />;
 
   return (
     <>
       <PageHeader
-        back={{ to: '/contatos', label: 'Contatos' }}
-        title={<InlineField kind="text" label="Nome" required maxLength={200} value={row.full_name} onSave={save('full_name')} />}
-        subtitle={<InlineField kind="text" label="Cargo" maxLength={120} placeholder="Adicionar cargo" value={row.job_title} onSave={save('job_title')} />}
+        back={{ to: '/contatos', label: t('Contacts') }}
+        title={<InlineField kind="text" label={t('Name')} required maxLength={200} value={row.full_name} onSave={save('full_name')} />}
+        subtitle={<InlineField kind="text" label={t('Job title')} maxLength={120} placeholder={t('Add job title')} value={row.job_title} onSave={save('job_title')} />}
         extra={
           <>
             <Button icon={<ScheduleOutlined />} onClick={() => setForm('activity')}>
-              Nova atividade
+              {t('New activity')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setForm('company')}>
-              Vincular empresa
+              {t('Link company')}
             </Button>
           </>
         }
@@ -54,18 +55,18 @@ export function ContactDetailPage({ contactId }: { contactId: string }) {
       <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 16, alignItems: 'start' }}>
         <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
           {/* account_contacts: the same person can hold different roles at several companies. */}
-          <RelatedPanel title="Empresas" query={companies} rowKey={accountContactKey} columns={roleColumns('account')} empty="Nenhuma empresa vinculada." />
-          <RelatedPanel title="Oportunidades" query={opps} columns={opportunityColumns(true)} empty="Nenhuma oportunidade com este contato." />
-          <RelatedPanel title="Atividades" query={activities} columns={activityColumns} empty="Nenhuma atividade registrada." />
+          <RelatedPanel title={t('Companies')} query={companies} rowKey={accountContactKey} columns={roleColumns('account')} empty={t('No linked company.')} />
+          <RelatedPanel title={t('Opportunities')} query={opps} columns={opportunityColumns(true)} empty={t('No opportunities with this contact.')} />
+          <RelatedPanel title={t('Activities')} query={activities} columns={activityColumns} empty={t('No activity recorded.')} />
         </div>
-        <Panel title="Dados" style={{ order: mobile ? -1 : 0 }}>
+        <Panel title={t('Data')} style={{ order: mobile ? -1 : 0 }}>
           <div style={{ display: 'grid', gap: 14 }}>
             <Field label="E-mail"><InlineField kind="text" label="E-mail" maxLength={240} value={row.email} onSave={save('email')} /></Field>
-            <Field label="Telefone"><InlineField kind="text" label="Telefone" maxLength={40} value={row.phone} onSave={save('phone')} /></Field>
+            <Field label={t('Phone')}><InlineField kind="text" label={t('Phone')} maxLength={40} value={row.phone} onSave={save('phone')} /></Field>
             <Field label="WhatsApp"><InlineField kind="text" label="WhatsApp" maxLength={40} value={row.whatsapp} onSave={save('whatsapp')} /></Field>
             <Field label="Instagram"><InlineField kind="text" label="Instagram" maxLength={60} value={row.instagram_handle} render={(v: string) => formatInstagram(v)} onSave={(v) => save('instagram_handle')(v && v.replace(/^@+/, '') || null)} /></Field>
-            <Field label="Aceita marketing"><InlineField kind="boolean" label="Aceita marketing" value={!!row.marketing_opt_in} onSave={save('marketing_opt_in')} /></Field>
-            <Field label="Responsável">{text(row.owner_name)}</Field>
+            <Field label={t('Accepts marketing')}><InlineField kind="boolean" label={t('Accepts marketing')} value={!!row.marketing_opt_in} onSave={save('marketing_opt_in')} /></Field>
+            <Field label={t('Assignee')}>{text(row.owner_name)}</Field>
           </div>
         </Panel>
       </div>

@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { t } from './i18n';
 import { Alert, Button, Drawer, Segmented, Skeleton } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { useRules } from './ruleset';
@@ -22,8 +23,8 @@ function Detail({ item }: { item: Subsystem }) {
       {item.counts === null ? (
         <p className="cc-note">
           {item.locked
-            ? `Você não está em um grupo que lê ${item.app}. Peça acesso a um administrador.`
-            : 'A leitura desta área não respondeu.'}
+            ? t('You are not in a group that can read {{app}}. Ask an administrator for access.', { app: item.app })
+            : t('This area did not respond.')}
         </p>
       ) : (
         <>
@@ -32,9 +33,9 @@ function Detail({ item }: { item: Subsystem }) {
             <span>{alertText(item.alerts)}</span>
           </div>
           <dl className="cc-counts">
-            <div><dt>Em aberto</dt><dd>{item.counts.active}</dd></div>
-            <div className={item.counts.overdue ? 'cc-hot' : undefined}><dt>Críticos ou atrasados</dt><dd>{item.counts.overdue}</dd></div>
-            <div className={item.counts.dueSoon ? 'cc-soon' : undefined}><dt>Pedem atenção</dt><dd>{item.counts.dueSoon}</dd></div>
+            <div><dt>{t('Open')}</dt><dd>{item.counts.active}</dd></div>
+            <div className={item.counts.overdue ? 'cc-hot' : undefined}><dt>{t('Critical or overdue')}</dt><dd>{item.counts.overdue}</dd></div>
+            <div className={item.counts.dueSoon ? 'cc-soon' : undefined}><dt>{t('Needs attention')}</dt><dd>{item.counts.dueSoon}</dd></div>
           </dl>
           <Button
             type="primary"
@@ -43,7 +44,7 @@ function Detail({ item }: { item: Subsystem }) {
             rel="noopener noreferrer"
             style={{ marginTop: 16 }}
           >
-            Abrir {item.app}
+            {t('Open {{app}}', { app: item.app })}
           </Button>
         </>
       )}
@@ -61,25 +62,25 @@ function Cards({ data }: { data: Data }) {
 
   return (
     <div>
-      <section className="cc-summary" aria-label="Saúde da empresa">
+      <section className="cc-summary" aria-label={t('Company health')}>
         <strong>{summary.index ?? '—'}</strong>
         <div>
           <StatusText status={summary.band} />
           <span>
-            Saúde da empresa, {summary.known} de {summary.total} áreas
-            {summary.partial ? ' (parcial)' : ''}
+            {t('Company health, {{known}} of {{total}} areas', { known: summary.known, total: summary.total })}
+            {summary.partial ? ` ${t('(partial)')}` : ''}
           </span>
         </div>
         <div className="cc-summarycrit">
           <b>{summary.critical}</b>
-          <span>críticos</span>
+          <span>{t('critical')}</span>
         </div>
       </section>
       <Segmented
         block
         value={order}
         onChange={setOrder}
-        options={[{ label: 'Gravidade', value: 'severity' }, { label: 'Fluxo', value: 'flow' }]}
+        options={[{ label: t('Severity'), value: 'severity' }, { label: t('Flow'), value: 'flow' }]}
       />
       <ul className="cc-cards">
         {items.map((s) => (
@@ -100,7 +101,7 @@ function Cards({ data }: { data: Data }) {
           </li>
         ))}
       </ul>
-      <Drawer rootClassName="cc-sheet" placement="bottom" height="90%" open={open} onClose={() => setOpen(false)} title="Detalhes">
+      <Drawer rootClassName="cc-sheet" placement="bottom" height="90%" open={open} onClose={() => setOpen(false)} title={t('Details')}>
         <Detail item={item} />
       </Drawer>
     </div>
@@ -122,21 +123,21 @@ function Stage({ data }: { data: Data }) {
 export function Overview({ phone }: { phone: boolean }) {
   const { data, rows, loading, error, refetch } = useQuery<HealthRow>('area_health');
   const rules = useRules().rows;
-  const retry = <Button size="small" onClick={() => void refetch()} loading={loading}>Tentar de novo</Button>;
+  const retry = <Button size="small" onClick={() => void refetch()} loading={loading}>{t('Retry')}</Button>;
   if (!data) {
     return error
-      ? <Alert type="error" showIcon message="Não foi possível ler as áreas." description={error.message} action={retry} />
+      ? <Alert type="error" showIcon message={t('Could not read the areas.')} description={error.message} action={retry} />
       : <Skeleton active paragraph={{ rows: 8 }} />;
   }
   const overview = toOverview(rows, Date.now(), rules);
   const locked = overview.subsystems.every((s) => s.locked);
   return (
     <div className="cc-stack">
-      {error && <Alert type="warning" showIcon message="Mostrando a última leitura; a atualização falhou." action={retry} />}
-      {locked && <Alert type="info" showIcon message="Você ainda não está nos grupos que leem as áreas. Um administrador adiciona membros em Grupos." />}
+      {error && <Alert type="warning" showIcon message={t('Showing the last reading; the refresh failed.')} action={retry} />}
+      {locked && <Alert type="info" showIcon message={t('You are not yet in the groups that can read the areas. An administrator adds members in Groups.')} />}
       <GettingStarted />
       {phone ? <Cards data={overview} /> : <Stage data={overview} />}
-      <Button className="cc-refresh" onClick={() => void refetch()} loading={loading}>Atualizar</Button>
+      <Button className="cc-refresh" onClick={() => void refetch()} loading={loading}>{t('Refresh')}</Button>
     </div>
   );
 }

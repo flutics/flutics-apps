@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { currentLocale } from '../flutics-ui';
 import { useState } from 'react';
 import { Alert, Button, Dropdown, Modal, Table, Tooltip, Typography } from 'antd';
 import type { MenuProps } from 'antd';
@@ -66,9 +68,9 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   const { run, runTask, busy } = useRun();
   const inv = detail.rows[0];
 
-  const fallback = queryFallback(detail, 'Fatura');
+  const fallback = queryFallback(detail, t('Invoice'));
   if (fallback) return fallback;
-  if (!inv) return <EmptyState title="Fatura não encontrada" description="Ela pode ter sido removida." action={{ label: 'Ver faturas', onClick: () => navigateApp('/faturas') }} />;
+  if (!inv) return <EmptyState title={t('Invoice not found')} description={t('It may have been removed.')} action={{ label: t('View invoices'), onClick: () => navigateApp('/faturas') }} />;
 
   const paid = payments.rows.reduce((s, p) => s + Number(p.amount_minor), 0);
   const creditMinor = credits.rows.filter((c) => c.status === 'issued').reduce((s, c) => s + Number(c.amount_minor), 0);
@@ -144,26 +146,26 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           throw new Error(mapped.message);
         }
       },
-      'E-mail na fila de envio',
+      t('Email in the sending queue'),
     );
   const sendOverdueReminder = () => {
     if (!to || !overdueInst) return;
     const dueLabel = formatDueDatePtBr(overdueInst.due_date);
     const balanceLabel = money(balance);
     modal.confirm({
-      title: 'Enviar lembrete de pagamento?',
+      title: t('Send payment reminder?'),
       content: (
         <div>
           <div>
-            Para: <Typography.Text strong>{to}</Typography.Text>
+            {t('For:')} <Typography.Text strong>{to}</Typography.Text>
           </div>
           <div>
-            Saldo em aberto: <Typography.Text strong>{balanceLabel}</Typography.Text>
+            {t('Open balance:')} <Typography.Text strong>{balanceLabel}</Typography.Text>
           </div>
         </div>
       ),
-      okText: 'Enviar lembrete',
-      cancelText: 'Voltar',
+      okText: t('Send reminder'),
+      cancelText: t('Back'),
       onOk: () =>
         runTask(
           'reminder',
@@ -185,7 +187,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
               throw new Error(mapped.message);
             }
           },
-          'Lembrete enviado',
+          t('Reminder sent'),
         ),
     });
   };
@@ -195,40 +197,40 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
   };
 
   const moreItems: MenuProps['items'] = [
-    { key: 'html', icon: <PrinterOutlined />, label: 'Baixar fatura', onClick: () => saveInvoiceHtml(company, doc) },
-    ...(canSend ? [{ key: 'pdf', label: 'Baixar PDF' }] : []),
+    { key: 'html', icon: <PrinterOutlined />, label: t('Download invoice'), onClick: () => saveInvoiceHtml(company, doc) },
+    ...(canSend ? [{ key: 'pdf', label: t('Download PDF') }] : []),
     ...(canSend
       ? [
           {
             key: 'email',
             icon: <MailOutlined />,
-            label: 'Enviar por e-mail',
+            label: t('Send by email'),
             disabled: !!busy || !to,
             onClick: sendEmail,
           },
         ]
       : []),
-    ...(carneRows.length > 0 ? [{ key: 'carne', icon: <PrinterOutlined />, label: 'Carnê', onClick: () => saveCarneHtml(company, doc, carneRows) }] : []),
+    ...(carneRows.length > 0 ? [{ key: 'carne', icon: <PrinterOutlined />, label: t('Payment book'), onClick: () => saveCarneHtml(company, doc, carneRows) }] : []),
     ...(inv.status !== 'void'
       ? [
           {
             key: 'void',
             danger: true,
-            label: 'Anular fatura',
+            label: t('Cancel invoice'),
             disabled: paid > 0 || !!inv.order_cancelled_at || busy === 'void_invoice',
             onClick: () => {
               if (paid > 0 || inv.order_cancelled_at) return;
               modal.confirm({
-                title: 'Anular esta fatura?',
+                title: t('Cancel this invoice?'),
                 content: inv.order_cancelled_at
-                  ? 'O pedido foi cancelado e esta fatura ainda tem valores ou entrega. Ajuste por nota de crédito em vez de anular.'
+                  ? t('The order was canceled and this invoice still has values ​​or delivery. Adjustment by credit note instead of cancelling.')
                   : paid > 0
-                    ? 'Estorne os pagamentos antes de anular.'
-                    : 'As quantidades voltam a ficar disponíveis no pedido.',
-                okText: 'Anular fatura',
-                cancelText: 'Voltar',
+                    ? t('Reverse payments before voiding.')
+                    : t('Quantities become available again in the order.'),
+                okText: t('Cancel invoice'),
+                cancelText: t('Back'),
                 okButtonProps: { danger: true },
-                onOk: () => run('void_invoice', { invoice_id: inv.id }, 'Fatura anulada'),
+                onOk: () => run('void_invoice', { invoice_id: inv.id }, t('Voided invoice')),
               });
             },
           },
@@ -240,7 +242,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
     <>
       {modalCtx}
       <PageHeader
-        back={{ to: '/faturas', label: 'Faturas' }}
+        back={{ to: '/faturas', label: t('Invoices') }}
         title={inv.number}
         subtitle={
           <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -251,10 +253,10 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
         extra={
           <>
             <Button data-testid="print-btn" icon={<PrinterOutlined />} onClick={() => window.print()}>
-              Imprimir / PDF
+              {t('Print/PDF')}
             </Button>
             <Button icon={<CopyOutlined />} onClick={() => setDuplicating(true)} disabled={!lines.rows.length}>
-              Duplicar
+              {t('Duplicate')}
             </Button>
             <Dropdown
               menu={{
@@ -264,7 +266,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
                         ...it,
                         label: (
                           <DownloadPdf document="invoice" record={inv.id}>
-                            Baixar PDF
+                            {t('Download PDF')}
                           </DownloadPdf>
                         ),
                       }
@@ -273,11 +275,11 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
               }}
               trigger={['click']}
             >
-              <Button icon={<MoreOutlined />}>Mais ações</Button>
+              <Button icon={<MoreOutlined />}>{t('More actions')}</Button>
             </Dropdown>
             {canCredit && (
               <Button icon={<FileTextOutlined />} onClick={() => setCrediting(true)}>
-                Emitir nota de crédito
+                {t('Issue credit note')}
               </Button>
             )}
             {showReminder && (
@@ -288,14 +290,14 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
                     onClick={sendOverdueReminder}
                     disabled={!!busy || !remindEligibility.ok}
                   >
-                    Enviar lembrete
+                    {t('Send reminder')}
                   </Button>
                 </span>
               </Tooltip>
             )}
             {open && (
               <Button type="primary" icon={<DollarOutlined />} onClick={() => setPaying(true)} disabled={payments.loading || !!payments.error}>
-                Registrar pagamento
+                {t('Register payment')}
               </Button>
             )}
           </>
@@ -307,11 +309,11 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
           type="warning"
           showIcon
           style={{ marginBottom: 16 }}
-          message="Pedido cancelado"
+          message={t('Order cancelled')}
           description={
             anyOpenInstallment
-              ? 'O pedido foi cancelado e ainda há valores em aberto. Ajuste a fatura pela entrega parcial antes de cobrar.'
-              : 'Esta fatura tem pagamentos e por isso não foi anulada. Estorne os pagamentos ou ajuste a nota de crédito.'
+              ? t('The order was canceled and there are still outstanding amounts. Adjust the invoice for partial delivery before charging.')
+              : t('This invoice has payments and therefore has not been cancelled. Reverse payments or adjust the credit note.')
           }
         />
       )}
@@ -327,25 +329,25 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
         <Panel>
           <StatGrid min={150}>
             <Field label="Total">{money(inv.total_minor)}</Field>
-            <Field label="Recebido">{payments.error ? '—' : money(paid)}</Field>
-            <Field label="Créditos">{credits.error ? '—' : money(creditMinor)}</Field>
-            <Field label="Saldo">
+            <Field label={t('Received')}>{payments.error ? '—' : money(paid)}</Field>
+            <Field label={t('Credits')}>{credits.error ? '—' : money(creditMinor)}</Field>
+            <Field label={t('Balance')}>
               {payments.error ? '—' : money(inv.status === 'void' ? 0 : balance)}
               {inv.last_reminded_at ? (
                 <Typography.Text type="secondary" style={{ display: 'block', fontSize: 12 }}>
-                  Último lembrete: {formatReminderDate(inv.last_reminded_at)}
+                  {t('Last reminder: {{date}}', { date: formatReminderDate(inv.last_reminded_at) })}
                 </Typography.Text>
               ) : null}
             </Field>
-            <Field label="Emitida">{formatDatePt(inv.issued_at)}</Field>
+            <Field label={t('Issued')}>{formatDatePt(inv.issued_at)}</Field>
             {inv.sales_order_number && (
-              <Field label="Pedido">
+              <Field label={t('Order')}>
                 {inv.sales_order_id ? <Typography.Link onClick={() => openRecordTab('sales', 'order', inv.sales_order_id!)}>{inv.sales_order_number}</Typography.Link> : inv.sales_order_number}
               </Field>
             )}
           </StatGrid>
           {open && brazil && pixCode && (
-            <Field label={generatedPix ? 'Pix copia e cola (chave da empresa)' : 'Pix copia e cola'}>
+            <Field label={generatedPix ? t('Pix copy and paste (company key)') : t('Pix copy and paste')}>
               <div className="billing-break">
                 <Typography.Text copyable code style={{ fontSize: 12 }}>
                   {pixCode}
@@ -353,27 +355,27 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
               </div>
             </Field>
           )}
-          <Field label="Linha digitável do boleto">
+          <Field label={t('Digitizable bill line')}>
             <div className="billing-break" style={{ maxWidth: '100%' }}>
             <InlineField
               kind="text"
-              label="Linha digitável do boleto"
+              label={t('Digitizable bill line')}
               maxLength={120}
               value={inv.boleto_linha_digitavel}
               onSave={saveBoleto}
-              placeholder="Cole a linha digitável do boleto"
+              placeholder={t('Paste the digitable line of the bill')}
             />
             </div>
           </Field>
         </Panel>
         {emails.rows.length > 0 && (
           <div className="no-print" style={{ minWidth: 0 }}>
-            <Panel title="E-mails ao cliente" padded={false} style={{ overflow: 'hidden' }}>
+            <Panel title={t('Customer emails')} padded={false} style={{ overflow: 'hidden' }}>
               <EmailLog rows={emails.rows} />
             </Panel>
           </div>
         )}
-        <Panel title="Parcelas" padded={false} style={{ overflow: 'hidden' }}>
+        <Panel title={t('Installments')} padded={false} style={{ overflow: 'hidden' }}>
           <Table<Inst>
             rowKey="id"
             pagination={false}
@@ -381,12 +383,12 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             dataSource={installments.rows}
             scroll={{ x: 480 }}
             columns={[
-              { title: 'Parcela', dataIndex: 'seq' },
-              { title: 'Vencimento', dataIndex: 'due_date', render: (d: string) => formatDatePt(d) },
+              { title: t('Installment'), dataIndex: 'seq' },
+              { title: t('Due date'), dataIndex: 'due_date', render: (d: string) => formatDatePt(d) },
               { title: 'Status', dataIndex: 'status', render: (s: string, r) => <InstallmentStatusChip status={s} dueDate={r.due_date} /> },
-              { title: 'Valor', dataIndex: 'amount_minor', align: 'right', render: (v: number) => <span style={tabular}>{money(v)}</span> },
+              { title: t('Amount'), dataIndex: 'amount_minor', align: 'right', render: (v: number) => <span style={tabular}>{money(v)}</span> },
               {
-                title: 'Carnê',
+                title: t('Payment book'),
                 key: 'print',
                 width: 96,
                 render: (_, r) => {
@@ -394,7 +396,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
                   if (!row || (row.status !== 'open' && row.status !== 'overdue')) return null;
                   return (
                     <Button size="small" icon={<PrinterOutlined />} onClick={() => saveInstallmentHtml(company, doc, row)}>
-                      Parcela
+                      {t('Installment')}
                     </Button>
                   );
                 },
@@ -402,7 +404,7 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             ]}
           />
         </Panel>
-        <Panel title="Itens" padded={false} style={{ overflow: 'hidden' }}>
+        <Panel title={t('Items')} padded={false} style={{ overflow: 'hidden' }}>
           <Table<Line>
             rowKey="id"
             pagination={false}
@@ -412,33 +414,33 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
             columns={[
               { title: '#', dataIndex: 'line_no', width: 48 },
               {
-                title: 'Produto',
+                title: t('Product'),
                 key: 'product',
                 render: (_, r) =>
                   r.sales_order_id && r.sales_order_line_id ? (
-                    <Typography.Link onClick={() => openApp('sales', `/pedidos/${r.sales_order_id}/itens/${r.sales_order_line_id}`)}>{r.product_code ?? 'Linha do pedido'}</Typography.Link>
+                    <Typography.Link onClick={() => openApp('sales', `/pedidos/${r.sales_order_id}/itens/${r.sales_order_line_id}`)}>{r.product_code ?? t('Order line')}</Typography.Link>
                   ) : (
                     (r.product_code ?? '—')
                   ),
               },
-              { title: 'Descrição', dataIndex: 'description', render: (v) => v ?? '—' },
-              { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v) => <span style={tabular}>{Number(v).toLocaleString('pt-BR')}</span> },
-              { title: 'Unitário', dataIndex: 'unit_price_minor', align: 'right', render: (v: number) => <span style={tabular}>{money(v)}</span> },
+              { title: t('Description'), dataIndex: 'description', render: (v) => v ?? '—' },
+              { title: t('Qty'), dataIndex: 'qty', align: 'right', render: (v) => <span style={tabular}>{Number(v).toLocaleString(currentLocale())}</span> },
+              { title: t('Unitary'), dataIndex: 'unit_price_minor', align: 'right', render: (v: number) => <span style={tabular}>{money(v)}</span> },
               { title: 'Total', dataIndex: 'line_total_minor', align: 'right', render: (v: number) => <b style={tabular}>{money(v)}</b> },
             ]}
           />
         </Panel>
         <section className="print-only" style={{ minWidth: 0, marginTop: 8, textAlign: 'right', fontSize: 14 }}>
-          <div>Subtotal {money(Number(inv.subtotal_minor ?? inv.total_minor))}</div>
-          {Number(inv.discount_minor) > 0 && <div>Desconto −{money(Number(inv.discount_minor))}</div>}
-          {Number(inv.tax_minor) > 0 && <div>Impostos {money(Number(inv.tax_minor))}</div>}
-          <div style={{ fontWeight: 650, fontSize: 16 }}>Total {money(inv.total_minor)}</div>
-          <div>Saldo {money(inv.status === 'void' ? 0 : balance)}</div>
-          {next && balance > 0 ? <div>Vencimento {formatDatePt(next.due_date)}</div> : null}
+          <div>{t('Subtotal')} {money(Number(inv.subtotal_minor ?? inv.total_minor))}</div>
+          {Number(inv.discount_minor) > 0 && <div>{t('Discount')} −{money(Number(inv.discount_minor))}</div>}
+          {Number(inv.tax_minor) > 0 && <div>{t('Taxes')} {money(Number(inv.tax_minor))}</div>}
+          <div style={{ fontWeight: 650, fontSize: 16 }}>{t('Total')} {money(inv.total_minor)}</div>
+          <div>{t('Balance')} {money(inv.status === 'void' ? 0 : balance)}</div>
+          {next && balance > 0 ? <div>{t('Due date')} {formatDatePt(next.due_date)}</div> : null}
         </section>
         {credits.rows.length > 0 && (
           <div className="no-print" style={{ minWidth: 0 }}>
-            <Panel title="Notas de crédito" padded={false} style={{ overflow: 'hidden' }}>
+            <Panel title={t('Credit notes')} padded={false} style={{ overflow: 'hidden' }}>
               <Table<CreditRow>
                 rowKey="id"
                 pagination={false}
@@ -446,18 +448,18 @@ export function InvoiceDetailPage({ invoiceId }: { invoiceId: string }) {
                 dataSource={credits.rows}
                 scroll={{ x: 640 }}
                 columns={[
-                  { title: 'Número', dataIndex: 'number', render: (n: string, r) => <>{n}{r.status === 'void' && <> <Pill tone="neutral">Anulada</Pill></>}</> },
-                  { title: 'Data', dataIndex: 'issued_on', render: (d: string | null) => formatDatePt(d) },
-                  { title: 'Motivo', dataIndex: 'reason' },
-                  { title: 'Valor', dataIndex: 'amount_minor', align: 'right', render: (v: number) => <span style={tabular}>{money(v)}</span> },
-                  { title: 'Status', dataIndex: 'status', render: (s: string) => (s === 'void' ? 'Anulada' : 'Emitida') },
+                  { title: t('Number'), dataIndex: 'number', render: (n: string, r) => <>{n}{r.status === 'void' && <> <Pill tone="neutral">{t('Void')}</Pill></>}</> },
+                  { title: t('Date'), dataIndex: 'issued_on', render: (d: string | null) => formatDatePt(d) },
+                  { title: t('Reason'), dataIndex: 'reason' },
+                  { title: t('Amount'), dataIndex: 'amount_minor', align: 'right', render: (v: number) => <span style={tabular}>{money(v)}</span> },
+                  { title: 'Status', dataIndex: 'status', render: (s: string) => (s === 'void' ? t('Void') : t('Issued')) },
                 ]}
               />
             </Panel>
           </div>
         )}
         <div className="no-print" style={{ minWidth: 0 }}>
-          <Panel title="Pagamentos" padded={false} style={{ overflow: 'hidden' }}>
+          <Panel title={t('Payments')} padded={false} style={{ overflow: 'hidden' }}>
             <PaymentsTable rows={payments.rows} loading={payments.loading} />
           </Panel>
         </div>

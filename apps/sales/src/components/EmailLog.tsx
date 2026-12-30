@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Table } from 'antd';
 import { Pill, tabular } from './ui';
 import { formatDateTimeShort } from '../utils/labels';
@@ -14,10 +15,10 @@ export function EmailLog({ rows }: { rows: EmailRow[] }) {
       size="small"
       scroll={{ x: 480 }}
       columns={[
-        { title: 'Quando', dataIndex: 'at', render: (v) => <span style={tabular}>{formatDateTimeShort(v)}</span> },
-        { title: 'Para', dataIndex: 'to_email' },
-        { title: 'Situação', dataIndex: 'status', render: (v: string, r) => (v === 'failed' ? <span title={r.detail ?? undefined}><Pill tone="danger">Falhou{r.detail ? `: ${r.detail.slice(0, 60)}` : ''}</Pill></span> : <Pill tone="success">Na fila de envio</Pill>) },
-        { title: 'Por', dataIndex: 'by_name' },
+        { title: t('When'), dataIndex: 'at', render: (v) => <span style={tabular}>{formatDateTimeShort(v)}</span> },
+        { title: t('For'), dataIndex: 'to_email' },
+        { title: t('Status'), dataIndex: 'status', render: (v: string, r) => (v === 'failed' ? <span title={r.detail ?? undefined}><Pill tone="danger">Falhou{r.detail ? `: ${r.detail.slice(0, 60)}` : ''}</Pill></span> : <Pill tone="success">{t('In the submission queue')}</Pill>) },
+        { title: t('By'), dataIndex: 'by_name' },
       ]}
     />
   );

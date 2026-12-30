@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t } from '../i18n';
 import {
   AlertOutlined,
   AppstoreOutlined,
@@ -30,29 +31,29 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[]; alert
     drafts,
     groups: [
       {
-        title: 'Operação',
+        title: t('Operations'),
         items: [
-          { key: '/', label: 'Estoque', icon: <AppstoreOutlined /> },
-          { key: '/movimentar', label: 'Movimentar', icon: <SwapOutlined /> },
-          { key: '/contagem', label: 'Contagem', icon: <NumberOutlined /> },
-          { key: '/inventario', label: 'Inventário', icon: <AuditOutlined /> },
-          { key: '/montagem', label: 'Montagem', icon: <BuildOutlined /> },
-          { key: '/estornos', label: 'Estornos', icon: <RollbackOutlined /> },
+          { key: '/', label: t('Stock'), icon: <AppstoreOutlined /> },
+          { key: '/movimentar', label: t('Movements'), icon: <SwapOutlined /> },
+          { key: '/contagem', label: t('Counts'), icon: <NumberOutlined /> },
+          { key: '/inventario', label: t('Stocktake'), icon: <AuditOutlined /> },
+          { key: '/montagem', label: t('Assembly'), icon: <BuildOutlined /> },
+          { key: '/estornos', label: t('Reversals'), icon: <RollbackOutlined /> },
         ],
       },
       {
-        title: 'Compras',
+        title: t('Purchasing'),
         items: [
-          { key: '/alertas', label: 'Alertas', icon: <AlertOutlined />, count: alerts, tone: 'danger' },
-          { key: '/minutas', label: 'Minutas', icon: <FileTextOutlined />, count: drafts, tone: 'warning' },
-          { key: '/minimos', label: 'Mínimos', icon: <VerticalAlignBottomOutlined /> },
-          { key: '/recebimento', label: 'Recebimento', icon: <InboxOutlined /> },
-          { key: '/fornecedores', label: 'Fornecedores', icon: <ShopOutlined /> },
+          { key: '/alertas', label: t('Alerts'), icon: <AlertOutlined />, count: alerts, tone: 'danger' },
+          { key: '/minutas', label: t('Purchase drafts'), icon: <FileTextOutlined />, count: drafts, tone: 'warning' },
+          { key: '/minimos', label: t('Reorder levels'), icon: <VerticalAlignBottomOutlined /> },
+          { key: '/recebimento', label: t('Receiving'), icon: <InboxOutlined /> },
+          { key: '/fornecedores', label: t('Suppliers'), icon: <ShopOutlined /> },
         ],
       },
       {
-        title: 'Sistema',
-        items: [{ key: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> }],
+        title: t('System'),
+        items: [{ key: '/automacoes', label: t('Automations'), icon: <ThunderboltOutlined /> }],
       },
     ],
   };

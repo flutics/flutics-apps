@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from './i18n';
 import { Button } from 'antd';
 import { CheckCircleFilled } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
@@ -43,19 +44,19 @@ export function GettingStarted() {
   if (dismissed) {
     return (
       <Button type="link" size="small" onClick={reopen} aria-expanded={false}>
-        Primeiros passos
+        {t('Getting started')}
       </Button>
     );
   }
 
   return (
-    <section className="cc-start" role="region" aria-label="Primeiros passos">
+    <section className="cc-start" role="region" aria-label={t('Getting started')}>
       <header className="cc-starthead">
         <div className="cc-starttitle">
-          <h2>Primeiros passos</h2>
+          <h2>{t('Getting started')}</h2>
         </div>
         <Button type="link" size="small" onClick={dismiss}>
-          Dispensar
+          {t('Dismiss')}
         </Button>
       </header>
       <ol className="cc-startsteps">
@@ -64,7 +65,7 @@ export function GettingStarted() {
           return (
             <li key={step.key} className="cc-startstep">
               <span className={`cc-startnum${isDone ? ' cc-startdone' : ''}`}>
-                {isDone ? <CheckCircleFilled aria-label="Concluído" /> : i + 1}
+                {isDone ? <CheckCircleFilled aria-label={t('Done')} /> : i + 1}
               </span>
               <div className="cc-startbody">
                 <strong>{step.title}</strong>

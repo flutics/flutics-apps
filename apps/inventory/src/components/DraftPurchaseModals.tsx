@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Form, InputNumber, Modal, Select } from 'antd';
 import { navigateApp, useQuery } from '@flutics/sdk';
@@ -43,7 +44,7 @@ export function NewPurchaseDraftModal({
     const res = await run(
       'create_purchase_draft',
       { id, supplier_id: v.supplier_id, currency },
-      { success: 'Minuta criada', refetch: [listRefetch] },
+      { success: t('Draft created'), refetch: [listRefetch] },
     );
     if (res) {
       form.resetFields();
@@ -55,9 +56,9 @@ export function NewPurchaseDraftModal({
   return (
     <Modal
       open={open}
-      title="Novo pedido"
-      okText="Criar minuta"
-      cancelText="Cancelar"
+      title={t('New order')}
+      okText={t('Create draft')}
+      cancelText={t('Cancel')}
       onOk={submit}
       onCancel={() => {
         form.resetFields();
@@ -67,14 +68,14 @@ export function NewPurchaseDraftModal({
       forceRender
     >
       <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 12 }}>
-        <Form.Item name="supplier_id" label="Fornecedor" rules={[{ required: true, message: 'Escolha o fornecedor' }]}>
+        <Form.Item name="supplier_id" label={t('Supplier')} rules={[{ required: true, message: t('Choose the supplier') }]}>
           <Select
             showSearch
             optionFilterProp="label"
-            placeholder="Busque por nome"
+            placeholder={t('Search by name')}
             loading={suppliers.loading}
             options={options}
-            notFoundContent="Nenhum fornecedor cadastrado"
+            notFoundContent={t('No suppliers registered')}
           />
         </Form.Item>
       </Form>
@@ -108,7 +109,7 @@ export function AddDraftLineModal({
     if (!v) return;
     const args: Record<string, unknown> = { draft_id: draftId, item_id: v.item_id, qty: v.qty };
     if (v.unit_price != null) args.unit_price_minor = v.unit_price;
-    const res = await run('add_draft_line', args, { success: 'Item adicionado', refetch });
+    const res = await run('add_draft_line', args, { success: t('Item added'), refetch });
     if (res) {
       form.resetFields();
       setTerm('');
@@ -119,9 +120,9 @@ export function AddDraftLineModal({
   return (
     <Modal
       open={open}
-      title="Adicionar item"
-      okText="Adicionar"
-      cancelText="Cancelar"
+      title={t('Add item')}
+      okText={t('Add')}
+      cancelText={t('Cancel')}
       onOk={submit}
       onCancel={() => {
         form.resetFields();
@@ -132,20 +133,20 @@ export function AddDraftLineModal({
       forceRender
     >
       <Form form={form} layout="vertical" requiredMark={false} style={{ marginTop: 12 }}>
-        <Form.Item name="item_id" label="Item" rules={[{ required: true, message: 'Escolha o item' }]}>
+        <Form.Item name="item_id" label="Item" rules={[{ required: true, message: t('Choose the item') }]}>
           <Select
             showSearch
             filterOption={false}
             onSearch={setTerm}
             loading={items.loading}
-            placeholder="Busque por SKU ou nome"
+            placeholder={t('Search by SKU or name')}
             options={items.rows.filter((i) => !linked.includes(String(i.id))).map((i) => ({ value: i.id, label: `${i.sku} · ${i.name}` }))}
           />
         </Form.Item>
-        <Form.Item name="qty" label="Quantidade" rules={[{ required: true, message: 'Informe a quantidade' }, { type: 'number', min: 0.0001, message: 'Deve ser maior que zero' }]}>
+        <Form.Item name="qty" label={t('Quantity')} rules={[{ required: true, message: t('Enter the quantity') }, { type: 'number', min: 0.0001, message: t('Must be greater than zero') }]}>
           <InputNumber min={0.0001} decimalSeparator="," style={{ width: '100%' }} />
         </Form.Item>
-        <Form.Item name="unit_price" label={`Preço unitário (${currency})`} help="Vazio usa o preço do catálogo do fornecedor">
+        <Form.Item name="unit_price" label={t('Unit price ({{currency}})', { currency })} help={t('Empty uses supplier catalog price')}>
           <MoneyInput currency={currency} />
         </Form.Item>
       </Form>

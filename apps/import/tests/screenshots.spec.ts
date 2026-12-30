@@ -27,8 +27,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(pageUrl(state, theme));
       if (state === 'populated') {
-        await page.getByRole('button', { name: 'Analisar arquivos' }).click();
-        await page.getByText('2 · Análise', { exact: false }).first().waitFor({ timeout: 15_000 });
+        await page.getByRole('button', { name: 'Analyze files' }).click();
+        await page.getByText('2 · Analysis', { exact: false }).first().waitFor({ timeout: 15_000 });
         await page.waitForTimeout(400);
       } else {
         await page.waitForTimeout(700);
@@ -42,7 +42,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(pageUrl(state, theme));
       if (state === 'populated') {
-        await page.getByRole('button', { name: 'Analisar arquivos' }).click();
+        await page.getByRole('button', { name: 'Analyze files' }).click();
         await page.getByText('2 · Análise', { exact: false }).first().waitFor({ timeout: 15_000 });
         await page.waitForTimeout(400);
       } else {
@@ -58,8 +58,8 @@ for (const theme of ['light', 'dark'] as const) {
     const errors = attachPageHealth(page);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`${base}?theme=${theme}&prefill=1&analyze=1&result=1`);
-    await page.getByText('3 · Importação', { exact: false }).first().waitFor({ timeout: 15_000 });
-    await page.getByText('Criados', { exact: true }).first().waitFor();
+    await page.getByText('3 · Import', { exact: false }).first().waitFor({ timeout: 15_000 });
+    await page.getByText('Created', { exact: true }).first().waitFor();
     await page.waitForTimeout(400);
     await assertPageRendered(page, errors);
     await page.screenshot({ path: path.join(dir, `desktop-${theme}-resultado.png`), fullPage: true });
@@ -70,7 +70,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(`${base}?theme=${theme}&prefill=1&analyze=1&result=1`);
     await page.getByText('3 · Importação', { exact: false }).first().waitFor({ timeout: 15_000 });
-    await page.getByText('Criados', { exact: true }).first().waitFor();
+    await page.getByText('Created', { exact: true }).first().waitFor();
     await page.waitForTimeout(400);
     await assertPageRendered(page, errors);
     await assertNoHorizontalOverflow(page);

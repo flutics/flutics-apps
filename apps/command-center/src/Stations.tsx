@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react';
+import { t } from './i18n';
 import { Alert, Button, Skeleton } from 'antd';
 import { WarningOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
@@ -29,27 +30,27 @@ function StationCard({
         <div className="cc-stationrow cc-stationrow-label">
           <span className="cc-stationlabel">
             {station.label}
-            {bottleneck && <span className="cc-stationtag">Maior fila</span>}
+            {bottleneck && <span className="cc-stationtag">{t('Longest queue')}</span>}
           </span>
         </div>
-        {delivered && <p className="cc-stationnote cc-station-acum">Total acumulado</p>}
+        {delivered && <p className="cc-stationnote cc-station-acum">{t('Running total')}</p>}
         {!station.visible ? (
-          <span className="cc-note">Sem acesso</span>
+          <span className="cc-note">{t('No access')}</span>
         ) : (
           <>
             <div className="cc-stationrow">
-              <span className="cc-stationmetric">Na fila</span>
+              <span className="cc-stationmetric">{t('In queue')}</span>
               <strong className="cc-stationcount">{station.count ?? '—'}</strong>
             </div>
             <div className="cc-stationrow">
-              <span className="cc-stationmetric">Valor</span>
+              <span className="cc-stationmetric">{t('Value')}</span>
               <span className="cc-stationvalue">{station.valueMinor != null ? brl(station.valueMinor, true) : '—'}</span>
             </div>
             {detail && <p className="cc-stationdetail">{detail}</p>}
             {shortageBtn && shortageBtn.count > 0 && (
               <button type="button" className="cc-shortpill" onClick={shortageBtn.onClick}>
                 <WarningOutlined aria-hidden="true" />
-                {shortageBtn.count} pedido{shortageBtn.count === 1 ? '' : 's'} com peças em falta
+                {shortageBtn.count === 1 ? t('{{n}} order with missing parts', { n: shortageBtn.count }) : t('{{n}} orders with missing parts', { n: shortageBtn.count })}
               </button>
             )}
             {!delivered && <span className="cc-stationbar" role="presentation" style={{ ['--cc-pct' as string]: `${pct}%` }} />}
@@ -83,20 +84,20 @@ export function Stations() {
   return (
     <div className="cc-stack">
       {vol.error && (
-        <Alert type="error" showIcon message="Não foi possível carregar as estações." action={<Button size="small" onClick={() => vol.refetch()}>Tentar de novo</Button>} />
+        <Alert type="error" showIcon message={t('Could not load the stations.')} action={<Button size="small" onClick={() => vol.refetch()}>{t('Retry')}</Button>} />
       )}
       {!vol.error && (
-        <section className="cc-frame" aria-label="Funil por estação">
+        <section className="cc-frame" aria-label={t('Funnel by station')}>
           <div className="cc-fhead">
-            <h2>Volume por estação</h2>
-            {partialFunnel && <span className="cc-note">parcial</span>}
+            <h2>{t('Volume by station')}</h2>
+            {partialFunnel && <span className="cc-note">{t('partial')}</span>}
           </div>
-          <p className="cc-note">Filas independentes por fase — não é conversão entre etapas.</p>
+          <p className="cc-note">{t('Independent queues by phase — not conversion between stages.')}</p>
           <div className="cc-stationphases">
             {STATION_PHASES.map((phase) => (
               <section key={phase.title} className={phase.tail ? 'cc-stationphase cc-stationphase-tail' : 'cc-stationphase'} aria-label={phase.title}>
                 <h3 className="cc-stationphasetitle">{phase.title}</h3>
-                <ol className="cc-stations" aria-label={`Estações: ${phase.title}`}>
+                <ol className="cc-stations" aria-label={t('Stations: {{phase}}', { phase: phase.title })}>
                   {phase.keys.map((key) => {
                     const s = byKey.get(key)!;
                     return (
@@ -121,17 +122,17 @@ export function Stations() {
           tabIndex={-1}
           className="cc-frame cc-shortages"
           id="cc-shortages"
-          aria-label="Peças em falta"
+          aria-label={t('Missing parts')}
         >
-          <h2>Peças em falta</h2>
+          <h2>{t('Missing parts')}</h2>
           {!alertsOn ? (
-            <p className="cc-note">Sem acesso</p>
+            <p className="cc-note">{t('No access')}</p>
           ) : alerts.loading && !shortageOrders.length ? (
             <Skeleton active paragraph={{ rows: 3 }} />
           ) : alerts.error ? (
-            <Alert type="error" showIcon message="Não foi possível carregar as peças em falta." action={<Button size="small" onClick={() => alerts.refetch()}>Tentar de novo</Button>} />
+            <Alert type="error" showIcon message={t('Could not load the missing parts.')} action={<Button size="small" onClick={() => alerts.refetch()}>{t('Retry')}</Button>} />
           ) : !shortageOrders.length ? (
-            <p>Nenhuma peça em falta.</p>
+            <p>{t('No missing parts.')}</p>
           ) : (
             <>
               <ol className="cc-shortlist">
@@ -140,7 +141,7 @@ export function Stations() {
                     <div className="cc-shorthead">
                       <b>{o.orderNumber}</b>
                       <span className="cc-note">{o.customer}</span>
-                      <span className="cc-shortmeta">{o.items.length} {o.items.length === 1 ? 'item' : 'itens'}</span>
+                      <span className="cc-shortmeta">{o.items.length === 1 ? t('{{n}} item', { n: o.items.length }) : t('{{n}} items', { n: o.items.length })}</span>
                     </div>
                     <ul className="cc-shortitems">
                       {o.items.map((it) => (
@@ -156,7 +157,7 @@ export function Stations() {
                   </li>
                 ))}
               </ol>
-              {alerts.rows.length >= 500 && <p className="cc-note">Exibindo as 500 primeiras linhas.</p>}
+              {alerts.rows.length >= 500 && <p className="cc-note">{t('Showing the first 500 rows.')}</p>}
             </>
           )}
         </section>

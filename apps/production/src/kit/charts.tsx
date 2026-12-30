@@ -1,5 +1,6 @@
 // Dependency-free SVG/CSS charts. Motion is CSS-only and disabled by prefers-reduced-motion (see css.ts).
 import { useEffect, useState, type ReactNode } from 'react';
+import { currentLocale } from '../flutics-ui';
 
 export const reducedMotion = () =>
   typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
@@ -30,8 +31,8 @@ export function useMounted() {
 }
 
 export const brl = (minor: number, compact = false) =>
-  new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0, notation: compact ? 'compact' : 'standard' }).format(minor / 100);
-export const num = (n: number, d = 0) => new Intl.NumberFormat('pt-BR', { maximumFractionDigits: d, minimumFractionDigits: d }).format(n);
+  new Intl.NumberFormat(currentLocale(), { style: 'currency', currency: 'BRL', maximumFractionDigits: 0, notation: compact ? 'compact' : 'standard' }).format(minor / 100);
+export const num = (n: number, d = 0) => new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: d, minimumFractionDigits: d }).format(n);
 export const pct = (n: number, d = 0) => `${num(n, d)}%`;
 
 export function Ring({ value, max = 100, size = 76, color, label, sub }: { value: number; max?: number; size?: number; color: string; label?: ReactNode; sub?: string }) {

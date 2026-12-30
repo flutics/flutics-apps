@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Input, Table } from 'antd';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
@@ -28,22 +29,22 @@ export function ImportPage() {
     o.open_minor += lineTotalMinor(Number(l.open_qty), netUnitMinor(l));
     orders.set(l.order_id, o);
   }
-  const unavailable = (retry: () => unknown) => <ErrorState title="Não foi possível consultar Vendas" description="Confirme que o app Vendas está publicado e compartilhado com o Faturamento." onRetry={() => void retry()} />;
+  const unavailable = (retry: () => unknown) => <ErrorState title={t('Unable to consult Sales')} description={t('Confirm that the Sales app is published and shared with Billing.')} onRetry={() => void retry()} />;
 
   return (
     <>
-      <PageHeader title="Importar de Vendas" />
+      <PageHeader title={t('Import from Sales')} />
       <div style={{ display: 'grid', gap: 16 }}>
         <Panel
-          title="Pedidos a faturar"
+          title={t('Orders to be invoiced')}
           padded={false}
           style={{ overflow: 'hidden' }}
-          extra={<Input allowClear placeholder="Número do pedido" value={orderQ} onChange={(e) => setOrderQ(e.target.value)} style={{ width: 200 }} />}
+          extra={<Input allowClear placeholder={t('Order number')} value={orderQ} onChange={(e) => setOrderQ(e.target.value)} style={{ width: 200 }} />}
         >
           {lines.error ? (
             unavailable(lines.refetch)
           ) : !orders.size && !lines.loading ? (
-            <EmptyState title="Nada a faturar" description="Pedidos de Vendas com saldo aparecem aqui." />
+            <EmptyState title={t('Nothing to invoice')} description={t('Sales Orders with balance appear here.')} />
           ) : (
             <Table<Order>
               rowKey="order_id"
@@ -52,16 +53,16 @@ export function ImportPage() {
               pagination={false}
               scroll={{ x: 480 }}
               columns={[
-                { title: 'Pedido', dataIndex: 'order_number', render: (v) => <b>{v}</b> },
-                { title: 'Itens com saldo', dataIndex: 'lines', align: 'right' },
-                { title: 'Saldo a faturar', dataIndex: 'open_minor', align: 'right', render: (v) => <span style={tabular}>{formatMinor(v)}</span> },
+                { title: t('Order'), dataIndex: 'order_number', render: (v) => <b>{v}</b> },
+                { title: t('Items with balance'), dataIndex: 'lines', align: 'right' },
+                { title: t('Balance to be invoiced'), dataIndex: 'open_minor', align: 'right', render: (v) => <span style={tabular}>{formatMinor(v)}</span> },
                 {
                   title: '',
                   key: 'go',
                   align: 'right',
                   render: (_, o) => (
                     <Button type="primary" size="small" onClick={() => navigateApp(`/pedidos/${o.order_id}/faturar`)}>
-                      Faturar
+                      {t('Invoice')}
                     </Button>
                   ),
                 },
@@ -69,11 +70,11 @@ export function ImportPage() {
             />
           )}
         </Panel>
-        <Panel title="Empresas de Vendas" padded={false} style={{ overflow: 'hidden' }} extra={<Link to="/clientes">Ver clientes</Link>}>
+        <Panel title={t('Sales Companies')} padded={false} style={{ overflow: 'hidden' }} extra={<Link to="/clientes">{t('View customers')}</Link>}>
           {accounts.error ? (
             unavailable(accounts.refetch)
           ) : !accounts.rows.length && !accounts.loading ? (
-            <EmptyState title="Nenhuma empresa em Vendas" />
+            <EmptyState title={t('No company in Sales')} />
           ) : (
             <Table<SalesAcct>
               rowKey="id"
@@ -82,8 +83,8 @@ export function ImportPage() {
               pagination={accounts.rows.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
               scroll={{ x: 480 }}
               columns={[
-                { title: 'Nome', key: 'name', render: (_, r) => r.trade_name ?? r.legal_name },
-                { title: 'Razão social', dataIndex: 'legal_name' },
+                { title: t('Name'), key: 'name', render: (_, r) => r.trade_name ?? r.legal_name },
+                { title: t('Legal name'), dataIndex: 'legal_name' },
                 {
                   title: '',
                   key: 'import',
@@ -91,10 +92,10 @@ export function ImportPage() {
                   width: 140,
                   render: (_, r) =>
                     imported.has(r.id) ? (
-                      <Pill tone="success">Importada</Pill>
+                      <Pill tone="success">{t('Imported')}</Pill>
                     ) : (
-                      <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => run('import_client_from_sales', { sales_account_id: r.id }, 'Cliente importado', r.id)}>
-                        Importar
+                      <Button size="small" loading={busy === r.id} disabled={!!busy} onClick={() => run('import_client_from_sales', { sales_account_id: r.id }, t('Imported customer'), r.id)}>
+                        {t('Import')}
                       </Button>
                     ),
                 },

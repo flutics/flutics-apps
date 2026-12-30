@@ -1,4 +1,6 @@
 import { AGING_BUCKET_ORDER, type AgingBucket } from './aging';
+import { t } from '../i18n';
+import { localized, localizedList } from '../flutics-ui';
 import { AGING_LABELS, formatDatePt } from '../utils/labels';
 
 export type { AgingBucket };
@@ -22,17 +24,17 @@ export type CashHorizon = (typeof CASH_HORIZONS)[number];
 export const FORECAST_WINDOWS = CASH_HORIZONS;
 export type ForecastWindow = (typeof FORECAST_WINDOWS)[number];
 
-export const CASH_HORIZON_LABELS: Record<CashHorizon, string> = {
-  30: '30 dias',
-  60: '60 dias',
-  90: '90 dias',
-};
+export const CASH_HORIZON_LABELS: Record<CashHorizon, string> = localized({
+  30: '30 days',
+  60: '60 days',
+  90: '90 days',
+});
 
-export const FORECAST_LABELS: Record<ForecastWindow, string> = {
-  30: 'Próximos 30 dias',
-  60: 'Próximos 60 dias',
-  90: 'Próximos 90 dias',
-};
+export const FORECAST_LABELS: Record<ForecastWindow, string> = localized({
+  30: 'Next 30 days',
+  60: 'Next 60 days',
+  90: 'Next 90 days',
+});
 
 const dayMs = 86400000;
 
@@ -235,24 +237,24 @@ export function forecastTotals(rows: ForecastRow[]): ForecastTotals {
 }
 
 const brlMajor = (minor: number) => minor / 100;
-const sideLabel = (side: CashAgingSide) => (side === 'in' ? 'A receber' : 'A pagar');
+const sideLabel = (side: CashAgingSide) => (side === 'in' ? t('Receivable') : t('Payable'));
 
-export const SUMMARY_CSV_HEADER = ['Seção', 'Faixa', 'A receber (qtd)', 'A receber (valor)', 'A pagar (qtd)', 'A pagar (valor)', 'Líquido'] as const;
+export const SUMMARY_CSV_HEADER = localizedList(['Section', 'Bucket', 'Receivable (count)', 'Receivable (amount)', 'Payable (count)', 'Payable (amount)', 'Net'] as const);
 
 export function summaryCsvRows(summary: CashAgingSummary): unknown[][] {
   const rows: unknown[][] = [];
   for (const bucket of AGING_BUCKETS) {
     const bucketTotals = summary.aging[bucket];
-    rows.push(['Vencimentos', AGING_LABELS[bucket], bucketTotals.in.count, brlMajor(bucketTotals.in.total_minor), bucketTotals.out.count, brlMajor(bucketTotals.out.total_minor), '']);
+    rows.push([t('Maturities'), AGING_LABELS[bucket], bucketTotals.in.count, brlMajor(bucketTotals.in.total_minor), bucketTotals.out.count, brlMajor(bucketTotals.out.total_minor), '']);
   }
   for (const w of FORECAST_WINDOWS) {
     const f = summary.forecast[w];
-    rows.push(['Previsão', FORECAST_LABELS[w], '', brlMajor(f.in_minor), '', brlMajor(f.out_minor), brlMajor(f.net_minor)]);
+    rows.push([t('Forecast'), FORECAST_LABELS[w], '', brlMajor(f.in_minor), '', brlMajor(f.out_minor), brlMajor(f.net_minor)]);
   }
   return rows;
 }
 
-export const ITEMS_CSV_HEADER = ['Tipo', 'Situação', 'Faixa', 'Documento', 'Cliente ou fornecedor', 'Vencimento', 'Dias de atraso', 'Saldo em aberto'] as const;
+export const ITEMS_CSV_HEADER = localizedList(['Type', 'Status', 'Bucket', 'Document', 'Customer or supplier', 'Due date', 'Days overdue', 'Open balance'] as const);
 
 export function itemsCsvRows(items: CashAgingItem[], today: string): unknown[][] {
   return [...items]
@@ -265,7 +267,7 @@ export function itemsCsvRows(items: CashAgingItem[], today: string): unknown[][]
       const faixa = AGING_LABELS[bucket] ?? bucket;
       return [
         sideLabel(item.side),
-        overdue ? 'Vencido' : 'A vencer',
+        overdue ? t('Overdue') : t('Due soon'),
         faixa,
         item.doc,
         item.party,

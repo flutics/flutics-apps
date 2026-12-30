@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('@flutics/sdk', () => ({ files: { save: vi.fn() }, toast: vi.fn() }));
+vi.mock('@flutics/sdk', () => ({
+  getLocale: () => 'pt-BR',
+  useLocale: () => 'pt-BR', files: { save: vi.fn() }, toast: vi.fn() }));
 
 import { buildQuoteHtml } from '../src/utils/quoteDocument';
 

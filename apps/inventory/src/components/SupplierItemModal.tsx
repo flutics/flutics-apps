@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Col, Form, Input, InputNumber, Modal, Row, Select } from 'antd';
 import { useQuery } from '@flutics/sdk';
@@ -22,7 +23,7 @@ export function SupplierItemModal({ open, onClose, supplierId, currency, linked,
     const res = await run(
       'save_supplier_item',
       { supplier_id: supplierId, item_id: v.item_id, supplier_sku: v.supplier_sku?.trim() || undefined, price_minor: price, moq: v.moq ?? undefined, lead_time_days: v.lead_time_days ?? undefined },
-      { success: 'Item vinculado', refetch },
+      { success: t('Linked Item'), refetch },
     );
     if (res) {
       form.resetFields();
@@ -31,36 +32,36 @@ export function SupplierItemModal({ open, onClose, supplierId, currency, linked,
   };
 
   return (
-    <Modal open={open} title="Vincular item ao fornecedor" okText="Vincular" cancelText="Cancelar" onOk={submit} onCancel={() => { form.resetFields(); onClose(); }} confirmLoading={busy === 'save_supplier_item'} forceRender>
+    <Modal open={open} title={t('Link item to supplier')} okText={t('Link')} cancelText={t('Cancel')} onOk={submit} onCancel={() => { form.resetFields(); onClose(); }} confirmLoading={busy === 'save_supplier_item'} forceRender>
       <Form form={form} layout="vertical" requiredMark="optional" style={{ marginTop: 16 }}>
-        <Form.Item name="item_id" label="Item" rules={[{ required: true, message: 'Escolha o item' }]}>
+        <Form.Item name="item_id" label="Item" rules={[{ required: true, message: t('Choose the item') }]}>
           <Select
             showSearch
             filterOption={false}
             onSearch={setTerm}
             loading={items.loading}
-            placeholder="Busque por SKU ou nome"
+            placeholder={t('Search by SKU or name')}
             options={items.rows.filter((i) => !linked.includes(String(i.id))).map((i) => ({ value: i.id, label: `${i.sku} · ${i.name}` }))}
           />
         </Form.Item>
         <Row gutter={12}>
           <Col xs={24} sm={12}>
-            <Form.Item name="supplier_sku" label="Ref. do fornecedor">
+            <Form.Item name="supplier_sku" label={t('Supplier ref.')}>
               <Input maxLength={60} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
-            <Form.Item name="price" label={`Preço (${currency})`}>
+            <Form.Item name="price" label={t('Price ({{currency}})', { currency })}>
               <InputNumber min={0} step={0.01} style={{ width: '100%' }} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
-            <Form.Item name="moq" label="Lote mín.">
+            <Form.Item name="moq" label={t('Min lot')}>
               <InputNumber min={0.0001} style={{ width: '100%' }} />
             </Form.Item>
           </Col>
           <Col xs={24} sm={12}>
-            <Form.Item name="lead_time_days" label="Prazo (dias)">
+            <Form.Item name="lead_time_days" label={t('Deadline (days)')}>
               <InputNumber min={0} precision={0} style={{ width: '100%' }} />
             </Form.Item>
           </Col>

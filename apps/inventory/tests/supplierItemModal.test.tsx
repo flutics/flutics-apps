@@ -4,6 +4,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 const sdk = vi.hoisted(() => ({ calls: [] as unknown[][] }));
 vi.mock('@flutics/sdk', () => ({
+  getLocale: () => 'pt-BR',
+  useLocale: () => 'pt-BR',
   toast: () => {},
   action: async (...args: unknown[]) => {
     sdk.calls.push(args);

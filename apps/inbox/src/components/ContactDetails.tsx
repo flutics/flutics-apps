@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../i18n';
 import { Button, Form, Select, Tag, Typography, theme } from 'antd';
 import { LinkOutlined, PlusOutlined } from '@ant-design/icons';
 import { action, query, toast, useQuery } from '@flutics/sdk';
@@ -16,7 +17,7 @@ async function createInSales(find: () => Promise<{ rows: { id: string }[] }>, cr
   const before = new Set((await find()).rows.map((r) => r.id));
   await create();
   const fresh = (await find()).rows.filter((r) => !before.has(r.id));
-  if (fresh.length !== 1) throw new Error('Criado em Vendas. Use "Vincular" para ligar o registro a esta conversa.');
+  if (fresh.length !== 1) throw new Error(t('Created in Sales. Use "Link" to connect the record to this conversation.'));
   return fresh[0].id;
 }
 
@@ -44,7 +45,7 @@ export function ContactDetails({ c }: { c: InboxConversationRow }) {
         );
         await action('link_sales_contact', { conversation_id: c.id, sales_contact_id: id });
       },
-      'Contato vinculado',
+      t('Contact linked'),
     );
   const createOpportunity = () =>
     runTask(
@@ -64,7 +65,7 @@ export function ContactDetails({ c }: { c: InboxConversationRow }) {
         );
         await action('link_sales_opportunity', { conversation_id: c.id, sales_opportunity_id: id });
       },
-      'Oportunidade vinculada',
+      t('Opportunity linked'),
     );
 
   return (
@@ -78,52 +79,52 @@ export function ContactDetails({ c }: { c: InboxConversationRow }) {
           </div>
         </div>
       </div>
-      <Field label="Contato em Vendas">{c.sales_contact_id ? link(() => openRecordTab('sales', 'contact', c.sales_contact_id!), c.sales_contact_name ?? 'Abrir contato') : '—'}</Field>
-      <Field label="Empresa">{c.sales_account_id ? link(() => openRecordTab('sales', 'account', c.sales_account_id!), c.sales_account_name ?? 'Abrir empresa') : '—'}</Field>
-      <Field label="Oportunidade">{c.sales_opportunity_id ? link(() => openApp('sales', '/pipeline'), c.sales_opportunity_title ?? 'Abrir no pipeline') : '—'}</Field>
-      <Field label="Etiquetas">{c.tags.length ? c.tags.map((t) => <Tag key={t}>{t}</Tag>) : '—'}</Field>
-      {p && <Field label="Id na plataforma">{p.external_id}</Field>}
+      <Field label={t('Sales contact')}>{c.sales_contact_id ? link(() => openRecordTab('sales', 'contact', c.sales_contact_id!), c.sales_contact_name ?? t('Open contact')) : '—'}</Field>
+      <Field label={t('Company')}>{c.sales_account_id ? link(() => openRecordTab('sales', 'account', c.sales_account_id!), c.sales_account_name ?? t('Open company')) : '—'}</Field>
+      <Field label={t('Opportunity')}>{c.sales_opportunity_id ? link(() => openApp('sales', '/pipeline'), c.sales_opportunity_title ?? t('Open in pipeline')) : '—'}</Field>
+      <Field label={t('Tags')}>{c.tags.length ? c.tags.map((tag) => <Tag key={tag}>{tag}</Tag>) : '—'}</Field>
+      {p && <Field label={t('Platform ID')}>{p.external_id}</Field>}
       <div style={{ display: 'grid', gap: 8 }}>
         {!c.sales_contact_id && (
           <>
             <Button block type="primary" icon={<PlusOutlined />} loading={busy === 'contact'} disabled={!!busy} onClick={createContact}>
-              Criar contato em Vendas
+              {t('Create contact in Sales')}
             </Button>
             <Button block icon={<LinkOutlined />} onClick={() => setLinking('contact')}>
-              Vincular contato existente
+              {t('Link existing contact')}
             </Button>
           </>
         )}
         {!c.sales_opportunity_id && (
           <>
             <Button block icon={<PlusOutlined />} loading={busy === 'opportunity'} disabled={!!busy} onClick={createOpportunity}>
-              Criar oportunidade
+              {t('Create opportunity')}
             </Button>
             <Button block icon={<LinkOutlined />} onClick={() => setLinking('opportunity')}>
-              Vincular oportunidade
+              {t('Link opportunity')}
             </Button>
           </>
         )}
       </div>
       <FormDrawer<{ id: string; account_id?: string }>
         open={!!linking}
-        title={linking === 'contact' ? 'Vincular contato' : 'Vincular oportunidade'}
-        submitLabel="Vincular"
+        title={linking === 'contact' ? t('Link contact') : t('Link opportunity')}
+        submitLabel={t('Link')}
         onClose={() => setLinking(null)}
         onSubmit={async (v) => {
           await action(linking === 'contact' ? 'link_sales_contact' : 'link_sales_opportunity', {
             conversation_id: c.id,
             ...(linking === 'contact' ? { sales_contact_id: v.id, ...(v.account_id ? { sales_account_id: v.account_id } : null) } : { sales_opportunity_id: v.id }),
           });
-          toast('Vínculo salvo');
+          toast(t('Link saved'));
           notifyChanged();
         }}
       >
-        <Form.Item name="id" label={linking === 'contact' ? 'Contato' : 'Oportunidade'} rules={[{ required: true, message: 'Escolha uma opção' }]}>
+        <Form.Item name="id" label={linking === 'contact' ? t('Contact') : t('Opportunity')} rules={[{ required: true, message: t('Choose an option') }]}>
           <Select showSearch optionFilterProp="label" loading={contacts.loading || opps.loading} options={linking === 'contact' ? contacts.options : opps.options} />
         </Form.Item>
         {linking === 'contact' && (
-          <Form.Item name="account_id" label="Empresa">
+          <Form.Item name="account_id" label={t('Company')}>
             <Select allowClear showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
           </Form.Item>
         )}

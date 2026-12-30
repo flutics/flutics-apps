@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Card, Col, DatePicker, Empty, Form, Input, InputNumber, Progress, Row, Space, Table, Typography, theme } from 'antd';
 import {
@@ -97,9 +98,9 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
   const row = status.rows[0];
   const confirmEvt = events.rows.find((e) => e.kind === 'confirmed');
 
-  const fallback = queryFallback(status, 'Item do pedido');
+  const fallback = queryFallback(status, t('Order item'));
   if (fallback) return fallback;
-  if (!row) return <Typography.Text type="danger">Item não encontrado</Typography.Text>;
+  if (!row) return <Typography.Text type="danger">{t('Item not found')}</Typography.Text>;
 
   const currency = row.currency ?? 'BRL';
   const remaining = Number(row.qty) - Number(row.delivered_qty);
@@ -114,23 +115,23 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
   const delivery = (
     <FormDrawer<{ qty: number; delivered_on: Dayjs; received_by?: string }>
       open={delivering}
-      title="Registrar entrega"
-      submitLabel="Registrar entrega"
+      title={t('Register delivery')}
+      submitLabel={t('Register delivery')}
       onClose={() => setDelivering(false)}
       initialValues={{ qty: remaining, delivered_on: dayjs() }}
       onSubmit={async (v, clientRef) => {
         await action('record_delivery', { order_line_id: lineId, client_ref: clientRef, ...blankToNull({ ...v, delivered_on: v.delivered_on.format('YYYY-MM-DD') }) });
-        toast('Entrega registrada');
+        toast(t('Delivery recorded'));
         notifyChanged();
       }}
     >
-      <Form.Item name="qty" label="Quantidade entregue" rules={[{ required: true, message: 'Informe a quantidade' }]} extra={`Saldo a entregar: ${formatQty(remaining, row.uom)}`}>
+      <Form.Item name="qty" label={t('Quantity delivered')} rules={[{ required: true, message: t('Enter the quantity') }]} extra={t('Remaining to deliver: {{qty}}', { qty: formatQty(remaining, row.uom) })}>
         <InputNumber min={0.0001} max={remaining} decimalSeparator="," style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="delivered_on" label="Data" rules={[{ required: true }]}>
+      <Form.Item name="delivered_on" label={t('Date')} rules={[{ required: true }]}>
         <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="received_by" label="Recebido por">
+      <Form.Item name="received_by" label={t('Received by')}>
         <Input maxLength={200} />
       </Form.Item>
     </FormDrawer>
@@ -181,28 +182,28 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
               <StageChip stage={row.stage} />
               {row.promised_date && (
                 <Typography.Text type="secondary" style={{ display: 'block', fontSize: 11, marginTop: 4 }}>
-                  prometido {formatDateShort(row.promised_date)}
+                  {t('promised {{date}}', { date: formatDateShort(row.promised_date) })}
                 </Typography.Text>
               )}
             </div>
           </div>
         </Card>
         <LineTimeline row={timelineRow} />
-        <Card title="Componentes" extra={row.bom_revision != null ? <Typography.Text type="secondary">BOM rev. {row.bom_revision}</Typography.Text> : null}>
-          <Typography.Text type="secondary">Reservados</Typography.Text>
+        <Card title={t('Components')} extra={row.bom_revision != null ? <Typography.Text type="secondary">BOM rev. {row.bom_revision}</Typography.Text> : null}>
+          <Typography.Text type="secondary">{t('Reserved')}</Typography.Text>
           <div style={{ ...tabularNums, fontWeight: 700, fontSize: 18 }}>{reservedSummary}</div>
           {assemblyInProgress > 0 && (
             <>
               <Typography.Text type="secondary" style={{ display: 'block', marginTop: 12 }}>
-                Consumidos na montagem
+                {t('Consumed in assembly')}
               </Typography.Text>
-              <div style={{ ...tabularNums, fontWeight: 700, fontSize: 18 }}>{assemblyInProgress} conjuntos</div>
+              <div style={{ ...tabularNums, fontWeight: 700, fontSize: 18 }}>{t('{{n}} sets', { n: assemblyInProgress })}</div>
             </>
           )}
         </Card>
         {deliverable && (
           <Button type="primary" block onClick={() => setDelivering(true)}>
-            Registrar entrega
+            {t('Register delivery')}
           </Button>
         )}
         {delivery}
@@ -225,7 +226,7 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
           <>
             {deliverable && (
               <Button type="primary" onClick={() => setDelivering(true)}>
-                Registrar entrega
+                {t('Register delivery')}
               </Button>
             )}
           </>
@@ -247,7 +248,7 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
                 ) : null}
               </Typography.Title>
               <Typography.Text type="secondary">
-                {row.product_code} · {formatQty(Number(row.qty), row.uom)} · item {row.line_no} de {row.order_number} ·{' '}
+                {row.product_code} · {formatQty(Number(row.qty), row.uom)} · {t('item {{line}} of {{order}}', { line: row.line_no, order: row.order_number })} ·{' '}
                 {row.account_name}
               </Typography.Text>
             </div>
@@ -255,12 +256,12 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
           <Space direction="vertical" size={4} style={{ textAlign: 'right' }}>
             {row.promised_date && (
               <Typography.Text type="secondary">
-                Entrega prometida: <span style={tabularNums}>{formatDatePt(row.promised_date)}</span>
+                {t('Promised delivery:')} <span style={tabularNums}>{formatDatePt(row.promised_date)}</span>
               </Typography.Text>
             )}
             {row.line_total_minor != null && (
               <Typography.Text>
-                Valor do item:{' '}
+                {t('Item value:')}{' '}
                 <span style={{ ...tabularNums, fontWeight: 600 }}>{formatMinor(Number(row.line_total_minor), currency)}</span>
               </Typography.Text>
             )}
@@ -274,12 +275,12 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
       <Row gutter={[16, 16]}>
         <Col xs={24} md={12}>
           <Card
-            title="Componentes"
+            title={t('Components')}
             extra={row.bom_revision != null ? <Typography.Text type="secondary">BOM rev. {row.bom_revision}</Typography.Text> : null}
             style={{ height: '100%' }}
           >
             {availability.rows.length === 0 ? (
-              <Empty description="Sem lista de materiais" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              <Empty description={t('No list of materials')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
               <Space direction="vertical" size="middle" style={{ width: '100%' }}>
                 {availability.rows.map((c) => {
@@ -292,8 +293,8 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
                       </Typography.Text>
                       <Typography.Text type="secondary" style={{ fontSize: 12 }}>
                         {formatQty(Number(c.qty_required))} ·{' '}
-                        {consumed > 0 && <span>{formatQty(consumed)} consumidos · </span>}
-                        {formatQty(reserved)} reservados
+                        {consumed > 0 && <span>{t('{{n}} consumed', { n: formatQty(consumed) })} · </span>}
+                        {t('{{n}} reserved', { n: formatQty(reserved) })}
                       </Typography.Text>
                     </div>
                   );
@@ -303,9 +304,9 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
           </Card>
         </Col>
         <Col xs={24} md={12}>
-          <Card title="Movimentos" style={{ height: '100%' }}>
+          <Card title={t('Movements')} style={{ height: '100%' }}>
             {movementItems.length === 0 ? (
-              <Empty description="Sem movimentos ainda" image={Empty.PRESENTED_IMAGE_SIMPLE} />
+              <Empty description={t('No movements yet')} image={Empty.PRESENTED_IMAGE_SIMPLE} />
             ) : (
               <Space direction="vertical" size="middle" style={{ width: '100%' }}>
                 {movementItems.map((m) => (
@@ -320,11 +321,10 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
                 {row.stage === 'em_montagem' && (
                   <div style={{ marginTop: token.marginSM }}>
                     <Typography.Text strong style={{ fontSize: 12, display: 'block' }}>
-                      Montagem
+                      {t('Assembly')}
                     </Typography.Text>
                     <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                      {formatQty(assemblyInProgress)} de {formatQty(Number(row.qty), row.uom === 'un' ? 'peças' : row.uom)} em
-                      montagem · {formatQty(finishedQty)} concluídos
+                      {t('{{done}} of {{total}} in assembly · {{finished}} finished', { done: formatQty(assemblyInProgress), total: formatQty(Number(row.qty), row.uom === 'un' ? t('parts') : row.uom), finished: formatQty(finishedQty) })}
                     </Typography.Text>
                     <Progress
                       percent={lineQtyPercent(assemblyInProgress, Number(row.qty))}
@@ -341,7 +341,7 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
       </Row>
 
       {otherLines.length > 0 && (
-        <Card title="Outros itens do pedido">
+        <Card title={t('Other order items')}>
           <Table<SiblingLine>
             rowKey="id"
             pagination={false}
@@ -361,11 +361,11 @@ export function LineItemPage({ orderId, lineId }: { orderId: string; lineId: str
                   const st = stageMap.get(l.id);
                   const hint =
                     st?.stage === 'pecas_reservadas' && st.component_count
-                      ? `${st.components_reserved} de ${st.component_count} componentes`
+                      ? t('{{done}} of {{total}} components', { done: st.components_reserved, total: st.component_count })
                       : st?.stage === 'pedido'
-                        ? 'falta material'
+                        ? t('lack of material')
                         : st?.stage === 'em_estoque' && st.qty != null
-                          ? `${st.finished_qty ?? st.qty} de ${st.qty} separados`
+                          ? t('{{done}} of {{total}} picked', { done: st.finished_qty ?? st.qty, total: st.qty })
                           : undefined;
                   return (
                     <Space direction="vertical" size={0}>

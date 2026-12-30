@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { DatePicker, Form, Input, InputNumber, Select, Switch } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, navigateApp, query, toast } from '@flutics/sdk';
@@ -13,9 +14,9 @@ const done = (message: string) => {
 };
 // Only an empty catalog gets the hint; a search that matches nothing keeps antd's default text.
 const emptyList = (loading: boolean, count: number, hint: string) => (!loading && count === 0 ? hint : undefined);
-const NO_PRODUCTS = 'Nenhum produto cadastrado. Cadastre em Produtos.';
-const NO_ACCOUNTS = 'Nenhuma empresa cadastrada. Cadastre em Empresas.';
-const NO_CONTACTS = 'Nenhum contato cadastrado. Cadastre em Contatos.';
+const NO_PRODUCTS = () => t('No products registered. Register in Products.');
+const NO_ACCOUNTS = () => t('No companies registered. Register in Companies.');
+const NO_CONTACTS = () => t('No contacts registered. Register in Contacts.');
 const day = (v: unknown) => (v ? dayjs(String(v)) : null);
 
 type QuoteValues = { account_id: string; contact_id?: string | null; opportunity_id?: string | null; valid_until?: Dayjs | null; payment_term_id?: string | null; notes?: string | null };
@@ -34,8 +35,8 @@ export function QuoteForm({ open, onClose, record, accountId }: { open: boolean;
       open={open}
       onClose={onClose}
       recordId={record?.id as string | undefined}
-      title={record ? 'Editar orçamento' : 'Novo orçamento'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar orçamento'}
+      title={record ? t('Edit quote') : t('New quote')}
+      submitLabel={record ? t('Save changes') : t('Create quote')}
       initialValues={
         record
           ? {
@@ -51,24 +52,24 @@ export function QuoteForm({ open, onClose, record, accountId }: { open: boolean;
       onSubmit={async (v, id) => {
         const validUntil = v.valid_until ?? (record ? null : dayjs().add(days, 'day'));
         await action('save_quote', { id, ...blankToNull({ ...v, valid_until: validUntil?.format('YYYY-MM-DD') }) });
-        done(record ? 'Orçamento atualizado' : 'Orçamento criado');
+        done(record ? t('Quote updated') : t('Quote created'));
         if (!record) navigateApp(`/orcamentos/${id}`);
       }}
     >
-      <Form.Item name="account_id" label="Empresa" rules={[{ required: true, message: 'Escolha a empresa' }]}>
-        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} notFoundContent={emptyList(accounts.loading, accounts.options.length, NO_ACCOUNTS)} />
+      <Form.Item name="account_id" label={t('Company')} rules={[{ required: true, message: t('Choose the company') }]}>
+        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} notFoundContent={emptyList(accounts.loading, accounts.options.length, NO_ACCOUNTS())} />
       </Form.Item>
-      <Form.Item name="contact_id" label="Contato">
-        <Select allowClear showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} notFoundContent={emptyList(contacts.loading, contacts.options.length, NO_CONTACTS)} />
+      <Form.Item name="contact_id" label={t('Contact')}>
+        <Select allowClear showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} notFoundContent={emptyList(contacts.loading, contacts.options.length, NO_CONTACTS())} />
       </Form.Item>
-      <Form.Item name="opportunity_id" label="Oportunidade">
+      <Form.Item name="opportunity_id" label={t('Opportunity')}>
         <Select allowClear showSearch optionFilterProp="label" loading={opps.loading} options={opps.options} />
       </Form.Item>
-      <Form.Item name="valid_until" label="Válido até" extra={record ? undefined : `Em branco: ${days} dias a partir de hoje.`}>
+      <Form.Item name="valid_until" label={t('Valid until')} extra={record ? undefined : t('Blank: {{n}} days from today.', { n: days })}>
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
       </Form.Item>
       <PaymentTermSelect open={open} />
-      <Form.Item name="notes" label="Observações">
+      <Form.Item name="notes" label={t('Notes')}>
         <Input.TextArea rows={4} maxLength={4000} />
       </Form.Item>
     </FormDrawer>
@@ -84,8 +85,8 @@ export function OrderForm({ open, onClose, record }: { open: boolean; onClose: (
       open={open}
       onClose={onClose}
       recordId={record?.id as string | undefined}
-      title={record ? 'Editar pedido' : 'Novo pedido'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar pedido'}
+      title={record ? t('Edit order') : t('New order')}
+      submitLabel={record ? t('Save changes') : t('Create order')}
       initialValues={
         record
           ? {
@@ -98,18 +99,18 @@ export function OrderForm({ open, onClose, record }: { open: boolean; onClose: (
       }
       onSubmit={async (v, id) => {
         await action('save_order', { id, ...blankToNull({ ...v, promised_date: v.promised_date?.format('YYYY-MM-DD') }) });
-        done(record ? 'Pedido atualizado' : 'Rascunho criado. Adicione os itens.');
+        done(record ? t('Updated order') : t('Draft created. Add the items.'));
         if (!record) navigateApp(`/pedidos/${id}`);
       }}
     >
-      <Form.Item name="account_id" label="Cliente" rules={[{ required: true, message: 'Escolha o cliente' }]}>
-        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} notFoundContent={emptyList(accounts.loading, accounts.options.length, NO_ACCOUNTS)} />
+      <Form.Item name="account_id" label={t('Customer')} rules={[{ required: true, message: t('Choose the customer') }]}>
+        <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} notFoundContent={emptyList(accounts.loading, accounts.options.length, NO_ACCOUNTS())} />
       </Form.Item>
-      <Form.Item name="promised_date" label="Entrega prometida">
+      <Form.Item name="promised_date" label={t('Promised delivery')}>
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
       </Form.Item>
       <PaymentTermSelect open={open} />
-      <Form.Item name="notes" label="Observações">
+      <Form.Item name="notes" label={t('Notes')}>
         <Input.TextArea rows={4} maxLength={4000} />
       </Form.Item>
     </FormDrawer>
@@ -156,8 +157,8 @@ export function LineForm({
       open={open}
       onClose={onClose}
       recordId={record?.id}
-      title={record ? `Editar item ${record.line_no}` : 'Adicionar item'}
-      submitLabel={record ? 'Salvar item' : 'Adicionar item'}
+      title={record ? t('Edit item {{n}}', { n: record.line_no }) : t('Add item')}
+      submitLabel={record ? t('Save item') : t('Add item')}
       initialValues={
         record
           ? {
@@ -182,16 +183,16 @@ export function LineForm({
           uom: product?.uom ?? record?.uom ?? 'un',
           discount_bp: Math.round((discount_pct ?? 0) * 100),
         });
-        done(record ? 'Item salvo' : 'Item adicionado');
+        done(record ? t('Saved item') : t('Item added'));
       }}
     >
-      <Form.Item name="product_id" label="Produto" rules={[{ required: true, message: 'Escolha o produto' }]}>
+      <Form.Item name="product_id" label={t('Product')} rules={[{ required: true, message: t('Choose the product') }]}>
         <Select
           showSearch
           optionFilterProp="label"
           loading={products.loading}
           options={products.options}
-          notFoundContent={emptyList(products.loading, products.options.length, NO_PRODUCTS)}
+          notFoundContent={emptyList(products.loading, products.options.length, NO_PRODUCTS())}
           onChange={async (id) => {
             // A quote prices the product for its company (price list, else list price). The price starts empty: if the lookup fails, the server prices a new line with 0 the same way.
             form.setFieldValue('unit_price_minor', kind === 'quote' ? 0 : Number(products.rows.find((p) => p.id === id)?.list_price_minor ?? 0));
@@ -206,20 +207,20 @@ export function LineForm({
           }}
         />
       </Form.Item>
-      <Form.Item name="description" label="Descrição ou acabamento">
+      <Form.Item name="description" label={t('Description or finish')}>
         <Input maxLength={400} />
       </Form.Item>
-      <Form.Item name="qty" label="Quantidade" rules={[{ required: true, message: 'Informe a quantidade' }]}>
+      <Form.Item name="qty" label={t('Quantity')} rules={[{ required: true, message: t('Enter the quantity') }]}>
         <InputNumber min={0.0001} decimalSeparator="," style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="unit_price_minor" label="Preço unitário" rules={[{ required: true, message: 'Informe o preço' }]}>
+      <Form.Item name="unit_price_minor" label={t('Unit price')} rules={[{ required: true, message: t('Enter the price') }]}>
         <MoneyInput />
       </Form.Item>
-      <Form.Item name="discount_pct" label="Desconto">
+      <Form.Item name="discount_pct" label={t('Discount')}>
         <InputNumber min={0} max={100} precision={2} decimalSeparator="," suffix="%" style={{ width: '100%' }} />
       </Form.Item>
       <div style={{ ...tabular, display: 'flex', justifyContent: 'space-between', fontWeight: 600, fontSize: 15 }}>
-        <span>Total do item</span>
+        <span>{t('Item total')}</span>
         <span>{formatMinor(Math.round(qty * price * (1 - discount / 100)))}</span>
       </div>
     </FormDrawer>
@@ -244,8 +245,8 @@ export function ProductForm({ open, onClose, record }: { open: boolean; onClose:
       open={open}
       onClose={onClose}
       recordId={record?.id as string | undefined}
-      title={record ? 'Editar produto' : 'Novo produto'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar produto'}
+      title={record ? t('Edit product') : t('New product')}
+      submitLabel={record ? t('Save changes') : t('Create product')}
       initialValues={
         record
           ? { ...Object.fromEntries(PRODUCT_FIELDS.map((k) => [k, record[k]])), stocked: Boolean(record.stocked), list_price_minor: Number(record.list_price_minor ?? 0) }
@@ -263,46 +264,46 @@ export function ProductForm({ open, onClose, record }: { open: boolean; onClose:
             uom: item?.uom ?? v.uom ?? record?.uom,
           }),
         });
-        done(record ? 'Produto atualizado' : 'Produto criado');
+        done(record ? t('Updated product') : t('Product created'));
         if (!record) navigateApp(`/produtos/${id}`);
       }}
     >
       <Form.Item
         name="inventory_item_id"
-        label="Item no Estoque"
-        rules={record ? [] : [{ required: true, message: 'Escolha o item do Estoque' }]}
-        extra="O item define o SKU, o nome e a unidade do produto."
+        label={t('Item in Stock')}
+        rules={record ? [] : [{ required: true, message: t('Choose the item from Stock') }]}
+        extra={t('The item defines the SKU, name, and unit of the product.')}
       >
         <Select allowClear showSearch optionFilterProp="label" loading={items.loading} options={items.options} />
       </Form.Item>
-      <Form.Item name="category_id" label="Categoria">
+      <Form.Item name="category_id" label={t('Category')}>
         <Select allowClear showSearch optionFilterProp="label" loading={categories.loading} options={categories.options} />
       </Form.Item>
-      <Form.Item name="family" label="Família">
+      <Form.Item name="family" label={t('Family')}>
         <Input maxLength={64} />
       </Form.Item>
-      <Form.Item name="finish" label="Acabamento">
+      <Form.Item name="finish" label={t('Finish')}>
         <Input maxLength={64} />
       </Form.Item>
-      <Form.Item name="list_price_minor" label="Preço de lista">
+      <Form.Item name="list_price_minor" label={t('List price')}>
         <MoneyInput />
       </Form.Item>
-      <Form.Item name="make_policy" label="Como é obtido">
+      <Form.Item name="make_policy" label={t('How is it obtained')}>
         <Select options={options(MAKE_POLICY_LABEL)} />
       </Form.Item>
       <Form.Item noStyle shouldUpdate={(a, b) => a.make_policy !== b.make_policy}>
         {({ getFieldValue }) =>
           getFieldValue('make_policy') === 'make' ? (
-            <Form.Item name="stocked" label="Entregar do estoque pronto" valuePropName="checked" extra="Ligado: separa o item acabado. Desligado: monta pela lista de materiais.">
+            <Form.Item name="stocked" label={t('Deliver from ready stock')} valuePropName="checked" extra={t('On: separates the finished item. Off: Assembles by bill of materials.')}>
               <Switch />
             </Form.Item>
           ) : null
         }
       </Form.Item>
-      <Form.Item name="lead_time_days" label="Prazo de produção">
-        <InputNumber min={0} precision={0} suffix="dias" style={{ width: '100%' }} />
+      <Form.Item name="lead_time_days" label={t('Production deadline')}>
+        <InputNumber min={0} precision={0} suffix={t('days')} style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="status" label="Situação">
+      <Form.Item name="status" label={t('Status')}>
         <Select options={options(PRODUCT_STATUS_LABEL)} />
       </Form.Item>
     </FormDrawer>
@@ -317,8 +318,8 @@ export function BomForm({ open, onClose, productId, revision }: { open: boolean;
     <FormDrawer<BomValues>
       open={open}
       onClose={onClose}
-      title="Adicionar componente"
-      submitLabel="Adicionar componente"
+      title={t('Add component')}
+      submitLabel={t('Add component')}
       initialValues={{ qty_per: 1, scrap_pct: 0 }}
       onSubmit={async (v, id) => {
         await action('save_bom_line', {
@@ -328,19 +329,19 @@ export function BomForm({ open, onClose, productId, revision }: { open: boolean;
           uom: items.rows.find((i) => i.id === v.component_item_id)?.uom ?? 'un',
           ...blankToNull(v),
         });
-        done('Componente adicionado');
+        done(t('Added component'));
       }}
     >
-      <Form.Item name="component_item_id" label="Item do Estoque" rules={[{ required: true, message: 'Escolha o componente' }]}>
+      <Form.Item name="component_item_id" label={t('Stock Item')} rules={[{ required: true, message: t('Choose the component') }]}>
         <Select showSearch optionFilterProp="label" loading={items.loading} options={items.options} />
       </Form.Item>
-      <Form.Item name="qty_per" label="Quantidade por unidade" rules={[{ required: true }]}>
+      <Form.Item name="qty_per" label={t('Quantity per unit')} rules={[{ required: true }]}>
         <InputNumber min={0.0001} decimalSeparator="," style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="scrap_pct" label="Perda esperada">
+      <Form.Item name="scrap_pct" label={t('Expected loss')}>
         <InputNumber min={0} max={100} decimalSeparator="," suffix="%" style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="notes" label="Notas">
+      <Form.Item name="notes" label={t('Notes')}>
         <Input maxLength={400} />
       </Form.Item>
     </FormDrawer>

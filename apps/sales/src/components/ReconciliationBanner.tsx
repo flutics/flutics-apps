@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Alert, Button, Space, Typography, theme } from 'antd';
 import { toast } from '@flutics/sdk';
 import { Link } from '@flutics/sdk';
@@ -14,7 +15,7 @@ export function ReconciliationBanner({ orders }: { orders: OrderNeedingReservati
     <Alert
       type="warning"
       showIcon
-      message={orders.length === 1 ? '1 pedido aguardando reserva no estoque' : `${orders.length} pedidos aguardando reserva no estoque`}
+      message={orders.length === 1 ? t('1 order awaiting reservation in stock') : t('{{n}} orders awaiting reservation in stock', { n: orders.length })}
       description={
         <Space direction="vertical" style={{ width: '100%' }} size="small">
           {orders.slice(0, 5).map((o) => (
@@ -29,11 +30,11 @@ export function ReconciliationBanner({ orders }: { orders: OrderNeedingReservati
                 disabled={!!busy}
                 onClick={() => runTask(o.id, async () => toast(await reserveOrder(o.id)))}
               >
-                Reservar agora
+                {t('Book now')}
               </Button>
             </div>
           ))}
-          {orders.length > 5 && <Typography.Text type="secondary">e mais {orders.length - 5}</Typography.Text>}
+          {orders.length > 5 && <Typography.Text type="secondary">{t('and {{n}} more', { n: orders.length - 5 })}</Typography.Text>}
         </Space>
       }
     />

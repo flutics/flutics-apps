@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Button, Form, InputNumber, Space, Switch, Typography } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { SampleDataBar } from '../components/SampleDataBar';
@@ -21,21 +22,21 @@ export function SettingsPage() {
   const row = settings.rows[0];
 
   const saveSettings = async (vals: Partial<SettingsRow>) => {
-    if (await run('save_settings', vals, 'Configurações salvas')) settings.refetch();
+    if (await run('save_settings', vals, t('Saved Settings'))) settings.refetch();
   };
 
-  const fallback = queryFallback(settings, 'Ajustes');
+  const fallback = queryFallback(settings, t('Settings'));
   if (fallback) return fallback;
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%', maxWidth: 640 }}>
-      <PageHeader title="Ajustes" />
+      <PageHeader title={t('Settings')} />
 
-      <Panel title="Dados de demonstração">
+      <Panel title={t('Demo data')}>
         <SampleDataBar />
       </Panel>
 
-      <Panel title="Liberação por pagamento">
+      <Panel title={t('Release by payment')}>
         {row && (
           <Form
             layout="vertical"
@@ -45,7 +46,7 @@ export function SettingsPage() {
           >
             <GateFields />
             <Button type="primary" htmlType="submit" loading={busy === 'save_settings'}>
-              Salvar
+              {t('Save')}
             </Button>
           </Form>
         )}
@@ -53,7 +54,7 @@ export function SettingsPage() {
 
       <PaymentTermsPanel />
 
-      <Panel title="Preferências">
+      <Panel title={t('Preferences')}>
         {row && (
           <Form
             layout="vertical"
@@ -61,29 +62,29 @@ export function SettingsPage() {
             onFinish={saveSettings}
             key={String(row.quote_validity_days)}
           >
-            <Form.Item name="currency" label="Moeda padrão">
+            <Form.Item name="currency" label={t('Default currency')}>
               <Typography.Text>{row.currency}</Typography.Text>
             </Form.Item>
             <Form.Item name="locale" label="Locale">
               <Typography.Text>{row.locale}</Typography.Text>
             </Form.Item>
-            <Form.Item name="timezone" label="Fuso horário">
+            <Form.Item name="timezone" label={t('Time zone')}>
               <Typography.Text>{row.timezone}</Typography.Text>
             </Form.Item>
-            <Form.Item name="require_full_reservation" label="Exigir reserva completa" valuePropName="checked">
+            <Form.Item name="require_full_reservation" label={t('Require full reservation')} valuePropName="checked">
               <Switch />
             </Form.Item>
-            <Form.Item name="quote_validity_days" label="Validade padrão de orçamento (dias)">
+            <Form.Item name="quote_validity_days" label={t('Default quote validity (days)')}>
               <InputNumber min={1} max={365} style={tabularNums} />
             </Form.Item>
             <Button type="primary" htmlType="submit" loading={busy === 'save_settings'}>
-              Salvar
+              {t('Save')}
             </Button>
           </Form>
         )}
         {!row && !settings.loading && (
           <Typography.Text type="secondary">
-            Nenhuma configuração encontrada.
+            {t('No settings found.')}
           </Typography.Text>
         )}
       </Panel>
