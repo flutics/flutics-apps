@@ -88,7 +88,14 @@ function Due({ date, done }: { date?: string; done?: boolean }) {
   return <span className={late ? 'k-late' : 'k-due'} title={late ? 'Atrasado' : undefined}>{fmtDate(date)}{late && <small> atrasado</small>}</span>;
 }
 
-export interface Noun { one: string; many: string; add: string; amount?: string }
+export interface Noun { one: string; many: string; add: string; gender?: 'm' | 'f'; amount?: string; qty?: string }
+
+const noneLabel = (noun: Noun, found: boolean) => {
+  const f = (noun.gender ?? 'm') === 'f';
+  const lead = f ? 'Nenhuma' : 'Nenhum';
+  if (found) return `${lead} ${noun.one} encontrad${f ? 'a' : 'o'}`;
+  return `${lead} ${noun.one} cadastrad${f ? 'a' : 'o'} ainda.`;
+};
 
 export function Collection({ store, config, noun, phone, doneStage, extra, onOpen, initialOpen, initialView = 'board' }: {
   store: Board; config: Config; noun: Noun; phone: boolean; doneStage?: string; initialView?: 'board' | 'list';
@@ -155,19 +162,28 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
       </Empty>
     );
   }
-  return (
-    <div className={`k-coll k-${config.density}`}>
-      {!store.loading && !items.length && !q && !owner && (
-        <Empty description={`Nenhum ${noun.one} cadastrado ainda.`}>
+  const bare = !store.loading && !items.length && !q && !owner;
+  if (bare) {
+    return (
+      <div className={`k-coll k-${config.density}`}>
+        <Empty description={noneLabel(noun, false)}>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{noun.add}</Button>
         </Empty>
-      )}
+        <NewModal open={creating} onClose={() => setCreating(false)} noun={noun} stages={stages} owners={owners} onCreate={add} />
+      </div>
+    );
+  }
+  const showBarPrimary = !(phone && items.length > 0);
+  return (
+    <div className={`k-coll k-${config.density}`}>
       <div className="k-bar">
         <Input allowClear prefix={<SearchOutlined />} placeholder={`Buscar ${noun.many}`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Buscar ${noun.many}`} />
         <Select allowClear placeholder="Responsável" value={owner} onChange={setOwner} options={owners.map((o) => ({ value: o, label: o }))} style={{ minWidth: 160 }} aria-label="Filtrar por responsável" />
         <Segmented value={view} onChange={(v) => setView(v as 'board' | 'list')}
           options={[{ value: 'board', icon: <AppstoreOutlined />, label: phone ? undefined : 'Quadro' }, { value: 'list', icon: <UnorderedListOutlined />, label: phone ? undefined : 'Lista' }]} />
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{noun.add}</Button>
+        {showBarPrimary && (
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{noun.add}</Button>
+        )}
       </div>
 
       {view === 'board' ? (
@@ -194,7 +210,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
                   </Tooltip>
                   {total > 0 && <small>{brl(total, true)}</small>}
                 </header>
-                <div className="k-col-body">{col.length ? col.map(card) : <div className="k-empty-col">Solte {noun.one} aqui</div>}</div>
+                <div className="k-col-body">{col.map(card)}</div>
               </section>
             );
           })}
@@ -207,7 +223,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
           pagination={false}
           dataSource={shown}
           scroll={{ x: 720 }}
-          locale={{ emptyText: <Empty description={q || owner ? `Nenhum ${noun.one} encontrado` : `Nenhum ${noun.one} cadastrado ainda.`} /> }}
+          locale={{ emptyText: <Empty description={noneLabel(noun, !!(q || owner))} /> }}
           onRow={(r) => ({ onClick: () => select(r.id), style: { cursor: 'pointer' } })}
           columns={[
             { title: noun.one[0].toUpperCase() + noun.one.slice(1), dataIndex: 'title', render: (_, r) => <div className="k-t"><b>{r.title}</b>{r.sub && <small>{r.sub}</small>}</div>, sorter: (a, b) => a.title.localeCompare(b.title) },
@@ -261,6 +277,11 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
         )}
       </Drawer>
 
+      {phone && items.length > 0 && (
+        <div className="k-fab">
+          <Button type="primary" size="large" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{noun.add}</Button>
+        </div>
+      )}
       <NewModal open={creating} onClose={() => setCreating(false)} noun={noun} stages={stages} owners={owners} onCreate={add} />
     </div>
   );

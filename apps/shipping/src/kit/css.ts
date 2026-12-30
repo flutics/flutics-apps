@@ -150,6 +150,8 @@ export function kitCss(t: GlobalToken, look: Look) {
   .k-panel { padding: 16px; }
   .k-col { flex-basis: 84%; max-width: none; } .k-bar .ant-input-affix-wrapper { max-width: none; flex-basis: 100%; }
   .k-bar .ant-btn-primary { margin-left: 0; flex: 1; }
+  .k-fab { position: fixed; left: 16px; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 90; }
+  .k-fab .ant-btn { width: 100%; }
   .k-hbars li { grid-template-columns: minmax(72px, 38%) 1fr auto; }
 }
 @media (prefers-reduced-motion: reduce) {

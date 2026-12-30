@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ConfigProvider, theme } from 'antd';
 import { AlertOutlined, ApartmentOutlined, BarChartOutlined, DashboardOutlined, NodeIndexOutlined, SlidersOutlined } from '@ant-design/icons';
 import { Link, useAppRoute } from '@flutics/sdk';
+import { AppSwitcherPopover } from './flutics-ui';
 import { Alerts, Analytics } from './Insights';
 import { Rules } from './Rules';
 import { Orders } from './Orders';
@@ -57,7 +58,9 @@ export default function CommandCenterApp() {
       <div className="cc-root">
         <header className="cc-header">
           <div className="cc-title">
-            <h1>Centro de comando</h1>
+            <AppSwitcherPopover>
+              <h1 style={{ margin: 0, cursor: 'pointer' }}>Centro de comando</h1>
+            </AppSwitcherPopover>
           </div>
           {!phone && nav}
         </header>

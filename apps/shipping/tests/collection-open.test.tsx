@@ -12,7 +12,7 @@ vi.mock('@flutics/sdk', () => ({
 
 const stages = [{ key: 'open', label: 'Aberto', color: '#2563eb' }];
 const config: Config = { widgets: {}, density: 'comfortable', stages, fields: [] };
-const noun: Noun = { one: 'remessa', many: 'remessas', add: 'Nova remessa' };
+const noun: Noun = { one: 'remessa', many: 'remessas', add: 'Nova remessa', gender: 'f' };
 
 function store(items: Board['items']): Board {
   return {

@@ -115,15 +115,17 @@ export function Orbit({ data, selected, onSelect }: Props) {
                     <circle cx="40" cy="40" r="37" className="cc-scorearc" pathLength={100} strokeDasharray={`${s.score} 100`} transform="rotate(-90 40 40)" />
                   )}
                 </svg>
-                <span className="cc-nodeshort">{s.short}</span>
+                {s.label === s.short && <span className="cc-nodeshort">{s.short}</span>}
                 <span className="cc-nodescore">{s.score ?? '—'}</span>
                 <span className="cc-nodeglyph"><StatusGlyph status={s.status} size={20} /></span>
                 {s.alerts > 0 && <span className="cc-chip" title={alertText(s.alerts)}>{s.alerts}</span>}
               </button>
-              <div className="cc-caption" aria-hidden="true">
-                <b className={s.label === s.short ? 'cc-repeat' : undefined}>{s.label}</b>
-                <span>{stateText(s)}</span>
-              </div>
+              {s.label !== s.short && (
+                <div className="cc-caption" aria-hidden="true">
+                  <b>{s.label}</b>
+                  <span>{stateText(s)}</span>
+                </div>
+              )}
             </div>
           );
         })}

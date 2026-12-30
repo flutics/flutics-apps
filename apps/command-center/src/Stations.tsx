@@ -31,8 +31,8 @@ function StationCard({
             {station.label}
             {bottleneck && <span className="cc-stationtag">Maior fila</span>}
           </span>
-          {delivered && <span className="cc-stationnote">Total acumulado</span>}
         </div>
+        {delivered && <p className="cc-stationnote cc-station-acum">Total acumulado</p>}
         {!station.visible ? (
           <span className="cc-note">Sem acesso</span>
         ) : (

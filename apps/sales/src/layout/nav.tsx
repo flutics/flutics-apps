@@ -2,8 +2,6 @@ import type { ReactNode } from 'react';
 import {
   ApartmentOutlined,
   BarChartOutlined,
-  CalendarOutlined,
-  ToolOutlined,
   ContactsOutlined,
   FileTextOutlined,
   FundProjectionScreenOutlined,
@@ -33,13 +31,6 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
           { key: '/orcamentos', label: 'Orçamentos', icon: <FileTextOutlined /> },
           { key: '/atividades', label: 'Atividades', icon: <ScheduleOutlined /> },
           { key: '/relatorios', label: 'Relatórios', icon: <BarChartOutlined /> },
-        ],
-      },
-      {
-        title: 'Produção',
-        items: [
-          { key: '/producao', label: 'Ordens de produção', icon: <ToolOutlined /> },
-          { key: '/producao/capacidade', label: 'Capacidade', icon: <CalendarOutlined /> },
         ],
       },
       {

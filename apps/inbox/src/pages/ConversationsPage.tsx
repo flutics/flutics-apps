@@ -14,6 +14,7 @@ import { exportCsv } from '../utils/exportCsv';
 import { clockTime, relTime, replyWindow, slaBadge } from '../utils/time';
 
 const FILTERS = ['Todas', 'Sem resposta', 'Minhas', 'Não atribuídas', 'Encerradas'] as const;
+const FILTERS_PHONE = ['Todas', 'Minhas', 'Encerradas'] as const;
 type Filter = (typeof FILTERS)[number];
 const CHANNELS = Object.entries(CHANNEL_LABEL).map(([value, label]) => ({ value, label }));
 const PANE_HEIGHT = 640;
@@ -86,6 +87,7 @@ function QueueItem({ c, active }: { c: InboxConversationRow; active: boolean }) 
 function Queue({ selectedId }: { selectedId?: string }) {
   const { token } = theme.useToken();
   const user = useUser();
+  const phone = useBreakpoint(767);
   const [filter, setFilter] = useState<Filter>('Todas');
   const [channel, setChannel] = useState<string>();
   const [search, setSearch] = useState('');
@@ -112,12 +114,46 @@ function Queue({ selectedId }: { selectedId?: string }) {
     setFilter('Todas');
   };
 
+  const counters = [
+    { key: 'Todas' as Filter, label: 'Na fila', value: queue.rows.length },
+    { key: 'Sem resposta' as Filter, label: 'Sem resposta', value: queue.rows.filter((c) => !!c.first_unanswered_at).length, warn: true },
+    { key: 'Não atribuídas' as Filter, label: 'Não atribuídas', value: queue.rows.filter((c) => !c.assignee).length },
+  ];
+  const visibleFilters = phone ? FILTERS_PHONE : FILTERS;
+
   return (
     <Panel padded={false} style={{ minHeight: PANE_HEIGHT, overflow: 'hidden' }}>
       <div style={{ padding: 14, borderBottom: `1px solid ${token.colorBorderSecondary}`, display: 'grid', gap: 10 }}>
+        {phone && !closed && (
+          <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 2 }}>
+            {counters.map((c) => (
+              <button
+                key={c.key}
+                type="button"
+                onClick={() => setFilter(c.key)}
+                style={{
+                  flex: '0 0 auto',
+                  height: 32,
+                  padding: '0 12px',
+                  borderRadius: 999,
+                  border: `1px solid ${filter === c.key ? token.colorPrimary : token.colorBorderSecondary}`,
+                  background: filter === c.key ? `${token.colorPrimary}14` : token.colorBgContainer,
+                  fontSize: 13,
+                  fontWeight: filter === c.key ? 600 : 500,
+                  color: token.colorText,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {c.label}{' '}
+                <span style={{ color: c.warn && c.value ? token.colorWarning : token.colorTextSecondary }}>{c.value}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <Input allowClear prefix={<SearchOutlined />} placeholder="Buscar conversas" aria-label="Buscar conversas" value={search} onChange={(e) => setSearch(e.target.value)} />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {FILTERS.map((f) => (
+          {visibleFilters.map((f) => (
             <Tag.CheckableTag key={f} checked={filter === f} onChange={() => setFilter(f)} style={{ margin: 0, padding: '2px 10px', borderRadius: 99, fontSize: 13 }}>
               {f}
               {!closed && f !== 'Encerradas' && queue.rows.length > 0 && ` ${count(f)}`}
@@ -425,7 +461,7 @@ export function ConversationsPage({ conversationId }: { conversationId?: string 
   const breached = queueKpi.rows.filter((c) => c.sla_state === 'breached').length;
   const [contactOpen, setContactOpen] = useState(false);
   const kpiStrip =
-    !conversationId && !queueKpi.error ? (
+    !conversationId && !queueKpi.error && !mobile ? (
       queueKpi.loading && !queueKpi.rows.length ? (
         <div style={{ marginBottom: 16 }}>
           <PageSkeleton />
