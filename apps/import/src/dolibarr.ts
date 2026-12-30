@@ -11,8 +11,10 @@ export type EntityId =
   | 'suppliers'
   | 'quotes'
   | 'orders'
+  | 'locations'
   | 'invoices'
   | 'payments'
+  | 'creditNotes'
   | 'supplierBills';
 
 export type CsvTable = {
@@ -96,6 +98,8 @@ export type RefBundle = {
   billingClient: Record<string, string>;
   billingInvoice: Record<string, string>;
   billingPayment: Record<string, string>;
+  billingCreditNote: Record<string, string>;
+  inventoryLocation: Record<string, string>;
   inventorySupplier: Record<string, string>;
   billingBill: Record<string, string>;
   salesQuote: Record<string, string>;
@@ -153,12 +157,14 @@ const ENTITY_ORDER: EntityId[] = [
   'customers',
   'contacts',
   'products',
+  'locations',
   'stockBalances',
   'suppliers',
   'quotes',
   'orders',
   'invoices',
   'payments',
+  'creditNotes',
   'supplierBills',
 ];
 
@@ -166,12 +172,14 @@ const ENTITY_NS: Record<EntityId, string> = {
   customers: 'customer',
   contacts: 'contact',
   products: 'product',
+  locations: 'location',
   stockBalances: 'stock_balance',
   suppliers: 'supplier',
   quotes: 'quote',
   orders: 'order',
   invoices: 'invoice',
   payments: 'payment',
+  creditNotes: 'credit_note',
   supplierBills: 'supplier_bill',
 };
 
@@ -299,6 +307,11 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       location: ['warehouse', 'armazém', 'armazem', 'depósito', 'deposito', 'location_code', 'local'],
       cost: ['cost', 'custo', 'unit cost', 'pmp', 'preço de custo'],
       reason: ['reason', 'motivo', 'note', 'nota', 'obs'],
+    },
+    locations: {
+      id: ['id', 'rowid'],
+      code: ['ref.', 'ref', 'code', 'código', 'codigo', 'warehouse ref'],
+      name: ['label', 'nome', 'name', 'libelle', 'libellé', 'description'],
     },
     quotes: {
       id: ['id', 'rowid', 'id proposta'],
@@ -434,6 +447,23 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
         'forma',
       ],
     },
+    creditNotes: {
+      id: ['credit note id', 'id nota', 'id', 'rowid'],
+      code: ['credit note ref.', 'ref. nota', 'ref nota', 'ref.', 'ref', 'referencia', 'referência'],
+      invoice_id: ['invoice id', 'id fatura', 'fk_facture', 'facid'],
+      invoice_ref: [
+        'source invoice ref.',
+        'ref. fatura origem',
+        'ref fatura origem',
+        'ref. fatura',
+        'ref da fatura',
+        'invoice ref',
+        'ref facture',
+      ],
+      amount: ['amount', 'valor', 'total', 'montant', 'total ttc'],
+      issue_date: ['date', 'data', 'invoice date', 'data da fatura', 'datef'],
+      reason: ['reason', 'motivo', 'note', 'nota', 'note_public', 'obs'],
+    },
     suppliers: {
       id: ['id', 'rowid'],
       code: [
@@ -564,6 +594,11 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       cost: ['cost', 'unit_cost'],
       reason: ['reason', 'note'],
     },
+    locations: {
+      id: ['id'],
+      code: ['code', 'ref', 'warehouse'],
+      name: ['name', 'label'],
+    },
     quotes: {
       id: ['id'],
       code: ['code', 'ref'],
@@ -645,6 +680,15 @@ const FIELD_ALIASES: Record<PresetId, Record<EntityId, Partial<Record<FieldId, s
       paid_date: ['paid_date', 'paid_at'],
       method: ['method'],
     },
+    creditNotes: {
+      id: ['id'],
+      code: ['code', 'ref'],
+      invoice_id: ['invoice_id'],
+      invoice_ref: ['invoice_ref', 'source_invoice_ref'],
+      amount: ['amount'],
+      issue_date: ['issue_date', 'issued_on'],
+      reason: ['reason', 'notes'],
+    },
     suppliers: {
       id: ['id'],
       code: ['code', 'ref'],
@@ -674,6 +718,7 @@ const ENTITY_FIELDS: Record<EntityId, FieldId[]> = {
   customers: ['id', 'code', 'name', 'trade_name', 'tax_id', 'email', 'phone', 'line1', 'city', 'region', 'postal_code', 'country'],
   contacts: ['id', 'code', 'name', 'email', 'phone', 'account_id', 'account_code', 'account_name', 'job_title', 'role'],
   products: ['id', 'code', 'sku', 'name', 'price', 'uom', 'category', 'min_qty', 'cost'],
+  locations: ['id', 'code', 'name'],
   stockBalances: ['id', 'code', 'sku', 'qty', 'location', 'cost', 'reason'],
   suppliers: ['id', 'code', 'name', 'tax_id', 'email', 'phone', 'status', 'payment_terms'],
   quotes: [
@@ -734,6 +779,7 @@ const ENTITY_FIELDS: Record<EntityId, FieldId[]> = {
   ],
   invoices: ['id', 'code', 'number', 'customer_id', 'customer_code', 'customer_name', 'total', 'subtotal', 'tax', 'status', 'paid', 'issue_date', 'due_date', 'close_date'],
   payments: ['id', 'code', 'invoice_id', 'invoice_ref', 'amount', 'paid_date', 'method'],
+  creditNotes: ['id', 'code', 'invoice_id', 'invoice_ref', 'amount', 'issue_date', 'reason'],
   supplierBills: ['id', 'code', 'number', 'supplier_name', 'total', 'status', 'paid', 'issue_date', 'due_date', 'close_date'],
 };
 
@@ -1199,17 +1245,31 @@ export function makeExternalRef(entity: EntityId, key: string): string {
   return `dolibarr:${ENTITY_NS[entity]}:${key}`;
 }
 
+/** Slug for inventory location codes (A–Z, 0–9, hyphen; max 24). */
+export function importLocationCode(raw: string): string {
+  const slug = raw
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]+/g, '-')
+    .slice(0, 24)
+    .replace(/^-+|-+$/g, '');
+  return slug;
+}
+
 function emptyStats(): ImportPlan['stats'] {
   return {
     customers: { new: 0, existing: 0, warnings: 0, errors: 0 },
     contacts: { new: 0, existing: 0, warnings: 0, errors: 0 },
     products: { new: 0, existing: 0, warnings: 0, errors: 0 },
+    locations: { new: 0, existing: 0, warnings: 0, errors: 0 },
     stockBalances: { new: 0, existing: 0, warnings: 0, errors: 0 },
     suppliers: { new: 0, existing: 0, warnings: 0, errors: 0 },
     quotes: { new: 0, existing: 0, warnings: 0, errors: 0 },
     orders: { new: 0, existing: 0, warnings: 0, errors: 0 },
     invoices: { new: 0, existing: 0, warnings: 0, errors: 0 },
     payments: { new: 0, existing: 0, warnings: 0, errors: 0 },
+    creditNotes: { new: 0, existing: 0, warnings: 0, errors: 0 },
     supplierBills: { new: 0, existing: 0, warnings: 0, errors: 0 },
   };
 }
@@ -1570,12 +1630,14 @@ export function buildPlan(input: BuildInput): ImportPlan {
     customers: new Map(),
     contacts: new Map(),
     products: new Map(),
+    locations: new Map(),
     stockBalances: new Map(),
     suppliers: new Map(),
     quotes: new Map(),
     orders: new Map(),
     invoices: new Map(),
     payments: new Map(),
+    creditNotes: new Map(),
     supplierBills: new Map(),
   };
   const runCustomerById: Record<string, string> = {};
@@ -1874,12 +1936,16 @@ export function buildPlan(input: BuildInput): ImportPlan {
       }
 
       let stable: string | null;
-      if (entity === 'stockBalances') {
+      if (entity === 'locations') {
+        const codeRaw = (fields.code.trim() || fields.id.trim());
+        stable = codeRaw ? importLocationCode(codeRaw) || codeRaw : null;
+      } else if (entity === 'stockBalances') {
         const id = fields.id.trim();
         const code = fields.code.trim();
         const sku = fields.sku.trim();
         const base = id || code || sku;
-        const loc = fields.location.trim();
+        const locRaw = fields.location.trim();
+        const loc = locRaw ? importLocationCode(locRaw) : '';
         stable = base ? (loc ? `${base}|${loc}` : base) : null;
       } else if (entity === 'supplierBills') {
         const id = fields.id.trim();
@@ -1918,15 +1984,19 @@ export function buildPlan(input: BuildInput): ImportPlan {
             ? !!input.refs.billingInvoice[externalRef]
             : entity === 'payments'
               ? !!input.refs.billingPayment[externalRef]
-              : entity === 'supplierBills'
-                ? !!input.refs.billingBill[externalRef]
-                : false;
+              : entity === 'creditNotes'
+                ? !!input.refs.billingCreditNote[externalRef]
+                : entity === 'supplierBills'
+                  ? !!input.refs.billingBill[externalRef]
+                  : false;
       const existsInventory =
         entity === 'suppliers'
           ? !!input.refs.inventorySupplier[externalRef]
-          : entity === 'stockBalances'
-            ? !!input.refs.inventoryStockBalance[externalRef]
-            : false;
+          : entity === 'locations'
+            ? !!input.refs.inventoryLocation[externalRef]
+            : entity === 'stockBalances'
+              ? !!input.refs.inventoryStockBalance[externalRef]
+              : false;
       if (existsSales || existsBilling || existsInventory) classification = 'existing';
 
       let payload: Record<string, unknown> | undefined;
@@ -2021,8 +2091,9 @@ export function buildPlan(input: BuildInput): ImportPlan {
         if (sku.length > 64) messages.push({ level: 'error', text: 'SKU longo demais (máx. 64)' });
         const qtyP = parseImportQty(fields.qty);
         if (!qtyP.ok) messages.push({ level: 'error', text: qtyP.reason });
-        const loc = fields.location.trim();
-        if (loc.length > 24) messages.push({ level: 'error', text: 'Local longo demais (máx. 24)' });
+        const locRaw = fields.location.trim();
+        const loc = locRaw ? importLocationCode(locRaw) : '';
+        if (locRaw && !loc) messages.push({ level: 'error', text: 'Código de local inválido' });
         const cost = parseMoneyToMinor(fields.cost);
         if (fields.cost && !cost.ok) messages.push({ level: 'error', text: cost.reason });
         else if (cost.ok && cost.minor < 0) messages.push({ level: 'error', text: 'Custo negativo' });
@@ -2035,6 +2106,13 @@ export function buildPlan(input: BuildInput): ImportPlan {
           unit_cost_minor: cost.ok && fields.cost ? String(cost.minor) : '',
           reason: fields.reason,
         };
+      } else if (entity === 'locations') {
+        const codeRaw = (fields.code || fields.id).trim();
+        const code = codeRaw ? importLocationCode(codeRaw) : '';
+        if (!code) messages.push({ level: 'error', text: 'Código do local obrigatório' });
+        const name = (fields.name || codeRaw || code).trim();
+        if (name.length > 120) messages.push({ level: 'error', text: 'Nome do local longo demais (máx. 120)' });
+        payload = { code, name: name.slice(0, 120) };
       } else if (entity === 'suppliers') {
         const name = fields.name.trim();
         if (!name) messages.push({ level: 'error', text: 'Nome obrigatório' });
@@ -2114,6 +2192,24 @@ export function buildPlan(input: BuildInput): ImportPlan {
           amount_minor: amount.ok ? amount.minor : 0,
           method: mapPayMethod(fields.method),
           paid_at: pd.ok ? pd.iso : '',
+        };
+      } else if (entity === 'creditNotes') {
+        const amount = parseMoneyToMinor(fields.amount);
+        if (!amount.ok) messages.push({ level: 'error', text: amount.reason });
+        const minor = amount.ok ? Math.abs(amount.minor) : 0;
+        if (amount.ok && minor <= 0) messages.push({ level: 'error', text: 'Valor da nota de crédito deve ser positivo' });
+        const invRef = resolveInvoiceRef(resolver, fields);
+        if (!invRef) messages.push({ level: 'error', text: 'Fatura de origem não encontrada' });
+        const issue = fields.issue_date ? parseDate(fields.issue_date) : { ok: false as const, reason: '' };
+        if (fields.issue_date && !issue.ok) messages.push({ level: 'error', text: issue.reason });
+        const reason = (fields.reason || fields.notes || 'Nota de crédito').trim().slice(0, 400);
+        if (!reason) messages.push({ level: 'error', text: 'Motivo obrigatório' });
+        payload = {
+          external_ref: externalRef,
+          invoice_external_ref: invRef ?? '',
+          amount_minor: minor,
+          reason,
+          issued_on: issue.ok ? issue.iso.slice(0, 10) : '',
         };
       } else if (entity === 'supplierBills') {
         const supplierName = fields.supplier_name.trim();
@@ -2249,6 +2345,8 @@ export function emptyRefBundle(): RefBundle {
     billingClient: {},
     billingInvoice: {},
     billingPayment: {},
+    billingCreditNote: {},
+    inventoryLocation: {},
     inventorySupplier: {},
     billingBill: {},
     salesQuote: {},
@@ -2264,6 +2362,7 @@ export function refBundleFromRows(
   bills: Record<string, unknown>[] = [],
   salesDocuments: Record<string, unknown>[] = [],
   stockBalances: Record<string, unknown>[] = [],
+  locations: Record<string, unknown>[] = [],
 ): RefBundle {
   const refs = emptyRefBundle();
   for (const r of sales) {
@@ -2296,6 +2395,14 @@ export function refBundleFromRows(
     if (entity === 'client') refs.billingClient[ref] = id;
     if (entity === 'invoice') refs.billingInvoice[ref] = id;
     if (entity === 'payment') refs.billingPayment[ref] = id;
+    if (entity === 'credit_note') refs.billingCreditNote[ref] = id;
+  }
+  for (const r of locations) {
+    const code = String(r.code ?? '');
+    const id = String(r.id ?? '');
+    if (!code || !id) continue;
+    refs.inventoryLocation[makeExternalRef('locations', code)] = id;
+    refs.inventoryLocation[makeExternalRef('locations', importLocationCode(code))] = id;
   }
   for (const r of suppliers) {
     const ref = String(r.external_ref ?? '');
@@ -2329,6 +2436,7 @@ async function loadAllRefs(io: ImportIo): Promise<RefBundle> {
   const bills: Record<string, unknown>[] = [];
   const salesDocuments: Record<string, unknown>[] = [];
   const stockBalances: Record<string, unknown>[] = [];
+  const locations: Record<string, unknown>[] = [];
   let offset = 0;
   for (;;) {
     const res = await queryWithRetry(io, 'sales_refs_page', { limit: 500, offset });
@@ -2359,6 +2467,13 @@ async function loadAllRefs(io: ImportIo): Promise<RefBundle> {
   }
   offset = 0;
   for (;;) {
+    const res = await queryWithRetry(io, 'location_refs_page', { limit: 500, offset });
+    locations.push(...res.rows);
+    if (res.rows.length < 500) break;
+    offset += 500;
+  }
+  offset = 0;
+  for (;;) {
     const res = await queryWithRetry(io, 'supplier_refs_page', { limit: 500, offset });
     suppliers.push(...res.rows);
     if (res.rows.length < 500) break;
@@ -2371,7 +2486,7 @@ async function loadAllRefs(io: ImportIo): Promise<RefBundle> {
     if (res.rows.length < 500) break;
     offset += 500;
   }
-  return refBundleFromRows(sales, billing, suppliers, bills, salesDocuments, stockBalances);
+  return refBundleFromRows(sales, billing, suppliers, bills, salesDocuments, stockBalances, locations);
 }
 
 export async function fetchAllRefs(io: ImportIo): Promise<RefBundle> {
@@ -2580,6 +2695,24 @@ export async function runImport(
       } catch (e) {
         fail(row, String((e as Error).message ?? e));
       }
+    } else if (row.entity === 'locations' && row.payload) {
+      const p = row.payload;
+      try {
+        const code = String(p.code);
+        const ext = makeExternalRef('locations', code);
+        const had = !!refs.inventoryLocation[ext];
+        await withRateRetry(() =>
+          io.action('inventory.upsert_location_v1', {
+            code,
+            name: String(p.name ?? code),
+          }),
+        );
+        if (!had) result.created += 1;
+        else result.updated += 1;
+        refs.inventoryLocation[ext] = refs.inventoryLocation[ext] ?? code;
+      } catch (e) {
+        fail(row, String((e as Error).message ?? e));
+      }
     } else if (row.entity === 'stockBalances' && row.payload) {
       const p = row.payload;
       try {
@@ -2719,6 +2852,24 @@ export async function runImport(
         );
         if (!had) result.created += 1;
         else result.updated += 1;
+      } catch (e) {
+        fail(row, String((e as Error).message ?? e));
+      }
+    } else if (row.entity === 'creditNotes' && row.payload) {
+      const p = row.payload;
+      try {
+        const had = !!refs.billingCreditNote[String(p.external_ref)];
+        await withRateRetry(() =>
+          io.action('billing.upsert_credit_note_v1', {
+            external_ref: String(p.external_ref),
+            invoice_external_ref: String(p.invoice_external_ref),
+            amount_minor: Number(p.amount_minor),
+            reason: String(p.reason ?? ''),
+            issued_on: String(p.issued_on ?? ''),
+          }),
+        );
+        if (had) result.skipped += 1;
+        else result.created += 1;
       } catch (e) {
         fail(row, String((e as Error).message ?? e));
       }

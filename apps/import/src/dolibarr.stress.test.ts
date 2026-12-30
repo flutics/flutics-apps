@@ -62,6 +62,12 @@ function makeIo(opts?: { failRefs?: Set<string>; knownItems?: string[] }) {
       case 'billing.upsert_payment_v1':
         billing.set(`payment:${ref}`, { entity: 'payment', external_ref: ref, id: `bp-${ref}` });
         break;
+      case 'billing.upsert_credit_note_v1':
+        billing.set(`credit_note:${ref}`, { entity: 'credit_note', external_ref: ref, id: `bcn-${ref}` });
+        break;
+      case 'inventory.upsert_location_v1':
+        stocks.set(`loc:${String(args.code)}`, { code: String(args.code), id: `loc-${args.code}` });
+        return { row_count: 1 };
       case 'sales.upsert_quote_v1':
         docs.set(`quote:${ref}`, { kind: 'quote', external_ref: ref, id: `sq-${ref}` });
         break;
@@ -111,15 +117,19 @@ function makeIo(opts?: { failRefs?: Set<string>; knownItems?: string[] }) {
   });
 
   const io: ImportIo = { action, query };
-  const refs = (): RefBundle =>
-    refBundleFromRows(
+  const refs = (): RefBundle => {
+    const stockRows = [...stocks.values()].filter((r) => r.external_ref);
+    const locRows = [...stocks.values()].filter((r) => r.code);
+    return refBundleFromRows(
       [...sales.values()],
       [...billing.values()],
       [...suppliers.values()],
       [...bills.values()],
       [...docs.values()],
-      [...stocks.values()],
+      stockRows,
+      locRows,
     );
+  };
 
   return { io, refs, calls, sales, billing, docs, suppliers, bills, stocks, items };
 }
@@ -497,12 +507,14 @@ describe('stress suite: scale, idempotency and duplicates', () => {
       customers: CUSTOMERS,
       contacts: CONTACTS,
       products: PRODUCTS,
+      locations: 0,
       stockBalances: STOCKS,
       suppliers: SUPPLIERS,
       quotes: QUOTES,
       orders: ORDERS,
       invoices: INVOICES,
       payments: PAYMENTS,
+      creditNotes: 0,
       supplierBills: BILLS,
     } as const;
     for (const entity of Object.keys(expected) as EntityId[]) {

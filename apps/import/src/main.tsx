@@ -57,12 +57,14 @@ const ENTITY_LABEL: Record<EntityId, string> = {
   customers: 'Clientes',
   contacts: 'Contatos',
   products: 'Produtos',
+  locations: 'Armazéns',
   stockBalances: 'Estoque inicial',
   suppliers: 'Fornecedores',
   quotes: 'Propostas',
   orders: 'Pedidos',
   invoices: 'Faturas',
   payments: 'Pagamentos',
+  creditNotes: 'Notas de crédito',
   supplierBills: 'Contas a pagar',
 };
 
@@ -70,12 +72,14 @@ const ENTITIES: EntityId[] = [
   'customers',
   'contacts',
   'products',
+  'locations',
   'stockBalances',
   'suppliers',
   'quotes',
   'orders',
   'invoices',
   'payments',
+  'creditNotes',
   'supplierBills',
 ];
 
@@ -103,6 +107,8 @@ const MAPPING_KEY_FIELDS: Partial<Record<EntityId, FieldId[]>> = {
   orders: ['customer_name', 'qty'],
   invoices: ['total'],
   payments: ['amount'],
+  creditNotes: ['amount', 'invoice_ref'],
+  locations: ['code'],
   supplierBills: ['total', 'supplier_name', 'due_date'],
 };
 
@@ -130,12 +136,14 @@ function emptyCsv(): Record<EntityId, string> {
     customers: '',
     contacts: '',
     products: '',
+    locations: '',
     stockBalances: '',
     suppliers: '',
     quotes: '',
     orders: '',
     invoices: '',
     payments: '',
+    creditNotes: '',
     supplierBills: '',
   };
 }

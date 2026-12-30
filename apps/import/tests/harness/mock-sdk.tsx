@@ -35,6 +35,7 @@ export async function query(id: string, _args?: Record<string, unknown>) {
     id === 'sales_refs_page' ||
     id === 'sales_document_refs_page' ||
     id === 'stock_balance_refs_page' ||
+    id === 'location_refs_page' ||
     id === 'billing_refs_page' ||
     id === 'supplier_refs_page' ||
     id === 'bill_refs_page'

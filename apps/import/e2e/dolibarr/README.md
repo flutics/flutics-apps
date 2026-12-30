@@ -21,9 +21,9 @@ chmod +x *.sh
 ## Steps (manual)
 
 1. `./start-dolibarr.sh` — host MariaDB + Dolibarr on http://127.0.0.1/ (API key in `.dolibarr-api-key`)
-2. `node seed.mjs` — fictional data with `fk_product` lines, payments, validated supplier bills (`seed-manifest.json`)
-3. `node export-csv.mjs` — semicolon CSVs matching Import app templates (`counts.json`)
-4. `./bootstrap-flutics.sh` — pristine Postgres + publish apps (two-phase subscribe bootstrap) + default inventory location `MAIN`
+2. `node seed.mjs` — fictional data with `fk_product` lines, payments, credit notes linked to source invoices, multi-warehouse stock, validated supplier bills (`seed-manifest.json`)
+3. `node export-csv.mjs` — semicolon CSVs matching Import app templates (`counts.json`), including `locations.csv`, `creditNotes.csv`, and warehouse codes on stock rows
+4. `./bootstrap-flutics.sh` — pristine Postgres + publish apps (two-phase subscribe bootstrap); creates default location `MAIN` for rows with empty warehouse
 5. `node --experimental-strip-types run-import.mjs` — import + idempotency pass
 6. `node --experimental-strip-types verify.mjs` — source vs imported counts and field samples
 
@@ -32,9 +32,9 @@ Environment: `FLUTICS_CLI`, `FLUTICS_URL`, `FLUTICS_PASSWORD_FILE`, `FLUTICS_WOR
 ## Notes
 
 - **Docker networking**: On some VMs, bridge networks cannot reach MariaDB; this harness uses **host MariaDB** + Dolibarr `network_mode: host`.
-- **Opening stock**: Export clears warehouse codes; bootstrap sets `settings.default_location_id` to `MAIN` so empty `Armazém` uses the workspace default.
-- **Credit notes** (Dolibarr type 2) are seeded but excluded from `invoices.csv` export; the import app does not support negative client invoices.
-- **Installments**: multiple payments on one invoice are exported/imported as separate payment rows; Dolibarr payment schedules are not modeled in CSV.
+- **Empty warehouse on stock rows**: `bootstrap-flutics.sh` sets `settings.default_location_id` to `MAIN` when `Armazém` is blank in the export.
+- **Installments**: Dolibarr payment schedules are not mapped to billing installments in CSV; multiple payments on one invoice import as separate `payments` rows (see `verify.mjs` partial-balance sample).
+- **Credit notes**: Import treats credit notes as immutable — a second import with the same `external_ref` is a no-op (counted as skipped in the Import app, not updated). CSV export includes `ID fatura` (Dolibarr rowid of the source invoice) for resolver parity with payments.
 - **Seed run filter**: `DOLI_SEED_RUN` prefixes codes (`E2E{RUN}-…`) so export SQL only includes the current run.
 
 ## Core issue (not fixed here)

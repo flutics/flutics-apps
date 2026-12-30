@@ -13,6 +13,7 @@ function exportBlock(yaml: string, name: string): string {
 describe('import v1 export contracts', () => {
   const sales = read('sales');
   const inventory = read('inventory');
+  const billing = read('billing');
 
   it('sales adds document import actions shared with import', () => {
     for (const name of ['upsert_quote_v1', 'upsert_order_v1']) {
@@ -49,5 +50,22 @@ describe('import v1 export contracts', () => {
       const block = exportBlock(inventory, name);
       expect(block).toMatch(/share_with: \[app:import\]/);
     }
+  });
+
+  it('inventory adds location import shared with import', () => {
+    const action = exportBlock(inventory, 'upsert_location_v1');
+    expect(action).toMatch(/kind: action/);
+    expect(action).toMatch(/share_with: \[app:import\]/);
+    const refs = exportBlock(inventory, 'location_import_refs_v1');
+    expect(refs).toMatch(/share_with: \[app:import\]/);
+    expect(refs).toMatch(/code: text/);
+  });
+
+  it('billing adds credit note import shared with import', () => {
+    const action = exportBlock(billing, 'upsert_credit_note_v1');
+    expect(action).toMatch(/kind: action/);
+    expect(action).toMatch(/share_with: \[app:import\]/);
+    const refs = exportBlock(billing, 'billing_external_refs_v1');
+    expect(refs).toMatch(/credit_note/);
   });
 });

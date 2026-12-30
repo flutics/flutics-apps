@@ -53,12 +53,14 @@ const tables = {
   customers: loadTable('customers'),
   contacts: loadTable('contacts'),
   products: loadTable('products'),
+  locations: loadTable('locations'),
   stockBalances: loadTable('stockBalances'),
   suppliers: loadTable('suppliers'),
   quotes: loadTable('quotes'),
   orders: loadTable('orders'),
   invoices: loadTable('invoices'),
   payments: loadTable('payments'),
+  creditNotes: loadTable('creditNotes'),
   supplierBills: loadTable('supplierBills'),
 };
 

@@ -125,7 +125,7 @@ writeCsv(
   stock.length
     ? stock.map((r) => ({
         ...r,
-        Armazém: '',
+        Armazém: String(r.Armazém ?? '').trim(),
         Quantidade: fmtMoneyBr(r.Quantidade),
         Custo: fmtMoneyBr(r.Custo),
       }))
@@ -138,6 +138,12 @@ writeCsv(
       })),
   fs,
 );
+
+const warehouses = sql(`
+  SELECT e.rowid AS Id, e.ref AS \`Ref.\`, e.label AS Label
+  FROM llx_entrepot e WHERE e.entity = 1${seedRun ? ` AND (e.ref LIKE 'WH-%' OR e.ref LIKE 'E2E${seedRun}%')` : ''}
+  ORDER BY e.rowid`);
+writeCsv(path.join(outDir, 'locations.csv'), ['Id', 'Ref.', 'Label'], warehouses, fs);
 
 const suppliers = sql(`
   SELECT s.rowid AS Id, s.nom AS Nome, s.code_fournisseur AS \`Código de fornecedor\`,
@@ -296,6 +302,22 @@ writeCsv(
   fs,
 );
 
+const creditNotesFiltered = sql(`
+  SELECT f.rowid AS Id, f.ref AS \`Ref.\`, src.rowid AS \`ID fatura\`, src.ref AS \`Ref. fatura origem\`,
+    ABS(f.total_ttc) AS Valor, DATE_FORMAT(f.datef,'%d/%m/%Y') AS Data,
+    COALESCE(NULLIF(f.note_public, ''), NULLIF(f.note_private, ''), 'Nota de crédito') AS Motivo
+  FROM llx_facture f
+  JOIN llx_facture src ON src.rowid = f.fk_facture_source
+  JOIN llx_societe soc ON soc.rowid = src.fk_soc
+  WHERE f.type = 2 AND f.fk_statut >= 1 AND f.fk_facture_source IS NOT NULL${custFilterSoc}
+  ORDER BY f.rowid`);
+writeCsv(
+  path.join(outDir, 'creditNotes.csv'),
+  ['Id', 'Ref.', 'ID fatura', 'Ref. fatura origem', 'Valor', 'Data', 'Motivo'],
+  creditNotesFiltered.map((r) => ({ ...r, Valor: fmtMoneyBr(r.Valor) })),
+  fs,
+);
+
 const supplierBills = sql(`
   SELECT ff.rowid AS Id, ff.ref AS \`Ref. fatura fornecedor\`, s.nom AS Fornecedor,
     ff.ref_supplier AS \`Invoice number\`, DATE_FORMAT(ff.datef,'%d/%m/%Y') AS \`Invoice date\`,
@@ -327,13 +349,15 @@ const counts = {
   customers: customers.length,
   contacts: contacts.length,
   products: products.length,
-  stockBalances: stock.length,
+  locations: warehouses.length,
+  stockBalances: stock.length ? stock.length : Math.min(10, products.length),
   suppliers: suppliers.length,
   quotes: new Set(quoteLines.map((r) => r['Ref. proposta'])).size,
   orders: new Set(orderLines.map((r) => r['Ref. pedido'])).size,
   ordersLinkedToQuotes: new Set(orderLines.filter((r) => r['Ref. proposta']).map((r) => r['Ref. pedido'])).size,
   invoices: invoices.length,
   payments: payments.length,
+  creditNotes: creditNotesFiltered.length,
   supplierBills: supplierBills.length,
 };
 fs.writeFileSync(path.join(outDir, 'counts.json'), JSON.stringify(counts, null, 2));
