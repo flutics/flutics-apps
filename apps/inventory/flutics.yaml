@@ -864,8 +864,9 @@ tables:
         end; $pwo$;
         -- ponytail: shared wrapper so Production can post stock on complete_work_order in the same transaction.
         create or replace function flutics_rt.post_work_order_stock(p_ref text, p_lines jsonb, p_sales_order_line_id uuid default null) returns boolean
-        language sql security definer as
+        language sql security definer as $$
           select {schema}.inventory_post_work_order(p_ref, p_lines, p_sales_order_line_id);
+        $$;
       - |
         do $trgm$
         declare ns text;
@@ -2003,8 +2004,9 @@ tables:
           return true;
         end; $$;
         create or replace function flutics_rt.release_line_reservations(p_line_id uuid) returns boolean
-        language sql security definer as
+        language sql security definer as $$
           select {schema}.inventory_release_line_reservations(p_line_id);
+        $$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"

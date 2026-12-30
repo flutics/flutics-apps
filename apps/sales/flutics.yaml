@@ -4575,6 +4575,7 @@ actions:
           - { name: due_date, type: text, optional: true }
           - { name: planned_start, type: text, optional: true }
           - { name: customer, type: text, optional: true }
+          - { name: bom, type: json, optional: true }
         sql: |
           select l.id::text as subject, o.id::text as correlation_id,
                  'work-order:' || l.id::text || ':' || o.revision::text || ':' || replace(gen_random_uuid()::text, '-', '') as dedupe_key,
@@ -4664,6 +4665,7 @@ actions:
           - { name: due_date, type: text, optional: true }
           - { name: planned_start, type: text, optional: true }
           - { name: customer, type: text, optional: true }
+          - { name: bom, type: json, optional: true }
         sql: |
           select l.id::text as subject, o.id::text as correlation_id,
                  'work-order:' || l.id::text || ':' || o.revision::text || ':' || replace(gen_random_uuid()::text, '-', '') as dedupe_key,
@@ -6129,6 +6131,27 @@ exports:
     visibility: protected
     share_with: [app:billing]
     sql: |
+      select o.id as order_id, o.number as order_number, o.account_id, o.currency, o.total_minor,
+             o.confirmed_at as issued_at,
+             (e->>'seq')::int as seq, (e->>'amount_minor')::bigint as amount_minor, (e->>'due_date')::date as due_date
+      from sales_orders o cross join lateral jsonb_array_elements(o.payment_schedule::jsonb) e
+      where o.deleted_at is null and o.confirmed_at is not null and o.status <> 'cancelled'
+    columns:
+      order_id: uuid
+      order_number: text
+      account_id: uuid
+      currency: text
+      total_minor: bigint
+      issued_at: timestamp
+      seq: int
+      amount_minor: bigint
+      due_date: date
+
+  - name: order_payment_plan_v3
+    description: Parcelas combinadas de cada pedido confirmado, com subtotal, imposto, desconto e a data comercial da confirmação para a fatura.
+    visibility: protected
+    share_with: [app:billing]
+    sql: |
       select o.id as order_id, o.number as order_number, o.account_id, o.currency,
              o.subtotal_minor, o.tax_minor, o.discount_minor, o.total_minor,
              o.confirmed_at as issued_at,
@@ -6254,6 +6277,33 @@ exports:
 
   - name: order_lines_v2
     description: Linhas de pedidos de venda com o código do produto.
+    visibility: protected
+    share_with: [app:billing]
+    sql: |
+      select l.id, l.order_id, o.number as order_number, l.line_no, l.product_id, p.code as product_code, l.qty, l.uom,
+             l.unit_price_minor, l.line_total_minor, l.promised_date, l.delivered_qty, l.cancelled, l.updated_at
+      from sales_order_lines l
+      join sales_orders o on o.id = l.order_id
+      left join products p on p.id = l.product_id
+      where l.deleted_at is null
+    columns:
+      id: uuid
+      order_id: uuid
+      order_number: text
+      line_no: int
+      product_id: uuid
+      product_code: text
+      qty: number
+      uom: text
+      unit_price_minor: bigint
+      line_total_minor: bigint
+      promised_date: date
+      delivered_qty: number
+      cancelled: boolean
+      updated_at: timestamp
+
+  - name: order_lines_v3
+    description: Linhas de pedidos de venda com código, descrição, desconto, imposto e revisão da BOM.
     visibility: protected
     share_with: [app:billing]
     sql: |
