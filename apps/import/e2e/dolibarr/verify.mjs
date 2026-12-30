@@ -285,38 +285,76 @@ if (invPlan?.externalRef) {
   }
 }
 
-if ((manifest.creditNotes ?? 0) <= 0) {
-  console.error('no credit notes seeded');
+if ((counts.creditNotes ?? 0) < 2) {
+  console.error('expected >=2 credit notes in export', counts.creditNotes);
   failed = true;
 }
-if ((counts.creditNotes ?? 0) <= 0) {
-  console.error('no credit notes in export');
-  failed = true;
-}
-if (samples.creditNoteId) {
-  const ref = makeExternalRef('creditNotes', String(samples.creditNoteId));
+function checkCreditNoteSample(sample, label) {
+  if (!sample?.id) return;
+  const ref = makeExternalRef('creditNotes', String(sample.id));
   if (!creditNotesRef.has(ref)) {
-    console.error('credit note not imported', ref);
+    console.error(`${label} credit note not imported`, ref);
     failed = true;
-  } else {
-    const cnId = qry('import', 'billing_ref_lookup', { external_ref: ref }).find((r) => r.entity === 'credit_note')?.id;
-    const srcInvRef = samples.creditNoteSourceInvoiceId
-      ? makeExternalRef('invoices', String(samples.creditNoteSourceInvoiceId))
-      : '';
-    const srcInvId = srcInvRef
-      ? qry('import', 'billing_ref_lookup', { external_ref: srcInvRef }).find((r) => r.entity === 'invoice')?.id
-      : '';
-    const cnRow = cnId ? qry('billing', 'credit_notes_list', { limit: 500 }).find((r) => r.id === cnId) : null;
-    const wantMinor = Math.round(Number(samples.creditNoteAmount ?? 120) * 100);
-    if (!cnRow || (srcInvId && cnRow.invoice_id !== srcInvId)) {
-      console.error('credit note invoice link missing', { ref, cnId, srcInvId, got: cnRow?.invoice_id });
-      failed = true;
-    } else if (wantMinor > 0 && Math.abs(Number(cnRow.amount_minor ?? 0) - wantMinor) > 2) {
-      console.error('credit note amount mismatch', { wantMinor, got: cnRow.amount_minor });
-      failed = true;
-    }
+    return;
+  }
+  const cnId = qry('import', 'billing_ref_lookup', { external_ref: ref }).find((r) => r.entity === 'credit_note')?.id;
+  const srcInvRef = sample.sourceInvoiceId ? makeExternalRef('invoices', String(sample.sourceInvoiceId)) : '';
+  const srcInvId = srcInvRef
+    ? qry('import', 'billing_ref_lookup', { external_ref: srcInvRef }).find((r) => r.entity === 'invoice')?.id
+    : '';
+  const cnRow = cnId ? qry('billing', 'credit_notes_list', { limit: 500 }).find((r) => r.id === cnId) : null;
+  const wantMinor = Math.round(Number(sample.amount ?? 120) * 100);
+  if (!cnRow || (srcInvId && cnRow.invoice_id !== srcInvId)) {
+    console.error(`${label} credit note invoice link missing`, { ref, cnId, srcInvId, got: cnRow?.invoice_id });
+    failed = true;
+  } else if (wantMinor > 0 && Math.abs(Number(cnRow.amount_minor ?? 0) - wantMinor) > 2) {
+    console.error(`${label} credit note amount mismatch`, { wantMinor, got: cnRow.amount_minor });
+    failed = true;
   }
 }
+checkCreditNoteSample(
+  samples.creditNoteId
+    ? { id: samples.creditNoteId, sourceInvoiceId: samples.creditNoteSourceInvoiceId, amount: samples.creditNoteAmount }
+    : null,
+  'first',
+);
+checkCreditNoteSample(
+  samples.creditNote2Id
+    ? { id: samples.creditNote2Id, sourceInvoiceId: samples.creditNote2SourceInvoiceId, amount: samples.creditNote2Amount }
+    : null,
+  'second',
+);
+if ((manifest.creditNotes ?? 0) < 2) {
+  console.error('expected >=2 credit notes seeded', manifest.creditNotes);
+  failed = true;
+}
+
+function checkStockAtWarehouse(sample, label) {
+  if (!sample?.sku) {
+    console.error(`${label} stock sample missing from manifest`);
+    failed = true;
+    return;
+  }
+  const prodRef = makeExternalRef('products', String(sample.productId));
+  const prodId = qry('import', 'sales_ref_lookup', { external_ref: prodRef }).find((r) => r.kind === 'product')?.id;
+  if (!sample.warehouseRef) {
+    console.error(`${label} stock sample missing warehouseRef`);
+    failed = true;
+    return;
+  }
+  const locCode = importLocationCode(sample.warehouseRef);
+  const locId = locationsByCode.get(locCode);
+  const atLoc = qry('inventory', 'stock_list', { limit: 50, q: sample.sku, location_id: locId }).find(
+    (it) => it.sku === sample.sku,
+  );
+  const onHand = Number(atLoc?.on_hand ?? 0);
+  if (!prodId || !locId || !atLoc || Math.abs(onHand - sample.qty) > 0.01) {
+    console.error(`${label} per-location stock mismatch`, { locCode, want: sample.qty, got: onHand, locId });
+    failed = true;
+  }
+}
+checkStockAtWarehouse(samples.stock, 'east');
+checkStockAtWarehouse(samples.stockWest, 'west');
 
 const outPath = path.join(exportDir, 'verify-report.json');
 

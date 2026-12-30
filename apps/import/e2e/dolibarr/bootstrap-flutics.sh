@@ -1,41 +1,11 @@
 #!/usr/bin/env bash
-# Start throwaway Flutics v1.12.0 + Postgres and publish Business Suite apps (two-phase subscribe bootstrap).
+# Start throwaway Flutics v1.12.1 + Postgres and publish Business Suite apps (single publish pass).
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 CORE_DIR="${CORE_DIR:-/home/ubuntu/flutics}"
 PG_BIN="${PG_BIN:-/usr/lib/postgresql/16/bin}"
 WORK="${FLUTICS_E2E_WORK:-/tmp/flutics-e2e}"
 APPS_ROOT="${APPS_ROOT:-$(cd "$ROOT/../../../.." && pwd)}"
-
-strip_subs_only() {
-  python3 - "$1" "$2" <<'PY'
-import sys, shutil
-from pathlib import Path
-src, dst = Path(sys.argv[1]), Path(sys.argv[2])
-lines = (src / "flutics.yaml").read_text().splitlines()
-out, skip = [], False
-for line in lines:
-    if line.startswith("subscribes:"):
-        skip = True
-        continue
-    if skip:
-        if line and not line.startswith(" "):
-            skip = False
-        else:
-            continue
-    out.append(line)
-dst.mkdir(parents=True, exist_ok=True)
-(dst / "flutics.yaml").write_text("\n".join(out) + "\n")
-for item in src.iterdir():
-    if item.name in ("node_modules", "flutics.yaml"):
-        continue
-    t = dst / item.name
-    if item.is_dir():
-        shutil.copytree(item, t, dirs_exist_ok=True)
-    else:
-        shutil.copy2(item, t)
-PY
-}
 
 free_port() { python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()'; }
 
@@ -52,8 +22,10 @@ fi
 PW="${FLUTICS_SEED_PASSWORD:-e2e-$(date +%s)}"
 echo "$PW" >"$WORK/pw.txt"
 
-if [ ! -x "$WORK/bin/flutics" ]; then
+CORE_VER="$(cd "$CORE_DIR" && git describe --tags --always 2>/dev/null || echo unknown)"
+if [ ! -x "$WORK/bin/flutics" ] || [ ! -f "$WORK/bin/.core-version" ] || [ "$(cat "$WORK/bin/.core-version")" != "$CORE_VER" ]; then
   (cd "$CORE_DIR" && go build -o "$WORK/bin/flutics-server" ./cmd/flutics-server && go build -o "$WORK/bin/flutics" ./cmd/flutics)
+  echo "$CORE_VER" >"$WORK/bin/.core-version"
 fi
 
 pkill -f "$WORK/bin/flutics-server" 2>/dev/null || true
@@ -85,11 +57,8 @@ rm -rf "$WORK/home/.flutics"
 "$WORK/bin/flutics" login --url "http://127.0.0.1:$APP_PORT" --email admin@acme.test --password-stdin <"$WORK/pw.txt" >/dev/null
 WS=acme-ops
 FL="$WORK/bin/flutics"
-for app in inventory shipping production sales billing; do
-  strip_subs_only "$APPS_ROOT/apps/$app" "$WORK/boot/$app"
-  "$FL" publish "$WORK/boot/$app" --workspace "$WS" >/dev/null
-done
-for app in inbox import command-center sales billing production shipping inventory; do
+# ponytail: dependency apps before import (subscribed actions must exist at publish time)
+for app in inventory shipping production sales billing inbox command-center import; do
   "$FL" publish "$APPS_ROOT/apps/$app" --workspace "$WS" >/dev/null
 done
 

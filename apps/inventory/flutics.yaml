@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.46
+version: 0.5.47
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -920,7 +920,7 @@ tables:
           end if;
           insert into {schema}.locations (code, name, kind, reservable)
           values (v_code, v_name, 'warehouse', true)
-          on conflict (code) do update set
+          on conflict (code) where deleted_at is null do update set
             name = excluded.name,
             deleted_at = null,
             updated_at = now()

@@ -140,7 +140,8 @@ writeCsv(
 );
 
 const warehouses = sql(`
-  SELECT e.rowid AS Id, e.ref AS \`Ref.\`, e.label AS Label
+  SELECT e.rowid AS Id, e.ref AS \`Ref.\`,
+    COALESCE(NULLIF(e.lieu,''), NULLIF(e.description,''), e.ref) AS Label
   FROM llx_entrepot e WHERE e.entity = 1${seedRun ? ` AND (e.ref LIKE 'WH-%' OR e.ref LIKE 'E2E${seedRun}%')` : ''}
   ORDER BY e.rowid`);
 writeCsv(path.join(outDir, 'locations.csv'), ['Id', 'Ref.', 'Label'], warehouses, fs);
