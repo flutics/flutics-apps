@@ -22,6 +22,6 @@ describe('inventory_upsert_location manifest', () => {
   it('revives soft-deleted rows and is concurrency-safe', () => {
     expect(manifest).toMatch(/inventory_upsert_location[\s\S]*pg_advisory_xact_lock\(hashtext\('\{schema\}\.inventory_location:' \|\| v_code\)\)/);
     expect(manifest).toMatch(/inventory_upsert_location[\s\S]*deleted_at = null/);
-    expect(manifest).toMatch(/inventory_upsert_location[\s\S]*on conflict \(code\) do update/);
+    expect(manifest).toMatch(/inventory_upsert_location[\s\S]*on conflict \(code\) where deleted_at is null do update/);
   });
 });
