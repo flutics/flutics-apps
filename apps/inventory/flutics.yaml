@@ -1,7 +1,7 @@
 manifest: 1
 name: Estoque
 slug: inventory
-version: 0.5.47
+version: 0.5.48
 description: Estoque, compras e fornecedores para operações industriais.
 category: Operations
 color: "#0e7c66"
@@ -38,7 +38,7 @@ state_machines:
     field: status
     transitions:
       draft: { approve: approved, cancel: cancelled }
-      approved: { send: sent, cancel: cancelled }
+      approved: { send: sent, mark_ordered: sent, cancel: cancelled }
       sent: { receive_partial: partially_received, receive_full: received, cancel: cancelled }
       partially_received: { receive_full: received, cancel: cancelled }
   count_session:
@@ -762,7 +762,7 @@ tables:
         end; $ei$;
       - |
         -- Production completes a work order: post assembly consume/output movements idempotently by OP ref.
-        create or replace function {schema}.inventory_post_work_order(p_ref text, p_lines jsonb) returns boolean
+        create or replace function {schema}.inventory_post_work_order(p_ref text, p_lines jsonb, p_sales_order_line_id uuid default null) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $pwo$
         declare
           v_line jsonb;
@@ -836,9 +836,9 @@ tables:
               loop
                 exit when v_need <= 0;
                 v_take := least(v_need, v_loc.available);
-                insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, reason, client_ref)
+                insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, reason, client_ref, sales_order_line_id)
                 values ('MV-OP-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'assembly_consume', v_item_id, v_loc.location_id, v_take,
-                  v_reason, md5(p_ref || ':' || v_kind || ':' || v_item_id::text || ':' || v_loc.location_id::text)::uuid);
+                  v_reason, md5(p_ref || ':' || v_kind || ':' || v_item_id::text || ':' || v_loc.location_id::text)::uuid, p_sales_order_line_id);
                 v_need := v_need - v_take;
               end loop;
             else
@@ -848,13 +848,17 @@ tables:
                 where b.item_id = v_item_id and b.location_id = l.id and b.deleted_at is null and b.lot_key = ''), 0) desc,
                 l.sort, l.code
               limit 1;
-              insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason, client_ref)
+              insert into {schema}.stock_movements (number, kind, item_id, to_location_id, qty, reason, client_ref, sales_order_line_id)
               values ('MV-OP-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'assembly_output', v_item_id, v_to_loc, v_qty,
-                v_reason, md5(p_ref || ':' || v_kind || ':' || v_item_id::text || ':' || v_to_loc::text)::uuid);
+                v_reason, md5(p_ref || ':' || v_kind || ':' || v_item_id::text || ':' || v_to_loc::text)::uuid, p_sales_order_line_id);
             end if;
           end loop;
           return true;
         end; $pwo$;
+        -- ponytail: shared wrapper so Production can post stock on complete_work_order in the same transaction.
+        create or replace function flutics_rt.post_work_order_stock(p_ref text, p_lines jsonb, p_sales_order_line_id uuid default null) returns boolean
+        language sql security definer as
+          select {schema}.inventory_post_work_order(p_ref, p_lines, p_sales_order_line_id);
       - |
         do $trgm$
         declare ns text;
@@ -1983,6 +1987,17 @@ tables:
           values (p_order, p_revision::int, 'reserve', p_payload, p_source_key);
           return true;
         end; $$;
+        create or replace function {schema}.inventory_release_line_reservations(p_line_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if p_line_id is null then return false; end if;
+          update {schema}.reservations set status = 'released', updated_at = now()
+          where sales_order_line_id = p_line_id and status = 'active' and deleted_at is null;
+          return true;
+        end; $$;
+        create or replace function flutics_rt.release_line_reservations(p_line_id uuid) returns boolean
+        language sql security definer as
+          select {schema}.inventory_release_line_reservations(p_line_id);
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
@@ -3289,6 +3304,18 @@ actions:
           expected_on: ":expected_on"
     rate_limit: 60/min
 
+  - id: mark_purchase_draft_ordered
+    description: Marca minuta aprovada como enviada ao fornecedor sem e-mail.
+    kind: transaction
+    args:
+      draft_id: { type: uuid, required: true, description: Id da minuta. }
+    mutations:
+      - kind: transition
+        machine: purchase_draft
+        row: draft_id
+        event: mark_ordered
+    rate_limit: 60/min
+
   - id: send_purchase_draft
     description: Envia minuta aprovada ao fornecedor por e-mail.
     kind: transaction
@@ -3731,12 +3758,13 @@ actions:
     args:
       ref: { type: text, required: true, max_length: 64, description: Id da ordem de trabalho (chave de idempotência). }
       lines: { type: json, required: true, description: "Array JSON de {sku, qty, kind}; kind = consume ou output." }
+      sales_order_line_id: { type: text, optional: true, default: "", max_length: 36, description: Linha do pedido de venda ligada aos movimentos. }
     assertions:
       - id: allowed
         sql: "select has_group('warehouse') or has_group('ops-admin')"
         error: { code: FORBIDDEN, message: Sem permissão para registrar movimentos da ordem de trabalho. }
       - id: posted
-        sql: "select inventory_post_work_order(:ref, :lines::jsonb)"
+        sql: "select inventory_post_work_order(:ref, :lines::jsonb, nullif(:sales_order_line_id, '')::uuid)"
         error: { code: STOCK_REJECTED, message: Algum SKU não existe no Estoque ou não há saldo suficiente. }
     rate_limit: 120/min
 

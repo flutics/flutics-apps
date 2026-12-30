@@ -29,7 +29,9 @@ describe('production BOM manifest', () => {
 
   it('exposes list query and manager actions', () => {
     expect(yaml).toContain('- id: boms_list');
-    expect(yaml).toMatch(/select id, product, sku, output_qty, components from boms/);
+    expect(yaml).toMatch(/production_ensure_wo_stock/);
+    expect(yaml).toMatch(/from work_orders/);
+    expect(yaml).toMatch(/bom is not null/);
     expect(yaml).toContain('- id: save_bom');
     expect(yaml).toContain('kind: merge_data');
     expect(yaml).toContain('upsert: true');

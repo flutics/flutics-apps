@@ -1,7 +1,7 @@
 manifest: 1
 name: Produção
 slug: production
-version: 0.4.17
+version: 0.4.18
 description: Ordens de produção, estações, paradas e eficiência do chão de fábrica.
 category: Operations
 color: "#C46A0E"
@@ -591,8 +591,54 @@ tables:
         drop trigger if exists trg_bom_validate on {schema}.boms;
         create trigger trg_bom_validate before insert or update on {schema}.boms for each row execute function {schema}.trg_bom_validate();
       - |
+        create or replace function {schema}.production_stock_lines_json(p_bom jsonb, p_produced numeric) returns jsonb
+        language plpgsql immutable as $$
+        declare v_out jsonb := '[]'::jsonb; v_comp jsonb; v_i int; v_n int; v_sku text; v_qty numeric; v_kind text;
+          v_scale numeric; v_item jsonb; v_by jsonb := '{}'::jsonb; v_key text;
+        begin
+          if p_bom is null or p_produced is null or p_produced <= 0 then return '[]'::jsonb; end if;
+          if coalesce((p_bom->>'output_qty')::numeric, 0) <= 0 then return '[]'::jsonb; end if;
+          v_scale := p_produced / (p_bom->>'output_qty')::numeric;
+          v_comp := p_bom->'components';
+          if jsonb_typeof(v_comp) <> 'array' then return '[]'::jsonb; end if;
+          v_n := jsonb_array_length(v_comp);
+          for v_i in 0..v_n - 1 loop
+            v_item := v_comp->v_i;
+            v_sku := btrim(v_item->>'sku');
+            if v_sku = '' then continue; end if;
+            v_qty := round((v_item->>'qty')::numeric * v_scale, 4);
+            if v_qty <= 0 then continue; end if;
+            v_key := lower(v_sku);
+            if v_by ? v_key then
+              v_by := jsonb_set(v_by, array[v_key, 'qty'], to_jsonb(((v_by->v_key)->>'qty')::numeric + v_qty));
+            else
+              v_by := v_by || jsonb_build_object(v_key, jsonb_build_object('sku', v_sku, 'qty', v_qty, 'kind', 'consume'));
+            end if;
+          end loop;
+          for v_key in select jsonb_object_keys(v_by) loop
+            v_out := v_out || jsonb_build_array(v_by->v_key);
+          end loop;
+          v_sku := btrim(p_bom->>'sku');
+          if v_sku <> '' then
+            v_out := v_out || jsonb_build_array(jsonb_build_object('sku', v_sku, 'qty', p_produced, 'kind', 'output'));
+          end if;
+          return v_out;
+        end; $$;
+        create or replace function {schema}.production_ensure_wo_stock(p_id uuid) returns boolean
+        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        declare w record; v_lines jsonb;
+        begin
+          select id, bom, produced_qty, sales_order_line_id, stock_synced_at into w
+          from {schema}.work_orders where id = p_id and deleted_at is null and stage = 'inspecao';
+          if not found then return false; end if;
+          v_lines := {schema}.production_stock_lines_json(w.bom, w.produced_qty);
+          if v_lines is null or jsonb_array_length(v_lines) = 0 then return true; end if;
+          if not flutics_rt.post_work_order_stock(w.id::text, v_lines, w.sales_order_line_id) then return false; end if;
+          update {schema}.work_orders set stock_synced_at = coalesce(stock_synced_at, now()) where id = p_id;
+          return true;
+        end; $$;
         create or replace function {schema}.trg_work_order_bom() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
-        declare v_row record;
+        declare v_row record; v_snap jsonb;
         begin
           if tg_op = 'UPDATE' and old.bom_id is not distinct from new.bom_id then
             new.bom := old.bom;
@@ -602,7 +648,6 @@ tables:
             raise exception 'Ordem concluída ou cancelada não pode alterar a lista de materiais.';
           end if;
           if new.bom_id is null then
-            new.bom := null;
             return new;
           end if;
           select product, sku, output_qty, components into v_row from {schema}.boms where id = new.bom_id and deleted_at is null;
@@ -849,10 +894,15 @@ queries:
     rate_limit: 120/min
 
   - id: boms_list
-    description: Listas de materiais (BOM) cadastradas para produção.
+    description: Listas de materiais vistas nas ordens (snapshot de Vendas na criação); cadastro em Vendas.
     sql: |
-      select id, product, sku, output_qty, components from boms
-      where deleted_at is null order by product, id limit 500
+      select distinct on (lower(coalesce(bom->>'sku', bom->>'product', id::text)))
+             id, coalesce(bom->>'product', product) as product, bom->>'sku' as sku,
+             coalesce((bom->>'output_qty')::numeric, 1) as output_qty, bom->'components' as components
+      from work_orders
+      where deleted_at is null and bom is not null
+      order by lower(coalesce(bom->>'sku', bom->>'product', id::text)), updated_at desc
+      limit 500
     rate_limit: 120/min
 
   - id: downtime_by_cause
@@ -1245,6 +1295,9 @@ actions:
       id: { type: uuid, required: true, description: Id da ordem. }
       materials_cost_minor: { type: bigint, required: true, description: "Custo dos materiais consumidos, como mostrado por work_order_cost." }
     assertions:
+      - id: stock_posted
+        sql: "select production_ensure_wo_stock(:id)"
+        error: { code: STOCK_FAILED, message: "Não foi possível registrar consumo/produção no Estoque." }
       - id: consumption_settled
         # Waits for any consumption on this line still being committed (shared lock in Inventory's stock_movements trigger); the checks below then see it.
         sql: "select lock_line_consumption(:id)"
@@ -1323,6 +1376,7 @@ actions:
       customer: { optional: true, description: Cliente. }
       planned_start: { optional: true, description: Início planejado. }
       planned_end: { optional: true, description: Fim planejado. }
+      bom: { optional: true, description: "Snapshot da lista de materiais vinda de Vendas." }
       client_ref: { description: Chave idempotente derivada da linha. }
     rate_limit: 120/min
 
@@ -1382,6 +1436,7 @@ subscribes:
       sales_order_id: "{{data.order_id}}"
       sales_order_line_id: "{{data.line_id}}"
       customer: "{{data.customer}}"
+      bom: "{{data.bom}}"
       client_ref: "{{uuid:event.id}}"
 
 exports:
