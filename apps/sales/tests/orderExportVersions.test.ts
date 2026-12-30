@@ -9,6 +9,7 @@ function exportBlock(name: string): string {
   return next === -1 ? yaml.slice(start) : yaml.slice(start, next);
 }
 
+/** Locked export contracts so billing imports can version without in-place breakage. */
 describe('billing-facing order exports', () => {
   it('order_payment_plan_v2 keeps the published column contract', () => {
     const block = exportBlock('order_payment_plan_v2');
