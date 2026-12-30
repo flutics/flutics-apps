@@ -2,7 +2,7 @@
 
 App Flutics v1 para faturas, parcelas e recebíveis da demo **Lumina Bronze Iluminação**.
 
-Integração opcional com **Vendas** (`sales.order_lines_v2`, `sales.accounts_v1`). O app funciona standalone com clientes locais.
+Integração opcional com **Vendas** (`sales.order_lines_v3`, `sales.order_payment_plan_v3`, `sales.accounts_v1`). O app funciona standalone com clientes locais.
 
 A lista de faturas exporta CSV (BOM UTF-8, `;`, valores em pt-BR), filtra **Vencidas** na própria lista e permite **Duplicar** no detalhe para emitir nova fatura com os mesmos itens; use **Imprimir / PDF** para imprimir itens, parcelas e totais em A4. **Notas de crédito** (`/notas-credito` ou **Emitir nota de crédito** no detalhe da fatura) reduzem o saldo como um pagamento; a data de emissão é opcional (padrão hoje, sem datas futuras) e o total creditado não pode passar o valor da fatura. Nas notas de crédito, **Imprimir / PDF** abre a prévia do documento A4 em um modal.
 
