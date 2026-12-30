@@ -1,7 +1,7 @@
 manifest: 1
 name: Vendas
 slug: sales
-version: 0.11.30
+version: 0.11.31
 description: CRM de vendas, orçamentos e pedidos para operações comerciais.
 category: Sales
 color: "#2563eb"
@@ -1215,12 +1215,15 @@ tables:
         if tg_op = 'DELETE' then v_id := old.quote_id; else v_id := new.quote_id; end if;
         update {schema}.quotes set
           subtotal_minor = coalesce((select sum(line_total_minor) from {schema}.quote_lines where quote_id = v_id and deleted_at is null), 0),
-          total_minor = coalesce((select sum(line_total_minor) from {schema}.quote_lines where quote_id = v_id and deleted_at is null), 0) + coalesce((select tax_minor from {schema}.quotes where id = v_id), 0) - coalesce((select discount_minor from {schema}.quotes where id = v_id), 0)
+          tax_minor = coalesce((select sum(tax_minor) from {schema}.quote_lines where quote_id = v_id and deleted_at is null), 0),
+          total_minor = coalesce((select sum(line_total_minor) from {schema}.quote_lines where quote_id = v_id and deleted_at is null), 0)
+            + coalesce((select sum(tax_minor) from {schema}.quote_lines where quote_id = v_id and deleted_at is null), 0)
+            - coalesce((select discount_minor from {schema}.quotes where id = v_id), 0)
         where id = v_id;
         return coalesce(new, old);
         end; $$;
         drop trigger if exists trg_trg_quote_line_biu on {schema}.quote_lines;
-        create trigger trg_trg_quote_line_biu before insert or update of qty, unit_price_minor, discount_bp, quote_id on {schema}.quote_lines for each row execute function {schema}.trg_quote_line_biu();
+        create trigger trg_trg_quote_line_biu before insert or update of qty, unit_price_minor, discount_bp, tax_minor, quote_id on {schema}.quote_lines for each row execute function {schema}.trg_quote_line_biu();
         drop trigger if exists trg_trg_quote_retotal on {schema}.quote_lines;
         create trigger trg_trg_quote_retotal after insert or update or delete on {schema}.quote_lines for each row execute function {schema}.trg_quote_retotal();
         create unique index if not exists quote_lines_uq on {schema}.quote_lines (quote_id, line_no) where deleted_at is null;
@@ -1378,6 +1381,28 @@ tables:
             'revision', v_order.revision,
             'source_key', 'res:' || v_order.id::text || ':' || v_order.revision::text || ':' || v_attempt,
             'payload', v_payload);
+        end; $$;
+        create or replace function {schema}.sales_bom_snapshot_for_line(p_line_id uuid) returns jsonb
+        language plpgsql stable security definer set search_path = {schema}, flutics_rt, public as $$
+        declare v_rev int; v_product uuid; v_name text; v_sku text; v_components jsonb;
+        begin
+          if p_line_id is null then return null; end if;
+          select l.product_id, coalesce(l.bom_revision, p.bom_revision, 1), p.name, fi.sku
+          into v_product, v_rev, v_name, v_sku
+          from {schema}.sales_order_lines l
+          join {schema}.products p on p.id = l.product_id
+          left join items_v1 fi on fi.id = p.inventory_item_id
+          where l.id = p_line_id and l.deleted_at is null and not coalesce(l.cancelled, false);
+          if v_product is null then return null; end if;
+          select coalesce(jsonb_agg(jsonb_build_object(
+                   'name', ci.name, 'sku', ci.sku, 'qty', bl.qty_per * (1 + coalesce(bl.scrap_pct, 0) / 100.0), 'uom', bl.uom
+                 ) order by ci.sku), '[]'::jsonb)
+          into v_components
+          from {schema}.bom_lines bl
+          join items_v1 ci on ci.id = bl.component_item_id
+          where bl.product_id = v_product and bl.revision = v_rev and bl.deleted_at is null;
+          if v_components is null or jsonb_array_length(v_components) = 0 then return null; end if;
+          return jsonb_build_object('product', v_name, 'sku', v_sku, 'output_qty', 1, 'components', v_components);
         end; $$;
       - |
         -- Sales side of inventory.order_reserved.v1: full when nothing is short; otherwise partial, or pending
@@ -1588,15 +1613,33 @@ tables:
         if tg_op = 'DELETE' then v_id := old.order_id; else v_id := new.order_id; end if;
         update {schema}.sales_orders set
           subtotal_minor = coalesce((select sum(line_total_minor) from {schema}.sales_order_lines where order_id = v_id and deleted_at is null and not cancelled), 0),
-          total_minor = coalesce((select sum(line_total_minor) from {schema}.sales_order_lines where order_id = v_id and deleted_at is null and not cancelled), 0) + coalesce((select tax_minor from {schema}.sales_orders where id = v_id), 0) - coalesce((select discount_minor from {schema}.sales_orders where id = v_id), 0)
+          tax_minor = coalesce((select sum(tax_minor) from {schema}.sales_order_lines where order_id = v_id and deleted_at is null and not cancelled), 0),
+          total_minor = coalesce((select sum(line_total_minor) from {schema}.sales_order_lines where order_id = v_id and deleted_at is null and not cancelled), 0)
+            + coalesce((select sum(tax_minor) from {schema}.sales_order_lines where order_id = v_id and deleted_at is null and not cancelled), 0)
+            - coalesce((select discount_minor from {schema}.sales_orders where id = v_id), 0)
         where id = v_id;
         return coalesce(new, old);
         end; $$;
         drop trigger if exists trg_trg_order_line_biu on {schema}.sales_order_lines;
-        create trigger trg_trg_order_line_biu before insert or update of qty, unit_price_minor, discount_bp, order_id on {schema}.sales_order_lines for each row execute function {schema}.trg_order_line_biu();
+        create trigger trg_trg_order_line_biu before insert or update of qty, unit_price_minor, discount_bp, tax_minor, order_id on {schema}.sales_order_lines for each row execute function {schema}.trg_order_line_biu();
         drop trigger if exists trg_trg_order_retotal on {schema}.sales_order_lines;
         create trigger trg_trg_order_retotal after insert or update or delete on {schema}.sales_order_lines for each row execute function {schema}.trg_order_retotal();
         create unique index if not exists sales_order_lines_uq on {schema}.sales_order_lines (order_id, line_no) where deleted_at is null;
+        create or replace function {schema}.trg_order_line_material() returns trigger language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+          if tg_op = 'UPDATE' and (
+               (coalesce(new.cancelled, false) and not coalesce(old.cancelled, false))
+               or (new.qty < old.qty and not coalesce(new.cancelled, false))
+             ) then
+            delete from {schema}.order_line_requirements where order_line_id = new.id and deleted_at is null;
+            perform flutics_rt.release_line_reservations(new.id);
+            update {schema}.sales_orders set reservation_state = 'pending'
+            where id = new.order_id and deleted_at is null and status in ('confirmed', 'in_fulfillment');
+          end if;
+          return new;
+        end; $$;
+        drop trigger if exists trg_trg_order_line_material on {schema}.sales_order_lines;
+        create trigger trg_trg_order_line_material after update of cancelled, qty on {schema}.sales_order_lines for each row execute function {schema}.trg_order_line_material();
       - |
         -- Cost snapshot per unit. p_costs maps item id -> std_cost_minor; hooks cannot read imported views, so the action passes it in.
         -- p_order null backfills every confirmed line still without a cost. A line stays null when any needed item has no cost.
@@ -1933,6 +1976,44 @@ tables:
         left join {schema}.quotes q on q.id = o.quote_id
         left join {schema}.opportunities op on op.id = q.opportunity_id
         where l.deleted_at is null and not l.cancelled;
+        return true;
+        end; $$;
+        create or replace function {schema}.sales_sync_line_facts_for_order(p_order uuid) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        delete from {schema}.line_facts where order_line_id in (
+          select id from {schema}.sales_order_lines where order_id = p_order);
+        insert into {schema}.line_facts (order_line_id, ordered_on, product_code, category, state, city, channel, salesperson,
+                                         qty, revenue_minor, tax_minor, cogs_minor, freight_minor, labor_minor, machine_minor, order_flag, new_customer, cost_missing)
+        select l.id, coalesce(o.confirmed_at, o.created_at)::date, p.code, coalesce(p.family, 'sem categoria'),
+               coalesce(nullif(o.ship_to->>'region', ''), a.region, 'N/D'), coalesce(nullif(o.ship_to->>'city', ''), a.city, 'N/D'),
+               coalesce(op.source::text, 'direto'), coalesce((select name from flutics_users u where u.id = o.owner), 'sem vendedor'),
+               l.qty, l.line_total_minor, l.tax_minor, coalesce(round(l.qty * l.unit_cost_minor)::bigint, 0),
+               coalesce((select sum(freight_minor) from shipment_line_freight_v1 f where f.sales_order_line_id = l.id), 0),
+               coalesce((select sum(c.labor_cost_minor) from work_order_progress_v2 p join work_order_cost_v1 c on c.work_order_id = p.work_order_id
+                         where p.sales_order_line_id = l.id), 0),
+               coalesce((select sum(coalesce(c.machine_cost_minor, 0) + coalesce(c.overhead_cost_minor, 0)) from work_order_progress_v2 p join work_order_cost_v1 c on c.work_order_id = p.work_order_id
+                         where p.sales_order_line_id = l.id), 0),
+               case when l.line_no = min(l.line_no) over (partition by l.order_id) then 1 else 0 end,
+               case when l.line_no = min(l.line_no) over (partition by l.order_id) and o.id = (
+                 select o2.id from {schema}.sales_orders o2
+                 where o2.account_id = o.account_id and o2.deleted_at is null and o2.status not in ('draft', 'cancelled')
+                 order by coalesce(o2.confirmed_at, o2.created_at), o2.id limit 1) then 1 else 0 end,
+               case when l.unit_cost_minor is null then 1 else 0 end
+        from {schema}.sales_order_lines l
+        join {schema}.sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status not in ('draft', 'cancelled')
+        join {schema}.products p on p.id = l.product_id
+        left join lateral (select ad.region, ad.city from {schema}.addresses ad
+                           where ad.account_id = o.account_id and ad.kind = 'shipping' and ad.deleted_at is null
+                           order by ad.is_default desc, ad.created_at limit 1) a on true
+        left join {schema}.quotes q on q.id = o.quote_id
+        left join {schema}.opportunities op on op.id = q.opportunity_id
+        where l.order_id = p_order and l.deleted_at is null and not l.cancelled;
+        return true;
+        end; $$;
+        create or replace function {schema}.sales_clear_line_facts_for_order(p_order uuid) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
+        begin
+        delete from {schema}.line_facts where order_line_id in (
+          select id from {schema}.sales_order_lines where order_id = p_order);
         return true;
         end; $$;
 
@@ -4425,6 +4506,9 @@ actions:
       - id: schedule
         sql: "select sales_build_schedule(:order_id)"
         error: { code: BAD_PAYMENT_TERM, message: Não foi possível calcular as parcelas do pedido. }
+      - id: line_facts
+        sql: "select sales_sync_line_facts_for_order(:order_id)"
+        error: { code: LINE_FACTS_FAILED, message: Não foi possível atualizar os fatos de receita. }
     mutations:
       - kind: transition
         machine: sales_order
@@ -4472,6 +4556,34 @@ actions:
           from sales_orders o
           cross join lateral (select sales_reservation_event(o.id) as data) d
           where o.id = :order_id and d.data is not null
+      - type: sales.work_order_requested.v1
+        required: [order_id, line_id]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: order_number, type: text, optional: true }
+          - { name: line_id, type: uuid, required: true }
+          - { name: title, type: text, optional: true }
+          - { name: product, type: text, optional: true }
+          - { name: qty, type: int, optional: true }
+          - { name: due_date, type: text, optional: true }
+          - { name: planned_start, type: text, optional: true }
+          - { name: customer, type: text, optional: true }
+        sql: |
+          select l.id::text as subject, o.id::text as correlation_id,
+                 'work-order:' || l.id::text || ':' || o.revision::text || ':' || replace(gen_random_uuid()::text, '-', '') as dedupe_key,
+                 jsonb_build_object(
+                   'order_id', o.id, 'order_number', o.number, 'line_id', l.id,
+                   'title', p.name || ' · ' || o.number, 'product', p.name, 'qty', round(l.qty)::int,
+                   'due_date', coalesce(l.promised_date, o.promised_date, current_date),
+                   'planned_start', least(coalesce(l.promised_date, o.promised_date, current_date) - 20, current_date),
+                   'customer', coalesce(a.trade_name, a.legal_name),
+                   'bom', sales_bom_snapshot_for_line(l.id)) as data
+          from sales_order_lines l
+          join sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status = 'confirmed'
+          join products p on p.id = l.product_id and p.make_policy = 'make'
+          join accounts a on a.id = o.account_id
+          where l.order_id = :order_id and l.deleted_at is null and l.cancelled is not true
+            and not exists (select 1 from work_order_progress_v2 w where w.sales_order_line_id = l.id)
     rate_limit: 30/min
 
   - id: reserve_order
@@ -4553,7 +4665,8 @@ actions:
                    'title', p.name || ' · ' || o.number, 'product', p.name, 'qty', round(l.qty)::int,
                    'due_date', coalesce(l.promised_date, o.promised_date, current_date),
                    'planned_start', least(coalesce(l.promised_date, o.promised_date, current_date) - 20, current_date),
-                   'customer', coalesce(a.trade_name, a.legal_name)) as data
+                   'customer', coalesce(a.trade_name, a.legal_name),
+                   'bom', sales_bom_snapshot_for_line(l.id)) as data
           from sales_order_lines l
           join sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status in ('confirmed','in_fulfillment')
           join products p on p.id = l.product_id and p.make_policy = 'make'
@@ -4635,6 +4748,10 @@ actions:
     require: sales-manager
     args:
       order_id: { type: uuid, required: true, description: Id do pedido. }
+    assertions:
+      - id: line_facts
+        sql: "select sales_clear_line_facts_for_order(:order_id)"
+        error: { code: LINE_FACTS_FAILED, message: Não foi possível limpar os fatos de receita. }
     mutations:
       - kind: transition
         machine: sales_order
@@ -6005,7 +6122,8 @@ exports:
     visibility: protected
     share_with: [app:billing]
     sql: |
-      select o.id as order_id, o.number as order_number, o.account_id, o.currency, o.total_minor,
+      select o.id as order_id, o.number as order_number, o.account_id, o.currency,
+             o.subtotal_minor, o.tax_minor, o.discount_minor, o.total_minor,
              o.confirmed_at as issued_at,
              (e->>'seq')::int as seq, (e->>'amount_minor')::bigint as amount_minor, (e->>'due_date')::date as due_date
       from sales_orders o cross join lateral jsonb_array_elements(o.payment_schedule::jsonb) e
@@ -6015,6 +6133,9 @@ exports:
       order_number: text
       account_id: uuid
       currency: text
+      subtotal_minor: bigint
+      tax_minor: bigint
+      discount_minor: bigint
       total_minor: bigint
       issued_at: timestamp
       seq: int
@@ -6083,6 +6204,7 @@ exports:
       status: text
       updated_at: timestamp
 
+
   - name: bom_lines_v1
     description: Linhas de BOM por produto.
     visibility: protected
@@ -6128,8 +6250,10 @@ exports:
     visibility: protected
     share_with: [app:billing]
     sql: |
-      select l.id, l.order_id, o.number as order_number, l.line_no, l.product_id, p.code as product_code, l.qty, l.uom,
-             l.unit_price_minor, l.line_total_minor, l.promised_date, l.delivered_qty, l.cancelled, l.updated_at
+      select l.id, l.order_id, o.number as order_number, l.line_no, l.product_id, p.code as product_code,
+             coalesce(nullif(l.description, ''), p.name) as description, l.qty, l.uom,
+             l.unit_price_minor, l.discount_bp, l.tax_minor, l.line_total_minor, l.bom_revision,
+             l.promised_date, l.delivered_qty, l.cancelled, l.updated_at
       from sales_order_lines l
       join sales_orders o on o.id = l.order_id
       left join products p on p.id = l.product_id
@@ -6141,10 +6265,14 @@ exports:
       line_no: int
       product_id: uuid
       product_code: text
+      description: text
       qty: number
       uom: text
       unit_price_minor: bigint
+      discount_bp: number
+      tax_minor: bigint
       line_total_minor: bigint
+      bom_revision: int
       promised_date: date
       delivered_qty: number
       cancelled: boolean

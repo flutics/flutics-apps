@@ -46,7 +46,8 @@ describe('quote -> order -> invoice cross-app flow', () => {
     expect(fn).toContain('for v_e in select * from json_array_elements(p_plan) loop');
     expect(fn).toMatch(/insert into \{schema\}\.installments \(invoice_id, seq, due_date, amount_minor, status\)/);
     expect(fn).toMatch(/insert into \{schema\}\.invoice_lines[\s\S]*\(v_e->>'id'\)::uuid/);
-    expect(fn).toMatch(/update \{schema\}\.invoices set subtotal_minor = \(select sum\(line_total_minor\) from \{schema\}\.invoice_lines where invoice_id = v_inv\)/);
+    expect(fn).toMatch(/tax_minor, discount_minor, total_minor/);
+    expect(fn).toMatch(/coalesce\(nullif\(v_e->>'description', ''\), v_e->>'product_code'\)/);
   });
 
   it('manual partial invoicing stays allowed while retried client_refs return first and auto-invoiced orders are blocked', () => {
