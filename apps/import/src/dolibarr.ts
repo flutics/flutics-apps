@@ -814,7 +814,8 @@ export function decodeCsv(buf: ArrayBuffer): string {
 }
 
 function dolibarrCell(s: string): string {
-  return s.replace(/\\n/g, ' ');
+  const t = s.replace(/\\n/g, ' ').trim();
+  return t === 'NULL' || t === 'null' ? '' : t;
 }
 
 function payloadFingerprint(payload: Record<string, unknown> | undefined, fields: Record<string, string>): string {

@@ -5,16 +5,16 @@ export function dolibarrClient(baseUrl, apiKey) {
   const root = baseUrl.replace(/\/$/, '');
   const api = `${root}/api/index.php`;
 
-  async function request(method, path, body) {
+  async function request(method, path, body, { json = !!body } = {}) {
     const url = `${api}${path.startsWith('/') ? path : `/${path}`}`;
     const res = await fetch(url, {
       method,
       headers: {
         DOLAPIKEY: apiKey,
         Accept: 'application/json',
-        ...(body ? { 'Content-Type': 'application/json' } : {}),
+        ...(body && json ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body ? (json ? JSON.stringify(body) : body) : undefined,
     });
     const text = await res.text();
     let data;
@@ -33,6 +33,8 @@ export function dolibarrClient(baseUrl, apiKey) {
   return {
     get: (p) => request('GET', p),
     post: (p, b) => request('POST', p, b),
+    /** POST with query string only (Dolibarr invoice/supplier payments). */
+    postForm: (p) => request('POST', p),
     put: (p, b) => request('PUT', p, b),
     del: (p) => request('DELETE', p),
   };

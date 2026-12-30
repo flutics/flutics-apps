@@ -17,7 +17,10 @@ const seedRun = process.env.DOLI_SEED_RUN ?? (fs.existsSync(manifestPath)
   ? (JSON.parse(fs.readFileSync(manifestPath, 'utf8')).ids?.customers?.[0]?.code?.match(/^E2E(\d+)/)?.[1] ?? '')
   : '');
 const custFilter = seedRun ? ` AND s.code_client LIKE 'E2E${seedRun}-%'` : '';
+const custFilterSoc = seedRun ? ` AND soc.code_client LIKE 'E2E${seedRun}-%'` : '';
 const prodFilter = seedRun ? ` AND p.ref LIKE 'SKU-E2E${seedRun}-%'` : '';
+const supFilter = seedRun ? ` AND s.code_fournisseur LIKE 'E2E${seedRun}-%'` : '';
+const quoteSocFilter = seedRun ? ` AND soc.code_client LIKE 'E2E${seedRun}-%'` : '';
 
 function sql(query) {
   const out = execFileSync(
@@ -42,8 +45,8 @@ fs.mkdirSync(outDir, { recursive: true });
 
 const customers = sql(`
   SELECT s.rowid AS Id, s.nom AS Name, s.name_alias AS \`Nome alternativo\`, s.code_client AS \`Código de Cliente\`,
-    s.address AS Endereço, s.zip AS CEP, s.town AS Município, s.fk_departement AS \`Estado/Província\`,
-    c.label AS Country, c.code AS \`Código do país\`, s.phone AS Phone, s.email AS \`E-mail\`, s.tva_intra AS \`ID profissional 1\`
+    s.address AS Endereço, s.zip AS CEP, s.town AS Município, IFNULL(CAST(s.fk_departement AS CHAR), '') AS \`Estado/Província\`,
+    IFNULL(c.label, '') AS Country, IFNULL(c.code, '') AS \`Código do país\`, s.phone AS Phone, s.email AS \`E-mail\`, s.tva_intra AS \`ID profissional 1\`
   FROM llx_societe s
   LEFT JOIN llx_c_country c ON c.rowid = s.fk_pays
   WHERE s.client IN (1,2,3) AND s.entity = 1${custFilter}
@@ -159,13 +162,14 @@ writeCsv(
 
 const quoteLines = sql(`
   SELECT prop.ref AS \`Ref. proposta\`, soc.nom AS \`Company name\`, prop.fk_statut AS Status,
-    FROM_UNIXTIME(prop.datep,'%d/%m/%Y') AS \`Data proposta\`,
-    FROM_UNIXTIME(prop.fin_validite,'%d/%m/%Y') AS \`Data de validade\`,
+    DATE_FORMAT(prop.datep,'%d/%m/%Y') AS \`Data proposta\`,
+    IFNULL(DATE_FORMAT(prop.fin_validite,'%d/%m/%Y'), '') AS \`Data de validade\`,
     pr.ref AS \`Ref. produto\`, d.qty AS Quantidade, d.subprice AS \`Preço Unit. (liq.)\`
   FROM llx_propal prop
   JOIN llx_societe soc ON soc.rowid = prop.fk_soc
   JOIN llx_propaldet d ON d.fk_propal = prop.rowid
-  JOIN llx_product pr ON pr.rowid = d.fk_product
+  JOIN llx_product pr ON pr.rowid = d.fk_product AND d.fk_product > 0
+  WHERE 1=1${quoteSocFilter}
   ORDER BY prop.rowid, d.rowid`);
 writeCsv(
   path.join(outDir, 'quotes.csv'),
@@ -188,13 +192,17 @@ writeCsv(
 );
 
 const orderLines = sql(`
-  SELECT cmd.ref AS \`Ref. pedido\`, soc.nom AS \`Company name\`, '' AS \`Ref. proposta\`,
-    cmd.fk_statut AS Status, FROM_UNIXTIME(cmd.date_livraison,'%d/%m/%Y') AS \`Data de entrega\`,
+  SELECT cmd.ref AS \`Ref. pedido\`, soc.nom AS \`Company name\`,
+    COALESCE(prop_link.ref, '') AS \`Ref. proposta\`,
+    cmd.fk_statut AS Status, IFNULL(DATE_FORMAT(cmd.date_livraison,'%d/%m/%Y'), '') AS \`Data de entrega\`,
     pr.ref AS \`Ref. produto\`, d.qty AS Quantidade, d.subprice AS \`Preço Unit. (liq.)\`
   FROM llx_commande cmd
   JOIN llx_societe soc ON soc.rowid = cmd.fk_soc
   JOIN llx_commandedet d ON d.fk_commande = cmd.rowid
-  JOIN llx_product pr ON pr.rowid = d.fk_product
+  JOIN llx_product pr ON pr.rowid = d.fk_product AND d.fk_product > 0
+  LEFT JOIN llx_element_element ee ON ee.targettype = 'commande' AND ee.fk_target = cmd.rowid AND ee.sourcetype = 'propal'
+  LEFT JOIN llx_propal prop_link ON prop_link.rowid = ee.fk_source
+  WHERE 1=1${quoteSocFilter}
   ORDER BY cmd.rowid, d.rowid`);
 writeCsv(
   path.join(outDir, 'orders.csv'),
@@ -218,13 +226,13 @@ writeCsv(
 
 const invoices = sql(`
   SELECT soc.rowid AS \`ID da empresa\`, soc.nom AS \`Company name\`, f.rowid AS \`ID fatura\`,
-    f.ref AS \`Ref. fatura\`, FROM_UNIXTIME(f.datef,'%d/%m/%Y') AS \`Invoice date\`,
-    FROM_UNIXTIME(f.date_lim_reglement,'%d/%m/%Y') AS \`Data Vencimento\`,
+    f.ref AS \`Ref. fatura\`, DATE_FORMAT(f.datef,'%d/%m/%Y') AS \`Invoice date\`,
+    IFNULL(DATE_FORMAT(f.date_lim_reglement,'%d/%m/%Y'), '') AS \`Data Vencimento\`,
     f.total_ht AS \`Total (sem imposto)\`, f.total_ttc AS Total, f.total_tva AS \`Total do ICMS\`,
     IF(f.paye=1,1,0) AS \`Pago completamente\`, f.fk_statut AS \`Status da fatura\`
   FROM llx_facture f
   JOIN llx_societe soc ON soc.rowid = f.fk_soc
-  WHERE f.fk_statut >= 0 AND f.type <= 1
+  WHERE f.fk_statut >= 0 AND f.type <= 1${custFilterSoc}
   ORDER BY f.rowid`);
 writeCsv(
   path.join(outDir, 'invoices.csv'),
@@ -255,11 +263,12 @@ const payments = sql(`
     f.ref AS \`Ref. fatura\`, f.total_ttc AS Total, IF(f.paye=1,1,0) AS \`Paid completely\`,
     f.fk_statut AS \`Status da fatura\`, pay.rowid AS \`ID pagamento\`, pay.ref AS \`Ref. do pagamento\`,
     pf.amount AS \`Valor Pagamento\`, pf.amount AS \`Valor do pagamento distribuído na fatura\`,
-    FROM_UNIXTIME(pay.datep,'%d/%m/%Y') AS \`Date of payment\`, 'PIX' AS \`Forma de pagamento (etiqueta)\`
+    DATE_FORMAT(pay.datep,'%d/%m/%Y') AS \`Date of payment\`, 'PIX' AS \`Forma de pagamento (etiqueta)\`
   FROM llx_paiement pay
   JOIN llx_paiement_facture pf ON pf.fk_paiement = pay.rowid
   JOIN llx_facture f ON f.rowid = pf.fk_facture
   JOIN llx_societe soc ON soc.rowid = f.fk_soc
+  WHERE 1=1${custFilterSoc}
   ORDER BY pay.rowid`);
 writeCsv(
   path.join(outDir, 'payments.csv'),
@@ -289,12 +298,13 @@ writeCsv(
 
 const supplierBills = sql(`
   SELECT ff.rowid AS Id, ff.ref AS \`Ref. fatura fornecedor\`, s.nom AS Fornecedor,
-    ff.ref_supplier AS \`Invoice number\`, FROM_UNIXTIME(ff.datef,'%d/%m/%Y') AS \`Invoice date\`,
-    FROM_UNIXTIME(ff.date_lim_reglement,'%d/%m/%Y') AS \`Data Vencimento\`,
+    ff.ref_supplier AS \`Invoice number\`, DATE_FORMAT(ff.datef,'%d/%m/%Y') AS \`Invoice date\`,
+    IFNULL(NULLIF(DATE_FORMAT(ff.date_lim_reglement,'%d/%m/%Y'), ''), DATE_FORMAT(ff.datef,'%d/%m/%Y')) AS \`Data Vencimento\`,
     ff.total_ttc AS Total, IF(ff.paye=1,1,0) AS \`Pago completamente\`,
     CASE ff.fk_statut WHEN 0 THEN 'Rascunho' WHEN 1 THEN 'Não pago' WHEN 2 THEN 'Pago' ELSE ff.fk_statut END AS Status
   FROM llx_facture_fourn ff
   JOIN llx_societe s ON s.rowid = ff.fk_soc
+  WHERE ff.fk_statut >= 1${supFilter}
   ORDER BY ff.rowid`);
 writeCsv(
   path.join(outDir, 'supplierBills.csv'),
@@ -321,6 +331,7 @@ const counts = {
   suppliers: suppliers.length,
   quotes: new Set(quoteLines.map((r) => r['Ref. proposta'])).size,
   orders: new Set(orderLines.map((r) => r['Ref. pedido'])).size,
+  ordersLinkedToQuotes: new Set(orderLines.filter((r) => r['Ref. proposta']).map((r) => r['Ref. pedido'])).size,
   invoices: invoices.length,
   payments: payments.length,
   supplierBills: supplierBills.length,

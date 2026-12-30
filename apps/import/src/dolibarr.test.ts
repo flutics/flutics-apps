@@ -564,6 +564,17 @@ describe('runImport', () => {
     expect(res.skipped).toBe(0);
   });
 
+  it('treats SQL NULL export literal as empty optional fields', () => {
+    const customers = parseCsv(
+      'Id;Name;Nome alternativo;Endereço;CEP;Município;Estado/Província;Country;Código do país;Phone;E-mail;ID profissional 1\n' +
+        '1;Alder NULL Co;Conta 001;Rua 1;10000;Lyon;NULL;NULL;NULL;+3311;x@y.test;E2E001',
+    );
+    const plan = buildPlan({ preset: 'dolibarr', tables: { customers }, refs: emptyRefBundle() });
+    expect(plan.rows[0].classification).not.toBe('error');
+    expect(plan.rows[0].payload?.region).toBe('');
+    expect(plan.rows[0].payload?.country).toBe('');
+  });
+
   it('includes preview errors in result as skipped', async () => {
     const io: ImportIo = {
       action: vi.fn(async () => ({ row_count: 0 })),

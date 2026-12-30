@@ -4,6 +4,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { dolibarrClient } from './lib/dolibarr-api.mjs';
 
@@ -11,25 +12,82 @@ const __dir = path.dirname(fileURLToPath(import.meta.url));
 const RUN = process.env.DOLI_SEED_RUN ?? String(Date.now()).slice(-6);
 const apiKey = process.env.DOLI_API_KEY ?? fs.readFileSync(path.join(__dir, '.dolibarr-api-key'), 'utf8').trim();
 const base = process.env.DOLI_URL ?? 'http://127.0.0.1';
+const db = process.env.DOLI_DB_NAME ?? 'dolidb';
 const api = dolibarrClient(base, apiKey);
 
 const manifest = {
   version: null,
+  run: RUN,
   customers: 0,
   suppliers: 0,
   contacts: 0,
   products: 0,
   warehouses: [],
+  bankAccountId: null,
   quotes: 0,
   orders: 0,
+  ordersFromQuotes: 0,
   invoices: 0,
+  creditNotes: 0,
   payments: 0,
   supplierOrders: 0,
   supplierInvoices: 0,
-  ids: { customers: [], suppliers: [], products: [], quotes: [], orders: [], invoices: [] },
+  supplierPayments: 0,
+  ids: { customers: [], suppliers: [], products: [], quotes: [], orders: [], invoices: [], supplierInvoices: [] },
+  samples: {},
 };
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const pad = (n, i) => String(i).padStart(n, '0');
+const now = () => Math.floor(Date.now() / 1000);
+
+function ensureBankAccount() {
+  execFileSync(
+    'sudo',
+    [
+      'mariadb',
+      db,
+      '-e',
+      `INSERT INTO llx_bank_account (ref,label,entity,fk_pays,courant,clos,rappro,currency_code,account_number)
+       SELECT 'E2E${RUN}BNK','Treasury E2E ${RUN}',1,1,1,0,0,'EUR','${RUN}0001' FROM DUAL
+       WHERE NOT EXISTS (SELECT 1 FROM llx_bank_account WHERE ref='E2E${RUN}BNK');
+       SELECT rowid FROM llx_bank_account WHERE ref='E2E${RUN}BNK';`,
+    ],
+    { encoding: 'utf8' },
+  );
+  const id = execFileSync('sudo', ['mariadb', db, '-N', '-e', `SELECT rowid FROM llx_bank_account WHERE ref='E2E${RUN}BNK'`], {
+    encoding: 'utf8',
+  }).trim();
+  manifest.bankAccountId = Number(id);
+  return manifest.bankAccountId;
+}
+
+async function payCustomerInvoice(invId, amount, { close = 'no' } = {}) {
+  const bank = manifest.bankAccountId;
+  const ts = now();
+  if (amount == null) {
+    await api.postForm(
+      `/invoices/${invId}/payments?datepaye=${ts}&paymentid=6&closepaidinvoices=${close}&accountid=${bank}`,
+    );
+  } else {
+    await api.post('/invoices/paymentsdistributed', {
+      arrayofamounts: { [String(invId)]: { amount: String(amount), multicurrency_amount: '' } },
+      datepaye: String(ts),
+      paymentid: 6,
+      closepaidinvoices: close,
+      accountid: bank,
+    });
+  }
+  manifest.payments += 1;
+}
+
+async function paySupplierInvoice(ffId, amount, { close = 'no' } = {}) {
+  const bank = manifest.bankAccountId;
+  const ts = now();
+  let pathAndQs = `/supplierinvoices/${ffId}/payments?datepaye=${ts}&payment_mode_id=6&accountid=${bank}&closepaidinvoices=${close}`;
+  if (amount != null) pathAndQs += `&amount=${encodeURIComponent(amount)}`;
+  await api.postForm(pathAndQs);
+  manifest.supplierPayments += 1;
+}
 
 async function status() {
   const s = await api.get('/status');
@@ -49,16 +107,16 @@ const supplierNames = [
   ['Québec Matériaux', 'QMA', 'CA123456789RT0001'],
 ];
 
-function pad(n, i) {
-  return String(i).padStart(n, '0');
+function lineForProduct(prod, i, qty = 2) {
+  return { fk_product: prod.id, qty: qty + (i % 3), subprice: 100 + i * 1.5 };
 }
 
 async function seedThirdParties() {
   for (let i = 0; i < 18; i++) {
-    const [name, code, vat, addr, city, note] = customerNames[i % customerNames.length];
+    const [name, code, , addr, city, note] = customerNames[i % customerNames.length];
     const id = await api.post('/thirdparties', {
       name: `${name} ${pad(3, i + 1)}`,
-      name_alias: note || `Cliente ${i + 1}`,
+      name_alias: `Conta fictícia ${pad(3, i + 1)}`,
       client: 1,
       code_client: `E2E${RUN}-${code}-${pad(3, i + 1)}`,
       tva_intra: `E2E${RUN}${pad(8, 10000000 + i)}`,
@@ -77,7 +135,7 @@ async function seedThirdParties() {
       name: `${name} ${pad(2, i + 1)}`,
       fournisseur: 1,
       code_fournisseur: `E2E${RUN}-F-${code}-${pad(2, i + 1)}`,
-      tva_intra: vat,
+      tva_intra: `E2E${RUN}F${pad(4, i + 1)}`,
       email: `supply.${code.toLowerCase()}.${i}@vendor-fict.example`,
       client: 0,
     });
@@ -121,6 +179,7 @@ async function seedProductsAndStock() {
       price_base_type: 'HT',
       status_buy: 1,
       status: 1,
+      cost_price: 9.5 + (i % 5),
     });
     manifest.products += 1;
     manifest.ids.products.push({ id: pid, ref });
@@ -136,8 +195,8 @@ async function seedProductsAndStock() {
           label: 'Seed opening stock',
           price: 9.5 + (i % 5),
         });
+        if (i === 0) manifest.samples.stock = { productId: pid, sku: ref, qty, warehouseId: wh };
       } catch (e) {
-        // ponytail: stock API varies by setup; export script can synthesize opening stock rows.
         if (i === 0) console.warn('seed: stockmovement skipped:', String(e).slice(0, 120));
       }
     }
@@ -150,36 +209,51 @@ async function seedCommercial() {
   for (let i = 0; i < 20; i++) {
     const socid = cust[i % cust.length].id;
     const lines = [
-      { desc: 'Line A', product_ref: prod[i % prod.length].ref, qty: 2 + (i % 3), subprice: 100 + i },
+      lineForProduct(prod[i % prod.length], i),
       ...(i % 4 === 0
-        ? [{ desc: 'Zero qty edge', product_ref: prod[(i + 1) % prod.length].ref, qty: 0, subprice: 50 }]
+        ? [{ fk_product: prod[(i + 1) % prod.length].id, qty: 1, subprice: 50 }]
         : []),
     ];
     const qid = await api.post('/proposals', {
       socid,
-      date: Math.floor(Date.now() / 1000) - 86400 * (30 - i),
-      date_livraison: Math.floor(Date.now() / 1000) + 86400 * 14,
+      date: now() - 86400 * (30 - i),
+      date_livraison: now() + 86400 * 14,
       note_public: i % 6 === 0 ? 'Nota longa com desconto especial — 10%' : '',
       lines,
     });
     manifest.quotes += 1;
     manifest.ids.quotes.push({ id: qid });
-    if (i % 3 === 0) {
+    if (i % 5 !== 0) {
       try {
         await api.post(`/proposals/${qid}/validate`, { notrigger: 0 });
       } catch {
-        /* draft quotes are fine for export */
+        /* ponytail: validate may fail if module setup incomplete; export still has lines */
       }
     }
-    const oid = await api.post('/orders', {
-      socid,
-      date: Math.floor(Date.now() / 1000) - 86400 * (20 - i),
-      note_public: i % 5 === 0 ? `Ligado à proposta ${qid}` : '',
-      lines: [{ product_ref: prod[i % prod.length].ref, qty: 1 + (i % 4), subprice: 95 + i }],
-    });
+    let oid;
+    if (i % 2 === 0) {
+      try {
+        oid = await api.post(`/orders/createfromproposal/${qid}`);
+        manifest.ordersFromQuotes += 1;
+        if (i === 0) manifest.samples.quoteToOrder = { quoteId: qid, orderId: oid };
+      } catch {
+        oid = await api.post('/orders', {
+          socid,
+          date: now() - 86400 * (20 - i),
+          lines: [lineForProduct(prod[i % prod.length], i, 1)],
+        });
+      }
+    } else {
+      oid = await api.post('/orders', {
+        socid,
+        date: now() - 86400 * (20 - i),
+        note_public: `Pedido independente ${i}`,
+        lines: [lineForProduct(prod[i % prod.length], i, 1)],
+      });
+    }
     manifest.orders += 1;
     manifest.ids.orders.push({ id: oid, quoteId: qid });
-    if (i % 2 === 0) {
+    if (i % 3 !== 0) {
       try {
         await api.post(`/orders/${oid}/validate`, { notrigger: 0 });
       } catch {
@@ -191,53 +265,85 @@ async function seedCommercial() {
 
 async function seedInvoicesAndPayments() {
   const cust = manifest.ids.customers;
+  const prod = manifest.ids.products;
+  let partialInv;
+  let fullInv;
+  let openInv;
+  let installmentInv;
   for (let i = 0; i < 40; i++) {
     const socid = cust[i % cust.length].id;
-    const total = 500 + i * 11.37;
+    const isCredit = i === 5;
     const inv = await api.post('/invoices', {
       socid,
-      type: i % 11 === 0 ? 2 : 0,
-      date: Math.floor(Date.now() / 1000) - 86400 * (45 - i),
-      lines: [{ desc: 'Service', subprice: total, qty: 1 }],
+      type: isCredit ? 2 : 0,
+      date: now() - 86400 * (45 - i),
+      lines: isCredit
+        ? [{ desc: 'Crédito serviço', subprice: -120, qty: 1 }]
+        : [lineForProduct(prod[i % prod.length], i, 1)],
     });
     manifest.invoices += 1;
+    if (isCredit) {
+      manifest.creditNotes += 1;
+      manifest.samples.creditNoteId = inv;
+      continue;
+    }
     manifest.ids.invoices.push({ id: inv });
-    if (i % 4 !== 0) {
-      try {
-        await api.post(`/invoices/${inv}/validate`, { notrigger: 0 });
-      } catch {
-        /* draft invoices skipped for payments */
-      }
+    if (i % 4 === 0) continue; // leave draft
+    try {
+      await api.post(`/invoices/${inv}/validate`, { notrigger: 0 });
+    } catch {
+      continue;
     }
-    if ((i % 5 === 1 || i % 6 === 2) && i % 4 !== 0) {
-      try {
-        await api.post('/invoices/paymentsdistributed', {
-          arrayofamounts: { [inv]: i % 6 === 2 ? total : Math.round(total * 50) / 100 },
-          datepaye: Math.floor(Date.now() / 1000),
-          paiementid: 6,
-          paymentid: 0,
-        });
-        manifest.payments += 1;
-      } catch {
-        /* export.mjs synthesizes payment rows from llx_paiement when present */
-      }
+    if (i === 1) {
+      partialInv = inv;
+      await payCustomerInvoice(inv, '40.00', { close: 'no' });
+      manifest.samples.partialInvoice = { id: inv, firstPayment: 40 };
+    } else if (i === 2) {
+      fullInv = inv;
+      await payCustomerInvoice(inv, null, { close: 'yes' });
+    } else if (i === 3) {
+      openInv = inv;
+    } else if (i === 4) {
+      installmentInv = inv;
+      await payCustomerInvoice(inv, '25.00', { close: 'no' });
+      await payCustomerInvoice(inv, '25.00', { close: 'no' });
+      manifest.samples.installmentInvoice = { id: inv, payments: [25, 25] };
+    } else if (i % 7 === 0) {
+      await payCustomerInvoice(inv, null, { close: 'yes' });
     }
+  }
+  manifest.samples.partialInvoice = manifest.samples.partialInvoice ?? { id: partialInv };
+  manifest.samples.fullPaidInvoice = { id: fullInv };
+  manifest.samples.openInvoice = { id: openInv };
+  if (!manifest.samples.installmentInvoice && installmentInv) {
+    manifest.samples.installmentInvoice = { id: installmentInv };
   }
 }
 
 async function seedSupplierDocs() {
+  const prod = manifest.ids.products;
   for (let i = 0; i < 8; i++) {
     const socid = manifest.ids.suppliers[i % manifest.ids.suppliers.length].id;
-    await api.post('/supplierinvoices', {
+    const ff = await api.post('/supplierinvoices', {
       socid,
-      date: Math.floor(Date.now() / 1000) - 86400 * i,
-      lines: [{ desc: 'Matéria-prima', subprice: 300 + i * 7, qty: 1 }],
+      date: now() - 86400 * i,
+      lines: [{ fk_product: prod[i % prod.length].id, qty: 1 + (i % 2), subprice: 300 + i * 7 }],
     });
     manifest.supplierInvoices += 1;
+    manifest.ids.supplierInvoices.push({ id: ff });
+    if (i % 4 === 0) continue; // one draft per run
+    await api.post(`/supplierinvoices/${ff}/validate`, { notrigger: 0 });
+    if (i === 1) {
+      await paySupplierInvoice(ff, '150.00', { close: 'no' });
+      manifest.samples.supplierBillPartial = { id: ff, payment: 150 };
+    } else if (i === 2) {
+      await paySupplierInvoice(ff, null, { close: 'yes' });
+    }
   }
 }
 
 await status();
+ensureBankAccount();
 await seedThirdParties();
 await seedContacts();
 await seedProductsAndStock();
@@ -247,4 +353,4 @@ await seedSupplierDocs();
 
 const out = path.join(__dir, 'seed-manifest.json');
 fs.writeFileSync(out, JSON.stringify(manifest, null, 2));
-console.log('seed ok', manifest.version, JSON.stringify(manifest, null, 0).slice(0, 200));
+console.log('seed ok', manifest.version, 'run', RUN);
