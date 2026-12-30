@@ -9,6 +9,9 @@ const CONTACTS = `ID do contato;Sobrenome;Primeiro nome;Cargo;EMail;Phone;Mobile
 const PRODUCTS = `Id;Ref.;Label;Type;Preço Unit. (liq.);Preço Unit. Total;
 301;SKU-AUR-01;Painel LED 40W;0;1.234,56;1.234,56;`;
 
+const LOCATIONS = `Id;Ref.;Label;
+1;WH-01;Armazém principal;`;
+
 const STOCK_BALANCES = `Ref.;SKU;Quantidade;Armazém;Custo;
 STK-01;SKU-AUR-01;12,5;WH-01;99,90;`;
 
@@ -25,6 +28,9 @@ const INVOICES = `ID da empresa;Company name;ID fatura;Ref. fatura;Invoice date;
 const PAYMENTS = `ID da empresa;Company name;ID fatura;Ref. fatura;Total;Paid completely;Status da fatura;ID pagamento;Ref. do pagamento;Valor Pagamento;Valor do pagamento distribuído na fatura;Date of payment;Forma de pagamento (etiqueta);
 101;Comercial Aurora Ltda;401;FAT-2024-001;1.100,00;0;1;501;PG-2024-001;550,00;550,00;10/04/2024;PIX;`;
 
+const CREDIT_NOTES = `Id;Ref.;ID fatura;Ref. fatura origem;Valor;Data;Motivo;
+601;NC-2024-001;401;FAT-2024-001;120,00;20/04/2024;Ajuste de serviço;`;
+
 const SUPPLIERS = `Id;Nome;Código de fornecedor;Phone;E-mail;ID profissional 1;Estado;Condições de pagamento;
 701;Fornecedor Alfa Ltda;FOR-ALF;1133331000;compras@fornecedor-alfa.example;12.345.678/0001-91;Ativo;30 dias;`;
 
@@ -35,12 +41,14 @@ const BY_ENTITY: Record<EntityId, string> = {
   customers: CUSTOMERS,
   contacts: CONTACTS,
   products: PRODUCTS,
+  locations: LOCATIONS,
   stockBalances: STOCK_BALANCES,
   suppliers: SUPPLIERS,
   quotes: QUOTES,
   orders: ORDERS,
   invoices: INVOICES,
   payments: PAYMENTS,
+  creditNotes: CREDIT_NOTES,
   supplierBills: SUPPLIER_BILLS,
 };
 

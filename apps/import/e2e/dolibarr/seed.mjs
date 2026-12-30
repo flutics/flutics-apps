@@ -80,6 +80,15 @@ async function payCustomerInvoice(invId, amount, { close = 'no' } = {}) {
   manifest.payments += 1;
 }
 
+function linkCreditNoteToInvoice(cnId, sourceInvId) {
+  execFileSync('sudo', [
+    'mariadb',
+    db,
+    '-e',
+    `UPDATE llx_facture SET fk_facture_source=${Number(sourceInvId)} WHERE rowid=${Number(cnId)}`,
+  ]);
+}
+
 async function paySupplierInvoice(ffId, amount, { close = 'no' } = {}) {
   const bank = manifest.bankAccountId;
   const ts = now();
@@ -195,7 +204,14 @@ async function seedProductsAndStock() {
           label: 'Seed opening stock',
           price: 9.5 + (i % 5),
         });
-        if (i === 0) manifest.samples.stock = { productId: pid, sku: ref, qty, warehouseId: wh };
+        if (i === 0) {
+          const whRef = execFileSync(
+            'sudo',
+            ['mariadb', db, '-N', '-e', `SELECT ref FROM llx_entrepot WHERE rowid=${Number(wh)}`],
+            { encoding: 'utf8' },
+          ).trim();
+          manifest.samples.stock = { productId: pid, sku: ref, qty, warehouseId: wh, warehouseRef: whRef };
+        }
       } catch (e) {
         if (i === 0) console.warn('seed: stockmovement skipped:', String(e).slice(0, 120));
       }
@@ -270,29 +286,50 @@ async function seedInvoicesAndPayments() {
   let fullInv;
   let openInv;
   let installmentInv;
+  let creditSourceInv;
+  let creditSourceSocId;
   for (let i = 0; i < 40; i++) {
     const socid = cust[i % cust.length].id;
     const isCredit = i === 5;
-    const inv = await api.post('/invoices', {
-      socid,
-      type: isCredit ? 2 : 0,
-      date: now() - 86400 * (45 - i),
-      lines: isCredit
-        ? [{ desc: 'Crédito serviço', subprice: -120, qty: 1 }]
-        : [lineForProduct(prod[i % prod.length], i, 1)],
-    });
-    manifest.invoices += 1;
     if (isCredit) {
+      if (!creditSourceInv || !creditSourceSocId) {
+        throw new Error('seed: credit note requires a validated source invoice first');
+      }
+      const cnId = await api.post('/invoices', {
+        socid: creditSourceSocId,
+        type: 2,
+        date: now() - 86400 * (45 - i),
+        lines: [{ desc: 'Crédito serviço', subprice: -120, qty: 1 }],
+      });
       manifest.creditNotes += 1;
-      manifest.samples.creditNoteId = inv;
+      linkCreditNoteToInvoice(cnId, creditSourceInv);
+      try {
+        await api.post(`/invoices/${cnId}/validate`, { notrigger: 0 });
+      } catch (e) {
+        throw new Error(`seed: credit note validate failed: ${e?.message ?? e}`);
+      }
+      manifest.samples.creditNoteId = cnId;
+      manifest.samples.creditNoteSourceInvoiceId = creditSourceInv;
+      manifest.samples.creditNoteAmount = 120;
       continue;
     }
+    const inv = await api.post('/invoices', {
+      socid,
+      type: 0,
+      date: now() - 86400 * (45 - i),
+      lines: [lineForProduct(prod[i % prod.length], i, 1)],
+    });
+    manifest.invoices += 1;
     manifest.ids.invoices.push({ id: inv });
     if (i % 4 === 0) continue; // leave draft
     try {
       await api.post(`/invoices/${inv}/validate`, { notrigger: 0 });
     } catch {
       continue;
+    }
+    if (!creditSourceInv) {
+      creditSourceInv = inv;
+      creditSourceSocId = socid;
     }
     if (i === 1) {
       partialInv = inv;
@@ -307,7 +344,7 @@ async function seedInvoicesAndPayments() {
       installmentInv = inv;
       await payCustomerInvoice(inv, '25.00', { close: 'no' });
       await payCustomerInvoice(inv, '25.00', { close: 'no' });
-      manifest.samples.installmentInvoice = { id: inv, payments: [25, 25] };
+      manifest.samples.installmentInvoice = { id: inv, payments: [25, 25], expectPartial: true };
     } else if (i % 7 === 0) {
       await payCustomerInvoice(inv, null, { close: 'yes' });
     }

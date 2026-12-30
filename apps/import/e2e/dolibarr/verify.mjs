@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { makeExternalRef, parseCsv, buildPlan, fetchAllRefs } from '../../src/dolibarr.ts';
+import { makeExternalRef, parseCsv, buildPlan, fetchAllRefs, importLocationCode } from '../../src/dolibarr.ts';
 
 const __dir = path.dirname(fileURLToPath(import.meta.url));
 const exportDir = path.resolve(__dir, process.env.EXPORT_DIR ?? 'generated-export');
@@ -54,12 +54,14 @@ const tables = {
   customers: loadTable('customers'),
   contacts: loadTable('contacts'),
   products: loadTable('products'),
+  locations: loadTable('locations'),
   stockBalances: loadTable('stockBalances'),
   suppliers: loadTable('suppliers'),
   quotes: loadTable('quotes'),
   orders: loadTable('orders'),
   invoices: loadTable('invoices'),
   payments: loadTable('payments'),
+  creditNotes: loadTable('creditNotes'),
   supplierBills: loadTable('supplierBills'),
 };
 
@@ -106,6 +108,11 @@ const billing = await pageAll('billing_refs_page');
 const clientsRef = new Set(billing.filter((r) => r.entity === 'client').map((r) => r.external_ref));
 const invoicesRef = new Set(billing.filter((r) => r.entity === 'invoice').map((r) => r.external_ref));
 const paymentsRef = new Set(billing.filter((r) => r.entity === 'payment').map((r) => r.external_ref));
+const creditNotesRef = new Set(billing.filter((r) => r.entity === 'credit_note').map((r) => r.external_ref));
+const locationsByCode = new Map((await pageAll('location_refs_page')).map((r) => [r.code, r.id]));
+const locationsRef = new Set(
+  [...locationsByCode.keys()].map((code) => makeExternalRef('locations', importLocationCode(code))),
+);
 const suppliersRef = new Set((await pageAll('supplier_refs_page')).map((r) => r.external_ref));
 const billsRef = new Set((await pageAll('bill_refs_page')).map((r) => r.external_ref));
 
@@ -129,10 +136,12 @@ const entitySets = {
   products: salesProducts,
   quotes: quotesRef,
   orders: ordersRef,
+  locations: locationsRef,
   stockBalances: stockRefs,
   suppliers: suppliersRef,
   invoices: invoicesRef,
   payments: paymentsRef,
+  creditNotes: creditNotesRef,
   supplierBills: billsRef,
 };
 
@@ -196,10 +205,21 @@ if (samples.openInvoice?.id) {
 if (samples.installmentInvoice?.id) {
   const ref = makeExternalRef('invoices', String(samples.installmentInvoice.id));
   const invId = qry('import', 'billing_ref_lookup', { external_ref: ref }).find((r) => r.entity === 'invoice')?.id;
+  const invRow = qry('billing', 'invoice_detail', { invoice_id: invId })[0];
   const pays = qry('billing', 'payments_list', { invoice_id: invId });
   if (pays.length < 2) {
     console.error('expected >=2 installment payments', pays.length);
     failed = true;
+  } else if (samples.installmentInvoice.expectPartial && invRow) {
+    const paid = pays.reduce((s, p) => s + Number(p.amount_minor ?? 0), 0);
+    if (paid >= Number(invRow.total_minor ?? 0) || invRow.status === 'paid') {
+      console.error('installment invoice should stay partially paid', { paid, total: invRow.total_minor, status: invRow.status });
+      failed = true;
+    }
+    if (invRow.status !== 'partial' && paid > 0 && paid < Number(invRow.total_minor ?? 0)) {
+      console.error('expected partial invoice status', invRow.status);
+      failed = true;
+    }
   }
 }
 
@@ -227,6 +247,17 @@ if (samples.stock?.sku) {
   if (!prodId || !items.length) {
     console.error('stock sample product missing', { prodRef, items: items.length });
     failed = true;
+  } else if (samples.stock.warehouseRef) {
+    const locCode = importLocationCode(samples.stock.warehouseRef);
+    const locId = locationsByCode.get(locCode);
+    const atLoc = qry('inventory', 'stock_list', { limit: 50, q: samples.stock.sku, location_id: locId }).find(
+      (it) => it.sku === samples.stock.sku,
+    );
+    const onHand = Number(atLoc?.on_hand ?? 0);
+    if (!locId || !atLoc || Math.abs(onHand - samples.stock.qty) > 0.01) {
+      console.error('per-location stock mismatch', { locCode, want: samples.stock.qty, got: onHand, locId });
+      failed = true;
+    }
   } else {
     const onHand = Number(items[0].on_hand ?? items[0].available ?? 0);
     if (Math.abs(onHand - samples.stock.qty) > 0.01) {
@@ -254,7 +285,41 @@ if (invPlan?.externalRef) {
   }
 }
 
+if ((manifest.creditNotes ?? 0) <= 0) {
+  console.error('no credit notes seeded');
+  failed = true;
+}
+if ((counts.creditNotes ?? 0) <= 0) {
+  console.error('no credit notes in export');
+  failed = true;
+}
+if (samples.creditNoteId) {
+  const ref = makeExternalRef('creditNotes', String(samples.creditNoteId));
+  if (!creditNotesRef.has(ref)) {
+    console.error('credit note not imported', ref);
+    failed = true;
+  } else {
+    const cnId = qry('import', 'billing_ref_lookup', { external_ref: ref }).find((r) => r.entity === 'credit_note')?.id;
+    const srcInvRef = samples.creditNoteSourceInvoiceId
+      ? makeExternalRef('invoices', String(samples.creditNoteSourceInvoiceId))
+      : '';
+    const srcInvId = srcInvRef
+      ? qry('import', 'billing_ref_lookup', { external_ref: srcInvRef }).find((r) => r.entity === 'invoice')?.id
+      : '';
+    const cnRow = cnId ? qry('billing', 'credit_notes_list', { limit: 500 }).find((r) => r.id === cnId) : null;
+    const wantMinor = Math.round(Number(samples.creditNoteAmount ?? 120) * 100);
+    if (!cnRow || (srcInvId && cnRow.invoice_id !== srcInvId)) {
+      console.error('credit note invoice link missing', { ref, cnId, srcInvId, got: cnRow?.invoice_id });
+      failed = true;
+    } else if (wantMinor > 0 && Math.abs(Number(cnRow.amount_minor ?? 0) - wantMinor) > 2) {
+      console.error('credit note amount mismatch', { wantMinor, got: cnRow.amount_minor });
+      failed = true;
+    }
+  }
+}
+
 const outPath = path.join(exportDir, 'verify-report.json');
+
 fs.writeFileSync(outPath, JSON.stringify({ report, creditNotesSeeded: manifest.creditNotes ?? 0 }, null, 2));
 console.log('verify-report', report);
 if (failed) process.exit(1);

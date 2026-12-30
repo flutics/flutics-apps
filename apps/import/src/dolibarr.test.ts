@@ -20,6 +20,8 @@ import {
   parseCsv,
   parseDate,
   parseMoneyToMinor,
+  makeExternalRef,
+  importLocationCode,
   refBundleFromRows,
   runImport,
   type EntityId,
@@ -699,12 +701,14 @@ const TEMPLATE_ENTITIES = [
   'customers',
   'contacts',
   'products',
+  'locations',
   'stockBalances',
   'suppliers',
   'quotes',
   'orders',
   'invoices',
   'payments',
+  'creditNotes',
   'supplierBills',
 ] as const;
 
@@ -1321,5 +1325,94 @@ describe('template headers and review regressions', () => {
     const msgs = plan.rows.flatMap((r) => r.messages.map((m) => m.text));
     expect(msgs).toContain('Linha incompleta (SKU e quantidade)');
     expect(msgs).toContain('Chave estável ausente (id ou código)');
+  });
+});
+
+describe('importLocationCode', () => {
+  it('truncates to 24 characters before trimming edge hyphens', () => {
+    const raw = `${'A'.repeat(23)}-${'B'.repeat(10)}`;
+    expect(importLocationCode(raw)).toBe('A'.repeat(23));
+    expect(importLocationCode('wh--main--warehouse--extra')).toBe('WH--MAIN--WAREHOUSE--EXT');
+  });
+});
+
+describe('credit notes via import', () => {
+  it('resolves source invoice by persisted Dolibarr id (ID fatura)', () => {
+    const invId = '88001';
+    const invRef = makeExternalRef('invoices', invId);
+    const refs = emptyRefBundle();
+    refs.billingInvoice[invRef] = 'flutics-inv-uuid';
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        creditNotes: parseCsv(
+          `Id;Ref.;ID fatura;Ref. fatura origem;Valor;Data;Motivo\n901;NC-X;${invId};WRONG-REF;120,00;20/04/2024;Devolução;`,
+        ),
+      },
+      refs,
+    });
+    const row = plan.rows.find((r) => r.entity === 'creditNotes');
+    expect(row?.classification).toBe('new');
+    expect(row?.messages.some((m) => m.level === 'error')).toBe(false);
+    expect(row?.payload?.invoice_external_ref).toBe(invRef);
+  });
+
+  it('re-import skips existing credit notes', async () => {
+    const refs = emptyRefBundle();
+    const cnRef = makeExternalRef('creditNotes', '501');
+    const invRef = makeExternalRef('invoices', '401');
+    refs.billingCreditNote[cnRef] = 'cn-1';
+    refs.billingInvoice[invRef] = 'inv-1';
+    const plan = buildPlan({
+      preset: 'dolibarr',
+      tables: {
+        creditNotes: parseCsv(
+          'Id;Ref.;ID fatura;Ref. fatura origem;Valor;Data;Motivo\n501;NC-1;401;FAT-1;50,00;01/01/2024;Teste;',
+        ),
+      },
+      refs,
+    });
+    expect(plan.stats.creditNotes.existing).toBe(1);
+    const io: ImportIo = {
+      action: vi.fn(async () => ({ row_count: 0 })),
+      query: vi.fn(async () => ({ rows: [] })),
+    };
+    const res = await runImport(plan, io, undefined, refs);
+    expect(res).toMatchObject({ created: 0, updated: 0, skipped: 1, failed: 0 });
+  });
+});
+
+describe('partial payments via import', () => {
+  it('runImport records two payments below invoice total', async () => {
+    const invKey = '9001';
+    const invRef = makeExternalRef('invoices', invKey);
+    const refs = emptyRefBundle();
+    refs.billingClient['dolibarr:customer:101'] = 'c1';
+    refs.billingInvoice[invRef] = invRef;
+    refs.salesAccount['dolibarr:customer:101'] = 'a1';
+    const tables = {
+      customers: parseCsv('ID da empresa;Company name;Código de Cliente\n101;Acme;CLI-9001;'),
+      invoices: parseCsv(
+        `ID da empresa;Company name;ID fatura;Ref. fatura;Invoice date;Data Vencimento;Total;Pago completamente;Status da fatura\n101;Acme;${invKey};INV-9001;01/03/2024;01/04/2024;1.000,00;0;1;`,
+      ),
+      payments: parseCsv(
+        `ID pagamento;Ref. do pagamento;ID fatura;Ref. fatura;Valor do pagamento distribuído na fatura;Date of payment\n501;P1;${invKey};INV-9001;250,00;10/03/2024\n502;P2;${invKey};INV-9001;250,00;15/03/2024;`,
+      ),
+    };
+    const plan = buildPlan({ preset: 'dolibarr', tables, refs });
+    const paid = new Map<string, number>();
+    const io: ImportIo = {
+      action: async (id, args) => {
+        if (id === 'billing.upsert_payment_v1') {
+          const inv = String(args.invoice_external_ref);
+          paid.set(inv, (paid.get(inv) ?? 0) + Number(args.amount_minor));
+        }
+        return { row_count: 1 };
+      },
+      query: async () => ({ rows: [] }),
+    };
+    await runImport(plan, io, undefined, refs);
+    expect(paid.get(invRef)).toBe(50000);
+    expect(paid.get(invRef)).toBeLessThan(100000);
   });
 });

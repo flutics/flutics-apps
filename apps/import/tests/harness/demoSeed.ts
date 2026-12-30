@@ -10,12 +10,14 @@ const FILE: Record<EntityId, string> = {
   customers: 'pt-customers.csv',
   contacts: 'pt-contacts.csv',
   products: 'pt-products.csv',
+  locations: 'pt-locations.csv',
   stockBalances: 'pt-stock-balances.csv',
   suppliers: 'pt-suppliers.csv',
   quotes: 'pt-quotes.csv',
   orders: 'pt-orders.csv',
   invoices: 'pt-invoices.csv',
   payments: 'pt-payments.csv',
+  creditNotes: 'pt-credit-notes.csv',
   supplierBills: 'pt-supplier-bills.csv',
 };
 
