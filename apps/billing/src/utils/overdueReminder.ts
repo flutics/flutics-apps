@@ -1,4 +1,5 @@
 import { t } from '../i18n';
+import { currentLocale } from '../flutics-ui';
 import { todaySaoPaulo } from './labels';
 
 export type ReminderInstallment = { due_date: string; status: string; seq?: number };
@@ -65,5 +66,5 @@ export function formatDueDatePtBr(dueDate: string): string {
 
 /** DD/MM/AAAA of a timestamp in São Paulo time. */
 export function formatReminderDate(ts: string): string {
-  return new Date(ts).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
+  return new Date(ts).toLocaleDateString(currentLocale(), { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
 }

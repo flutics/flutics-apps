@@ -3,7 +3,7 @@ import { useMemo, useState, type CSSProperties } from 'react';
 import { Segmented, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel } from '../components/ui';
-import { queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { currentLocale, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
 
@@ -12,7 +12,7 @@ type Basis = 'accrual' | 'cash';
 type Line = { month: string; credits: number; inn: number; out: number; result: number };
 const money = (n: number) => formatMinor(n);
 
-const monthLabel = (iso: string) => new Date(`${String(iso).slice(0, 7)}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+const monthLabel = (iso: string) => new Date(`${String(iso).slice(0, 7)}-15T12:00:00`).toLocaleDateString(currentLocale(), { month: 'short', year: 'numeric' });
 
 /** Income by month on one of two bases; both come from the same query so the toggle never refetches. */
 export function IncomeStatementPage() {

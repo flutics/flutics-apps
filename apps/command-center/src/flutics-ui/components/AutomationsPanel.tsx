@@ -72,7 +72,7 @@ function deliveryErrorText(row: EventDeliveryRow): string | null {
   return row.last_error;
 }
 
-const subColumns: ColumnsType<EventSubscriptionRow> = [
+const subColumns = (): ColumnsType<EventSubscriptionRow> => [
   {
     title: t('Event'),
     dataIndex: 'event_type',
@@ -105,7 +105,7 @@ const subColumns: ColumnsType<EventSubscriptionRow> = [
   },
 ];
 
-const deliveryColumns: ColumnsType<EventDeliveryRow> = [
+const deliveryColumns = (): ColumnsType<EventDeliveryRow> => [
   {
     title: t('Event'),
     dataIndex: 'event_type',
@@ -141,7 +141,7 @@ const deliveryColumns: ColumnsType<EventDeliveryRow> = [
   },
 ];
 
-const publishedColumns: ColumnsType<PublishedEventRow> = [
+const publishedColumns = (): ColumnsType<PublishedEventRow> => [
   {
     title: t('Type'),
     dataIndex: 'type',
@@ -231,7 +231,7 @@ export function AutomationsPanel() {
             className="inv-root"
             size="small"
             rowKey="id"
-            columns={subColumns}
+            columns={subColumns()}
             dataSource={subs}
             pagination={false}
             scroll={{ x: 720 }}
@@ -246,7 +246,7 @@ export function AutomationsPanel() {
             className="inv-root"
             size="small"
             rowKey="id"
-            columns={deliveryColumns}
+            columns={deliveryColumns()}
             dataSource={dels}
             pagination={{ pageSize: 10, showSizeChanger: false }}
             scroll={{ x: 640 }}
@@ -261,7 +261,7 @@ export function AutomationsPanel() {
             className="inv-root"
             size="small"
             rowKey={(r) => `${r.type}-${r.subject}-${r.created_at}`}
-            columns={publishedColumns}
+            columns={publishedColumns()}
             dataSource={published}
             pagination={{ pageSize: 10, showSizeChanger: false }}
             scroll={{ x: 480 }}

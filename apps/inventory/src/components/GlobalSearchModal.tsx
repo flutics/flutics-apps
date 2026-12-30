@@ -21,12 +21,12 @@ import { Pill, Sku, toneColors } from './ui';
 type SearchRow = { kind: string; id: string; label: string; subtitle: string | null; ref: string };
 type Entry = { key: string; icon: ReactNode; title: ReactNode; subtitle?: ReactNode; trailing?: ReactNode; path: string; tone: Tone };
 
-const KIND_META: Record<string, { title: string; icon: ReactNode; tone: Tone; path: (id: string) => string }> = {
-  item: { title: t('Items'), icon: <InboxOutlined />, tone: 'primary', path: (id) => `/item/${id}` },
-  supplier: { title: t('Suppliers'), icon: <ShopOutlined />, tone: 'info', path: (id) => `/fornecedores/${id}` },
-  draft: { title: t('Purchase drafts'), icon: <FileTextOutlined />, tone: 'warning', path: (id) => `/minutas/${id}` },
-  alert: { title: t('Alerts'), icon: <AlertOutlined />, tone: 'danger', path: () => '/alertas' },
-};
+const KIND_META: Record<string, { title: string; icon: ReactNode; tone: Tone; path: (id: string) => string }> = localizedList({
+  item: { title: 'Items', icon: <InboxOutlined />, tone: 'primary', path: (id) => `/item/${id}` },
+  supplier: { title: 'Suppliers', icon: <ShopOutlined />, tone: 'info', path: (id) => `/fornecedores/${id}` },
+  draft: { title: 'Purchase drafts', icon: <FileTextOutlined />, tone: 'warning', path: (id) => `/minutas/${id}` },
+  alert: { title: 'Alerts', icon: <AlertOutlined />, tone: 'danger', path: () => '/alertas' },
+});
 
 const ORDER = ['item', 'alert', 'draft', 'supplier'];
 

@@ -195,14 +195,14 @@ export function SchedulePreview({ total, plan, currency = 'BRL' }: { total: numb
   return (
     <div style={tabular}>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 650, fontSize: 16 }}>
-        <span>Total</span>
+        <span>{t('Total')}</span>
         <span>{formatMinor(total, currency)}</span>
       </div>
       {plan.length > 1 &&
         plan.map((p) => (
           <div key={p.seq} style={{ display: 'flex', justifyContent: 'space-between', opacity: 0.75, marginTop: 4 }}>
             <span>
-              {p.seq}ª em {formatDatePt(p.due_date)}
+              {t('{{seq}} · due {{date}}', { seq: p.seq, date: formatDatePt(p.due_date) })}
             </span>
             <span>{formatMinor(p.amount_minor, currency)}</span>
           </div>

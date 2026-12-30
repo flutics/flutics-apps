@@ -136,8 +136,8 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** Saved record a row repeats, as the server's import_*_matches queries report it. */
 export type KnownMatch = { id: string; label: string; reasons: string[] };
 
-// Accepts the segment's saved value or its label, in any case or accent.
-const SEGMENT_BY_NAME = new Map(Object.entries(SEGMENT_LABEL).flatMap(([key, label]) => [[fold(key), key], [fold(label), key]] as const));
+// Accepts the segment's saved value or its label, in any case or accent. Built per call so it follows the current locale.
+const segmentByName = () => new Map(Object.entries(SEGMENT_LABEL).flatMap(([key, label]) => [[fold(key), key], [fold(label), key]] as const));
 
 export function reviewImport(
   kind: ImportKind,
@@ -146,6 +146,7 @@ export function reviewImport(
   known: Record<number, KnownMatch> = {},
 ): ImportReview[] {
   const seen: { line: number; values: Record<string, string> }[] = [];
+  const segments = kind === 'companies' ? segmentByName() : null;
   return rows.map((raw, i) => {
     const values: Record<string, string> = {};
     for (const [header, field] of Object.entries(mapping)) if (field && raw[header]?.trim()) values[field] = raw[header].trim();
@@ -159,7 +160,7 @@ export function reviewImport(
       if (!values.legal_name) issues.push(t('Enter the company name or name'));
       if (values.tax_id && ![11, 14].includes(digits(values.tax_id).length)) issues.push(t('Document must have 11 (CPF) or 14 (CNPJ) digits'));
       if (values.segment) {
-        const key = SEGMENT_BY_NAME.get(fold(values.segment));
+        const key = segments!.get(fold(values.segment));
         if (key) values.segment = key;
         else issues.push(t('Unknown segment'));
       }

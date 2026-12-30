@@ -1,4 +1,4 @@
-const qtyFmt = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 });
+import { currentLocale } from './flutics-ui';
 
 export interface BomComponent {
   name: string;
@@ -76,7 +76,7 @@ export function requiredMaterials(bom: BomSnapshot | null | undefined, orderQty:
   }));
 }
 
-export const formatQty = (qty: number) => qtyFmt.format(qty);
+export const formatQty = (qty: number) => new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 3 }).format(qty);
 
 /** Matches Inventory SKU comparison (lower(trim)). */
 export function materialAvailability(required: RequiredMaterialRow[], stockRows: StockAvailRow[]): MaterialAvailRow[] {

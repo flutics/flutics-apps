@@ -4,7 +4,7 @@ import { Alert, Button, Segmented, Table, theme } from 'antd';
 import { DownloadOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel, Pill } from '../components/ui';
-import { queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { currentLocale, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import {
   AGING_BUCKETS,
@@ -32,7 +32,7 @@ import { AGING_LABELS, formatDatePt, todaySaoPaulo } from '../utils/labels';
 
 const monthLabel = (iso: string) => {
   const d = new Date(`${String(iso).slice(0, 7)}-15T12:00:00`);
-  return d.toLocaleDateString('pt-BR', { month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(currentLocale(), { month: 'short', year: 'numeric' });
 };
 
 const sideAmount = (summary: CashAgingSummary, buckets: readonly AgingBucket[], side: 'in' | 'out') =>

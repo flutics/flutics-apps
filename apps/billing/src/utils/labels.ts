@@ -1,6 +1,6 @@
 import '../i18n';
 import type { Tone } from '../flutics-ui';
-import { currentLocale, localized, localizedMeta } from '../flutics-ui';
+import { currentLocale, localized, localizedList, localizedMeta } from '../flutics-ui';
 
 export const todaySaoPaulo = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
 
@@ -42,8 +42,20 @@ export function installmentStatusMeta(status: string) {
   return INST_STATUS[status] ?? { label: status, tone: 'neutral' as Tone };
 }
 
-export const invoiceStatusOptions = ['issued', 'partial', 'paid', 'void'].map((value) => ({ value, label: INVOICE_STATUS[value].label }));
-export const paymentMethodOptions = Object.entries(PAY_METHOD).map(([value, label]) => ({ value, label }));
+export const invoiceStatusOptions = localizedList([
+  { value: 'issued', label: 'Issued' },
+  { value: 'partial', label: 'Partial' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'void', label: 'Void' },
+]);
+export const paymentMethodOptions = localizedList([
+  { value: 'pix', label: 'Pix' },
+  { value: 'boleto', label: 'Boleto' },
+  { value: 'transfer', label: 'Transfer' },
+  { value: 'card', label: 'Card' },
+  { value: 'cash', label: 'Cash' },
+  { value: 'other', label: 'Other' },
+]);
 
 export function paymentMethodLabel(method: string) {
   return PAY_METHOD[method] ?? method;

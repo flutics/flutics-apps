@@ -210,17 +210,17 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
     </Space>
   );
 }
-const LIST_COLUMNS = [
-  { title: t('Opportunity'), dataIndex: 'title', width: '30%', render: (v: string) => <Typography.Link>{v}</Typography.Link> },
-  { title: t('Company'), dataIndex: 'account_name', render: (v: string | null) => v ?? '—' },
+const LIST_COLUMNS = localizedList([
+  { title: 'Opportunity', dataIndex: 'title', width: '30%', render: (v: string) => <Typography.Link>{v}</Typography.Link> },
+  { title: 'Company', dataIndex: 'account_name', render: (v: string | null) => v ?? '—' },
   {
-    title: t('Amount'),
+    title: 'Amount',
     dataIndex: 'value_minor',
     align: 'right' as const,
     render: (v: number, r: OppRow) => <span style={tabularNums}>{formatMinor(v, r.currency)}</span>,
   },
   {
-    title: t('Quote'),
+    title: 'Quote',
     dataIndex: 'quote_number',
     render: (v: string | null, r: OppRow) =>
       v ? (
@@ -236,9 +236,9 @@ const LIST_COLUMNS = [
         '—'
       ),
   },
-  { title: t('Expected closure'), dataIndex: 'expected_close', render: (v: string | null) => (v ? formatDatePt(v) : '—') },
-  { title: t('Assignee'), dataIndex: 'owner_name', render: (v: string | null) => v ?? '—' },
-];
+  { title: 'Expected closure', dataIndex: 'expected_close', render: (v: string | null) => (v ? formatDatePt(v) : '—') },
+  { title: 'Assignee', dataIndex: 'owner_name', render: (v: string | null) => v ?? '—' },
+]);
 
 /** List view grouped by stage (includes Perdido, which the board hides). */
 function StageList({ byStage, onOpen }: { byStage: Map<string, OppRow[]>; onOpen: (row: OppRow) => void }) {

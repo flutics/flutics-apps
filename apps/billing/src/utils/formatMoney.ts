@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { currentLocale } from '../flutics-ui';
 
 /** ISO 4217 minor-unit exponent (matches SQL fx_exponent). */
 export function fxExponent(currency: string): number {
@@ -10,7 +11,7 @@ export function fxExponent(currency: string): number {
 export function formatMinor(
   minor: number | bigint | null | undefined,
   currency = 'BRL',
-  locale = 'pt-BR',
+  locale = currentLocale(),
 ): string {
   if (minor == null) return '—';
   const exp = fxExponent(currency);

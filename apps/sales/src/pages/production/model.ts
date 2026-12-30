@@ -1,13 +1,13 @@
-import { t } from '../../i18n';
+import { localizedList } from '../../flutics-ui';
 // Production work orders: pure derivations over the rows of the Sales production_* queries (which read Production's exports).
 export type WoStatus = 'planned' | 'released' | 'in_production' | 'qc' | 'done';
-export const WO_STATUS: { key: WoStatus; label: string; stage: string }[] = [
-  { key: 'planned', label: t('Planned'), stage: 'planejada' },
-  { key: 'released', label: t('Released'), stage: 'separacao' },
-  { key: 'in_production', label: t('In production'), stage: 'producao' },
-  { key: 'qc', label: t('Quality'), stage: 'inspecao' },
-  { key: 'done', label: t('Completed'), stage: 'concluida' },
-];
+export const WO_STATUS: { key: WoStatus; label: string; stage: string }[] = localizedList([
+  { key: 'planned', label: 'Planned', stage: 'planejada' },
+  { key: 'released', label: 'Released', stage: 'separacao' },
+  { key: 'in_production', label: 'In production', stage: 'producao' },
+  { key: 'qc', label: 'Quality', stage: 'inspecao' },
+  { key: 'done', label: 'Completed', stage: 'concluida' },
+]);
 export const woStatusLabel = (s: WoStatus) => WO_STATUS.find((x) => x.key === s)!.label;
 const statusOfStage = (stage: string): WoStatus => WO_STATUS.find((s) => s.stage === stage)?.key ?? 'planned';
 

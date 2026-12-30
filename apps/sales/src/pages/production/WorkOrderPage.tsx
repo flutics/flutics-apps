@@ -2,7 +2,7 @@ import { t } from '../../i18n';
 import { useState } from 'react';
 import { Button, InputNumber, Popconfirm, Select, Table, theme } from 'antd';
 import { action, Link, useQuery } from '@flutics/sdk';
-import { useRefetchOnChange } from '../../flutics-ui';
+import { localizedList, useRefetchOnChange } from '../../flutics-ui';
 import { EmptyState, Field, PageHeader, Panel, Pill, StatGrid, queryFallback } from '../../components/ui';
 import { formatMinor, tabularNums } from '../../utils/formatMoney';
 import { formatDatePt, formatQty } from '../../utils/labels';
@@ -12,11 +12,11 @@ import { WoPill } from './shared';
 
 const num = { align: 'right' as const, onCell: () => ({ style: tabularNums }) };
 const dash = (d: string | null) => (d ? formatDatePt(d) : '—');
-const NEXT: Partial<Record<WoStatus, { action: string; label: string; done: string }>> = {
-  planned: { action: 'release_work_order', label: t('Release for separation'), done: t('Order released') },
-  released: { action: 'start_work_order', label: t('Start production'), done: t('Production started') },
-  in_production: { action: 'send_to_qc', label: t('Submit to quality'), done: t('Order sent to quality') },
-};
+const NEXT: Partial<Record<WoStatus, { action: string; label: string; done: string }>> = localizedList({
+  planned: { action: 'release_work_order', label: 'Release for separation', done: 'Order released' },
+  released: { action: 'start_work_order', label: 'Start production', done: 'Production started' },
+  in_production: { action: 'send_to_qc', label: 'Submit to quality', done: 'Order sent to quality' },
+});
 
 export function WorkOrderPage({ id }: { id: string }) {
   const { token } = theme.useToken();
@@ -48,7 +48,7 @@ export function WorkOrderPage({ id }: { id: string }) {
       <PageHeader
         back={{ to: '/producao', label: t('Work orders') }}
         title={w.number}
-        subtitle={<span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><WoPill status={w.status} />{late && delay != null && <Pill tone="danger">Atrasada {delay} {delay === 1 ? 'dia' : 'dias'}</Pill>}{w.product} · {formatQty(w.qty)} un.</span>}
+        subtitle={<span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><WoPill status={w.status} />{late && delay != null && <Pill tone="danger">{delay === 1 ? t('Late by {{n}} day', { n: delay }) : t('Late by {{n}} days', { n: delay })}</Pill>}{w.product} · {formatQty(w.qty)} un.</span>}
       />
       <div style={{ display: 'grid', gap: 16 }}>
         <Panel title={t('Progress')}>
@@ -73,7 +73,7 @@ export function WorkOrderPage({ id }: { id: string }) {
               <StatGrid min={150}>
                 <Field label={c.frozen ? t('Final cost') : t('Cost so far')}>{formatMinor(c.total)}</Field>
                 <Field label={t('Cost per unit')}>{formatMinor(c.perUnit)}</Field>
-                <Field label={t('Produced')}>{formatQty(w.produced_qty)} de {formatQty(w.qty)} un.</Field>
+                <Field label={t('Produced')}>{t('{{produced}} of {{total}} un.', { produced: formatQty(w.produced_qty), total: formatQty(w.qty) })}</Field>
                 {w.line_unit_price_minor != null && <Field label={t('Sale price per unit.')}>{formatMinor(Math.round(w.line_unit_price_minor))}</Field>}
                 {w.line_unit_price_minor != null && <Field label={t('Margin per un. (before delivery and taxes)')}>{formatMinor(margin)}</Field>}
               </StatGrid>

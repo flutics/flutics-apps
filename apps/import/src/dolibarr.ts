@@ -1933,7 +1933,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
           const combined = `${fv} ${lv}`.trim();
           if (combined) fields.name = combined;
         }
-        if (!fields.name && fields.email) fields.name = fields.email.split('@')[0] ?? t('Contact');
+        if (!fields.name && fields.email) fields.name = fields.email.split('@')[0] ?? 'Contact';
       }
 
       let stable: string | null;
@@ -2203,7 +2203,7 @@ export function buildPlan(input: BuildInput): ImportPlan {
         if (!invRef) messages.push({ level: 'error', text: t("Source invoice not found") });
         const issue = fields.issue_date ? parseDate(fields.issue_date) : { ok: false as const, reason: '' };
         if (fields.issue_date && !issue.ok) messages.push({ level: 'error', text: issue.reason });
-        const reason = (fields.reason || fields.notes || t('Credit note')).trim().slice(0, 400);
+        const reason = (fields.reason || fields.notes || 'Credit note').trim().slice(0, 400);
         if (!reason) messages.push({ level: 'error', text: t("Reason required") });
         payload = {
           external_ref: externalRef,

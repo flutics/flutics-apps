@@ -1,7 +1,7 @@
 manifest: 1
 name: Import
 slug: import
-version: 0.1.26
+version: 0.1.27
 description: Imports Dolibarr CSV exports into Sales, Billing, and Inventory (customers, contacts, products, warehouses, opening stock, suppliers, quotes, orders, invoices, payments, credit notes, and payables).
 labels:
   en:

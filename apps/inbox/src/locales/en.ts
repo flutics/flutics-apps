@@ -132,6 +132,7 @@ const en: Record<string, string> = {
   "Platform": "Platform",
   "Platform ID": "Platform ID",
   "Preview": "Preview",
+  "Reel": "Reel",
   "Reopen": "Reopen",
   "Replies": "Replies",
   "Reply": "Reply",

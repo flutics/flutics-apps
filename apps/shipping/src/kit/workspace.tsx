@@ -1,5 +1,6 @@
 // Shared department workspace: shell, configurable board/list, detail drawer, personalization.
 import { t } from '../i18n';
+import { currentLocale } from '../flutics-ui';
 // Copied into each department app (apps cannot import across app boundaries); keep copies identical.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
@@ -25,7 +26,7 @@ export interface Config { widgets: Record<string, boolean>; density: 'comfortabl
 export const day = (offset: number) => dayjs().add(offset, 'day').format('YYYY-MM-DD');
 export const fmtDate = (d?: string) => (d ? dayjs(d).format('DD/MM/YY') : '—');
 // dayjs locale files do not bundle here, so month names come from Intl.
-export const monthShort = (d: dayjs.Dayjs) => new Intl.DateTimeFormat(undefined, { month: 'short' }).format(d.toDate()).replace('.', '');
+export const monthShort = (d: dayjs.Dayjs) => new Intl.DateTimeFormat(currentLocale(), { month: 'short' }).format(d.toDate()).replace('.', '');
 export const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 
 export function usePhone() {

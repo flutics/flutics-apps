@@ -1,7 +1,7 @@
 manifest: 1
 name: Command Center
 slug: command-center
-version: 0.8.7
+version: 0.8.8
 description: Company health overview by area.
 labels:
   en:

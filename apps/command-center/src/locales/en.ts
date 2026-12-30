@@ -67,6 +67,7 @@ const en: Record<string, string> = {
   "Last change {{n}} h ago": "Last change {{n}} h ago",
   "Last change {{n}} min ago": "Last change {{n}} min ago",
   "Last read": "Last read",
+  "Leads": "Leads",
   "Longest queue": "Longest queue",
   "Missing parts": "Missing parts",
   "Name": "Name",

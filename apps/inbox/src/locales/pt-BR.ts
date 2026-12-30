@@ -132,6 +132,7 @@ const ptBR: Record<string, string> = {
   "Platform": "Plataforma",
   "Platform ID": "Id na plataforma",
   "Preview": "Pré-visualização",
+  "Reel": "Reel",
   "Reopen": "Reabrir",
   "Replies": "Respostas",
   "Reply": "Resposta",

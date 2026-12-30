@@ -266,9 +266,9 @@ function SupplierDetail({ id }: { id: string }) {
       />
 
       <StatGrid min={mobile ? 150 : 170}>
-        <StatTile label={t('Average term')} value={d.lead_time_days != null ? `${String(d.lead_time_days)} dias` : '—'} hint={t('from approval to delivery')} />
+        <StatTile label={t('Average term')} value={d.lead_time_days != null ? t('{{n}} days', { n: String(d.lead_time_days) }) : '—'} hint={t('from approval to delivery')} />
         <StatTile label={t('Minimum order')} value={d.min_order_minor != null ? formatMinor(Number(d.min_order_minor), currency) : '—'} hint={currency} />
-        <StatTile label={t('Items provided')} value={items.rows.length} hint={`preferido em ${preferredCount}`} />
+        <StatTile label={t('Items provided')} value={items.rows.length} hint={t('preferred at {{n}}', { n: preferredCount })} />
         <StatTile
           label={t('Assessment')}
           value={d.rating != null ? <Rate disabled value={Number(d.rating)} style={{ fontSize: 16 }} /> : '—'}

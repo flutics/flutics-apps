@@ -540,6 +540,7 @@ const en: Record<string, string> = {
   "text": "text",
   "{{amount}} in {{n}} installment(s)": "{{amount}} in {{n}} installment(s)",
   "{{imported}} imported, {{skipped}} skipped because they already exist": "{{imported}} imported, {{skipped}} skipped because they already exist",
+  "{{seq}} · due {{date}}": "{{seq}} · due {{date}}",
 };
 
 export default en;

@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { Table } from 'antd';
 import { Link, useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel } from '../components/ui';
-import { queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { currentLocale, queryFallback, useRefetchOnChange } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { sortAgingBuckets, sumAgingMinor } from '../domain/aging';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
@@ -30,7 +30,7 @@ export function ReceivablesPage() {
   const payables = useQuery<{ total_minor: number | null }>('payables_open');
 
   const currency = settings.rows[0]?.currency ?? 'BRL';
-  const locale = settings.rows[0]?.locale ?? 'pt-BR';
+  const locale = currentLocale();
   const agingSorted = useMemo(() => sortAgingBuckets(aging.rows), [aging.rows]);
   const totalOpen = useMemo(() => sumAgingMinor(aging.rows), [aging.rows]);
   const parcelasOpen = useMemo(() => aging.rows.reduce((s, r) => s + (r.parcelas ?? 0), 0), [aging.rows]);

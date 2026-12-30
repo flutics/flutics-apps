@@ -1,15 +1,15 @@
-import { t } from '../../i18n';
+import { localizedList } from '../../flutics-ui';
 // Order overview: one row per order line from the `order_overview` query; derivations are pure.
 // "Em produção" passes when the line's work order is done; lines that are not made skip it.
 export type StageKey = 'sold' | 'paid' | 'reserved' | 'production' | 'awaiting' | 'delivered';
-export const STAGES: { key: StageKey; label: string }[] = [
-  { key: 'sold', label: t('Sold') },
-  { key: 'paid', label: t('Paid') },
-  { key: 'reserved', label: t('Reserved parts') },
-  { key: 'production', label: t('In production') },
-  { key: 'awaiting', label: t('Awaiting delivery') },
-  { key: 'delivered', label: t('Delivered') },
-];
+export const STAGES: { key: StageKey; label: string }[] = localizedList([
+  { key: 'sold', label: 'Sold' },
+  { key: 'paid', label: 'Paid' },
+  { key: 'reserved', label: 'Reserved parts' },
+  { key: 'production', label: 'In production' },
+  { key: 'awaiting', label: 'Awaiting delivery' },
+  { key: 'delivered', label: 'Delivered' },
+]);
 
 /** Row shape of the `order_overview` query (bigint and numeric may arrive as strings). */
 export type OverviewRow = {

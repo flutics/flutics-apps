@@ -1,4 +1,3 @@
-import { t } from '../i18n';
 import '../i18n';
 import type { Tone } from '../flutics-ui';
 import { currentLocale } from '../flutics-ui';
@@ -127,7 +126,7 @@ export const CONTACT_ROLE_LABEL: Record<string, string> = localized({
   buyer: 'Buyer',
   architect: 'Architect',
   finance: 'Finance',
-  site: t('Website'),
+  site: 'Website',
   other: 'Other',
 });
 

@@ -67,6 +67,7 @@ const ptBR: Record<string, string> = {
   "Last change {{n}} h ago": "Última mudança há {{n}} h",
   "Last change {{n}} min ago": "Última mudança há {{n}} min",
   "Last read": "Última leitura",
+  "Leads": "Leads",
   "Longest queue": "Maior fila",
   "Missing parts": "Peças em falta",
   "Name": "Nome",

@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { currentLocale } from '../flutics-ui';
 
 /** ISO 4217 minor-unit exponent (matches SQL fx_exponent). */
 export function fxExponent(currency: string): number {
@@ -27,7 +28,7 @@ export function roundHalfEven(val: number, places: number): number {
   return (Math.sign(val) * (Math.abs(whole) + 1)) / factor;
 }
 
-export function formatMinor(minor: number | bigint | null | undefined, currency = 'BRL', locale = 'pt-BR'): string {
+export function formatMinor(minor: number | bigint | null | undefined, currency = 'BRL', locale = currentLocale()): string {
   if (minor == null) return '—';
   const exp = fxExponent(currency);
   const major = Number(minor) / 10 ** exp;

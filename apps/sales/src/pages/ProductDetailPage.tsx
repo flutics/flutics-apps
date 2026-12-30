@@ -52,7 +52,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             <Field label={t('Delivery')}>{String(row.make_policy) === 'make' ? (row.stocked ? t('From stock') : t('To order')) : '—'}</Field>
             <Field label={t('Family')}><InlineField kind="text" label={t('Family')} maxLength={64} value={(row.family as string | null) ?? null} onSave={save('family')} /></Field>
             <Field label={t('Finish')}><InlineField kind="text" label={t('Finish')} maxLength={64} value={(row.finish as string | null) ?? null} onSave={save('finish')} /></Field>
-            <Field label={t('Deadline')}><InlineField kind="number" label={t('Deadline')} required integer suffix="dias" value={Number(row.lead_time_days)} onSave={save('lead_time_days')} /></Field>
+            <Field label={t('Deadline')}><InlineField kind="number" label={t('Deadline')} required integer suffix={t('days')} value={Number(row.lead_time_days)} onSave={save('lead_time_days')} /></Field>
             <Field label={t('Item in Stock')}>{row.inventory_item_id ? <Typography.Link onClick={() => openRecordTab('inventory', 'item', String(row.inventory_item_id))}>{t('Open in Stock')}</Typography.Link> : t('No bond')}</Field>
           </StatGrid>
         </Panel>

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Button, Checkbox, Form, Input, InputNumber, Modal, Select, Table } from 'antd';
 import { ArrowLeftOutlined, PlusOutlined } from '@ant-design/icons';
 import { useQuery } from '@flutics/sdk';
+import { localizedList } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { useDebounced } from '../hooks/useBreakpoint';
 import { useRun } from '../hooks/useRun';
@@ -34,11 +35,11 @@ type LineRow = {
   reserved: number;
 };
 
-const STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' }> = {
-  draft: { label: t('Draft'), tone: 'warning' },
-  finalized: { label: t('Finished'), tone: 'success' },
-  cancelled: { label: t('Canceled'), tone: 'neutral' },
-};
+const STATUS: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' }> = localizedList({
+  draft: { label: 'Draft', tone: 'warning' },
+  finalized: { label: 'Finished', tone: 'success' },
+  cancelled: { label: 'Canceled', tone: 'neutral' },
+});
 
 export function StocktakePage() {
   const sessions = useQuery<SessionRow>('count_sessions_list');

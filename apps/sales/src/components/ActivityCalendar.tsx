@@ -4,7 +4,7 @@ import { Button, Segmented, theme } from 'antd';
 import { LeftOutlined, RightOutlined } from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useQuery } from '@flutics/sdk';
-import { toneColors, useRefetchOnChange, type SalesActivityRow, type Tone } from '../flutics-ui';
+import { currentLocale, toneColors, useRefetchOnChange, type SalesActivityRow, type Tone } from '../flutics-ui';
 import { ActivityKind } from './ActivityKind';
 import { isOverdue } from '../domain/activities';
 import { useBreakpoint } from '../hooks/useBreakpoint';
@@ -12,9 +12,9 @@ import { ACTIVITY_KIND_LABEL } from '../utils/labels';
 
 const TZ = 'America/Sao_Paulo';
 const key = (d: Date | Dayjs) => (dayjs.isDayjs(d) ? d.format('YYYY-MM-DD') : d.toLocaleDateString('en-CA', { timeZone: TZ }));
-const time = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: TZ });
+const time = (iso: string) => new Date(iso).toLocaleTimeString(currentLocale(), { hour: '2-digit', minute: '2-digit', timeZone: TZ });
 // Intl, not dayjs locales: embedded apps can only import the bare packages.
-const pt = (d: Dayjs, o: Intl.DateTimeFormatOptions) => d.toDate().toLocaleDateString('pt-BR', o);
+const pt = (d: Dayjs, o: Intl.DateTimeFormatOptions) => d.toDate().toLocaleDateString(currentLocale(), o);
 const monday = (d: Dayjs) => d.subtract((d.day() + 6) % 7, 'day');
 const KIND_TONE: Record<string, Tone> = { call: 'info', visit: 'success', email: 'neutral', note: 'neutral', task: 'primary' };
 export type CalendarView = 'week' | 'month';

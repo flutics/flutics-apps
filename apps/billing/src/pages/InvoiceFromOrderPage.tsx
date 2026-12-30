@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import { Button, DatePicker, Form, InputNumber, Select, Table } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { action, navigateApp, useQuery } from '@flutics/sdk';
-import { queryFallback, useRun } from '../flutics-ui';
+import { currentLocale, queryFallback, useRun } from '../flutics-ui';
 import { SchedulePreview, useClientOptions } from '../components/forms';
 import { EmptyState, PageHeader, Panel, tabular } from '../components/ui';
 import { lineTotalMinor, netUnitMinor, schedule } from '../domain/aging';
@@ -75,7 +75,7 @@ export function InvoiceFromOrderPage({ orderId }: { orderId: string }) {
             scroll={{ x: 520 }}
             columns={[
               { title: 'Item', dataIndex: 'line_no', width: 64 },
-              { title: t('Balance'), dataIndex: 'open_qty', align: 'right', render: (v) => <span style={tabular}>{Number(v).toLocaleString('pt-BR')}</span> },
+              { title: t('Balance'), dataIndex: 'open_qty', align: 'right', render: (v) => <span style={tabular}>{Number(v).toLocaleString(currentLocale())}</span> },
               {
                 title: t('Invoice now'),
                 key: 'qty',

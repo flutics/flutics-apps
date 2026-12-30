@@ -1,19 +1,19 @@
 import { t } from '../i18n';
-import { parseMoneyInput } from '../flutics-ui';
+import { localizedList, parseMoneyInput } from '../flutics-ui';
 import { ITEM_KIND } from './labels';
 
 export type ItemImportField = 'sku' | 'name' | 'kind' | 'uom' | 'category' | 'min_qty' | 'reorder_qty' | 'cost';
 
-export const ITEM_IMPORT_FIELDS: { key: ItemImportField; label: string; required: boolean }[] = [
+export const ITEM_IMPORT_FIELDS: { key: ItemImportField; label: string; required: boolean }[] = localizedList([
   { key: 'sku', label: 'SKU', required: true },
-  { key: 'name', label: t('Name'), required: true },
-  { key: 'kind', label: t('Type'), required: false },
-  { key: 'uom', label: t('Unit'), required: false },
-  { key: 'category', label: t('Category'), required: false },
-  { key: 'min_qty', label: t('Reorder level'), required: false },
-  { key: 'reorder_qty', label: t('Repurchase quantity'), required: false },
-  { key: 'cost', label: t('Unit cost'), required: false },
-];
+  { key: 'name', label: 'Name', required: true },
+  { key: 'kind', label: 'Type', required: false },
+  { key: 'uom', label: 'Unit', required: false },
+  { key: 'category', label: 'Category', required: false },
+  { key: 'min_qty', label: 'Reorder level', required: false },
+  { key: 'reorder_qty', label: 'Repurchase quantity', required: false },
+  { key: 'cost', label: 'Unit cost', required: false },
+]);
 
 const KIND_KEYS = new Set(Object.keys(ITEM_KIND));
 
@@ -28,25 +28,26 @@ function normHeader(h: string): string {
 
 /** Column header aliases (PT / EN / Dolibarr) → canonical import field. */
 export const FIELD_ALIASES: Record<ItemImportField, string[]> = {
-  sku: ['ref.', 'ref', 'referencia', t('reference'), 'sku', 'code', 'codigo', t('code')],
-  name: ['label', 'rotulo', t('label'), 'libelle', t('libelle'), 'nome', 'name', 'descricao', t('description')],
+  sku: ['ref.', 'ref', 'referencia', 'referência', 'sku', 'code', 'codigo', 'código'],
+  name: ['label', 'rotulo', 'rótulo', 'libelle', 'libellé', 'nome', 'name', 'descricao', 'descrição'],
   kind: ['kind', 'tipo', 'type'],
   uom: ['unit', 'unidade', 'uom', 'um'],
-  category: ['category', 'categoria', 'familia', t('family')],
-  min_qty: ['min qty', 'minimo', t('minimum'), t('minimum stock'), t('minimum stock'), 'min_qty'],
+  category: ['category', 'categoria', 'familia', 'família'],
+  min_qty: ['min qty', 'minimo', 'mínimo', 'estoque minimo', 'estoque mínimo', 'minimum stock', 'min_qty'],
   reorder_qty: ['reorder', 'reorder qty', 'recompra', 'reorder_qty'],
   cost: [
     'unit price (excl.)',
     'unit price excl.',
-    t('unit price. (liq.)'),
-    t('unit price. (liq.)'),
-    t('liquid unit price'),
+    'preco unit. (liq.)',
+    'preço unit. (liq.)',
+    'preço unit liq',
+    'liquid unit price',
     'unit price',
-    t('unit price. total'),
-    t('unit price. total'),
+    'preco unit. total',
+    'preço unit. total',
     'price',
     'preco',
-    t('price'),
+    'preço',
     'custo',
     'cost',
     'std cost',

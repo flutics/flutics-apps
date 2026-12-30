@@ -1,7 +1,7 @@
 manifest: 1
 name: Inventory
 slug: inventory
-version: 0.5.48
+version: 0.5.49
 description: Stock, purchasing, and suppliers for industrial operations.
 labels:
   en:

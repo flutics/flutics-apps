@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Alert, Button, Checkbox, Segmented, Select, Space, Table, theme } from 'antd';
 import { EditOutlined, PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
 import { Link, action, toast, useQuery } from '@flutics/sdk';
-import { useRefetchOnChange, useRun, type SalesActivityRow } from '../flutics-ui';
+import { localizedList, useRefetchOnChange, useRun, type SalesActivityRow } from '../flutics-ui';
 import { ActivityForm } from '../components/crmForms';
 import { ActivityKind } from '../components/ActivityKind';
 import { ActivityCalendar, type CalendarView } from '../components/ActivityCalendar';
@@ -16,12 +16,12 @@ import { inActivityTab, isOverdue, type ActivityTab } from '../domain/activities
 import { useBreakpoint } from '../hooks/useBreakpoint';
 import { ACTIVITY_KIND_LABEL, formatDateTimeShort } from '../utils/labels';
 
-const TABS: { key: ActivityTab; label: string }[] = [
-  { key: 'open', label: t('Open') },
-  { key: 'today', label: t('Today') },
-  { key: 'overdue', label: t('Late') },
-  { key: 'done', label: t('Completed') },
-];
+const TABS: { key: ActivityTab; label: string }[] = localizedList([
+  { key: 'open', label: 'Open' },
+  { key: 'today', label: 'Today' },
+  { key: 'overdue', label: 'Late' },
+  { key: 'done', label: 'Completed' },
+]);
 
 type View = 'list' | CalendarView;
 
@@ -37,7 +37,7 @@ function RemindersPanel() {
     <Alert
       type="info"
       showIcon
-      message={`${unread.length} ${unread.length === 1 ? 'lembrete' : 'lembretes'}`}
+      message={unread.length === 1 ? t('{{n}} reminder', { n: unread.length }) : t('{{n}} reminders', { n: unread.length })}
       description={
         <ul style={{ margin: 0, paddingLeft: 18 }}>
           {unread.slice(0, 8).map((r) => (

@@ -519,7 +519,7 @@ const ptBR: Record<string, string> = {
   "credit": "crédito",
   "credit note": "Nota de crédito",
   "date": "data",
-  "days": "Dias",
+  "days": "dias",
   "debit": "débito",
   "description": "descrição",
   "e.g. Utilities": "Ex.: Utilidades",
@@ -540,6 +540,7 @@ const ptBR: Record<string, string> = {
   "text": "texto",
   "{{amount}} in {{n}} installment(s)": "{{amount}} em {{n}} parcela(s)",
   "{{imported}} imported, {{skipped}} skipped because they already exist": "{{imported}} importados, {{skipped}} ignorados por já existirem",
+  "{{seq}} · due {{date}}": "{{seq}} · vence {{date}}",
 };
 
 export default ptBR;

@@ -7,7 +7,7 @@ import { useQuery } from '@flutics/sdk';
 import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { useRefetchOnChange, useRun } from '../hooks/useRun';
 import { exportCsv } from '../utils/exportCsv';
-import { MOVEMENT_KIND, formatQty } from '../utils/labels';
+import { MOVEMENT_KIND, formatDate, formatQty } from '../utils/labels';
 
 type MovementKind = 'receipt' | 'issue' | 'transfer';
 type Movement = { id: string; number: string; kind: MovementKind; item: string; sku: string; uom: string; qty: number; from_location: string | null; to_location: string | null; created_at: string; reversed: boolean };
@@ -38,7 +38,7 @@ export function ReversalsPage() {
   const localDate = (v: string) => new Date(String(v)).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   const exportMovimentacoesCsv = () => {
     void exportCsv(
-      'movimentacoes.csv',
+      'movements.csv',
       [t('Number'), t('Type'), 'SKU', 'Item', t('Quantity'), 'Un.', t('From'), t('For'), t('Date'), t('Reversed')],
       rows.map((m) => [
         m.number,
@@ -79,7 +79,7 @@ export function ReversalsPage() {
             { title: 'Item', key: 'n', render: (_: unknown, r) => <><div>{r.item}</div><Sku>{r.sku}</Sku></> },
             { title: t('Quantity'), dataIndex: 'qty', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
             { title: t('Location'), key: 'l', render: (_: unknown, r) => [r.from_location, r.to_location].filter(Boolean).join(' → ') },
-            { title: t('Date'), dataIndex: 'created_at', render: (d: string) => new Date(d).toLocaleDateString('pt-BR') },
+            { title: t('Date'), dataIndex: 'created_at', render: (d: string) => formatDate(d) },
             { title: '', key: 'a', align: 'right', render: (_: unknown, r) => r.reversed ? <Pill tone="neutral">{t('Reversed')}</Pill> : <Button size="small" icon={<RollbackOutlined />} onClick={() => setTarget(r)}>{t('Reverse')}</Button> },
           ]}
         />

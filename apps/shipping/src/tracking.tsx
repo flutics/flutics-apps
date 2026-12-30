@@ -9,7 +9,7 @@ import { OWN_FLEET, type CarrierRow, type DeliveryRow, type ShipmentRow, type Tr
 
 export type Status = 'out_for_delivery' | 'delivered' | 'exception';
 const REASONS = ['Recipient absent', 'Address not found', 'Refused on delivery', 'Cargo damage'];
-export const isOwnFleet = (i: Item) => !!i.tags?.includes(OWN_FLEET);
+export const isOwnFleet = (i: Item) => !!i.tags?.some((tag) => tag === OWN_FLEET || tag === t(OWN_FLEET));
 
 /** One report_tracking_v1 call: the action moves the shipment, so the caller only reloads. */
 export const reportTracking = (shipment: string, status: Status, description: string) =>
