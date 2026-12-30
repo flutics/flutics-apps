@@ -209,13 +209,13 @@ async function seedProductsAndStock() {
           ['mariadb', db, '-N', '-e', `SELECT ref FROM llx_entrepot WHERE rowid=${Number(wh)}`],
           { encoding: 'utf8' },
         ).trim();
-        if (i === 0) {
+        if (i === 1) {
           manifest.samples.stock = { productId: pid, sku: ref, qty, warehouseId: wh, warehouseRef: whRef };
-        } else if (i === 1) {
+        } else if (i === 2) {
           manifest.samples.stockWest = { productId: pid, sku: ref, qty, warehouseId: wh, warehouseRef: whRef };
         }
       } catch (e) {
-        if (i === 0) console.warn('seed: stockmovement skipped:', String(e).slice(0, 120));
+        if (i <= 2) console.warn('seed: stockmovement skipped:', String(e).slice(0, 120));
       }
     }
   }

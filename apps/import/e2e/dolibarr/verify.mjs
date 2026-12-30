@@ -330,7 +330,11 @@ if ((manifest.creditNotes ?? 0) < 2) {
 }
 
 function checkStockAtWarehouse(sample, label) {
-  if (!sample?.sku) return;
+  if (!sample?.sku) {
+    console.error(`${label} stock sample missing from manifest`);
+    failed = true;
+    return;
+  }
   const prodRef = makeExternalRef('products', String(sample.productId));
   const prodId = qry('import', 'sales_ref_lookup', { external_ref: prodRef }).find((r) => r.kind === 'product')?.id;
   if (!sample.warehouseRef) {
