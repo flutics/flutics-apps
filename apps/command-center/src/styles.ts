@@ -69,7 +69,7 @@ export function css(t: GlobalToken) {
 .cc-nodescore { position: relative; font-size: 25px; font-weight: 650; line-height: 1.1; }
 .cc-nodeglyph { position: absolute; top: -3px; right: -3px; display: flex; }
 .cc-chip { position: absolute; bottom: -4px; right: -4px; min-width: 21px; height: 21px; padding: 0 5px; border-radius: 11px; background: #EAF3EE; color: #0C2019; font-size: 12px; font-weight: 700; line-height: 21px; }
-.cc-caption { position: absolute; top: calc(100% + 9px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; width: max-content; max-width: 108px; text-align: center; line-height: 1.25; pointer-events: none; padding: 2px 6px; border-radius: 6px; background: rgba(12,32,25,0.88);
+.cc-caption { position: absolute; top: calc(100% + 12px); left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; width: max-content; max-width: 132px; text-align: center; line-height: 1.25; pointer-events: none; padding: 2px 6px; border-radius: 6px; background: rgba(12,32,25,0.88);
   font-size: 12px; color: #A9C4B8; }
 .cc-caption b { font-weight: 600; color: #EAF3EE; }
 .cc-caption .cc-repeat { display: none; }
@@ -152,7 +152,7 @@ export function css(t: GlobalToken) {
 .cc-stationphase { min-width: 0; }
 .cc-stationphasetitle { margin: 0 0 10px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: ${t.colorTextSecondary}; }
 .cc-stationphase-tail { padding-top: 4px; border-top: 1px dashed ${t.colorBorderSecondary}; }
-.cc-stations { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.cc-stations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; min-width: 0; }
 .cc-stationphase-tail .cc-stations { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
 .cc-station-delivered .cc-stationbody { background: ${t.colorBgContainer}; border-style: dashed; }
 .cc-station { min-width: 0; }
@@ -166,7 +166,8 @@ export function css(t: GlobalToken) {
 .cc-stationcount { font-size: 26px; font-weight: 650; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .cc-stationvalue { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: ${t.colorText}; }
 .cc-station.cc-bottleneck .cc-stationbody { border-color: ${t.colorWarning}; box-shadow: inset 0 0 0 1px color-mix(in srgb, ${t.colorWarning} 35%, transparent); }
-.cc-stationdetail { margin: 0; font-size: 11px; color: ${t.colorTextSecondary}; line-height: 1.35; }
+.cc-stationdetail { margin: 0; font-size: 11px; color: ${t.colorTextSecondary}; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cc-station-acum { margin: 0 0 4px; }
 .cc-shortpill { display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 6px 10px; font: inherit; font-size: 12px; font-weight: 600; line-height: 1.2; cursor: pointer; color: ${t.colorWarningText};
   background: color-mix(in srgb, ${t.colorWarning} 16%, ${t.colorBgContainer}); border: 1px solid color-mix(in srgb, ${t.colorWarning} 45%, ${t.colorBorder}); border-radius: 999px; }
 .cc-shortpill:hover { background: color-mix(in srgb, ${t.colorWarning} 24%, ${t.colorBgContainer}); }

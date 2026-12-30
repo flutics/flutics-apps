@@ -1,5 +1,6 @@
 export * from './tokens';
 export * from './components';
+export * from './components/ResponsiveTable';
 export * from './components/ErrorState';
 export * from './components/AutomationsPanel';
 export * from './InlineField';
@@ -10,6 +11,8 @@ export * from './hooks/useBreakpoint';
 export * from './hooks/useDebounced';
 export * from './shell/locale';
 export * from './shell/styles';
+export * from './shell/suiteApps';
+export * from './shell/AppSwitcher';
 export * from './placeholders/inventory';
 export * from './placeholders/sales';
 export * from './placeholders/billing';

@@ -51,6 +51,7 @@ import {
   fluticsShellCss,
   tabular,
   useBreakpoint,
+  AppSwitcherPopover,
 } from './flutics-ui';
 
 const ENTITY_LABEL: Record<EntityId, string> = {
@@ -95,6 +96,12 @@ const CLASS_LABEL: Record<string, { label: string; tone: 'success' | 'primary' |
 };
 
 const MESSAGE_PREVIEW_LIMIT = 80;
+
+const importTitle = (
+  <AppSwitcherPopover>
+    <span style={{ cursor: 'pointer' }}>Importação</span>
+  </AppSwitcherPopover>
+);
 
 /** Fields that must map to a CSV column for a clean import (summary labels only). */
 const MAPPING_KEY_FIELDS: Partial<Record<EntityId, FieldId[]>> = {
@@ -469,7 +476,11 @@ function ImportAppBody() {
   };
 
   const planStale = hasInput && !refs && !previewLoading && !planError;
-  const step = running || result ? 2 : plan && refs ? 1 : 0;
+  const derivedStep = running || result ? 2 : plan && refs ? 1 : 0;
+  const [step, setStep] = useState(derivedStep);
+  useEffect(() => {
+    setStep(derivedStep);
+  }, [derivedStep]);
   const totalNew = plan ? ENTITIES.reduce((n, e) => n + (plan.stats[e]?.new ?? 0), 0) : 0;
   const totalUpd = plan ? ENTITIES.reduce((n, e) => n + (plan.stats[e]?.existing ?? 0), 0) : 0;
   const totalErr = plan ? ENTITIES.reduce((n, e) => n + (plan.stats[e]?.errors ?? 0), 0) : 0;
@@ -480,7 +491,7 @@ function ImportAppBody() {
       <>
         <style>{fluticsShellCss(token, 'imp-root')}</style>
         <div className="imp-root inv-root" style={fluticsPageMainStyle(mobile)}>
-          <PageHeader title="Importação" subtitle="Três passos: arquivos, análise com contagens por entidade e gravação com resumo." />
+          <PageHeader title={importTitle} />
           <Panel title="2 · Análise">
             <Typography.Text>Carregando análise dos arquivos…</Typography.Text>
             <PageSkeleton />
@@ -494,22 +505,7 @@ function ImportAppBody() {
     <>
       <style>{fluticsShellCss(token, 'imp-root')}</style>
       <div className="imp-root inv-root" style={fluticsPageMainStyle(mobile)}>
-        <PageHeader
-          title="Importação"
-          subtitle="Três passos: arquivos, análise com contagens por entidade e gravação com resumo."
-          extra={
-            step === 1 && plan ? (
-              <Button
-                type="primary"
-                icon={<CloudUploadOutlined />}
-                disabled={running || !refs || !plan.rows.some((r) => r.classification !== 'error')}
-                onClick={commit}
-              >
-                Importar
-              </Button>
-            ) : undefined
-          }
-        />
+        <PageHeader title={importTitle} />
 
         <Steps
           size="small"
@@ -529,6 +525,7 @@ function ImportAppBody() {
           <Alert type="warning" showIcon message={historyWarning} style={{ marginBottom: 16 }} closable onClose={() => setHistoryWarning(null)} />
         )}
 
+        {step === 0 && (
         <Panel title="1 · Origem e arquivos" style={{ marginBottom: 16 }}>
           <Space direction="vertical" style={{ width: '100%' }} size="middle">
             <div style={{ maxWidth: 360, minWidth: 0 }}>
@@ -557,16 +554,12 @@ function ImportAppBody() {
                 </Col>
               ))}
             </Row>
-            <Space wrap>
-              <Button type="primary" disabled={!hasInput || previewLoading || running || forcedError} loading={previewLoading} onClick={runPreview}>
-                Analisar arquivos
-              </Button>
-              {planStale && <Typography.Text type="secondary">Dados alterados — analise de novo antes de importar.</Typography.Text>}
-            </Space>
+            {planStale && <Typography.Text type="secondary">Dados alterados — analise de novo antes de importar.</Typography.Text>}
           </Space>
         </Panel>
+        )}
 
-        {(previewLoading || plan) && (
+        {step === 1 && (previewLoading || plan) && (
           <Panel title="2 · Análise" style={{ marginBottom: 16 }}>
             {previewLoading ? (
               <PageSkeleton />
@@ -727,7 +720,7 @@ function ImportAppBody() {
           </Panel>
         )}
 
-        {!plan && !previewLoading && !hasInput && (
+        {step === 0 && !plan && !previewLoading && !hasInput && (
           <EmptyState
             icon={<FileTextOutlined />}
             title="Nenhum arquivo ainda"
@@ -735,7 +728,7 @@ function ImportAppBody() {
           />
         )}
 
-        {(running || result) && (
+        {step === 2 && (running || result) && (
           <Panel title="3 · Importação" style={{ marginBottom: 16 }}>
             {running && <Progress percent={progress} status="active" style={{ marginBottom: 12 }} />}
             {result && (
@@ -774,6 +767,22 @@ function ImportAppBody() {
             )}
           </Panel>
         )}
+
+        <div style={{ marginTop: 16, marginBottom: mobile ? 72 : 16, display: 'flex', gap: 8, justifyContent: 'space-between', ...(mobile ? { position: 'sticky', bottom: 0, padding: '12px 0', background: token.colorBgLayout, zIndex: 5 } : {}) }}>
+          <Button disabled={step === 0 || running} onClick={() => setStep((s) => Math.max(0, s - 1))}>
+            Voltar
+          </Button>
+          {step === 0 && (
+            <Button type="primary" disabled={!hasInput || previewLoading || running || forcedError} loading={previewLoading} onClick={() => void runPreview()}>
+              Continuar
+            </Button>
+          )}
+          {step === 1 && plan && (
+            <Button type="primary" icon={<CloudUploadOutlined />} disabled={running || !refs || !plan.rows.some((r) => r.classification !== 'error')} onClick={commit}>
+              Importar
+            </Button>
+          )}
+        </div>
 
         <Panel title="Histórico recente" padded={false} style={{ overflow: 'hidden' }}>
           {history.loading ? (

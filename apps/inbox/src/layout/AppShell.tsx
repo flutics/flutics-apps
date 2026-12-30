@@ -8,6 +8,7 @@ import {
   fluticsShellCss,
   isDarkToken,
   useBreakpoint,
+  AppSwitcherPopover,
 } from '../flutics-ui';
 import { Brand, Sidebar } from './Sidebar';
 import { MobileTabBar } from './MobileTabBar';
@@ -16,7 +17,11 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { token } = theme.useToken();
   const dark = isDarkToken(token);
   const mobile = useBreakpoint(767);
-  const brand = <Brand icon={<MessageOutlined />} fallbackName="Inbox" />;
+  const brand = (
+    <AppSwitcherPopover>
+      <Brand icon={<MessageOutlined />} fallbackName="Inbox" />
+    </AppSwitcherPopover>
+  );
 
   return (
     <ConfigProvider

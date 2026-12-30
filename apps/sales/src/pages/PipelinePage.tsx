@@ -97,9 +97,14 @@ export function PipelinePage({ view }: { view: 'board' | 'list' }) {
         items={[
           { label: 'Pipeline aberto', value: formatMinor(metrics.openValue) },
           { label: 'Ponderado', value: formatMinor(Math.round(metrics.weighted)) },
-          { label: `Ganho em ${new Date().toLocaleDateString('pt-BR', { month: 'long', timeZone: TZ })}`, value: formatMinor(metrics.wonMonth), emphasize: 'success' },
           { label: 'Taxa de conversão', value: `${metrics.conversion}%` },
           { label: 'Propostas vencidas', value: metrics.expiring, emphasize: metrics.expiring ? 'warning' : 'default' },
+          {
+            label: `Ganho em ${new Date().toLocaleDateString('pt-BR', { month: 'long', timeZone: TZ })}`,
+            value: formatMinor(metrics.wonMonth),
+            emphasize: 'success',
+            fullWidth: true,
+          },
         ]}
       />
 

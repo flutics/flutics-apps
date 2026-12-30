@@ -19,7 +19,7 @@ import { Board } from './Hero';
 import { CarrierFields, Deliveries, TrackingTimeline, isOwnFleet } from './tracking';
 import { ptBR } from './kit/locale';
 
-const NOUN: Noun = { one: 'remessa', many: 'remessas', add: 'Nova remessa', amount: 'Valor da carga' };
+const NOUN: Noun = { one: 'remessa', many: 'remessas', add: 'Nova remessa', gender: 'f', amount: 'Valor da carga' };
 const WIDGETS = [
   { key: 'board', label: 'Painel de saídas', hint: 'Próximas coletas por doca' },
   { key: 'kpis', label: 'Indicadores', hint: 'Despachos, trânsito, prazo e frete' },

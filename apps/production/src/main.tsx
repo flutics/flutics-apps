@@ -27,7 +27,7 @@ import { completeWorkOrderWithStock, WorkOrderFlow, WorkOrderStockPanel, WorkOrd
 import { formatQty, materialAvailability, requiredMaterials, type BomRow, type BomSnapshot, type StockAvailRow } from './bom';
 import { ptBR } from './kit/locale';
 
-const NOUN: Noun = { one: 'ordem', many: 'ordens de produção', add: 'Nova ordem', qty: 'Quantidade planejada', amount: 'Valor da ordem' };
+const NOUN: Noun = { one: 'ordem', many: 'ordens de produção', add: 'Nova ordem', gender: 'f', qty: 'Quantidade planejada', amount: 'Valor da ordem' };
 const WIDGETS = [
   { key: 'floor', label: 'Chão de fábrica', hint: 'Estações e ordens em andamento' },
   { key: 'kpis', label: 'Indicadores', hint: 'Em produção, refugo, atrasos e estações paradas' },

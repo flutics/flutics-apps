@@ -9,6 +9,7 @@ import {
   UnorderedListOutlined,
 } from '@ant-design/icons';
 import { Link, navigateApp, useAppRoute } from '@flutics/sdk';
+import { AppSwitcherSection } from '../flutics-ui';
 import { activeKey, useNav } from './nav';
 
 const PRIMARY = ['/', '/faturas', '/clientes', '/pagamentos'];
@@ -86,6 +87,7 @@ export function MobileTabBar() {
         title="Mais"
         styles={{ body: { padding: '8px 12px 24px' }, content: { borderRadius: '16px 16px 0 0' } }}
       >
+        <AppSwitcherSection onNavigate={() => setMore(false)} />
         {groups
           .flatMap((g) => g.items)
           .filter((it) => !PRIMARY.includes(it.key))

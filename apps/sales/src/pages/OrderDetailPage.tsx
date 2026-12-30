@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Alert, Button, Popconfirm, Table, Timeline, Typography, theme } from 'antd';
-import { CheckOutlined, DeleteOutlined, EditOutlined, MailOutlined, PrinterOutlined, RightOutlined } from '@ant-design/icons';
-import { DownloadPdf, Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
+import { Alert, Button, Dropdown, Popconfirm, Table, Timeline, Typography, theme } from 'antd';
+import type { MenuProps } from 'antd';
+import { CheckOutlined, DeleteOutlined, EditOutlined, ExportOutlined, MailOutlined, MoreOutlined, PrinterOutlined, RightOutlined } from '@ant-design/icons';
+import { Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
 import { openApp, useRefetchOnChange, useRun } from '../flutics-ui';
 import { reserveOrder, shortQtyByLine, waitForReservation } from '../domain/reservation';
 import { LinesTable, type DocLine } from '../components/LinesTable';
@@ -48,6 +49,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   const short = availability.rows.some((r) => Number(r.short_qty) > 0);
   // shortcut: availability counts delivered units as unreserved, so lines with any delivery show no pill; subtract deliveries in order_availability to cover them.
   const shortByLine = shortQtyByLine(availability.rows);
+  const firstShort = availability.rows.find((r) => Number(r.short_qty) > 0);
 
   const confirmAndReserve = () =>
     runTask('confirm', async () => {
@@ -77,6 +79,27 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
     if (await runTask('delete_order', async () => action('delete_order', { order_id: orderId }), 'Pedido excluído')) navigateApp('/');
   };
 
+  const moreMenu: MenuProps['items'] = [
+    { key: 'print', icon: <PrinterOutlined />, label: 'Imprimir / PDF', onClick: () => window.print() },
+    ...(canSend && to
+      ? [{ key: 'email', icon: <MailOutlined />, label: 'Enviar por e-mail', disabled: !!busy, onClick: sendEmail }]
+      : []),
+    ...(open
+      ? [
+          { type: 'divider' as const },
+          {
+            key: 'cancel',
+            danger: true,
+            label: 'Cancelar pedido',
+            disabled: !!busy,
+            onClick: () => {
+              void cancel();
+            },
+          },
+        ]
+      : []),
+  ];
+
   return (
     <>
       <PageHeader
@@ -91,18 +114,6 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         }
         extra={
           <>
-            <Button data-testid="print-btn" icon={<PrinterOutlined />} onClick={() => window.print()}>
-              Imprimir / PDF
-            </Button>
-            {canBill && (
-              <Button onClick={() => openApp('billing', `/pedidos/${orderId}/faturar`)}>Faturar</Button>
-            )}
-            {canSend && <DownloadPdf document="order" record={orderId}>Baixar PDF</DownloadPdf>}
-            {canSend && (
-              <Button icon={<MailOutlined />} loading={busy === 'email'} disabled={!!busy || !to} title={to ? `Enviar para ${to}` : 'Nenhum contato com e-mail neste pedido'} onClick={sendEmail}>
-                Enviar por e-mail
-              </Button>
-            )}
             {draft && (
               <>
                 <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>
@@ -120,26 +131,29 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
                     Excluir
                   </Button>
                 </Popconfirm>
+                <Popconfirm title="Confirmar o pedido?" description="Os itens ficam travados e o estoque é reservado." okText="Confirmar" cancelText="Voltar" onConfirm={confirmAndReserve}>
+                  <Button type="primary" icon={<CheckOutlined />} loading={busy === 'confirm'} disabled={!!busy || !lines.rows.length}>
+                    Confirmar pedido
+                  </Button>
+                </Popconfirm>
               </>
             )}
-            {open && (
-              <Popconfirm title="Cancelar este pedido?" description="A reserva de estoque é liberada." okText="Cancelar pedido" okButtonProps={{ danger: true }} cancelText="Voltar" onConfirm={cancel}>
-                <Button danger loading={busy === 'cancel'} disabled={!!busy}>
-                  Cancelar pedido
-                </Button>
-              </Popconfirm>
-            )}
-            {['confirmed', 'in_fulfillment'].includes(status) && reservation !== 'full' && (
-              <Button type="primary" loading={busy === 'reserve'} disabled={!!busy} onClick={reserve}>
-                Reservar estoque
-              </Button>
-            )}
-            {draft && (
-              <Popconfirm title="Confirmar o pedido?" description="Os itens ficam travados e o estoque é reservado." okText="Confirmar" cancelText="Voltar" onConfirm={confirmAndReserve}>
-                <Button type="primary" icon={<CheckOutlined />} loading={busy === 'confirm'} disabled={!!busy || !lines.rows.length}>
-                  Confirmar pedido
-                </Button>
-              </Popconfirm>
+            {!draft && (
+              <>
+                {['confirmed', 'in_fulfillment'].includes(status) && reservation !== 'full' && (
+                  <Button type="primary" loading={busy === 'reserve'} disabled={!!busy} onClick={reserve}>
+                    Reservar estoque
+                  </Button>
+                )}
+                {canBill && (
+                  <Button icon={<ExportOutlined />} onClick={() => openApp('billing', `/pedidos/${orderId}/faturar`)}>
+                    Faturar ↗
+                  </Button>
+                )}
+                <Dropdown menu={{ items: moreMenu }} trigger={['click']}>
+                  <Button icon={<MoreOutlined />} aria-label="Mais ações" data-testid="print-btn" />
+                </Dropdown>
+              </>
             )}
           </>
         }
@@ -171,6 +185,27 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
           loading={lines.loading}
           currency={currency}
           editable={draft}
+          mobileCard={
+            draft
+              ? undefined
+              : (l) => (
+                  <div className="inv-rowcard" style={{ padding: '12px 14px', borderRadius: 12, border: `1px solid ${token.colorBorderSecondary}` }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+                      <span style={{ fontWeight: 600, minWidth: 0 }}>{l.product_name ?? l.product_code}</span>
+                      <StageChip stage={stages.get(l.id)} />
+                    </div>
+                    <div style={{ fontSize: 12, color: token.colorTextSecondary, marginTop: 4 }}>{l.product_code}</div>
+                    <div style={{ marginTop: 8, fontSize: 13, whiteSpace: 'nowrap' }}>
+                      Qtd {formatQty(Number(l.qty), l.uom)} · {formatMinor(l.line_total_minor, currency)}
+                    </div>
+                    {open && !Number(l.delivered_qty) && shortByLine.get(l.id) ? (
+                      <div style={{ marginTop: 6 }}>
+                        <Pill tone="danger">Falta material</Pill>
+                      </div>
+                    ) : null}
+                  </div>
+                )
+          }
           productLink={
             draft
               ? undefined
@@ -202,7 +237,20 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         {!draft && (
           <div className="no-print" style={{ minWidth: 0 }}>
             <Panel title="Materiais e reserva" padded={false} style={{ overflow: 'hidden' }}>
-              {short && open && <Alert banner type="warning" message="Faltam materiais. Receba no Estoque e reserve de novo." />}
+              {short && open && (
+                <Alert
+                  banner
+                  type="warning"
+                  message="Faltam materiais. Receba no Estoque e reserve de novo."
+                  action={
+                    firstShort?.sku ? (
+                      <Button type="link" size="small" icon={<ExportOutlined />} onClick={() => openApp('inventory', `/item/${encodeURIComponent(firstShort.sku)}`)}>
+                        Abrir no Estoque ↗
+                      </Button>
+                    ) : undefined
+                  }
+                />
+              )}
               <Table<AvailRow>
                 rowKey={(r) => `${r.order_line_id}-${r.item_id}`}
                 dataSource={availability.rows}

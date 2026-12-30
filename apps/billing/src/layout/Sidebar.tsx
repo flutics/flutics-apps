@@ -1,6 +1,7 @@
 import { theme } from 'antd';
 import { DollarOutlined } from '@ant-design/icons';
 import { Link, config, useAppRoute, useUser } from '@flutics/sdk';
+import { AppSwitcherPopover } from '../flutics-ui';
 import { Avatar, tabular, toneColors } from '../components/ui';
 import { activeKey, useNav } from './nav';
 
@@ -42,7 +43,9 @@ export function Sidebar() {
     <aside className="no-print" style={{ width: 240, flexShrink: 0, background: token.colorBgContainer, borderRight: `1px solid ${token.colorBorderSecondary}` }}>
       <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '18px 18px 14px' }}>
-          <Brand />
+          <AppSwitcherPopover>
+            <Brand />
+          </AppSwitcherPopover>
         </div>
         <nav aria-label="Navegação principal" style={{ flex: 1, overflowY: 'auto', padding: '4px 10px' }}>
           {groups.map((g) => (
