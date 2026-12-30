@@ -515,6 +515,29 @@ describe('buildPlan', () => {
 });
 
 describe('runImport', () => {
+  it('imports inventory items before sales.upsert_product_v1', async () => {
+    const calls: string[] = [];
+    const io: ImportIo = {
+      action: vi.fn(async (id) => {
+        calls.push(id);
+        return { row_count: 1 };
+      }),
+      query: vi.fn(async (id) => {
+        if (id === 'item_import_lookup') {
+          return { rows: [{ imported: 1, updated: 0, skipped: 0, errors: [] }] };
+        }
+        return { rows: [] };
+      }),
+    };
+    const products = parseCsv('Id;Ref.;Label;Type\n1;SKU-X;Prod;0');
+    const plan = buildPlan({ preset: 'dolibarr', tables: { products }, refs: emptyRefBundle() });
+    await runImport(plan, io, undefined, emptyRefBundle());
+    const inv = calls.indexOf('inventory.import_items_v1');
+    const sales = calls.indexOf('sales.upsert_product_v1');
+    expect(inv).toBeGreaterThanOrEqual(0);
+    expect(sales).toBeGreaterThan(inv);
+  });
+
   it('runs entities in order with fake io', async () => {
     const calls: string[] = [];
     const io: ImportIo = {
