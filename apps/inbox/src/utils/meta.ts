@@ -1,4 +1,5 @@
 import { FluticsError, action, connectMeta, disconnectMeta, listMetaConnections } from '@flutics/sdk';
+import { t } from '../i18n';
 
 export type MetaConnection = { account_id: string; name: string };
 
@@ -37,7 +38,7 @@ export async function loadConnections(): Promise<Loaded> {
 /** Returns the OAuth URL and whether the new tab opened (a popup blocker returns null). */
 export async function startConnect(open: (url: string, target: string) => unknown = window.open.bind(window)) {
   const { url } = await connectMeta();
-  if (!/^https:\/\//i.test(url)) throw new Error('A Meta devolveu um link de conexão inválido.');
+  if (!/^https:\/\//i.test(url)) throw new Error(t('Meta returned an invalid connection link.'));
   // No 'noopener' feature: it makes window.open return null even when the tab opened.
   const win = open(url, '_blank') as { opener: unknown } | null;
   if (win) win.opener = null;

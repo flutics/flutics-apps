@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { PaymentTermSelect } from './paymentTerms';
 import { useMemo, useRef, useState } from 'react';
 import { Alert, Button, DatePicker, Form, Input, InputNumber, Modal, Popconfirm, Select, Switch, Table, Upload } from 'antd';
@@ -62,58 +63,58 @@ export function AccountForm({ open, onClose, record }: Editing<AccountValues>) {
       open={open}
       onClose={onClose}
       recordId={record?.id}
-      title={record ? 'Editar empresa' : 'Nova empresa'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar empresa'}
+      title={record ? t('Edit company') : t('New company')}
+      submitLabel={record ? t('Save changes') : t('Create company')}
       initialValues={(pick(record, ACCOUNT_FIELDS) as AccountValues) ?? { status: 'prospect', segment: 'other', tax_id_type: 'none' }}
       onSubmit={async (v, id) => {
         const clean = blankToNull(v);
         await action('save_account', { id, ...clean, tax_id_type: clean.tax_id ? clean.tax_id_type : 'none', allow_duplicate: true });
-        done(record ? 'Empresa atualizada' : 'Empresa criada');
+        done(record ? t('Updated company') : t('Company created'));
         if (!record) navigateApp(`/empresas/${id}`);
       }}
     >
       <DuplicateWarning kind="companies" enabled={open} excludeId={record?.id} values={{ legal_name: legal, trade_name: trade, tax_id: taxId }} />
-      <Form.Item name="legal_name" label="Razão social ou nome" rules={[{ required: true, whitespace: true }]}>
+      <Form.Item name="legal_name" label={t('Legal name or company name')} rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={240} autoFocus />
       </Form.Item>
-      <Form.Item name="trade_name" label="Nome fantasia">
+      <Form.Item name="trade_name" label={t('Trade name')}>
         <Input maxLength={240} />
       </Form.Item>
-      <Form.Item name="status" label="Situação">
+      <Form.Item name="status" label={t('Status')}>
         <Select options={options(ACCOUNT_STATUS_LABEL)} />
       </Form.Item>
-      <Form.Item name="segment" label="Segmento">
+      <Form.Item name="segment" label={t('Segment')}>
         <Select options={options(SEGMENT_LABEL)} />
       </Form.Item>
-      <Form.Item name="tax_id_type" label="Tipo de documento">
+      <Form.Item name="tax_id_type" label={t('Document type')}>
         <Select
           options={[
-            { value: 'none', label: 'Sem documento' },
+            { value: 'none', label: t('No document') },
             { value: 'cnpj', label: 'CNPJ' },
             { value: 'cpf', label: 'CPF' },
             { value: 'ein', label: 'EIN' },
             { value: 'vat', label: 'VAT' },
-            { value: 'other', label: 'Outro' },
+            { value: 'other', label: t('Other') },
           ]}
         />
       </Form.Item>
       <Form.Item
         name="tax_id"
-        label="Número do documento"
+        label={t('Document number')}
         dependencies={['tax_id_type']}
         rules={[
           ({ getFieldValue }) => ({
-            validator: (_, v) => (v && getFieldValue('tax_id_type') === 'none' ? Promise.reject(new Error('Escolha o tipo de documento')) : Promise.resolve()),
+            validator: (_, v) => (v && getFieldValue('tax_id_type') === 'none' ? Promise.reject(new Error(t('Choose the type of document'))) : Promise.resolve()),
           }),
         ]}
       >
         <Input maxLength={32} />
       </Form.Item>
-      <Form.Item name="price_list_id" label="Tabela de preços" normalize={(v) => v ?? null} extra="Os orçamentos desta empresa usam os preços da tabela; o que ela não lista segue o preço de lista.">
-        <Select allowClear loading={lists.loading} options={lists.rows.filter((l) => l.status === 'active' || l.id === record?.price_list_id).map((l) => ({ value: l.id, label: l.status === 'active' ? l.name : `${l.name} (arquivada)` }))} placeholder="Preço de lista" />
+      <Form.Item name="price_list_id" label={t('Price table')} normalize={(v) => v ?? null} extra={t('This company\'s quotes use list prices; what it doesn\'t list follows the list price.')}>
+        <Select allowClear loading={lists.loading} options={lists.rows.filter((l) => l.status === 'active' || l.id === record?.price_list_id).map((l) => ({ value: l.id, label: l.status === 'active' ? l.name : t('{{name}} (archived)', { name: l.name }) }))} placeholder={t('List price')} />
       </Form.Item>
-      <PaymentTermSelect open={open} label="Condição de pagamento padrão" />
-      <Form.Item name="notes" label="Observações">
+      <PaymentTermSelect open={open} label={t('Standard payment terms')} />
+      <Form.Item name="notes" label={t('Notes')}>
         <Input.TextArea rows={3} maxLength={4000} />
       </Form.Item>
     </FormDrawer>
@@ -145,32 +146,32 @@ export function ContactForm({ open, onClose }: Omit<Editing<ContactValues>, 'rec
       form={form}
       open={open}
       onClose={onClose}
-      title="Novo contato"
-      submitLabel="Criar contato"
+      title={t('New contact')}
+      submitLabel={t('Create contact')}
       initialValues={{ marketing_opt_in: false }}
       onSubmit={async ({ account_id, ...v }, id) => {
         const clean = blankToNull(v);
         if (typeof clean.instagram_handle === 'string') clean.instagram_handle = clean.instagram_handle.replace(/^@+/, '') || null;
         await action('save_contact', { id, ...clean, allow_duplicate: true });
         if (account_id) await action('link_contact', { id: linkId, account_id, contact_id: id, role: 'other' });
-        done('Contato criado');
+        done(t('Contact created'));
         navigateApp(`/contatos/${id}`);
       }}
     >
       <DuplicateWarning kind="contacts" enabled={open} values={{ name, email, phone, whatsapp }} />
-      <Form.Item name="full_name" label="Nome completo" rules={[{ required: true, whitespace: true }]}>
+      <Form.Item name="full_name" label={t('Full name')} rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={200} autoFocus />
       </Form.Item>
-      <Form.Item name="account_id" label="Empresa">
+      <Form.Item name="account_id" label={t('Company')}>
         <Select allowClear showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
       </Form.Item>
-      <Form.Item name="job_title" label="Cargo">
+      <Form.Item name="job_title" label={t('Job title')}>
         <Input maxLength={120} />
       </Form.Item>
       <Form.Item name="email" label="E-mail" rules={[{ type: 'email' }]}>
         <Input maxLength={320} inputMode="email" />
       </Form.Item>
-      <Form.Item name="phone" label="Telefone">
+      <Form.Item name="phone" label={t('Phone')}>
         <Input maxLength={40} inputMode="tel" />
       </Form.Item>
       <Form.Item name="whatsapp" label="WhatsApp">
@@ -179,7 +180,7 @@ export function ContactForm({ open, onClose }: Omit<Editing<ContactValues>, 'rec
       <Form.Item name="instagram_handle" label="Instagram">
         <Input maxLength={64} prefix="@" />
       </Form.Item>
-      <Form.Item name="marketing_opt_in" label="Aceita receber comunicações" valuePropName="checked">
+      <Form.Item name="marketing_opt_in" label={t('Agree to receive communications')} valuePropName="checked">
         <Switch />
       </Form.Item>
     </FormDrawer>
@@ -235,8 +236,8 @@ export function OpportunityForm({ open, onClose, record, accountId, contactId }:
       open={open}
       onClose={onClose}
       recordId={record?.id as string | undefined}
-      title={record ? 'Editar oportunidade' : 'Nova oportunidade'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar oportunidade'}
+      title={record ? t('Edit opportunity') : t('New opportunity')}
+      submitLabel={record ? t('Save changes') : t('Create opportunity')}
       initialValues={initial}
       onSubmit={async (v, id) => {
         await action('save_opportunity', {
@@ -244,50 +245,50 @@ export function OpportunityForm({ open, onClose, record, accountId, contactId }:
           ...blankToNull({ ...v, expected_close: v.expected_close?.format('YYYY-MM-DD') }),
           value_minor: v.value_minor ?? 0,
         });
-        done(record ? 'Oportunidade atualizada' : 'Oportunidade criada');
+        done(record ? t('Updated opportunity') : t('Opportunity created'));
       }}
     >
-      <Form.Item name="title" label="Título" rules={[{ required: true, whitespace: true }]}>
-        <Input maxLength={240} autoFocus placeholder="Lobby do hotel" />
+      <Form.Item name="title" label={t('Title')} rules={[{ required: true, whitespace: true }]}>
+        <Input maxLength={240} autoFocus placeholder={t('Hotel lobby')} />
       </Form.Item>
-      <Form.Item name="account_id" label="Empresa">
+      <Form.Item name="account_id" label={t('Company')}>
         <Select allowClear showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
       </Form.Item>
-      <Form.Item name="contact_id" label="Contato">
+      <Form.Item name="contact_id" label={t('Contact')}>
         <Select allowClear onChange={(v) => !record && void fillCompany(v)} showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} />
       </Form.Item>
-      <Form.Item name="value_minor" label="Valor estimado">
+      <Form.Item name="value_minor" label={t('Estimated value')}>
         <MoneyInput />
       </Form.Item>
       {/* Perdida is disabled here: a loss needs a reason, asked by the pipeline. */}
-      <Form.Item name="stage" label="Etapa">
+      <Form.Item name="stage" label={t('Stage')}>
         <Select options={PIPELINE_STAGES.map((s) => ({ value: s, label: PIPELINE_STAGE_LABEL[s], disabled: s === 'lost' }))} />
       </Form.Item>
-      <Form.Item name="probability" label="Probabilidade">
+      <Form.Item name="probability" label={t('Probability')}>
         <InputNumber min={0} max={100} precision={0} suffix="%" style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="expected_close" label="Fechamento previsto">
+      <Form.Item name="expected_close" label={t('Expected closure')}>
         <DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="source" label="Origem">
+      <Form.Item name="source" label={t('Source')}>
         <Select options={options(SOURCE_LABEL)} />
       </Form.Item>
       {record && (
         <Popconfirm
-          title="Excluir esta oportunidade?"
-          description="Atividades dela serão removidas; leads vinculados ficam sem oportunidade."
-          okText="Excluir"
+          title={t('Delete this opportunity?')}
+          description={t('Her activities will be removed; linked leads are left without opportunities.')}
+          okText={t('Delete')}
           okButtonProps={{ danger: true }}
-          cancelText="Voltar"
+          cancelText={t('Back')}
           onConfirm={async () => {
-            if (record && (await run('delete_opportunity', { id: record.id }, 'Oportunidade excluída'))) {
+            if (record && (await run('delete_opportunity', { id: record.id }, t('Opportunity excluded')))) {
               onClose();
               navigateApp('/pipeline');
             }
           }}
         >
           <Button danger type="text" icon={<DeleteOutlined />} loading={busy === 'delete_opportunity'}>
-            Excluir oportunidade
+            {t('Delete opportunity')}
           </Button>
         </Popconfirm>
       )}
@@ -304,30 +305,30 @@ export function ActivityForm({ open, onClose, accountId, contactId }: { open: bo
     <FormDrawer<ActivityValues>
       open={open}
       onClose={onClose}
-      title="Nova atividade"
-      submitLabel="Criar atividade"
+      title={t('New activity')}
+      submitLabel={t('Create activity')}
       initialValues={{ kind: 'task', account_id: accountId, contact_id: contactId }}
       onSubmit={async (v) => {
         await action('log_activity', blankToNull({ ...v, due_at: v.due_at?.toISOString() }));
-        done('Atividade criada');
+        done(t('Activity created'));
       }}
     >
-      <Form.Item name="kind" label="Tipo" rules={[{ required: true }]}>
+      <Form.Item name="kind" label={t('Type')} rules={[{ required: true }]}>
         <Select options={options(ACTIVITY_KIND_LABEL)} />
       </Form.Item>
-      <Form.Item name="subject" label="Assunto" rules={[{ required: true, whitespace: true }]}>
+      <Form.Item name="subject" label={t('Subject')} rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={240} autoFocus />
       </Form.Item>
-      <Form.Item name="due_at" label="Prazo">
+      <Form.Item name="due_at" label={t('Deadline')}>
         <DatePicker showTime={{ format: 'HH:mm', minuteStep: 15 }} format="DD/MM/YYYY HH:mm" style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="account_id" label="Empresa">
+      <Form.Item name="account_id" label={t('Company')}>
         <Select allowClear showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
       </Form.Item>
-      <Form.Item name="contact_id" label="Contato">
+      <Form.Item name="contact_id" label={t('Contact')}>
         <Select allowClear showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} />
       </Form.Item>
-      <Form.Item name="notes" label="Notas">
+      <Form.Item name="notes" label={t('Notes')}>
         <Input.TextArea rows={4} maxLength={4000} />
       </Form.Item>
     </FormDrawer>
@@ -344,28 +345,28 @@ export function LinkContactForm({ open, onClose, accountId, contactId }: { open:
     <FormDrawer<LinkValues>
       open={open}
       onClose={onClose}
-      title={contactId ? 'Vincular empresa' : 'Vincular contato'}
-      submitLabel="Vincular"
+      title={contactId ? t('Link company') : t('Link contact')}
+      submitLabel={t('Link')}
       initialValues={{ account_id: accountId, contact_id: contactId, role: 'buyer', is_primary: false }}
       onSubmit={async (v, id) => {
         await action('link_contact', { ...v, id, account_id: accountId ?? v.account_id, contact_id: contactId ?? v.contact_id });
-        done('Vínculo criado');
+        done(t('Link created'));
       }}
     >
       {!accountId && (
-        <Form.Item name="account_id" label="Empresa" rules={[{ required: true, message: 'Escolha a empresa' }]}>
+        <Form.Item name="account_id" label={t('Company')} rules={[{ required: true, message: t('Choose the company') }]}>
           <Select showSearch optionFilterProp="label" loading={accounts.loading} options={accounts.options} />
         </Form.Item>
       )}
       {!contactId && (
-        <Form.Item name="contact_id" label="Contato" rules={[{ required: true, message: 'Escolha o contato' }]}>
+        <Form.Item name="contact_id" label={t('Contact')} rules={[{ required: true, message: t('Choose contact') }]}>
           <Select showSearch optionFilterProp="label" loading={contacts.loading} options={contacts.options} />
         </Form.Item>
       )}
-      <Form.Item name="role" label="Papel">
+      <Form.Item name="role" label={t('Role')}>
         <Select options={options(CONTACT_ROLE_LABEL)} />
       </Form.Item>
-      <Form.Item name="is_primary" label="Contato principal" valuePropName="checked">
+      <Form.Item name="is_primary" label={t('Main contact')} valuePropName="checked">
         <Switch />
       </Form.Item>
     </FormDrawer>
@@ -378,33 +379,33 @@ export function AddressForm({ open, onClose, accountId, record }: Editing<Record
       open={open}
       onClose={onClose}
       recordId={record?.id as string | undefined}
-      title={record ? 'Editar endereço' : 'Novo endereço'}
-      submitLabel="Salvar endereço"
+      title={record ? t('Edit address') : t('New address')}
+      submitLabel={t('Save address')}
       initialValues={pick(record, ['kind', 'line1', 'line2', 'city', 'region', 'postal_code', 'is_default']) ?? { kind: 'shipping', is_default: false }}
       onSubmit={async (v, id) => {
         await action('save_address', { id, account_id: accountId, ...blankToNull(v) });
-        done('Endereço salvo');
+        done(t('Saved address'));
       }}
     >
-      <Form.Item name="kind" label="Tipo">
+      <Form.Item name="kind" label={t('Type')}>
         <Select options={options(ADDRESS_KIND_LABEL)} />
       </Form.Item>
-      <Form.Item name="line1" label="Logradouro e número" rules={[{ required: true, whitespace: true }]}>
+      <Form.Item name="line1" label={t('Street and number')} rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={240} />
       </Form.Item>
-      <Form.Item name="line2" label="Complemento">
+      <Form.Item name="line2" label={t('Complement')}>
         <Input maxLength={240} />
       </Form.Item>
-      <Form.Item name="city" label="Cidade" rules={[{ required: true, whitespace: true }]}>
+      <Form.Item name="city" label={t('City')} rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={120} />
       </Form.Item>
-      <Form.Item name="region" label="Estado">
+      <Form.Item name="region" label={t('State')}>
         <Input maxLength={64} />
       </Form.Item>
-      <Form.Item name="postal_code" label="CEP">
+      <Form.Item name="postal_code" label={t('Postal code')}>
         <Input maxLength={16} />
       </Form.Item>
-      <Form.Item name="is_default" label="Endereço padrão" valuePropName="checked">
+      <Form.Item name="is_default" label={t('Default address')} valuePropName="checked">
         <Switch />
       </Form.Item>
     </FormDrawer>
@@ -421,11 +422,11 @@ export function toImportRows(text: string): ImportRow[] {
       const taxId = get('cnpj', 'cpf', 'documento');
       return {
         id: crypto.randomUUID(),
-        legal_name: get('razao social', 'razão social', 'nome', 'legal_name').slice(0, 240),
-        trade_name: get('nome fantasia', 'fantasia', 'trade_name').slice(0, 240),
+        legal_name: get('razão social', 'razao social', t('Legal name'), 'nome', 'legal_name').slice(0, 240),
+        trade_name: get('nome fantasia', t('Trade name'), 'fantasia', 'trade_name').slice(0, 240),
         tax_id_type: !taxId ? 'none' : r.cpf ? 'cpf' : taxId.replace(/\D/g, '').length === 14 ? 'cnpj' : 'other',
         tax_id: taxId.slice(0, 32),
-        payment_terms: get('condições de pagamento', 'condicoes de pagamento', 'payment_terms').slice(0, 120),
+        payment_terms: get('condições de pagamento', 'condicoes de pagamento', t('Payment terms'), 'pagamento', 'payment_terms').slice(0, 120),
       };
     })
     .filter((r) => r.legal_name);
@@ -456,7 +457,7 @@ export function AccountImport({ open, onClose }: { open: boolean; onClose: () =>
     setBusy(false);
     notifyChanged();
     const ok = rows.length - failed.length;
-    if (ok) toast(`${ok} ${ok === 1 ? 'empresa importada' : 'empresas importadas'}`);
+    if (ok) toast(`${ok} ${ok === 1 ? t('imported company') : t('imported companies')}`);
     // Failed rows stay so they can be retried with the same ids.
     setRows(failed);
     setFailures(messages);
@@ -465,17 +466,17 @@ export function AccountImport({ open, onClose }: { open: boolean; onClose: () =>
   return (
     <Modal
       open={open}
-      title="Importar empresas de CSV"
+      title={t('Import companies from CSV')}
       onCancel={busy ? undefined : close}
-      okText={rows.length ? `Importar ${rows.length}` : 'Importar'}
-      cancelText="Fechar"
+      okText={rows.length ? t('Import {{n}}', { n: rows.length }) : t('Import')}
+      cancelText={t('Close')}
       okButtonProps={{ disabled: !rows.length, loading: busy }}
       onOk={run}
       width={640}
       destroyOnHidden
     >
       <p>
-        Colunas aceitas: <b>nome</b> ou <b>razão social</b> (obrigatória), nome fantasia, cnpj, cpf, condições de pagamento. Até {IMPORT_LIMIT} linhas por vez.
+        {t('Accepted columns:')} <b>{t('name')}</b> {t('or')} <b>{t('legal name')}</b> {t('(required), trade name, CNPJ, CPF, payment terms. Up to {{n}} rows at a time.', { n: IMPORT_LIMIT })}
       </p>
       <Upload
         accept=".csv,text/csv"
@@ -483,20 +484,20 @@ export function AccountImport({ open, onClose }: { open: boolean; onClose: () =>
         showUploadList={false}
         beforeUpload={async (file) => {
           const parsed = toImportRows(await file.text());
-          if (!parsed.length) toast('Nenhuma linha com nome encontrada no arquivo', 'error');
-          else if (parsed.length > IMPORT_LIMIT) toast(`O arquivo tem ${parsed.length} linhas; o limite é ${IMPORT_LIMIT}`, 'error');
+          if (!parsed.length) toast(t('No named lines found in file'), 'error');
+          else if (parsed.length > IMPORT_LIMIT) toast(t('The file has {{n}} lines; the limit is {{max}}', { n: parsed.length, max: IMPORT_LIMIT }), 'error');
           setFailures([]);
           setRows(parsed.slice(0, IMPORT_LIMIT));
           return false;
         }}
       >
-        <Button icon={<UploadOutlined />}>Escolher arquivo</Button>
+        <Button icon={<UploadOutlined />}>{t('Choose file')}</Button>
       </Upload>
       {failures.length > 0 && (
         <Alert
           type="error"
           style={{ marginTop: 12 }}
-          message={`${failures.length} linhas não foram importadas`}
+          message={t('{{n}} lines were not imported', { n: failures.length })}
           description={failures.slice(0, 8).map((f) => (
             <div key={f}>{f}</div>
           ))}
@@ -511,9 +512,9 @@ export function AccountImport({ open, onClose }: { open: boolean; onClose: () =>
           pagination={{ pageSize: 8, showSizeChanger: false }}
           scroll={{ x: true }}
           columns={[
-            { title: 'Nome', dataIndex: 'legal_name' },
-            { title: 'Fantasia', dataIndex: 'trade_name' },
-            { title: 'Documento', dataIndex: 'tax_id' },
+            { title: t('Name'), dataIndex: 'legal_name' },
+            { title: t('Fantasy'), dataIndex: 'trade_name' },
+            { title: t('Document'), dataIndex: 'tax_id' },
           ]}
         />
       )}

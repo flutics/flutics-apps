@@ -1,3 +1,4 @@
+import './i18n';
 import { AppShell } from './layout/AppShell';
 import { useAppRoute } from '@flutics/sdk';
 import { ReceivablesPage } from './pages/ReceivablesPage';

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { expect, test } from 'vitest';
 
 // The cell's import map resolves exact names only; a subpath such as dayjs/locale/pt-br fails in the browser.
-const TOOLCHAIN = ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', 'antd', '@ant-design/icons', 'dayjs', '@flutics/sdk'];
+const TOOLCHAIN = ['react', 'react/jsx-runtime', 'react-dom', 'react-dom/client', 'antd', '@ant-design/icons', 'dayjs', '@flutics/sdk', 'i18next', 'react-i18next'];
 
 test('src imports only relative files and exact toolchain modules', () => {
   const src = path.join(__dirname, '../src');

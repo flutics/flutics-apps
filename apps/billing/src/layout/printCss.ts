@@ -4,7 +4,7 @@ export function billingPrintCss(rootClass = 'billing-root'): string {
 .print-only { display: none; }
 @media print {
   @page { size: A4; margin: 14mm; }
-  .no-print, .${rootClass} aside, .${rootClass} > div > header, .${rootClass} nav[aria-label="Navegação"],
+  .no-print, .${rootClass} aside, .${rootClass} > div > header, .${rootClass} nav[aria-label={t('Navigation')}],
   .ant-modal-root, .ant-drawer, .ant-drawer-mask, .ifx-empty, .inv-back, .ant-btn, .ant-dropdown, .ant-tabs-nav, .ant-alert { display: none !important; }
   .print-only { display: block !important; }
   body, .${rootClass}, .${rootClass} main { background: #fff !important; color: #000 !important; box-shadow: none !important; }

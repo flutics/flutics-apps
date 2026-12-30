@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Input, Modal, Tag, Typography, theme } from 'antd';
 import {
@@ -10,7 +11,7 @@ import {
 } from '@ant-design/icons';
 import type { InputRef } from 'antd';
 import { Link, navigateApp, useQuery } from '@flutics/sdk';
-import { openApp } from '../flutics-ui';
+import { localizedList, openApp } from '../flutics-ui';
 
 type SearchRow = {
   kind: string;
@@ -23,17 +24,17 @@ type SearchRow = {
 // `path` navigates inside Sales, or inside `app` when set.
 type KindMeta = { title: string; icon: ReactNode; path: (id: string) => string; app?: string };
 
-const KIND_META: Record<string, KindMeta> = {
-  order: { title: 'Pedidos', icon: <ShoppingOutlined />, path: (id) => `/pedidos/${id}` },
-  quote: { title: 'Orçamentos', icon: <FileTextOutlined />, path: (id) => `/orcamentos/${id}` },
-  opportunity: { title: 'Oportunidades', icon: <RocketOutlined />, path: () => '/pipeline' },
-  product: { title: 'Produtos', icon: <InboxOutlined />, path: (id) => `/produtos/${id}` },
-  account: { title: 'Empresas', icon: <ApartmentOutlined />, path: (id) => `/empresas/${id}` },
-  contact: { title: 'Contatos', icon: <UserOutlined />, path: (id) => `/contatos/${id}` },
+const KIND_META: Record<string, KindMeta> = localizedList({
+  order: { title: 'Orders', icon: <ShoppingOutlined />, path: (id) => `/pedidos/${id}` },
+  quote: { title: 'Quotes', icon: <FileTextOutlined />, path: (id) => `/orcamentos/${id}` },
+  opportunity: { title: 'Opportunities', icon: <RocketOutlined />, path: () => '/pipeline' },
+  product: { title: 'Products', icon: <InboxOutlined />, path: (id) => `/produtos/${id}` },
+  account: { title: 'Companies', icon: <ApartmentOutlined />, path: (id) => `/empresas/${id}` },
+  contact: { title: 'Contacts', icon: <UserOutlined />, path: (id) => `/contatos/${id}` },
   lead: { title: 'Leads', icon: <RocketOutlined />, path: (id) => `/leads/${id}` },
-};
+});
 
-const FILTER_CHIPS = [{ key: 'all', label: 'Tudo' }, ...Object.entries(KIND_META).map(([key, m]) => ({ key, label: m.title }))];
+const filterChips = () => [{ key: 'all', label: t('Everything') }, ...Object.entries(KIND_META).map(([key, m]) => ({ key, label: m.title }))];
 
 export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: () => void; mobile?: boolean }) {
   const { token } = theme.useToken();
@@ -123,7 +124,7 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
         <Input
           ref={inputRef as never}
           size="large"
-          placeholder="Buscar pedidos, produtos, empresas…"
+          placeholder={t('Search for orders, products, companies…')}
           value={term}
           onChange={(e) => setTerm(e.target.value)}
           allowClear
@@ -132,7 +133,7 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
       }
     >
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: token.marginSM }}>
-        {FILTER_CHIPS.map((c) => (
+        {filterChips().map((c) => (
           <Tag
             key={c.key}
             color={filter === c.key ? token.colorPrimary : undefined}
@@ -145,16 +146,16 @@ export function GlobalSearchModal({ open, onClose }: { open: boolean; onClose: (
       </div>
       <div style={{ maxHeight: 360, overflow: 'auto' }}>
         {term.trim().length < 1 && (
-          <Typography.Text type="secondary">Digite para buscar. Use ↑ ↓ Enter e Esc.</Typography.Text>
+          <Typography.Text type="secondary">{t('Type to search. Use ↑ ↓ Enter and Esc.')}</Typography.Text>
         )}
-        {term.trim().length >= 1 && search.loading && <Typography.Text type="secondary">Buscando…</Typography.Text>}
+        {term.trim().length >= 1 && search.loading && <Typography.Text type="secondary">{t('Searching…')}</Typography.Text>}
         {term.trim().length >= 1 && search.error && (
           <Typography.Text type="danger" role="alert">
-            Não foi possível buscar agora. Verifique sua conexão e tente de novo.
+            {t('Unable to search now. Check your connection and try again.')}
           </Typography.Text>
         )}
         {term.trim().length >= 1 && !search.loading && !search.error && flat.length === 0 && (
-          <Typography.Text type="secondary">Nenhum resultado.</Typography.Text>
+          <Typography.Text type="secondary">{t('No results.')}</Typography.Text>
         )}
         {[...grouped.entries()].map(([kind, list]) => {
           const meta = KIND_META[kind];

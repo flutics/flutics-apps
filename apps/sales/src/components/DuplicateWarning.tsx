@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Alert } from 'antd';
 import { Link, useQuery } from '@flutics/sdk';
 import { useDebounced } from '../flutics-ui';
@@ -16,13 +17,12 @@ export function DuplicateWarning({ kind, values, excludeId, enabled }: { kind: '
   const matches = enabled && any ? found.rows : [];
   if (!matches.length) return null;
   const base = kind === 'contacts' ? '/contatos' : '/empresas';
-  const noun = kind === 'contacts' ? 'contato' : 'empresa';
   return (
     <Alert
       type="warning"
       showIcon
       style={{ marginBottom: 16 }}
-      message={matches.length === 1 ? `Já existe ${kind === 'contacts' ? 'um' : 'uma'} ${noun} parecido` : `Já existem ${matches.length} cadastros parecidos`}
+      message={matches.length === 1 ? (kind === 'contacts' ? t('A similar contact already exists') : t('A similar company already exists')) : t('{{n}} similar records already exist', { n: matches.length })}
       description={
         <div>
           {matches.slice(0, 3).map((m) => (
@@ -31,7 +31,7 @@ export function DuplicateWarning({ kind, values, excludeId, enabled }: { kind: '
             </div>
           ))}
           <div style={{ marginTop: 4 }}>
-            Você pode salvar mesmo assim e juntar os dois depois em <Link to={kind === 'contacts' ? '/duplicados' : '/duplicados/empresas'}>Duplicados</Link>.
+            {t('You can save anyway and merge the two later in')} <Link to={kind === 'contacts' ? '/duplicados' : '/duplicados/empresas'}>{t('Duplicates')}</Link>.
           </div>
         </div>
       }

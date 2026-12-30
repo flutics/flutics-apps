@@ -1,5 +1,6 @@
 // Row shapes returned by the queries in flutics.yaml, plus the mappings that turn them into board items and charts.
 import dayjs from 'dayjs';
+import { t } from './i18n';
 import type { BoardApi } from './kit/backend';
 
 // bigint columns can arrive as strings.
@@ -13,7 +14,7 @@ export interface ShipmentRow {
   destination_city: string | null; destination_uf: string | null; shipped_at: string | null; delivered_at: string | null; issue: string | null;
 }
 
-export const OWN_FLEET = 'Frota própria';
+export const OWN_FLEET = 'Own fleet';
 
 export const shipmentApi: BoardApi<ShipmentRow> = {
   list: 'shipments_list',
@@ -27,8 +28,8 @@ export const shipmentApi: BoardApi<ShipmentRow> = {
     sub: [[r.destination_city, r.destination_uf].filter(Boolean).join(', '), r.carrier_name].filter(Boolean).join(' · ') || undefined,
     stage: r.stage, owner: r.owner_name ?? undefined, ownerId: r.owner ?? undefined, due: r.due_date ?? undefined,
     amount: n(r.amount_minor) || undefined, progress: r.progress, flag: r.flag === 'normal' ? undefined : r.flag, custom: r.custom ?? undefined,
-    tags: [...(r.carrier_mode === 'own_fleet' ? [OWN_FLEET] : []), `${r.volumes} vol.`, ...(r.tracking_code ? [r.tracking_code] : [])],
-    fields: { Cliente: r.customer ?? '—', Pedido: r.sales_order_ref ?? '—', Doca: r.dock ?? '—', 'Peso (kg)': n(r.weight_g) / 1000, ...(r.issue ? { Ocorrência: r.issue } : {}) },
+    tags: [...(r.carrier_mode === 'own_fleet' ? [t(OWN_FLEET)] : []), `${r.volumes} ${t('vol.')}`, ...(r.tracking_code ? [r.tracking_code] : [])],
+    fields: { [t('Customer')]: r.customer ?? '—', [t('Order')]: r.sales_order_ref ?? '—', [t('Dock')]: r.dock ?? '—', [t('Weight (kg)')]: n(r.weight_g) / 1000, ...(r.issue ? { [t('Issue')]: r.issue } : {}) },
   }),
   createArgs: (i, owner) => ({ title: i.title, stage: i.stage, owner, due_date: i.due, amount_minor: i.amount, client_ref: crypto.randomUUID() }),
   patchArgs: (p, owner) => ({ ...(p.owner !== undefined && { owner }), due_date: p.due, custom: p.custom }),
@@ -76,7 +77,7 @@ export const flow = (rows: ShipmentRow[], days = workdays()) => ({
   delivered: days.map((d) => rows.filter((r) => sameDay(r.delivered_at, d)).length),
 });
 
-export const DOCK_COLS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex'];
+export const DOCK_COLS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
 export const dockHeat = (rows: ShipmentRow[]) => {
   const docks = [...new Set(rows.filter((r) => r.dock && r.pickup_at).map((r) => r.dock as string))].sort();
   return docks.map((label) => ({ label, cells: DOCK_COLS.map((_, i) => rows.filter((r) => r.dock === label && r.pickup_at && dayjs(r.pickup_at).day() === i + 1).length) }));
@@ -85,8 +86,8 @@ export const dockHeat = (rows: ShipmentRow[]) => {
 const AFTER_PACKING = ['coleta', 'transito', 'ocorrencia', 'entregue'];
 const AFTER_PICKUP = ['transito', 'ocorrencia', 'entregue'];
 export const funnel = (rows: ShipmentRow[]) => [
-  { label: 'Remessas criadas', value: rows.length },
-  { label: 'Embaladas', value: rows.filter((r) => AFTER_PACKING.includes(r.stage)).length },
-  { label: 'Coletadas', value: rows.filter((r) => AFTER_PICKUP.includes(r.stage)).length },
-  { label: 'Entregues', value: rows.filter((r) => r.stage === 'entregue').length },
+  { label: t('Shipments created'), value: rows.length },
+  { label: t('Packed'), value: rows.filter((r) => AFTER_PACKING.includes(r.stage)).length },
+  { label: t('Picked up'), value: rows.filter((r) => AFTER_PICKUP.includes(r.stage)).length },
+  { label: t('Delivered'), value: rows.filter((r) => r.stage === 'entregue').length },
 ];

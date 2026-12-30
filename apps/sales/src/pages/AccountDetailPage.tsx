@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Typography } from 'antd';
 import { EditOutlined, PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
@@ -37,9 +38,9 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
   const activityColumns = useActivityColumns(false);
   const row = detail.rows[0];
 
-  const fallback = queryFallback(detail, 'Empresa');
+  const fallback = queryFallback(detail, t('Company'));
   if (fallback) return fallback;
-  if (!row) return <EmptyState title="Empresa não encontrada" description="Ela pode ter sido removida. Volte para a lista de empresas." />;
+  if (!row) return <EmptyState title={t('Company not found')} description={t('It may have been removed. Go back to the list of companies.')} />;
 
   const status = row.status;
   // save_account requires the legal name on every call; other omitted fields keep their value.
@@ -50,7 +51,7 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
   return (
     <>
       <PageHeader
-        back={{ to: '/empresas', label: 'Empresas' }}
+        back={{ to: '/empresas', label: t('Companies') }}
         title={text(row.trade_name ?? row.legal_name)}
         subtitle={
           <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -61,77 +62,77 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
         extra={
           <>
             <Button icon={<EditOutlined />} onClick={() => setForm('edit')}>
-              Documento e tabela de preços
+              {t('Document and price list')}
             </Button>
             <Button icon={<ScheduleOutlined />} onClick={() => setForm('activity')}>
-              Nova atividade
+              {t('New activity')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setForm('opportunity')}>
-              Nova oportunidade
+              {t('New opportunity')}
             </Button>
           </>
         }
       />
       <div style={{ display: 'grid', gridTemplateColumns: mobile ? '1fr' : 'minmax(0, 2fr) minmax(300px, 1fr)', gap: 16, alignItems: 'start' }}>
         <div style={{ display: 'grid', gap: 16, minWidth: 0 }}>
-          <RelatedPanel title="Oportunidades" query={opps} columns={opportunityColumns(false)} empty="Nenhuma oportunidade com esta empresa." />
+          <RelatedPanel title={t('Opportunities')} query={opps} columns={opportunityColumns(false)} empty={t('No opportunities with this company.')} />
           <RelatedPanel
-            title="Pedidos"
+            title={t('Orders')}
             query={orders}
-            empty="Nenhum pedido desta empresa."
+            empty={t('No orders from this company.')}
             columns={[
-              { title: 'Pedido', dataIndex: 'number', render: (v: string, r) => <Link to={`/pedidos/${r.id}`}>{v}</Link> },
+              { title: t('Order'), dataIndex: 'number', render: (v: string, r) => <Link to={`/pedidos/${r.id}`}>{v}</Link> },
               { title: 'Status', dataIndex: 'status', render: (v: string) => ORDER_STATUS_LABEL[v] ?? v },
-              { title: 'Entrega prometida', dataIndex: 'promised_date', render: (v: string | null) => formatDatePt(v) },
+              { title: t('Promised delivery'), dataIndex: 'promised_date', render: (v: string | null) => formatDatePt(v) },
               { title: 'Total', dataIndex: 'total_minor', align: 'right', render: (v: number, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
             ]}
           />
-          <RelatedPanel title="Atividades" query={activities} columns={activityColumns} empty="Nenhuma atividade registrada." />
+          <RelatedPanel title={t('Activities')} query={activities} columns={activityColumns} empty={t('No activity recorded.')} />
         </div>
         <div style={{ display: 'grid', gap: 16, minWidth: 0, order: mobile ? -1 : 0 }}>
-          <Panel title="Dados">
+          <Panel title={t('Data')}>
             <div style={{ display: 'grid', gap: 14 }}>
-              <Field label="Razão social"><InlineField kind="text" label="Razão social" required maxLength={240} value={row.legal_name} onSave={save('legal_name')} /></Field>
-              <Field label="Nome fantasia"><InlineField kind="text" label="Nome fantasia" maxLength={240} value={row.trade_name} onSave={save('trade_name')} /></Field>
-              <Field label="Situação"><InlineField kind="select" label="Situação" value={row.status} options={options(ACCOUNT_STATUS_LABEL)} onSave={save('status')} /></Field>
-              <Field label="Documento">{row.tax_id ? `${row.tax_id_type.toUpperCase()} ${row.tax_id}` : '—'}</Field>
-              <Field label="Segmento"><InlineField kind="select" label="Segmento" value={row.segment} options={options(SEGMENT_LABEL)} onSave={save('segment')} /></Field>
-              <Field label="Condições de pagamento"><InlineField kind="text" label="Condições de pagamento" maxLength={120} value={row.payment_terms} onSave={save('payment_terms')} /></Field>
-              <Field label="Parcelamento padrão">{text(row.payment_term_name)}</Field>
-              <Field label="Responsável">{text(row.owner_name)}</Field>
-              <Field label="Observações"><InlineField kind="text" multiline label="Observações" maxLength={4000} value={row.notes ?? null} onSave={save('notes')} /></Field>
+              <Field label={t('Legal name')}><InlineField kind="text" label={t('Legal name')} required maxLength={240} value={row.legal_name} onSave={save('legal_name')} /></Field>
+              <Field label={t('Trade name')}><InlineField kind="text" label={t('Trade name')} maxLength={240} value={row.trade_name} onSave={save('trade_name')} /></Field>
+              <Field label={t('Status')}><InlineField kind="select" label={t('Status')} value={row.status} options={options(ACCOUNT_STATUS_LABEL)} onSave={save('status')} /></Field>
+              <Field label={t('Document')}>{row.tax_id ? `${row.tax_id_type.toUpperCase()} ${row.tax_id}` : '—'}</Field>
+              <Field label={t('Segment')}><InlineField kind="select" label={t('Segment')} value={row.segment} options={options(SEGMENT_LABEL)} onSave={save('segment')} /></Field>
+              <Field label={t('Payment terms')}><InlineField kind="text" label={t('Payment terms')} maxLength={120} value={row.payment_terms} onSave={save('payment_terms')} /></Field>
+              <Field label={t('Standard installment')}>{text(row.payment_term_name)}</Field>
+              <Field label={t('Assignee')}>{text(row.owner_name)}</Field>
+              <Field label={t('Notes')}><InlineField kind="text" multiline label={t('Notes')} maxLength={4000} value={row.notes ?? null} onSave={save('notes')} /></Field>
             </div>
           </Panel>
           <RelatedPanel
             narrow
-            title="Contatos"
+            title={t('Contacts')}
             query={contacts}
             rowKey={accountContactKey}
             columns={roleColumns('contact')}
-            empty="Nenhum contato vinculado."
+            empty={t('No linked contacts.')}
             extra={
               <Button size="small" onClick={() => setForm('contact')}>
-                Vincular
+                {t('Link')}
               </Button>
             }
           />
           <RelatedPanel
             narrow
-            title="Endereços"
+            title={t('Addresses')}
             extra={
               <Button size="small" onClick={() => setForm('address')}>
-                Adicionar
+                {t('Add')}
               </Button>
             }
             query={addresses}
-            empty="Nenhum endereço cadastrado."
+            empty={t('No registered address.')}
             columns={[
               {
-                title: 'Endereço',
+                title: t('Address'),
                 dataIndex: 'line1',
                 render: (v: string, r) => (
                   <>
-                    <div style={{ fontSize: 12, color: 'inherit', opacity: 0.65 }}>{ADDRESS_KIND_LABEL[r.kind] ?? r.kind}{r.is_default ? ' · padrão' : ''}</div>
+                    <div style={{ fontSize: 12, color: 'inherit', opacity: 0.65 }}>{ADDRESS_KIND_LABEL[r.kind] ?? r.kind}{r.is_default ? t(' · default') : ''}</div>
                     {[v, [r.city, r.region].filter(Boolean).join('/'), r.postal_code].filter(Boolean).join(', ')}
                     <div>
                       <Typography.Link
@@ -141,7 +142,7 @@ export function AccountDetailPage({ accountId }: { accountId: string }) {
                           setForm('address');
                         }}
                       >
-                        Editar
+                        {t('Edit')}
                       </Typography.Link>
                     </div>
                   </>

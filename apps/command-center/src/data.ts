@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 export type Status = 'healthy' | 'warning' | 'critical' | 'unknown';
 
 export type Slug =
@@ -24,25 +26,31 @@ export type HealthRow = {
 export type Subsystem = Health & { slug: Slug; label: string; short: string; group: string; color: string; app: string };
 
 export const STATUS_LABEL: Record<Status, string> = {
-  healthy: 'Saudável',
-  warning: 'Atenção',
-  critical: 'Crítico',
-  unknown: 'Desconhecido',
+  get healthy() { return t('Healthy'); },
+  get warning() { return t('Warning'); },
+  get critical() { return t('Critical'); },
+  get unknown() { return t('Unknown'); },
 };
 
 type Node = Omit<Subsystem, keyof Health>;
 
-const node = (slug: Slug, label: string, short: string, group: string, color: string, app: string): Node =>
-  ({ slug, label, short, group, color, app });
+const node = (slug: Slug, label: string, short: string, group: string, color: string, app: string): Node => ({
+  slug,
+  get label() { return t(label); },
+  get short() { return t(short); },
+  get group() { return t(group); },
+  color,
+  get app() { return t(app); },
+});
 
 // Ring order, clockwise from the top.
 export const NODES: Node[] = [
-  node('billing', 'Faturamento', 'Faturamento', 'Financeiro', '#8A7543', 'Faturamento'),
-  node('sales', 'Vendas e atendimento', 'Vendas', 'Comercial', '#3157C9', 'Vendas'),
-  node('inventory', 'Estoque', 'Estoque', 'Operações', '#2D746B', 'Estoque'),
-  node('purchasing', 'Compras', 'Compras', 'Operações', '#C0508B', 'Estoque'),
-  node('production', 'Produção', 'Produção', 'Operações', '#8C5A3C', 'Produção'),
-  node('shipping', 'Expedição', 'Expedição', 'Operações', '#477A9E', 'Expedição'),
+  node('billing', 'Billing', 'Billing', 'Finance', '#8A7543', 'Billing'),
+  node('sales', 'Sales & support', 'Sales', 'Commercial', '#3157C9', 'Sales'),
+  node('inventory', 'Inventory', 'Inventory', 'Operations', '#2D746B', 'Inventory'),
+  node('purchasing', 'Purchasing', 'Purchasing', 'Operations', '#C0508B', 'Inventory'),
+  node('production', 'Production', 'Production', 'Operations', '#8C5A3C', 'Production'),
+  node('shipping', 'Shipping', 'Shipping', 'Operations', '#477A9E', 'Shipping'),
 ];
 
 export const FLOWS: { from: Slug; to: Slug; both?: boolean }[] = [
@@ -83,7 +91,7 @@ export function summarize(items: Subsystem[]) {
   return {
     index,
     band,
-    bandLabel: { healthy: 'Estável', warning: 'Atenção', critical: 'Crítica', unknown: 'Desconhecida' }[band],
+    bandLabel: { healthy: t('Stable'), warning: t('Warning'), critical: t('Critical'), unknown: t('Unknown') }[band],
     known: scores.length,
     total: items.length,
     partial: scores.length < items.length,
@@ -103,25 +111,30 @@ export function defaultSelection(items: Subsystem[]): Slug {
 }
 
 export function updatedText(s: Health) {
-  if (s.locked) return 'Sem acesso';
-  if (s.score === null) return 'Sem resposta';
+  if (s.locked) return t('No access');
+  if (s.score === null) return t('No response');
   const min = s.updatedMin;
-  if (min === null) return 'Nada em aberto';
-  if (min < 60) return `Última mudança há ${min} min`;
-  return min < 48 * 60 ? `Última mudança há ${Math.floor(min / 60)} h` : `Última mudança há ${Math.floor(min / 1440)} d`;
+  if (min === null) return t('Nothing open');
+  if (min < 60) return t('Last change {{n}} min ago', { n: min });
+  return min < 48 * 60 ? t('Last change {{n}} h ago', { n: Math.floor(min / 60) }) : t('Last change {{n}} d ago', { n: Math.floor(min / 1440) });
 }
 
 export function alertText(n: number) {
-  return n === 0 ? 'Sem alertas' : n === 1 ? '1 alerta' : `${n} alertas`;
+  return n === 0 ? t('No alerts') : n === 1 ? t('1 alert') : t('{{n}} alerts', { n });
 }
 
 export function stateText(s: Health) {
-  return s.locked ? 'Sem acesso' : s.score === null ? 'Sem resposta' : STATUS_LABEL[s.status];
+  return s.locked ? t('No access') : s.score === null ? t('No response') : STATUS_LABEL[s.status];
 }
 
 export function describe(s: Subsystem) {
-  if (s.score === null) return `${s.label}, ${stateText(s).toLowerCase()}`;
-  return `${s.label}, ${STATUS_LABEL[s.status].toLowerCase()}, pontuação ${s.score}, ${alertText(s.alerts).toLowerCase()}`;
+  if (s.score === null) return t('{{area}}, {{state}}', { area: s.label, state: stateText(s).toLowerCase() });
+  return t('{{area}}, {{status}}, score {{score}}, {{alerts}}', {
+    area: s.label,
+    status: STATUS_LABEL[s.status].toLowerCase(),
+    score: s.score,
+    alerts: alertText(s.alerts).toLowerCase(),
+  });
 }
 
 export function toOverview(rows: HealthRow[], now = Date.now(), rules: Rule[] = []) {
@@ -141,8 +154,8 @@ export function alertRows(subsystems: Subsystem[]): AlertRow[] {
     const out: AlertRow[] = [];
     // Estoque counts stock alerts, not dates: stockouts are critical, low stock is a warning.
     const stock = s.slug === 'inventory';
-    if (s.fires.crit) out.push({ key: `${s.slug}-overdue`, slug: s.slug, status: 'critical', text: stock ? `${c.overdue} com falta ou ruptura` : `${c.overdue} em atraso`, area: s.label, since: updatedText(s) });
-    if (s.fires.warn) out.push({ key: `${s.slug}-soon`, slug: s.slug, status: 'warning', text: stock ? `${c.dueSoon} com estoque baixo` : `${c.dueSoon} vencem em até 3 dias`, area: s.label, since: updatedText(s) });
+    if (s.fires.crit) out.push({ key: `${s.slug}-overdue`, slug: s.slug, status: 'critical', text: stock ? t('{{n}} out of stock or shortage', { n: c.overdue }) : t('{{n}} overdue', { n: c.overdue }), area: s.label, since: updatedText(s) });
+    if (s.fires.warn) out.push({ key: `${s.slug}-soon`, slug: s.slug, status: 'warning', text: stock ? t('{{n}} low on stock', { n: c.dueSoon }) : t('{{n}} due within 3 days', { n: c.dueSoon }), area: s.label, since: updatedText(s) });
     return out;
   });
 }

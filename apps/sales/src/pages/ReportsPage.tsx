@@ -1,7 +1,8 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Alert, Button, Input, InputNumber, Popconfirm, Select, Table, theme } from 'antd';
 import { Metric, action, toast, useQuery } from '@flutics/sdk';
-import { useRefetchOnChange } from '../flutics-ui';
+import { useRefetchOnChange, localized } from '../flutics-ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { PageHeader, Panel, queryFallback } from '../components/ui';
 import { formatMinor, tabularNums } from '../utils/formatMoney';
@@ -43,18 +44,18 @@ function ProfitPanel() {
   const fmt = (v: number) => formatMinor(Number(v));
   return (
     <Panel
-      title="Lucro por produto e estado"
+      title={t('Profit by product and state')}
       padded={false}
       style={{ overflow: 'hidden' }}
     >
       {profitQ.error ? (
-        <Alert type="warning" showIcon style={{ margin: 16 }} message="O lucro por produto e estado é do financeiro." description={profitQ.error.message} />
+        <Alert type="warning" showIcon style={{ margin: 16 }} message={t('Profit by product and state belongs to the financial sector.')} description={profitQ.error.message} />
       ) : (
         <>
-          {profitQ.data?.truncated && <Alert type="warning" showIcon style={{ margin: 16 }} message="Resultado truncado: os totais abaixo estão incompletos." />}
+          {profitQ.data?.truncated && <Alert type="warning" showIcon style={{ margin: 16 }} message={t('Truncated result: The totals below are incomplete.')} />}
           <div style={{ display: 'flex', gap: 32, padding: '12px 16px', flexWrap: 'wrap' }}>
-            <Metric metric="order_count" label="Pedidos no mês" time={thisMonth} />
-            <Metric metric="new_customers" label="Clientes novos no mês" time={thisMonth} />
+            <Metric metric="order_count" label={t('Orders in the month')} time={thisMonth} />
+            <Metric metric="new_customers" label={t('New customers in the month')} time={thisMonth} />
           </div>
           <Table
             loading={profitQ.loading}
@@ -64,16 +65,16 @@ function ProfitPanel() {
             rowKey="key"
             dataSource={rows}
             columns={[
-              { title: 'Produto', dataIndex: 'product_code' },
-              { title: 'Estado', dataIndex: 'state' },
-              { title: 'Receita', dataIndex: 'revenue', ...money, render: fmt },
-              { title: 'Custo (COGS)', dataIndex: 'cogs', ...money, render: fmt },
-              { title: 'Frete', dataIndex: 'freight', ...money, render: fmt },
-              { title: 'Impostos', dataIndex: 'taxes', ...money, render: fmt },
-              { title: 'Lucro bruto', dataIndex: 'gross_profit', ...money, render: fmt },
-              { title: 'Margem', key: 'margin', ...money, render: (_: unknown, r) => (Number(r.revenue) ? `${Math.round((Number(r.gross_profit) / Number(r.revenue)) * 100)}%` : '–') },
-              { title: 'Máquina', dataIndex: 'machine_costs', ...money, render: fmt },
-              { title: 'Lucro operacional', dataIndex: 'operating_profit', ...money, render: fmt },
+              { title: t('Product'), dataIndex: 'product_code' },
+              { title: t('State'), dataIndex: 'state' },
+              { title: t('Revenue'), dataIndex: 'revenue', ...money, render: fmt },
+              { title: t('Cost (COGS)'), dataIndex: 'cogs', ...money, render: fmt },
+              { title: t('Shipping'), dataIndex: 'freight', ...money, render: fmt },
+              { title: t('Taxes'), dataIndex: 'taxes', ...money, render: fmt },
+              { title: t('Gross profit'), dataIndex: 'gross_profit', ...money, render: fmt },
+              { title: t('Margin'), key: 'margin', ...money, render: (_: unknown, r) => (Number(r.revenue) ? `${Math.round((Number(r.gross_profit) / Number(r.revenue)) * 100)}%` : '–') },
+              { title: t('Machine'), dataIndex: 'machine_costs', ...money, render: fmt },
+              { title: t('Operating profit'), dataIndex: 'operating_profit', ...money, render: fmt },
             ]}
             summary={() => (
               <Table.Summary.Row>
@@ -88,7 +89,7 @@ function ProfitPanel() {
             )}
           />
           <div style={{ fontSize: 12, padding: '8px 16px 12px' }}>
-            Últimos 12 meses; vendas e margem atualizam a cada 30 minutos; custos fixos e gerais são rateados automaticamente só no mês atual e no anterior (para outro mês, use Recalcular em Custos fixos e rateio). Rateio pela receita. Mão de obra entra no lucro bruto; máquina e custo indireto de produção das ordens concluídas, fixos e gerais, no lucro operacional.
+            {t('Last 12 months; sales and margin update every 30 minutes; Fixed and general costs are automatically prorated only in the current and previous months (for another month, use Recalculate in Fixed costs and apportionment). Apportionment by revenue. Labor enters gross profit; machine and indirect production cost of completed orders, fixed and general, in operating profit.')}
           </div>
         </>
       )}
@@ -97,7 +98,7 @@ function ProfitPanel() {
 }
 
 type FixedCost = { id: string; kind: 'fixed' | 'overhead'; label: string | null; amount_minor: number };
-const KIND_LABEL = { fixed: 'Fixo', overhead: 'Geral' } as const;
+const KIND_LABEL = localized({ fixed: 'Fixed', overhead: 'General' });
 
 /** Fixed costs and overhead per month, and the button that re-spreads costs for any month (the schedule only covers the current and previous one). */
 function CostsPanel() {
@@ -125,21 +126,21 @@ function CostsPanel() {
   };
   const add = async () => {
     if (amount == null || !label.trim()) return;
-    const ok = await run(() => action('save_fixed_cost', { id: crypto.randomUUID(), period, kind, label: label.trim(), amount_minor: Math.round(amount * 100) }), 'Custo lançado.', 'Não foi possível lançar o custo.');
+    const ok = await run(() => action('save_fixed_cost', { id: crypto.randomUUID(), period, kind, label: label.trim(), amount_minor: Math.round(amount * 100) }), t('Posted cost.'), t('The cost could not be posted.'));
     if (ok) {
       setLabel('');
       setAmount(null);
       await costsQ.refetch();
     }
   };
-  const recompute = () => run(() => action('metrics.cost_run', { period }), `Rateio de ${monthLabel(period)}/${period.slice(0, 4)} recalculado.`, 'Não foi possível recalcular o rateio.');
+  const recompute = () => run(() => action('metrics.cost_run', { period }), t('Allocation for {{month}}/{{year}} recalculated.', { month: monthLabel(period), year: period.slice(0, 4) }), t('It was not possible to recalculate the apportionment.'));
   return (
-    <Panel title="Custos fixos e rateio" padded={false} style={{ overflow: 'hidden' }}>
+    <Panel title={t('Fixed costs and allocation')} padded={false} style={{ overflow: 'hidden' }}>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', padding: 16 }}>
-        <Select aria-label="Mês" style={{ width: 140 }} value={period} onChange={setPeriod} options={months} />
+        <Select aria-label={t('Month')} style={{ width: 140 }} value={period} onChange={setPeriod} options={months} />
         {canManage && (
-          <Popconfirm title="Recalcular custos fixos e gerais deste mês?" description="Substitui o rateio já gravado do mês." okText="Recalcular" cancelText="Voltar" onConfirm={recompute}>
-            <Button loading={busy}>Recalcular rateio</Button>
+          <Popconfirm title={t('Recalculate fixed and general costs for this month?')} description={t('Replaces the already recorded apportionment for the month.')} okText={t('Recalculate')} cancelText={t('Back')} onConfirm={recompute}>
+            <Button loading={busy}>{t('Recalculate apportionment')}</Button>
           </Popconfirm>
         )}
       </div>
@@ -150,19 +151,19 @@ function CostsPanel() {
         scroll={{ x: 420 }}
         rowKey="id"
         dataSource={costsQ.rows}
-        locale={{ emptyText: costsQ.error ? 'Custos fixos são do financeiro.' : 'Nenhum custo lançado neste mês.' }}
+        locale={{ emptyText: costsQ.error ? t('Fixed costs are finance.') : t('No costs released this month.') }}
         columns={[
-          { title: 'Tipo', dataIndex: 'kind', render: (k: FixedCost['kind']) => KIND_LABEL[k] ?? k },
-          { title: 'Categoria', dataIndex: 'label' },
-          { title: 'Valor', dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
+          { title: t('Type'), dataIndex: 'kind', render: (k: FixedCost['kind']) => (KIND_LABEL as Record<string, string>)[k] ?? k },
+          { title: t('Category'), dataIndex: 'label' },
+          { title: t('Amount'), dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
         ]}
       />
       {canManage && (
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: 16 }}>
-          <Select aria-label="Tipo" style={{ width: 120 }} value={kind} onChange={setKind} options={[{ value: 'fixed', label: 'Fixo' }, { value: 'overhead', label: 'Geral' }]} />
-          <Input aria-label="Categoria" placeholder="Categoria (aluguel, contador...)" maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} style={{ width: 240 }} />
-          <InputNumber min={0} aria-label="Valor mensal em reais" placeholder="Valor (R$)" value={amount} onChange={setAmount} style={{ width: 160 }} />
-          <Button type="primary" loading={busy} disabled={amount == null || !label.trim()} onClick={add}>Lançar custo</Button>
+          <Select aria-label={t('Type')} style={{ width: 120 }} value={kind} onChange={setKind} options={[{ value: 'fixed', label: t('Fixed') }, { value: 'overhead', label: t('General') }]} />
+          <Input aria-label={t('Category')} placeholder={t('Category (rent, accountant...)')} maxLength={120} value={label} onChange={(e) => setLabel(e.target.value)} style={{ width: 240 }} />
+          <InputNumber min={0} aria-label={t('Monthly value in reais')} placeholder={t('Value (R$)')} value={amount} onChange={setAmount} style={{ width: 160 }} />
+          <Button type="primary" loading={busy} disabled={amount == null || !label.trim()} onClick={add}>{t('Post cost')}</Button>
         </div>
       )}
     </Panel>
@@ -190,11 +191,11 @@ function TargetsPanel() {
       // The month's existing target keeps its id, so saving again changes it instead of adding a second one.
       const existing = attainQ.rows.find((r) => r.owner === owner)?.target_id;
       await action('save_target', { id: existing ?? crypto.randomUUID(), owner, period: monthStart(0), amount_minor: Math.round(amount * 100) });
-      toast('Meta salva.', 'success');
+      toast(t('Goal saved.'), 'success');
       setAmount(null);
       await Promise.all([attainQ.refetch(), ownersQ.refetch()]);
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Não foi possível salvar a meta.', 'error');
+      toast(e instanceof Error ? e.message : t('Unable to save goal.'), 'error');
     } finally {
       setBusy(false);
     }
@@ -205,17 +206,17 @@ function TargetsPanel() {
     setBusy(true);
     try {
       await action('save_commission_rate', { id: commissionOf(owner)?.rate_id ?? crypto.randomUUID(), owner, rate_bp: Math.round(rate * 100) });
-      toast('Comissão salva.', 'success');
+      toast(t('Commission saved.'), 'success');
       setRate(null);
       await commissionQ.refetch();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Não foi possível salvar a comissão.', 'error');
+      toast(e instanceof Error ? e.message : t('The commission could not be saved.'), 'error');
     } finally {
       setBusy(false);
     }
   };
   return (
-    <Panel title="Metas e comissões do mês" padded={false} style={{ overflow: 'hidden' }}>
+    <Panel title={t('Goals and commissions for the month')} padded={false} style={{ overflow: 'hidden' }}>
       <Table
         loading={attainQ.loading}
         size="middle"
@@ -223,23 +224,23 @@ function TargetsPanel() {
         scroll={{ x: 520 }}
         rowKey="owner"
         dataSource={attainQ.rows}
-        locale={{ emptyText: 'Nenhuma meta definida para este mês.' }}
+        locale={{ emptyText: t('No goals set for this month.') }}
         columns={[
-          { title: 'Vendedor', dataIndex: 'owner_name' },
-          { title: 'Meta', dataIndex: 'target_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => (Number(v) ? formatMinor(Number(v)) : '—') },
-          { title: 'Ganho', dataIndex: 'won_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
-          { title: 'Pago no mês', key: 'paid', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r: Attain) => (commissionOf(r.owner) ? formatMinor(Number(commissionOf(r.owner)?.paid_minor)) : '—') },
-          { title: 'Comissão', key: 'commission', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r: Attain) => { const c = commissionOf(r.owner); return c ? `${formatMinor(Number(c.commission_minor))} (${Number(c.rate_bp) / 100}%)` : '—'; } },
-          { title: 'Atingido', key: 'pct', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => (Number(r.target_minor) ? `${Math.round((Number(r.won_minor) / Number(r.target_minor)) * 100)}%` : '—') },
+          { title: t('Salesperson'), dataIndex: 'owner_name' },
+          { title: t('Goal'), dataIndex: 'target_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => (Number(v) ? formatMinor(Number(v)) : '—') },
+          { title: t('Won'), dataIndex: 'won_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
+          { title: t('Paid in the month'), key: 'paid', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r: Attain) => (commissionOf(r.owner) ? formatMinor(Number(commissionOf(r.owner)?.paid_minor)) : '—') },
+          { title: t('Commission'), key: 'commission', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r: Attain) => { const c = commissionOf(r.owner); return c ? `${formatMinor(Number(c.commission_minor))} (${Number(c.rate_bp) / 100}%)` : '—'; } },
+          { title: t('Reached'), key: 'pct', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => (Number(r.target_minor) ? `${Math.round((Number(r.won_minor) / Number(r.target_minor)) * 100)}%` : '—') },
         ]}
       />
       {canSet && (
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', padding: 16 }}>
-          <Select style={{ minWidth: 200 }} placeholder="Vendedor" value={owner} onChange={setOwner} options={ownersQ.rows.map((u) => ({ value: u.id, label: u.name }))} />
-          <InputNumber min={0} aria-label="Meta do mês em reais" placeholder="Meta (R$)" value={amount} onChange={setAmount} style={{ width: 160 }} />
-          <Button type="primary" loading={busy} disabled={!owner || amount == null} onClick={save}>Salvar meta</Button>
-          <InputNumber min={0} max={100} precision={2} decimalSeparator="," aria-label="Comissão em porcentagem" placeholder="Comissão (%)" value={rate} onChange={setRate} style={{ width: 160 }} />
-          <Button loading={busy} disabled={!owner || rate == null} onClick={saveRate}>Salvar comissão</Button>
+          <Select style={{ minWidth: 200 }} placeholder={t('Salesperson')} value={owner} onChange={setOwner} options={ownersQ.rows.map((u) => ({ value: u.id, label: u.name }))} />
+          <InputNumber min={0} aria-label={t('Goal of the month in reais')} placeholder={t('Goal (R$)')} value={amount} onChange={setAmount} style={{ width: 160 }} />
+          <Button type="primary" loading={busy} disabled={!owner || amount == null} onClick={save}>{t('Save goal')}</Button>
+          <InputNumber min={0} max={100} precision={2} decimalSeparator="," aria-label={t('Commission in percentage')} placeholder={t('Commission (%)')} value={rate} onChange={setRate} style={{ width: 160 }} />
+          <Button loading={busy} disabled={!owner || rate == null} onClick={saveRate}>{t('Save commission')}</Button>
         </div>
       )}
     </Panel>
@@ -252,7 +253,7 @@ const pct = (a: number, b: number) => (a + b ? Math.round((a / (a + b)) * 100) :
 function Bars({ rows, color }: { rows: { label: string; value: number; note?: string }[]; color: string }) {
   const { token } = theme.useToken();
   const max = Math.max(1, ...rows.map((r) => r.value));
-  if (rows.length === 0) return <div style={{ fontSize: 13, color: token.colorTextTertiary }}>Sem dados no período.</div>;
+  if (rows.length === 0) return <div style={{ fontSize: 13, color: token.colorTextTertiary }}>{t('No data for the period.')}</div>;
   return (
     <div role="list" style={{ display: 'grid', gridTemplateColumns: 'minmax(64px, 110px) 1fr auto', alignItems: 'center', gap: '10px 12px' }}>
       {rows.map((r) => (
@@ -277,7 +278,7 @@ export function ReportsPage() {
   const sourceQ = useQuery<Source>('reports_by_source');
   useRefetchOnChange(forecastQ, revenueQ, funnelQ, ownerQ, sourceQ);
   const loading = forecastQ.loading || revenueQ.loading || funnelQ.loading || ownerQ.loading || sourceQ.loading;
-  const fallback = [forecastQ, revenueQ, funnelQ, ownerQ, sourceQ].map((q) => queryFallback(q, 'Relatórios')).find(Boolean);
+  const fallback = [forecastQ, revenueQ, funnelQ, ownerQ, sourceQ].map((q) => queryFallback(q, t('Reports'))).find(Boolean);
   if (fallback) return fallback;
   const forecastRows = forecastQ.rows;
   const revenueRows = revenueQ.rows;
@@ -285,10 +286,10 @@ export function ReportsPage() {
   const bySource = sourceQ.rows;
   const funnel = funnelQ.rows[0] ?? { created: 0, sent: 0, accepted: 0, ordered: 0 };
   const quoteFunnel = [
-    { label: 'Criados', count: Number(funnel.created) },
-    { label: 'Enviados', count: Number(funnel.sent) },
-    { label: 'Aceitos', count: Number(funnel.accepted) },
-    { label: 'Viraram pedido', count: Number(funnel.ordered) },
+    { label: t('Created'), count: Number(funnel.created) },
+    { label: t('Sent'), count: Number(funnel.sent) },
+    { label: t('Accepted'), count: Number(funnel.accepted) },
+    { label: t('They became a request'), count: Number(funnel.ordered) },
   ];
   const won = byOwner.reduce((s, t) => s + Number(t.won), 0);
   const lost = byOwner.reduce((s, t) => s + Number(t.lost), 0);
@@ -299,31 +300,31 @@ export function ReportsPage() {
 
   return (
     <div style={{ display: 'grid', gap: 16 }}>
-      <PageHeader title="Relatórios" subtitle="Previsão dos próximos quatro meses; receita e desempenho dos últimos seis." />
+      <PageHeader title={t('Reports')} subtitle={t('Forecast for the next four months; revenue and performance of the last six.')} />
       <MetricStrip
         items={[
-          { label: 'Previsão ponderada (4 meses)', value: formatMinor(forecast) },
-          { label: 'Ganho em 6 meses', value: formatMinor(wonValue), emphasize: 'success' },
-          { label: 'Taxa de vitória', value: `${pct(won, lost)}%` },
-          { label: 'Orçamentos aceitos', value: `${pct(accepted, sent - accepted)}%` },
+          { label: t('Weighted forecast (4 months)'), value: formatMinor(forecast) },
+          { label: t('Earnings in 6 months'), value: formatMinor(wonValue), emphasize: 'success' },
+          { label: t('Win Rate'), value: `${pct(won, lost)}%` },
+          { label: t('Accepted quotes'), value: `${pct(accepted, sent - accepted)}%` },
         ]}
       />
       <div style={{ display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(min(340px, 100%), 1fr))' }}>
-        <Panel title="Previsão por mês de fechamento">
+        <Panel title={t('Forecast by closing month')}>
           <Bars color={token.colorPrimary} rows={forecastRows.map((m) => ({ label: monthLabel(m.month), value: Number(m.weighted_minor), note: formatMinor(Number(m.weighted_minor)) }))} />
-          <div style={{ fontSize: 12, color: token.colorTextTertiary, marginTop: 12 }}>Valor das oportunidades abertas vezes a probabilidade, pela data de fechamento prevista.</div>
+          <div style={{ fontSize: 12, color: token.colorTextTertiary, marginTop: 12 }}>{t('Value of open opportunities times the probability, by the expected closing date.')}</div>
         </Panel>
-        <Panel title="Receita por mês">
+        <Panel title={t('Revenue per month')}>
           <Bars color={token.colorSuccess} rows={revenueRows.map((m) => ({ label: monthLabel(m.month), value: Number(m.revenue_minor), note: formatMinor(Number(m.revenue_minor)) }))} />
         </Panel>
-        <Panel title="Do orçamento ao pedido">
+        <Panel title={t('From quote to order')}>
           <Bars color={token.colorPrimary} rows={quoteFunnel.map((q) => ({ label: q.label, value: q.count }))} />
         </Panel>
       </div>
       <TargetsPanel />
       <ProfitPanel />
       <CostsPanel />
-      <Panel title="Desempenho por vendedor" padded={false} style={{ overflow: 'hidden' }}>
+      <Panel title={t('Performance by salesperson')} padded={false} style={{ overflow: 'hidden' }}>
         <Table
           loading={loading}
           size="middle"
@@ -332,16 +333,16 @@ export function ReportsPage() {
           rowKey="owner_name"
           dataSource={byOwner}
           columns={[
-            { title: 'Vendedor', dataIndex: 'owner_name' },
-            { title: 'Ganhas', dataIndex: 'won', align: 'right', onCell: () => ({ style: tabularNums }) },
-            { title: 'Perdidas', dataIndex: 'lost', align: 'right', onCell: () => ({ style: tabularNums }) },
-            { title: 'Vitória', key: 'rate', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => `${pct(Number(r.won), Number(r.lost))}%` },
-            { title: 'Ciclo médio', dataIndex: 'cycle_days', align: 'right', onCell: () => ({ style: tabularNums }), render: (d: number) => `${d} dias` },
-            { title: 'Valor ganho', dataIndex: 'won_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
+            { title: t('Salesperson'), dataIndex: 'owner_name' },
+            { title: t('Won'), dataIndex: 'won', align: 'right', onCell: () => ({ style: tabularNums }) },
+            { title: t('Lost'), dataIndex: 'lost', align: 'right', onCell: () => ({ style: tabularNums }) },
+            { title: t('Win rate'), key: 'rate', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => `${pct(Number(r.won), Number(r.lost))}%` },
+            { title: t('Average cycle'), dataIndex: 'cycle_days', align: 'right', onCell: () => ({ style: tabularNums }), render: (d: number) => t('{{n}} days', { n: d }) },
+            { title: t('Earned value'), dataIndex: 'won_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(Number(v)) },
           ]}
         />
       </Panel>
-      <Panel title="Resultado por origem" padded={false} style={{ overflow: 'hidden' }}>
+      <Panel title={t('Result by origin')} padded={false} style={{ overflow: 'hidden' }}>
         <Table
           loading={loading}
           size="middle"
@@ -350,10 +351,10 @@ export function ReportsPage() {
           rowKey="source"
           dataSource={bySource}
           columns={[
-            { title: 'Origem', dataIndex: 'source', render: (v: string) => SOURCE_LABEL[v] ?? v },
-            { title: 'Ganhas', dataIndex: 'won', align: 'right', onCell: () => ({ style: tabularNums }) },
-            { title: 'Perdidas', dataIndex: 'lost', align: 'right', onCell: () => ({ style: tabularNums }) },
-            { title: 'Vitória', key: 'rate', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => `${pct(Number(r.won), Number(r.lost))}%` },
+            { title: t('Source'), dataIndex: 'source', render: (v: string) => SOURCE_LABEL[v] ?? v },
+            { title: t('Won'), dataIndex: 'won', align: 'right', onCell: () => ({ style: tabularNums }) },
+            { title: t('Lost'), dataIndex: 'lost', align: 'right', onCell: () => ({ style: tabularNums }) },
+            { title: t('Win rate'), key: 'rate', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, r) => `${pct(Number(r.won), Number(r.lost))}%` },
           ]}
         />
       </Panel>

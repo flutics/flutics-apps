@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import './i18n';
+import { t } from './i18n';
+import { useEffect, useMemo, useState } from 'react';
 import { ConfigProvider, theme } from 'antd';
 import { AlertOutlined, ApartmentOutlined, BarChartOutlined, DashboardOutlined, NodeIndexOutlined, SlidersOutlined } from '@ant-design/icons';
-import { Link, useAppRoute } from '@flutics/sdk';
+import { Link, useAppRoute, useLocale } from '@flutics/sdk';
 import { AppSwitcherPopover } from './flutics-ui';
 import { Alerts, Analytics } from './Insights';
 import { Rules } from './Rules';
@@ -10,15 +12,15 @@ import { Stations } from './Stations';
 import { Overview } from './Overview';
 import { css } from './styles';
 import { flowCss } from './flow-styles';
-import { ptBR } from './locale';
+import { antdLocale, validateMessages } from './flutics-ui';
 
 const TABS = [
-  { path: '/overview', label: 'Visão geral', short: 'Visão geral', icon: <DashboardOutlined /> },
-  { path: '/stations', label: 'Estações', short: 'Estações', icon: <ApartmentOutlined /> },
-  { path: '/orders', label: 'Pedidos', short: 'Pedidos', icon: <NodeIndexOutlined /> },
-  { path: '/alerts', label: 'Alertas', short: 'Alertas', icon: <AlertOutlined /> },
-  { path: '/analytics', label: 'Análises', short: 'Análises', icon: <BarChartOutlined /> },
-  { path: '/rules', label: 'Regras e políticas', short: 'Regras', icon: <SlidersOutlined /> },
+  { path: '/overview', labelKey: 'Overview', shortKey: 'Overview', icon: <DashboardOutlined /> },
+  { path: '/stations', labelKey: 'Stations', shortKey: 'Stations', icon: <ApartmentOutlined /> },
+  { path: '/orders', labelKey: 'Orders', shortKey: 'Orders', icon: <NodeIndexOutlined /> },
+  { path: '/alerts', labelKey: 'Alerts', shortKey: 'Alerts', icon: <AlertOutlined /> },
+  { path: '/analytics', labelKey: 'Analytics', shortKey: 'Analytics', icon: <BarChartOutlined /> },
+  { path: '/rules', labelKey: 'Rules & policies', shortKey: 'Rules', icon: <SlidersOutlined /> },
 ];
 
 function usePhone() {
@@ -35,17 +37,19 @@ function usePhone() {
 
 export default function CommandCenterApp() {
   const { token } = theme.useToken();
+  const locale = useLocale();
   const { path } = useAppRoute();
   const phone = usePhone();
-  const current = TABS.find((t) => path === t.path || path.startsWith(`${t.path}/`))?.path ?? '/overview';
+  const tabs = useMemo(() => TABS.map((tab) => ({ ...tab, label: t(tab.labelKey), short: t(tab.shortKey) })), [locale]);
+  const current = TABS.find((tab) => path === tab.path || path.startsWith(`${tab.path}/`))?.path ?? '/overview';
 
   const nav = (
-    <nav className={phone ? 'cc-tabbar' : 'cc-tabs'} aria-label="Seções">
-      {TABS.map((t) => (
-        <Link key={t.path} to={t.path} className={t.path === current ? 'cc-tab cc-on' : 'cc-tab'}>
-          <span aria-current={t.path === current ? 'page' : undefined}>
-            {phone && <span className="cc-tabicon" aria-hidden="true">{t.icon}</span>}
-            <span>{phone ? t.short : t.label}</span>
+    <nav className={phone ? 'cc-tabbar' : 'cc-tabs'} aria-label={t('Sections')}>
+      {tabs.map((tab) => (
+        <Link key={tab.path} to={tab.path} className={tab.path === current ? 'cc-tab cc-on' : 'cc-tab'}>
+          <span aria-current={tab.path === current ? 'page' : undefined}>
+            {phone && <span className="cc-tabicon" aria-hidden="true">{tab.icon}</span>}
+            <span>{phone ? tab.short : tab.label}</span>
           </span>
         </Link>
       ))}
@@ -53,13 +57,13 @@ export default function CommandCenterApp() {
   );
 
   return (
-    <ConfigProvider locale={ptBR}>
+    <ConfigProvider key={locale} locale={antdLocale(locale)} form={{ validateMessages: validateMessages(locale) }}>
       <style>{css(token)}{flowCss(token)}</style>
       <div className="cc-root">
         <header className="cc-header">
           <div className="cc-title">
             <AppSwitcherPopover>
-              <h1 style={{ margin: 0, cursor: 'pointer' }}>Centro de comando</h1>
+              <h1 style={{ margin: 0, cursor: 'pointer' }}>{t('Command Center')}</h1>
             </AppSwitcherPopover>
           </div>
           {!phone && nav}

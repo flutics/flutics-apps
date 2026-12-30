@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Table, theme } from 'antd';
 import { Link } from '@flutics/sdk';
 import { openRecordTab } from '../flutics-ui';
@@ -31,10 +32,10 @@ export function InvoiceTable({ rows, loading, showClient = true }: { rows: Invoi
       dataSource={rows}
       pagination={rows.length > 25 ? { pageSize: 25, showSizeChanger: false } : false}
       scroll={{ x: 720 }}
-      locale={{ emptyText: 'Nenhuma fatura.' }}
+      locale={{ emptyText: t('No invoice.') }}
       columns={[
         {
-          title: 'Número',
+          title: t('Number'),
           dataIndex: 'number',
           render: (n: string, r) => (
             <Link to={`/faturas/${r.id}`} style={{ fontWeight: 600, color: token.colorPrimary }}>
@@ -42,9 +43,9 @@ export function InvoiceTable({ rows, loading, showClient = true }: { rows: Invoi
             </Link>
           ),
         },
-        ...(showClient ? [{ title: 'Cliente', dataIndex: 'client_name' }] : []),
+        ...(showClient ? [{ title: t('Customer'), dataIndex: 'client_name' }] : []),
         {
-          title: 'Pedido',
+          title: t('Order'),
           key: 'order',
           render: (_, r) =>
             r.sales_order_number && r.sales_order_id ? (
@@ -59,25 +60,25 @@ export function InvoiceTable({ rows, loading, showClient = true }: { rows: Invoi
               {Number(r.overdue_minor) > 0 && (
                 <>
                   {' '}
-                  <Pill tone="danger">Vencida · {formatMinor(Number(r.overdue_minor), r.currency)}</Pill>
+                  <Pill tone="danger">{t('Overdue · {{amount}}', { amount: formatMinor(Number(r.overdue_minor), r.currency) })}</Pill>
                 </>
               )}
               {Number(r.credited_minor) > 0 && (
                 <>
                   {' '}
-                  <Pill tone="neutral">Crédito</Pill>
+                  <Pill tone="neutral">{t('Credit')}</Pill>
                 </>
               )}
               {r.order_cancelled_at && s !== 'void' && (
                 <>
                   {' '}
-                  <Pill tone="warning">Pedido cancelado</Pill>
+                  <Pill tone="warning">{t('Order cancelled')}</Pill>
                 </>
               )}
             </>
           ),
         },
-        { title: 'Emitida', dataIndex: 'issued_at', render: (d: string | null) => formatDatePt(d) },
+        { title: t('Issued'), dataIndex: 'issued_at', render: (d: string | null) => formatDatePt(d) },
         { title: 'Total', dataIndex: 'total_minor', align: 'right', render: (v: number, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
       ]}
     />

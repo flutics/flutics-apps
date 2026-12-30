@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Form, Input } from 'antd';
 import type { useQuery } from '@flutics/sdk';
@@ -17,16 +18,16 @@ export function FirstLocation({ locations }: { locations: LocationsQuery }) {
     if (!trimmed || saving) return;
     // The random suffix keeps save_location (an upsert by code) from reusing an archived or existing location.
     const code = `${locationCodeFromName(trimmed).slice(0, 18)}-${crypto.randomUUID().slice(0, 5).toUpperCase()}`;
-    await run('save_location', { code, name: trimmed, kind: 'warehouse', reservable: true, sort: 1 }, { success: 'Local criado', refetch: [locations] });
+    await run('save_location', { code, name: trimmed, kind: 'warehouse', reservable: true, sort: 1 }, { success: t('Location created'), refetch: [locations] });
   };
 
   return (
     <Panel>
-      <EmptyState title="Nenhum local cadastrado" description="Cadastre o primeiro local de estoque para movimentar itens. Só administradores (ops-admin) podem criar locais." />
+      <EmptyState title={t('No location registered')} description={t('Register the first stock location to move items. Only administrators (ops-admin) can create locations.')} />
       <Form layout="vertical" style={{ maxWidth: 360, margin: '0 auto', padding: '0 24px 32px' }} onFinish={create}>
-        <Form.Item label="Nome do local" required style={{ marginBottom: 12 }}>
+        <Form.Item label={t('Location name')} required style={{ marginBottom: 12 }}>
           <Input
-            aria-label="Nome do local"
+            aria-label={t('Location name')}
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={120}
@@ -38,7 +39,7 @@ export function FirstLocation({ locations }: { locations: LocationsQuery }) {
           />
         </Form.Item>
         <Button type="primary" htmlType="submit" loading={saving} disabled={!trimmed} block>
-          Criar local
+          {t('Create location')}
         </Button>
       </Form>
     </Panel>

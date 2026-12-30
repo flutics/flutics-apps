@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { Progress, Steps, theme, Typography } from 'antd';
 import dayjs from 'dayjs';
 import {
@@ -54,26 +55,26 @@ function stepDescription(stage: LineStage, row: LineTimelineRow): string | undef
     case 'pecas_reservadas': {
       const at = row.reserved_complete_at ? formatDateTimeShort(row.reserved_complete_at) : undefined;
       const comp = row.component_count
-        ? `${row.components_reserved ?? 0} de ${row.component_count} componentes`
+        ? t('{{done}} of {{total}} components', { done: row.components_reserved ?? 0, total: row.component_count })
         : undefined;
       return [at, comp].filter(Boolean).join(' · ') || undefined;
     }
     case 'em_montagem': {
-      const start = row.assembly_started_at ? `desde ${formatDateTimeShort(row.assembly_started_at)}` : undefined;
-      const unit = row.uom === 'un' ? 'peças' : row.uom;
+      const start = row.assembly_started_at ? t('since {{date}}', { date: formatDateTimeShort(row.assembly_started_at) }) : undefined;
+      const unit = row.uom === 'un' ? t('parts') : row.uom;
       const wip = row.assembly_in_progress != null && row.assembly_in_progress > 0
-        ? `${row.assembly_in_progress} de ${formatQty(qty, unit)}`
+        ? t('{{done}} of {{qty}}', { done: row.assembly_in_progress, qty: formatQty(qty, unit) })
         : undefined;
       return [start, wip].filter(Boolean).join(' · ') || undefined;
     }
     case 'em_estoque':
       if (row.finished_at) return formatDatePt(row.finished_at);
-      if (row.promised_date) return `previsto ${dayjs(row.promised_date).subtract(9, 'day').format('DD/MM')}`;
+      if (row.promised_date) return t('expected {{date}}', { date: dayjs(row.promised_date).subtract(9, 'day').format('DD/MM') });
       return undefined;
     case 'em_expedicao':
       return row.shipped_at ? formatDatePt(row.shipped_at) : undefined;
     case 'entregue':
-      return row.promised_date ? `prometido ${formatDateShort(row.promised_date)}` : undefined;
+      return row.promised_date ? t('promised {{date}}', { date: formatDateShort(row.promised_date) }) : undefined;
     default:
       return undefined;
   }
@@ -105,7 +106,7 @@ export function LineTimeline({ row }: { row: LineTimelineRow }) {
     >
       {row.make_policy && row.make_policy !== 'make' && (
         <Typography.Text type="secondary" style={{ display: 'block', marginBottom: token.marginSM }}>
-          Montagem não se aplica ({row.make_policy})
+          {t('Assembly does not apply ({{policy}})', { policy: row.make_policy })}
         </Typography.Text>
       )}
       <Steps

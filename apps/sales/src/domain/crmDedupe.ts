@@ -1,7 +1,9 @@
+import { t } from '../i18n';
 // CSV import review, duplicate grouping and field-by-field merge for contacts and companies.
 // Matching against saved records happens on the server (sales_contact_matches / sales_account_matches);
 // the reason rules below only compare rows of the same file, and mirror the SQL so both agree.
 import { SEGMENT_LABEL } from '../utils/labels';
+import { localizedList } from '../flutics-ui';
 
 export type ImportKind = 'contacts' | 'companies';
 type Row = Record<string, unknown>;
@@ -26,20 +28,20 @@ export type AccountLike = { id?: string; legal_name?: string | null; trade_name?
 
 export function contactReasons(a: ContactLike, b: ContactLike): string[] {
   const out: string[] = [];
-  if (a.email && b.email && a.email.trim().toLowerCase() === b.email.trim().toLowerCase()) out.push('mesmo e-mail');
+  if (a.email && b.email && a.email.trim().toLowerCase() === b.email.trim().toLowerCase()) out.push(t('same email'));
   const pa = [phoneKey(a.phone), phoneKey(a.whatsapp)].filter(Boolean);
   const pb = [phoneKey(b.phone), phoneKey(b.whatsapp)].filter(Boolean);
-  if (pa.some((p) => pb.includes(p))) out.push('mesmo telefone');
-  if (fold(a.full_name) && fold(a.full_name) === fold(b.full_name)) out.push('mesmo nome');
+  if (pa.some((p) => pb.includes(p))) out.push(t('same phone'));
+  if (fold(a.full_name) && fold(a.full_name) === fold(b.full_name)) out.push(t('same name'));
   return out;
 }
 
 export function accountReasons(a: AccountLike, b: AccountLike): string[] {
   const out: string[] = [];
-  if (digits(a.tax_id).length >= 11 && digits(a.tax_id) === digits(b.tax_id)) out.push('mesmo documento');
+  if (digits(a.tax_id).length >= 11 && digits(a.tax_id) === digits(b.tax_id)) out.push(t('same document'));
   const na = [companyName(a.legal_name), companyName(a.trade_name)].filter(Boolean);
   const nb = [companyName(b.legal_name), companyName(b.trade_name)].filter(Boolean);
-  if (na.some((n) => nb.includes(n))) out.push('mesmo nome');
+  if (na.some((n) => nb.includes(n))) out.push(t('same name'));
   return out;
 }
 
@@ -87,25 +89,25 @@ export function carryOver<T extends { id: string }>(rows: T[], keep: T, dropId: 
 // ---- CSV import ----
 
 type FieldDef = { key: string; label: string; required?: boolean; aliases: string[] };
-export const IMPORT_FIELDS: Record<ImportKind, FieldDef[]> = {
+export const IMPORT_FIELDS: Record<ImportKind, FieldDef[]> = localizedList({
   contacts: [
-    { key: 'full_name', label: 'Nome completo', required: true, aliases: ['nome', 'nome completo', 'contato', 'name', 'full name'] },
-    { key: 'job_title', label: 'Cargo', aliases: ['cargo', 'funcao', 'job title'] },
+    { key: 'full_name', label: 'Full name', required: true, aliases: ['nome', 'nome completo', 'contato', 'name', 'full name'] },
+    { key: 'job_title', label: 'Job title', aliases: ['cargo', 'funcao', 'função', 'job title'] },
     { key: 'email', label: 'E-mail', aliases: ['e-mail', 'email', 'mail'] },
-    { key: 'phone', label: 'Telefone', aliases: ['telefone', 'fone', 'phone', 'celular'] },
+    { key: 'phone', label: 'Phone', aliases: ['telefone', 'fone', 'phone', 'celular'] },
     { key: 'whatsapp', label: 'WhatsApp', aliases: ['whatsapp', 'zap'] },
     { key: 'instagram_handle', label: 'Instagram', aliases: ['instagram', 'insta'] },
-    { key: 'account', label: 'Empresa', aliases: ['empresa', 'company', 'razao social'] },
+    { key: 'account', label: 'Company', aliases: ['empresa', 'company', 'razao social', 'razão social'] },
   ],
   companies: [
-    { key: 'legal_name', label: 'Razão social ou nome', required: true, aliases: ['razao social', 'empresa', 'nome', 'legal name'] },
-    { key: 'trade_name', label: 'Nome fantasia', aliases: ['nome fantasia', 'fantasia', 'trade name'] },
-    { key: 'tax_id', label: 'CNPJ ou CPF', aliases: ['cnpj', 'cpf', 'documento', 'cnpj/cpf', 'tax id'] },
-    { key: 'segment', label: 'Segmento', aliases: ['segmento', 'segment'] },
-    { key: 'payment_terms', label: 'Condições de pagamento', aliases: ['pagamento', 'condicoes de pagamento', 'prazo'] },
-    { key: 'city', label: 'Cidade', aliases: ['cidade', 'city'] },
+    { key: 'legal_name', label: 'Legal name or company name', required: true, aliases: ['razao social', 'razão social', 'empresa', 'nome', 'legal name', 'company name'] },
+    { key: 'trade_name', label: 'Trade name', aliases: ['nome fantasia', 'fantasia', 'trade name'] },
+    { key: 'tax_id', label: 'CNPJ or CPF', aliases: ['cnpj', 'cpf', 'documento', 'cnpj/cpf', 'tax id'] },
+    { key: 'segment', label: 'Segment', aliases: ['segmento', 'segment'] },
+    { key: 'payment_terms', label: 'Payment terms', aliases: ['pagamento', 'condicoes de pagamento', 'condições de pagamento', 'prazo', 'payment terms'] },
+    { key: 'city', label: 'City', aliases: ['cidade', 'city'] },
   ],
-};
+});
 
 /** CSV header → field key (null = ignore). Each field is taken by the first header that matches it. */
 export function suggestMapping(headers: string[], kind: ImportKind): Record<string, string | null> {
@@ -150,16 +152,16 @@ export function reviewImport(
     const line = i + 2;
     const issues: string[] = [];
     if (kind === 'contacts') {
-      if (!values.full_name) issues.push('Informe o nome');
-      if (values.email && !EMAIL.test(values.email)) issues.push('E-mail inválido');
-      for (const f of ['phone', 'whatsapp'] as const) if (values[f] && digits(values[f]).length < 10) issues.push(`${f === 'phone' ? 'Telefone' : 'WhatsApp'} com poucos dígitos`);
+      if (!values.full_name) issues.push(t('Enter the name'));
+      if (values.email && !EMAIL.test(values.email)) issues.push(t('Invalid e-mail'));
+      for (const f of ['phone', 'whatsapp'] as const) if (values[f] && digits(values[f]).length < 10) issues.push(t('{{field}} with too few digits', { field: f === 'phone' ? t('Phone') : 'WhatsApp' }));
     } else {
-      if (!values.legal_name) issues.push('Informe a razão social ou o nome');
-      if (values.tax_id && ![11, 14].includes(digits(values.tax_id).length)) issues.push('Documento deve ter 11 (CPF) ou 14 (CNPJ) dígitos');
+      if (!values.legal_name) issues.push(t('Enter the company name or name'));
+      if (values.tax_id && ![11, 14].includes(digits(values.tax_id).length)) issues.push(t('Document must have 11 (CPF) or 14 (CNPJ) digits'));
       if (values.segment) {
         const key = SEGMENT_BY_NAME.get(fold(values.segment));
         if (key) values.segment = key;
-        else issues.push('Segmento desconhecido');
+        else issues.push(t('Unknown segment'));
       }
     }
     if (issues.length) return { line, values, status: 'error', issues };
@@ -168,8 +170,8 @@ export function reviewImport(
     const earlier = seen.find((s) => reasons(values, s.values).length);
     seen.push({ line, values });
     const match = known[line];
-    if (match) return { line, values, status: 'duplicate', issues: [`Já cadastrado: ${match.label} (${match.reasons.join(', ')})`], existing: { id: match.id, label: match.label } };
-    if (earlier) return { line, values, status: 'duplicate', issues: [`Repete a linha ${earlier.line} do arquivo`] };
+    if (match) return { line, values, status: 'duplicate', issues: [t('Already registered: {{label}} ({{reasons}})', { label: match.label, reasons: match.reasons.join(', ') })], existing: { id: match.id, label: match.label } };
+    if (earlier) return { line, values, status: 'duplicate', issues: [t('Repeats line {{line}} of the file', { line: earlier.line })] };
     return { line, values, status: 'ok', issues: [] };
   });
 }
@@ -195,22 +197,22 @@ export function importTotals(review: ImportReview[], decisions: Record<number, I
 // ---- merge ----
 
 export type MergeField = { key: string; label: string };
-export const CONTACT_MERGE_FIELDS: MergeField[] = [
-  { key: 'full_name', label: 'Nome' },
-  { key: 'job_title', label: 'Cargo' },
+export const CONTACT_MERGE_FIELDS: MergeField[] = localizedList([
+  { key: 'full_name', label: 'Name' },
+  { key: 'job_title', label: 'Job title' },
   { key: 'email', label: 'E-mail' },
-  { key: 'phone', label: 'Telefone' },
+  { key: 'phone', label: 'Phone' },
   { key: 'whatsapp', label: 'WhatsApp' },
   { key: 'instagram_handle', label: 'Instagram' },
-];
-export const ACCOUNT_MERGE_FIELDS: MergeField[] = [
-  { key: 'legal_name', label: 'Razão social' },
-  { key: 'trade_name', label: 'Nome fantasia' },
-  { key: 'tax_id', label: 'Documento' },
-  { key: 'segment', label: 'Segmento' },
-  { key: 'status', label: 'Situação' },
-  { key: 'payment_terms', label: 'Condições de pagamento' },
-];
+]);
+export const ACCOUNT_MERGE_FIELDS: MergeField[] = localizedList([
+  { key: 'legal_name', label: 'Legal name' },
+  { key: 'trade_name', label: 'Trade name' },
+  { key: 'tax_id', label: 'Document' },
+  { key: 'segment', label: 'Segment' },
+  { key: 'status', label: 'Status' },
+  { key: 'payment_terms', label: 'Payment terms' },
+]);
 
 const has = (v: unknown) => v != null && String(v).trim() !== '';
 export type Pick = 'a' | 'b';

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Alert, Button, Form, InputNumber, Modal, Select, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
@@ -30,9 +31,9 @@ export function ReceivingPage() {
   const over = target && qty ? Math.max(0, target.received + qty - target.ordered) : 0;
   const blocked = target && qty ? target.received + qty > max(target) + 1e-9 : false;
 
-  const fallback = queryFallback(lines, 'Recebimento');
+  const fallback = queryFallback(lines, t('Receiving'));
   if (fallback) return fallback;
-  const locFallback = queryFallback(locations, 'Recebimento');
+  const locFallback = queryFallback(locations, t('Receiving'));
   if (locFallback) return locFallback;
 
   const openLine = (l: Line) => {
@@ -49,7 +50,7 @@ export function ReceivingPage() {
     const res = await run(
       'receive_draft_line',
       payload,
-      { success: over ? 'Recebimento registrado com excedente' : 'Recebimento registrado', flushAlerts: true, refetch: [lines] },
+      { success: over ? t('Receipt registered with surplus') : t('Registered receipt'), flushAlerts: true, refetch: [lines] },
     );
     if (!res) return;
     setTarget(null);
@@ -58,7 +59,7 @@ export function ReceivingPage() {
   if (!locations.rows.length) {
     return (
       <>
-        <PageHeader eyebrow="Compras" title="Recebimento" />
+        <PageHeader eyebrow={t('Purchasing')} title={t('Receiving')} />
         <FirstLocation locations={locations} />
       </>
     );
@@ -66,12 +67,12 @@ export function ReceivingPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Compras" title="Recebimento" extra={
+      <PageHeader eyebrow={t('Purchasing')} title={t('Receiving')} extra={
         <Form layout="inline">
-          <Form.Item label="Tolerância de excedente">
-            <InputNumber aria-label="Tolerância de excedente" min={0} max={100} value={tolerance} onChange={(v) => setTolerance(Number(v ?? 0))} suffix="%" style={{ width: 130 }} />
+          <Form.Item label={t('Surplus Tolerance')}>
+            <InputNumber aria-label={t('Surplus Tolerance')} min={0} max={100} value={tolerance} onChange={(v) => setTolerance(Number(v ?? 0))} suffix="%" style={{ width: 130 }} />
           </Form.Item>
-          <Button disabled={tolerance === saved || busy === 'save_settings'} onClick={() => run('save_settings', { receipt_tolerance_pct: tolerance }, { success: 'Tolerância salva', refetch: [settings] })}>Salvar</Button>
+          <Button disabled={tolerance === saved || busy === 'save_settings'} onClick={() => run('save_settings', { receipt_tolerance_pct: tolerance }, { success: t('Saved tolerance'), refetch: [settings] })}>{t('Save')}</Button>
         </Form>
       } />
       <Panel padded={false} style={{ overflow: 'hidden' }}>
@@ -82,19 +83,19 @@ export function ReceivingPage() {
           rowKey="id"
           scroll={{ x: 640 }}
           columns={[
-            { title: 'Pedido', dataIndex: 'po' },
+            { title: t('Order'), dataIndex: 'po' },
             { title: 'Item', key: 'n', render: (_: unknown, r) => <><div>{r.item}</div><Sku>{r.sku}</Sku></> },
-            { title: 'Pedido', dataIndex: 'ordered', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
-            { title: 'Recebido', dataIndex: 'received', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => <>{formatQty(v, r.uom)}{v > r.ordered && <> <Pill tone="warning">Excedente</Pill></>}</> },
-            { title: '', key: 'a', align: 'right', render: (_: unknown, r) => <Button size="small" onClick={() => openLine(r)}>Receber</Button> },
+            { title: t('Order'), dataIndex: 'ordered', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
+            { title: t('Received'), dataIndex: 'received', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => <>{formatQty(v, r.uom)}{v > r.ordered && <> <Pill tone="warning">{t('Surplus')}</Pill></>}</> },
+            { title: '', key: 'a', align: 'right', render: (_: unknown, r) => <Button size="small" onClick={() => openLine(r)}>{t('Receive')}</Button> },
           ]}
         />
       </Panel>
       <Modal
         open={!!target}
-        title={target ? `Receber ${target.item}` : ''}
-        okText={over ? 'Receber com excedente' : 'Receber'}
-        cancelText="Cancelar"
+        title={target ? t('Receive {{item}}', { item: target.item }) : ''}
+        okText={over ? t('Receive with surplus') : t('Receive')}
+        cancelText={t('Cancel')}
         okButtonProps={{ disabled: !qty || blocked || !locationId }}
         confirmLoading={busy === 'receive_draft_line'}
         onOk={confirm}
@@ -104,19 +105,19 @@ export function ReceivingPage() {
       >
         {target && (
           <Form layout="vertical" style={{ marginTop: 16 }}>
-            <Form.Item label="Quantidade recebida" extra={`Pedido ${formatQty(target.ordered, target.uom)} · já recebido ${formatQty(target.received, target.uom)}`}>
+            <Form.Item label={t('Quantity received')} extra={t('Ordered {{ordered}} · already received {{received}}', { ordered: formatQty(target.ordered, target.uom), received: formatQty(target.received, target.uom) })}>
               <InputNumber ref={qtyRef} min={0.0001} value={qty} onChange={(v) => setQty(v)} style={{ width: '100%' }} suffix={target.uom} />
             </Form.Item>
-            <Form.Item label="Local de destino">
+            <Form.Item label={t('Destination location')}>
               <Select value={locationId} onChange={setLocationId} options={locations.rows.map((l) => ({ value: l.id, label: l.name }))} />
             </Form.Item>
-            <Form.Item label="Lote (opcional)">
+            <Form.Item label={t('Lot (optional)')}>
               <LotSelect itemId={target.item_id} value={lotId} onChange={setLotId} uom={target.uom} />
             </Form.Item>
             {blocked ? (
-              <Alert type="error" showIcon message={`Acima da tolerância de ${saved}%`} description={`Máximo aceito: ${formatQty(Math.max(0, max(target) - target.received), target.uom)}`} />
+              <Alert type="error" showIcon message={t('Above the {{pct}}% tolerance', { pct: saved })} description={t('Maximum accepted: {{qty}}', { qty: formatQty(Math.max(0, max(target) - target.received), target.uom) })} />
             ) : over > 0 ? (
-              <Alert type="warning" showIcon message={`${formatQty(over, target.uom)} acima do pedido`} description={`Dentro da tolerância de ${saved}%`} />
+              <Alert type="warning" showIcon message={t('{{qty}} above the order', { qty: formatQty(over, target.uom) })} description={t('Within the {{pct}}% tolerance', { pct: saved })} />
             ) : null}
           </Form>
         )}

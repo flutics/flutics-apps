@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useMemo } from 'react';
 import { Button, Space, Table, Typography } from 'antd';
 import { MailOutlined, WhatsAppOutlined } from '@ant-design/icons';
@@ -43,7 +44,7 @@ export function DunningPage() {
     return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
   }, [overdue.rows]);
 
-  const fallback = queryFallback(overdue, 'Cobrança');
+  const fallback = queryFallback(overdue, t('Billing'));
   if (fallback) return fallback;
 
   const totals = groups.map((g) => ({ ...g, total: g.items.reduce((sum, item) => sum + Number(item.amount_minor || 0), 0) }));
@@ -54,16 +55,16 @@ export function DunningPage() {
 
   return (
     <>
-      <PageHeader title="Cobrança" />
+      <PageHeader title={t('Billing')} />
       <MetricStrip
         items={[
-          { label: 'Clientes em atraso', value: String(totals.length) },
-          { label: 'Parcelas vencidas', value: String(overdue.rows.length) },
-          ...Object.entries(byCurrency).map(([currency, total]) => ({ label: `Total vencido (${currency})`, value: formatMinor(total, currency) })),
+          { label: t('Delinquent customers'), value: String(totals.length) },
+          { label: t('Overdue installments'), value: String(overdue.rows.length) },
+          ...Object.entries(byCurrency).map(([currency, total]) => ({ label: t('Overdue total ({{currency}})', { currency }), value: formatMinor(total, currency) })),
         ]}
       />
       <div style={{ display: 'grid', gap: 16, marginTop: 16 }}>
-        {!overdue.loading && totals.length === 0 && <EmptyState title="Nenhuma parcela vencida" description="As cobranças aparecem aqui quando uma parcela passa do vencimento." />}
+        {!overdue.loading && totals.length === 0 && <EmptyState title={t('No installments due')} description={t('Charges appear here when an installment is past due.')} />}
         {totals.map((group) => {
           const message = buildDunningMessage(group.name, group.items, company?.trade_name || company?.legal_name);
           const wa = whatsappHref(group.phone, message);
@@ -71,7 +72,7 @@ export function DunningPage() {
             <Panel key={group.id} title={group.name}>
               <Space wrap style={{ marginBottom: 12 }}>
                 <Typography.Text type="secondary">
-                  {formatMinor(group.total, group.currency)} em {group.items.length} parcela(s)
+                  {t('{{amount}} in {{n}} installment(s)', { amount: formatMinor(group.total, group.currency), n: group.items.length })}
                 </Typography.Text>
                 {group.email && <Typography.Text type="secondary">{group.email}</Typography.Text>}
                 {group.phone && <Typography.Text type="secondary">{group.phone}</Typography.Text>}
@@ -89,7 +90,7 @@ export function DunningPage() {
                       run(
                         'send_dunning_email',
                         { client_id: group.id, client_name: group.name, total: formatMinor(group.total, group.currency), count: group.items.length },
-                        'Lembrete enviado por e-mail',
+                        t('Reminder sent by email'),
                         `email-${group.id}`,
                       )
                     }
@@ -105,14 +106,14 @@ export function DunningPage() {
                 dataSource={group.items}
                 scroll={{ x: 520 }}
                 columns={[
-                  { title: 'Fatura', dataIndex: 'invoice_number' },
-                  { title: 'Parcela', dataIndex: 'seq', width: 80 },
-                  { title: 'Vencimento', dataIndex: 'due_date', render: (d: string) => formatDatePt(d) },
-                  { title: 'Dias', dataIndex: 'days_past', align: 'right', width: 70, onCell: () => ({ style: tabular }) },
-                  { title: 'Valor', dataIndex: 'amount_minor', align: 'right', render: (v: number, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
+                  { title: t('Invoice'), dataIndex: 'invoice_number' },
+                  { title: t('Installment'), dataIndex: 'seq', width: 80 },
+                  { title: t('Due date'), dataIndex: 'due_date', render: (d: string) => formatDatePt(d) },
+                  { title: t('days'), dataIndex: 'days_past', align: 'right', width: 70, onCell: () => ({ style: tabular }) },
+                  { title: t('Amount'), dataIndex: 'amount_minor', align: 'right', render: (v: number, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
                 ]}
               />
-              <Typography.Paragraph style={{ marginTop: 12, marginBottom: 0, whiteSpace: 'pre-wrap' }} copyable={{ text: message, tooltips: ['Copiar lembrete', 'Copiado'] }}>
+              <Typography.Paragraph style={{ marginTop: 12, marginBottom: 0, whiteSpace: 'pre-wrap' }} copyable={{ text: message, tooltips: [t('Copy reminder'), t('Copied')] }}>
                 <Typography.Text type="secondary">{message}</Typography.Text>
               </Typography.Paragraph>
             </Panel>

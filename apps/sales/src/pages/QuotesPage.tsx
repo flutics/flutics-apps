@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, theme } from 'antd';
 import { DownloadOutlined, PlusOutlined } from '@ant-design/icons';
@@ -43,32 +44,32 @@ export function QuotesPage() {
     setStatus(undefined);
   };
 
-  const fallback = queryFallback(list, 'Orçamentos');
+  const fallback = queryFallback(list, t('Quotes'));
   if (fallback) return fallback;
 
   return (
     <>
       <PageHeader
-        title="Orçamentos"
-        subtitle="Propostas enviadas ao cliente, validade e conversão em pedido."
+        title={t('Quotes')}
+        subtitle={t('Proposals sent to the customer, validity and conversion into order.')}
         extra={
           <>
             <Button
               icon={<DownloadOutlined />}
               disabled={!rows.length}
               onClick={() => {
-                if (list.rows.length >= 200) toast('A lista tem o limite de 200 linhas. Refine a busca para exportar o restante.');
+                if (list.rows.length >= 200) toast(t('The list is limited to 200 rows. Refine the search to export the rest.'));
                 void exportCsv(
                   'orcamentos.csv',
-                  ['Número', 'Cliente', 'Status', 'Validade', 'Total', 'Moeda'],
+                  [t('Number'), t('Customer'), 'Status', t('Validity'), 'Total', t('Currency')],
                   rows.map((r) => [r.number, r.account_name, QUOTE_STATUS_LABEL[shownStatus(r)] ?? r.status, formatDatePt(r.valid_until), fromMinor(r.total_minor, r.currency), r.currency]),
                 );
               }}
             >
-              Exportar CSV
+              {t('Export CSV')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              Novo orçamento
+              {t('New quote')}
             </Button>
           </>
         }
@@ -76,22 +77,22 @@ export function QuotesPage() {
       <MetricStrip
         compact={mobile}
         items={[
-          { label: 'Rascunhos', value: kpis.draft },
-          { label: 'Enviados', value: kpis.sent },
-          { label: 'Vencidos', value: kpis.expired, emphasize: kpis.expired ? 'warning' : 'default' },
-          { label: 'Valor em aberto', value: formatMinor(kpis.openValue, kpis.currency) },
+          { label: t('Drafts'), value: kpis.draft },
+          { label: t('Sent'), value: kpis.sent },
+          { label: t('Overdue'), value: kpis.expired, emphasize: kpis.expired ? 'warning' : 'default' },
+          { label: t('Open value'), value: formatMinor(kpis.openValue, kpis.currency) },
         ]}
       />
       <Space wrap style={{ marginBottom: 16, width: '100%' }}>
-        <Input allowClear placeholder="Buscar número ou cliente" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: mobile ? '100%' : 280 }} />
-        <Select allowClear placeholder="Status: todos" aria-label="Status" style={{ width: 180 }} value={status} onChange={setStatus} options={options(QUOTE_STATUS_LABEL)} />
+        <Input allowClear placeholder={t('Search number or customer')} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: mobile ? '100%' : 280 }} />
+        <Select allowClear placeholder={t('Status: all')} aria-label="Status" style={{ width: 180 }} value={status} onChange={setStatus} options={options(QUOTE_STATUS_LABEL)} />
       </Space>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {!rows.length && !list.loading ? (
           filtered ? (
-            <EmptyState title="Nenhum orçamento encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+            <EmptyState title={t('No quotes found')} description={t('Adjust the search or filters.')} action={{ label: t('Clear filters'), onClick: clearFilters }} />
           ) : (
-            <EmptyState title="Nenhum orçamento" description="Crie um orçamento, adicione itens e envie ao cliente." action={{ label: 'Novo orçamento', onClick: () => setCreating(true) }} />
+            <EmptyState title={t('No quote')} description={t('Create a quote, add items and send it to the customer.')} action={{ label: t('New quote'), onClick: () => setCreating(true) }} />
           )
         ) : (
           <Table<QuoteRow>
@@ -102,7 +103,7 @@ export function QuotesPage() {
             scroll={{ x: 640 }}
             columns={[
               {
-                title: 'Número',
+                title: t('Number'),
                 dataIndex: 'number',
                 render: (n: string, r) => (
                   <Link to={`/orcamentos/${r.id}`} style={{ fontWeight: 600, color: token.colorPrimary }}>
@@ -110,7 +111,7 @@ export function QuotesPage() {
                   </Link>
                 ),
               },
-              { title: 'Cliente', dataIndex: 'account_name' },
+              { title: t('Customer'), dataIndex: 'account_name' },
               {
                 title: 'Status',
                 dataIndex: 'status',
@@ -120,14 +121,14 @@ export function QuotesPage() {
                 },
               },
               {
-                title: 'Validade',
+                title: t('Validity'),
                 dataIndex: 'valid_until',
                 render: (d: string | null, r) => {
                   const late = r.expired;
                   return (
                     <span style={tabular}>
                       {formatDatePt(d)}
-                      {late && <span style={{ display: 'block', fontSize: 12, color: token.colorWarning }}>venceu há {daysExpired(d!)} {daysExpired(d!) === 1 ? 'dia' : 'dias'}</span>}
+                      {late && <span style={{ display: 'block', fontSize: 12, color: token.colorWarning }}>{daysExpired(d!) === 1 ? t('expired {{n}} day ago', { n: 1 }) : t('expired {{n}} days ago', { n: daysExpired(d!) })}</span>}
                     </span>
                   );
                 },

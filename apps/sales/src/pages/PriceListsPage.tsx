@@ -1,14 +1,15 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Form, Input, Popconfirm, Select, Table, theme } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { Link, action, navigateApp, toast, useQuery } from '@flutics/sdk';
-import { FormDrawer, MoneyInput, friendlyError, notifyChanged, useOptions, useRefetchOnChange } from '../flutics-ui';
+import { FormDrawer, MoneyInput, friendlyError, notifyChanged, useOptions, useRefetchOnChange, localized } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill, Sku, queryFallback, tabular } from '../components/ui';
 import { formatMinor } from '../utils/formatMoney';
 
 type ListRow = { id: string; name: string; status: string; items_count: number; accounts_count: number };
 type ItemRow = { id: string; product_id: string; code: string; name: string; unit_price_minor: number; list_price_minor: number };
-const STATUS = { active: 'Ativa', archived: 'Arquivada' } as const;
+const STATUS = localized({ active: 'Active', archived: 'Archived' });
 
 function ListForm({ open, onClose, record }: { open: boolean; onClose: () => void; record?: ListRow }) {
   return (
@@ -16,20 +17,20 @@ function ListForm({ open, onClose, record }: { open: boolean; onClose: () => voi
       open={open}
       onClose={onClose}
       recordId={record?.id}
-      title={record ? 'Editar tabela de preços' : 'Nova tabela de preços'}
-      submitLabel={record ? 'Salvar alterações' : 'Criar tabela'}
+      title={record ? t('Edit price table') : t('New price table')}
+      submitLabel={record ? t('Save changes') : t('Create table')}
       initialValues={record ? { name: record.name, status: record.status } : { status: 'active' }}
       onSubmit={async (v, id) => {
         await action('save_price_list', { id, ...v });
-        toast(record ? 'Tabela atualizada' : 'Tabela criada');
+        toast(record ? t('Table updated') : t('Table created'));
         notifyChanged();
         if (!record) navigateApp(`/tabelas-de-preco/${id}`);
       }}
     >
-      <Form.Item name="name" label="Nome" rules={[{ required: true, whitespace: true }]}>
+      <Form.Item name="name" label={t('Name')} rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={80} autoFocus />
       </Form.Item>
-      <Form.Item name="status" label="Situação" extra="Uma tabela arquivada deixa de valer nos novos orçamentos.">
+      <Form.Item name="status" label={t('Status')} extra={t('An archived table is no longer valid in new quotes.')}>
         <Select options={Object.entries(STATUS).map(([value, label]) => ({ value, label }))} />
       </Form.Item>
     </FormDrawer>
@@ -41,21 +42,21 @@ export function PriceListsPage() {
   const [creating, setCreating] = useState(false);
   const list = useQuery<ListRow>('price_lists_list', {});
   useRefetchOnChange(list);
-  const fallback = queryFallback(list, 'Tabelas de preços');
+  const fallback = queryFallback(list, t('Price lists'));
   if (fallback) return fallback;
   return (
     <>
       <PageHeader
-        title="Tabelas de preços"
+        title={t('Price lists')}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-            Nova tabela
+            {t('New table')}
           </Button>
         }
       />
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {!list.rows.length && !list.loading ? (
-          <EmptyState title="Nenhuma tabela de preços" description="Crie uma tabela para dar a distribuidores ou grandes clientes preços próprios." action={{ label: 'Nova tabela', onClick: () => setCreating(true) }} />
+          <EmptyState title={t('No price list')} description={t('Create a table to give distributors or large customers their own prices.')} action={{ label: t('New table'), onClick: () => setCreating(true) }} />
         ) : (
           <Table<ListRow>
             rowKey="id"
@@ -64,10 +65,10 @@ export function PriceListsPage() {
             pagination={false}
             scroll={{ x: 520 }}
             columns={[
-              { title: 'Tabela', dataIndex: 'name', render: (v, r) => <Link to={`/tabelas-de-preco/${r.id}`} style={{ fontWeight: 600, color: token.colorText }}>{v}</Link> },
-              { title: 'Situação', dataIndex: 'status', render: (s: keyof typeof STATUS) => <Pill tone={s === 'active' ? 'success' : 'neutral'}>{STATUS[s] ?? s}</Pill> },
-              { title: 'Produtos com preço', dataIndex: 'items_count', align: 'right', render: (v) => <span style={tabular}>{v}</span> },
-              { title: 'Empresas', dataIndex: 'accounts_count', align: 'right', render: (v) => <span style={tabular}>{v}</span> },
+              { title: t('Table'), dataIndex: 'name', render: (v, r) => <Link to={`/tabelas-de-preco/${r.id}`} style={{ fontWeight: 600, color: token.colorText }}>{v}</Link> },
+              { title: t('Status'), dataIndex: 'status', render: (s: keyof typeof STATUS) => <Pill tone={s === 'active' ? 'success' : 'neutral'}>{STATUS[s] ?? s}</Pill> },
+              { title: t('Priced products'), dataIndex: 'items_count', align: 'right', render: (v) => <span style={tabular}>{v}</span> },
+              { title: t('Companies'), dataIndex: 'accounts_count', align: 'right', render: (v) => <span style={tabular}>{v}</span> },
             ]}
           />
         )}
@@ -86,19 +87,19 @@ function ItemForm({ open, onClose, listId, record }: { open: boolean; onClose: (
       open={open}
       onClose={onClose}
       recordId={record?.id}
-      title={record ? 'Editar preço' : 'Adicionar produto'}
-      submitLabel={record ? 'Salvar preço' : 'Adicionar produto'}
+      title={record ? t('Edit price') : t('Add product')}
+      submitLabel={record ? t('Save price') : t('Add product')}
       initialValues={record ? { product_id: record.product_id, unit_price_minor: Number(record.unit_price_minor) } : {}}
       onSubmit={async (v, id) => {
         await action('save_price_list_item', { id, price_list_id: listId, ...v });
-        toast(record ? 'Preço salvo' : 'Produto adicionado');
+        toast(record ? t('Price saved') : t('Product added'));
         notifyChanged();
       }}
     >
-      <Form.Item name="product_id" label="Produto" rules={[{ required: true, message: 'Escolha o produto' }]}>
+      <Form.Item name="product_id" label={t('Product')} rules={[{ required: true, message: t('Choose the product') }]}>
         <Select showSearch optionFilterProp="label" disabled={!!record} loading={products.loading} options={products.options} />
       </Form.Item>
-      <Form.Item name="unit_price_minor" label="Preço unitário" rules={[{ required: true, message: 'Informe o preço' }]}>
+      <Form.Item name="unit_price_minor" label={t('Unit price')} rules={[{ required: true, message: t('Enter the price') }]}>
         <MoneyInput />
       </Form.Item>
     </FormDrawer>
@@ -111,29 +112,29 @@ export function PriceListDetailPage({ listId }: { listId: string }) {
   useRefetchOnChange(lists, items);
   const [form, setForm] = useState<'list' | 'new' | ItemRow | null>(null);
   const row = lists.rows.find((l) => l.id === listId);
-  const fallback = queryFallback(lists, 'Tabela de preços');
+  const fallback = queryFallback(lists, t('Price table'));
   if (fallback) return fallback;
-  if (!row) return <EmptyState title="Tabela não encontrada" description="Ela pode ter sido removida." action={{ label: 'Ver tabelas', onClick: () => navigateApp('/tabelas-de-preco') }} />;
+  if (!row) return <EmptyState title={t('Table not found')} description={t('It may have been removed.')} action={{ label: t('View tables'), onClick: () => navigateApp('/tabelas-de-preco') }} />;
   return (
     <>
       <PageHeader
-        back={{ to: '/tabelas-de-preco', label: 'Tabelas de preços' }}
+        back={{ to: '/tabelas-de-preco', label: t('Price lists') }}
         title={row.name}
         subtitle={<Pill tone={row.status === 'active' ? 'success' : 'neutral'}>{STATUS[row.status as keyof typeof STATUS] ?? row.status}</Pill>}
         extra={
           <>
             <Button icon={<EditOutlined />} onClick={() => setForm('list')}>
-              Editar
+              {t('Edit')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setForm('new')}>
-              Adicionar produto
+              {t('Add product')}
             </Button>
           </>
         }
       />
-      <Panel title={`Usada por ${row.accounts_count} ${row.accounts_count === 1 ? 'empresa' : 'empresas'}`} padded={false} style={{ overflow: 'hidden' }}>
+      <Panel title={row.accounts_count === 1 ? t('Used by {{n}} company', { n: row.accounts_count }) : t('Used by {{n}} companies', { n: row.accounts_count })} padded={false} style={{ overflow: 'hidden' }}>
         {!items.rows.length && !items.loading ? (
-          <EmptyState title="Nenhum preço definido" description="Os produtos fora da tabela seguem o preço de lista." action={{ label: 'Adicionar produto', onClick: () => setForm('new') }} />
+          <EmptyState title={t('No price set')} description={t('Products outside the table follow the list price.')} action={{ label: t('Add product'), onClick: () => setForm('new') }} />
         ) : (
           <Table<ItemRow>
             rowKey="id"
@@ -142,9 +143,9 @@ export function PriceListDetailPage({ listId }: { listId: string }) {
             pagination={items.rows.length > 25 ? { pageSize: 25, showSizeChanger: false } : false}
             scroll={{ x: 560 }}
             columns={[
-              { title: 'Produto', key: 'p', render: (_, r) => <><div style={{ fontWeight: 600 }}>{r.name}</div><Sku>{r.code}</Sku></> },
-              { title: 'Preço de lista', dataIndex: 'list_price_minor', align: 'right', render: (v) => <span style={tabular}>{formatMinor(Number(v))}</span> },
-              { title: 'Preço da tabela', dataIndex: 'unit_price_minor', align: 'right', render: (v) => <span style={{ ...tabular, fontWeight: 600 }}>{formatMinor(Number(v))}</span> },
+              { title: t('Product'), key: 'p', render: (_, r) => <><div style={{ fontWeight: 600 }}>{r.name}</div><Sku>{r.code}</Sku></> },
+              { title: t('List price'), dataIndex: 'list_price_minor', align: 'right', render: (v) => <span style={tabular}>{formatMinor(Number(v))}</span> },
+              { title: t('List price'), dataIndex: 'unit_price_minor', align: 'right', render: (v) => <span style={{ ...tabular, fontWeight: 600 }}>{formatMinor(Number(v))}</span> },
               {
                 title: '',
                 key: 'a',
@@ -152,17 +153,17 @@ export function PriceListDetailPage({ listId }: { listId: string }) {
                 render: (_, r) => (
                   <>
                     <Button size="small" type="link" onClick={() => setForm(r)}>
-                      Editar
+                      {t('Edit')}
                     </Button>
                     <Popconfirm
-                      title="Remover este preço?"
-                      description="O produto volta ao preço de lista."
-                      okText="Remover"
-                      cancelText="Manter"
+                      title={t('Remove this price?')}
+                      description={t('The product returns to the list price.')}
+                      okText={t('Remove')}
+                      cancelText={t('Keep')}
                       onConfirm={async () => {
                         try {
                           await action('delete_price_list_item', { item_id: r.id });
-                          toast('Preço removido');
+                          toast(t('Price removed'));
                           notifyChanged();
                         } catch (err) {
                           toast(friendlyError(err));
@@ -170,7 +171,7 @@ export function PriceListDetailPage({ listId }: { listId: string }) {
                       }}
                     >
                       <Button size="small" type="link" danger>
-                        Remover
+                        {t('Remove')}
                       </Button>
                     </Popconfirm>
                   </>

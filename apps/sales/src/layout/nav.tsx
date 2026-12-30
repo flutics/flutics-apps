@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { t } from '../i18n';
 import {
   ApartmentOutlined,
   BarChartOutlined,
@@ -22,32 +23,32 @@ export function useNav(): { groups: { title: string; items: NavItem[] }[] } {
   return {
     groups: [
       {
-        title: 'Vendas',
+        title: t('Sales'),
         items: [
           { key: '/leads', label: 'Leads', icon: <RocketOutlined /> },
           { key: '/pipeline', label: 'Pipeline', icon: <FundProjectionScreenOutlined /> },
-          { key: '/', label: 'Pedidos', icon: <ShoppingOutlined /> },
-          { key: '/acompanhamento', label: 'Acompanhamento', icon: <NodeIndexOutlined /> },
-          { key: '/orcamentos', label: 'Orçamentos', icon: <FileTextOutlined /> },
-          { key: '/atividades', label: 'Atividades', icon: <ScheduleOutlined /> },
-          { key: '/relatorios', label: 'Relatórios', icon: <BarChartOutlined /> },
+          { key: '/', label: t('Orders'), icon: <ShoppingOutlined /> },
+          { key: '/acompanhamento', label: t('Tracking'), icon: <NodeIndexOutlined /> },
+          { key: '/orcamentos', label: t('Quotes'), icon: <FileTextOutlined /> },
+          { key: '/atividades', label: t('Activities'), icon: <ScheduleOutlined /> },
+          { key: '/relatorios', label: t('Reports'), icon: <BarChartOutlined /> },
         ],
       },
       {
-        title: 'Cadastros',
+        title: t('Records'),
         items: [
-          { key: '/empresas', label: 'Empresas', icon: <ApartmentOutlined /> },
-          { key: '/contatos', label: 'Contatos', icon: <ContactsOutlined /> },
-          { key: '/produtos', label: 'Produtos', icon: <TagOutlined /> },
-          { key: '/tabelas-de-preco', label: 'Tabelas de preços', icon: <PercentageOutlined /> },
-          { key: '/duplicados', label: 'Duplicados', icon: <MergeCellsOutlined /> },
+          { key: '/empresas', label: t('Companies'), icon: <ApartmentOutlined /> },
+          { key: '/contatos', label: t('Contacts'), icon: <ContactsOutlined /> },
+          { key: '/produtos', label: t('Products'), icon: <TagOutlined /> },
+          { key: '/tabelas-de-preco', label: t('Price lists'), icon: <PercentageOutlined /> },
+          { key: '/duplicados', label: t('Duplicates'), icon: <MergeCellsOutlined /> },
         ],
       },
       {
-        title: 'Sistema',
+        title: t('System'),
         items: [
-          { key: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> },
-          { key: '/ajustes', label: 'Ajustes', icon: <SettingOutlined /> },
+          { key: '/automacoes', label: t('Automations'), icon: <ThunderboltOutlined /> },
+          { key: '/ajustes', label: t('Settings'), icon: <SettingOutlined /> },
         ],
       },
     ],

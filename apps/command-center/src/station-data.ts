@@ -1,10 +1,13 @@
+import { t } from './i18n';
+import { localized } from './flutics-ui';
+
 export const STATION_ORDER = ['leads', 'contact', 'negotiation', 'sold', 'billing', 'production', 'shipping', 'delivered'] as const;
 export type StationKey = (typeof STATION_ORDER)[number];
 
 export const STATION_PHASES: { title: string; keys: StationKey[]; tail?: boolean }[] = [
-  { title: 'Comercial', keys: ['leads', 'contact', 'negotiation'] },
-  { title: 'Pedido', keys: ['sold', 'billing'] },
-  { title: 'Operação', keys: ['production', 'shipping', 'delivered'], tail: true },
+  { get title() { return t('Commercial'); }, keys: ['leads', 'contact', 'negotiation'] },
+  { get title() { return t('Order'); }, keys: ['sold', 'billing'] },
+  { get title() { return t('Operations'); }, keys: ['production', 'shipping', 'delivered'], tail: true },
 ];
 
 export type StationRow = {
@@ -42,16 +45,16 @@ export type MissingPieceRow = {
 export type MissingPiece = { sku: string; itemName: string; uom: string; shortQty: number };
 export type MissingOrder = { orderId: string; orderNumber: string; customer: string; items: MissingPiece[] };
 
-const LABEL: Record<StationKey, string> = {
+const LABEL: Record<StationKey, string> = localized({
   leads: 'Leads',
-  contact: 'Em contato',
-  negotiation: 'Em negociação',
-  sold: 'Vendido',
-  billing: 'A faturar',
-  production: 'Em produção',
-  shipping: 'A entregar',
-  delivered: 'Entregue',
-};
+  contact: 'In contact',
+  negotiation: 'In negotiation',
+  sold: 'Sold',
+  billing: 'To invoice',
+  production: 'In production',
+  shipping: 'To deliver',
+  delivered: 'Delivered',
+});
 
 const toInt = (v: number | string | null | undefined) => (v == null ? null : Number(v));
 
@@ -82,12 +85,12 @@ export function bottleneckKey(stations: Station[]): StationKey | null {
 export function contactDetail(s: Station): string | null {
   if (s.key !== 'contact' || !s.visible) return null;
   const parts: string[] = [];
-  if (s.count != null) parts.push(`${s.count} pessoa${s.count === 1 ? '' : 's'}`);
-  if (s.leadsCount != null) parts.push(`${s.leadsCount} lead${s.leadsCount === 1 ? '' : 's'}`);
-  if (s.threadsCount != null) parts.push(`${s.threadsCount} conversa${s.threadsCount === 1 ? '' : 's'}`);
+  if (s.count != null) parts.push(s.count === 1 ? t('{{n}} person', { n: s.count }) : t('{{n}} people', { n: s.count }));
+  if (s.leadsCount != null) parts.push(s.leadsCount === 1 ? t('{{n}} lead', { n: s.leadsCount }) : t('{{n}} leads', { n: s.leadsCount }));
+  if (s.threadsCount != null) parts.push(s.threadsCount === 1 ? t('{{n}} conversation', { n: s.threadsCount }) : t('{{n}} conversations', { n: s.threadsCount }));
   if (!parts.length) return null;
   const partial = s.leadsCount == null || s.threadsCount == null;
-  if (parts.length < 2 || partial) return `${parts.join(' · ')} · parcial`;
+  if (parts.length < 2 || partial) return `${parts.join(' · ')} · ${t('partial')}`;
   return parts.join(' · ');
 }
 

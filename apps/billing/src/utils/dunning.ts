@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { formatMinor } from './formatMoney';
 import { formatDatePt } from './labels';
 
@@ -16,14 +17,16 @@ export function buildDunningMessage(clientName: string, items: DunningItem[], co
   const currency = items[0]?.currency ?? 'BRL';
   const lines = items.map(
     (item) =>
-      `- Fatura ${item.invoice_number}, parcela ${item.seq}: ${formatMinor(item.amount_minor, item.currency, locale)} vencida em ${formatDatePt(item.due_date, locale)} (${item.days_past} dia${item.days_past === 1 ? '' : 's'}).`,
+      item.days_past === 1
+        ? t('- Invoice {{number}}, installment {{seq}}: {{amount}} overdue on {{date}} ({{days}} day).', { number: item.invoice_number, seq: item.seq, amount: formatMinor(item.amount_minor, item.currency, locale), date: formatDatePt(item.due_date, locale), days: item.days_past })
+        : t('- Invoice {{number}}, installment {{seq}}: {{amount}} overdue on {{date}} ({{days}} days).', { number: item.invoice_number, seq: item.seq, amount: formatMinor(item.amount_minor, item.currency, locale), date: formatDatePt(item.due_date, locale), days: item.days_past }),
   );
   const who = companyName?.trim() ? ` ${companyName.trim()}` : '';
   return [
-    `Olá, ${clientName}.`,
-    `Identificamos ${items.length} parcela(s) em atraso, totalizando ${formatMinor(total, currency, locale)}:`,
+    t('Hello, {{name}}.', { name: clientName }),
+    t('We identified {{n}} overdue installment(s), totaling {{amount}}:', { n: items.length, amount: formatMinor(total, currency, locale) }),
     ...lines,
-    'Se o pagamento já foi feito, desconsidere este aviso. Qualquer dúvida, estamos à disposição.',
+    t('If payment has already been made, please disregard this warning. If you have any questions, we are at your disposal.'),
     who.trim(),
   ]
     .filter((part) => part !== '')

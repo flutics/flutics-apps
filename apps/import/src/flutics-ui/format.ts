@@ -1,5 +1,7 @@
 /** Pure helpers shared by app forms (no React, no SDK, so they unit-test directly). */
 
+import { t } from './i18n';
+
 const exponent = (currency: string) => (['JPY', 'CLP'].includes(currency.toUpperCase()) ? 0 : 2);
 
 export const toMinor = (major: number, currency = 'BRL') => Math.round(major * 10 ** exponent(currency));
@@ -44,11 +46,11 @@ export function blankToNull<T extends Record<string, unknown>>(values: T): Recor
 export function friendlyError(err: unknown): string {
   const e = err as { status?: number; message?: string } | null;
   const message = e?.message ?? '';
-  if (e?.status === 0) return 'Sem conexão. Verifique a rede e tente de novo.';
-  if (e?.status === 429) return 'Muitas tentativas em pouco tempo. Aguarde um minuto.';
-  if (e?.status === 403 || /row-level security|permission denied/i.test(message)) return 'Você não tem permissão para fazer isso.';
-  if (/duplicate key|unique constraint/i.test(message)) return 'Já existe um registro com esses dados.';
-  return message || 'Não foi possível concluir. Tente de novo.';
+  if (e?.status === 0) return t('No connection. Check the network and try again.');
+  if (e?.status === 429) return t('Too many attempts in a short time. Wait a minute.');
+  if (e?.status === 403 || /row-level security|permission denied/i.test(message)) return t('You do not have permission to do this.');
+  if (/duplicate key|unique constraint/i.test(message)) return t('A record with that data already exists.');
+  return message || t('Could not complete. Try again.');
 }
 
 /** CSV with BOM and `;` (what pt-BR spreadsheets open correctly); formulas are neutralised. */

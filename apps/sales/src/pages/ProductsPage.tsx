@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Input, Modal, Select, Space, Table, Typography, theme } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
@@ -22,7 +23,7 @@ function CategoriesModal({ open, onClose }: { open: boolean; onClose: () => void
     setBusy(true);
     try {
       await action('save_category', { id: id ?? crypto.randomUUID(), name: value.trim() });
-      toast(id ? 'Categoria renomeada' : 'Categoria criada');
+      toast(id ? t('Category renamed') : t('Category created'));
       if (!id) setName('');
       notifyChanged();
     } catch (err) {
@@ -32,15 +33,15 @@ function CategoriesModal({ open, onClose }: { open: boolean; onClose: () => void
     }
   };
   return (
-    <Modal open={open} title="Categorias de produto" onCancel={onClose} footer={null} destroyOnHidden>
+    <Modal open={open} title={t('Product Categories')} onCancel={onClose} footer={null} destroyOnHidden>
       <Space.Compact style={{ width: '100%', marginBottom: 16 }}>
-        <Input placeholder="Nome da nova categoria" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} onPressEnter={() => name.trim() && save(undefined, name)} />
+        <Input placeholder={t('New category name')} maxLength={80} value={name} onChange={(e) => setName(e.target.value)} onPressEnter={() => name.trim() && save(undefined, name)} />
         <Button type="primary" loading={busy} disabled={!name.trim()} onClick={() => save(undefined, name)}>
-          Criar categoria
+          {t('Create category')}
         </Button>
       </Space.Compact>
       {!cats.rows.length && !cats.loading ? (
-        <Typography.Text type="secondary">Nenhuma categoria ainda. Crie uma para agrupar os produtos do catálogo.</Typography.Text>
+        <Typography.Text type="secondary">{t('No categories yet. Create one to group the catalog products.')}</Typography.Text>
       ) : (
         <Table<CategoryRow>
           rowKey="id"
@@ -49,8 +50,8 @@ function CategoriesModal({ open, onClose }: { open: boolean; onClose: () => void
           dataSource={cats.rows}
           pagination={false}
           columns={[
-            { title: 'Categoria', dataIndex: 'name', render: (v, r) => <Typography.Text editable={{ onChange: (n) => n.trim() && n.trim() !== v && save(r.id, n), triggerType: ['icon', 'text'], tooltip: 'Renomear' }}>{v}</Typography.Text> },
-            { title: 'Produtos', dataIndex: 'products_count', align: 'right', render: (v) => <span style={tabular}>{v}</span> },
+            { title: t('Category'), dataIndex: 'name', render: (v, r) => <Typography.Text editable={{ onChange: (n) => n.trim() && n.trim() !== v && save(r.id, n), triggerType: ['icon', 'text'], tooltip: t('Rename') }}>{v}</Typography.Text> },
+            { title: t('Products'), dataIndex: 'products_count', align: 'right', render: (v) => <span style={tabular}>{v}</span> },
           ]}
         />
       )}
@@ -77,33 +78,33 @@ export function ProductsPage() {
     setCategory(undefined);
   };
 
-  const fallback = queryFallback(list, 'Produtos');
+  const fallback = queryFallback(list, t('Products'));
   if (fallback) return fallback;
 
   return (
     <>
       <PageHeader
-        title="Produtos"
+        title={t('Products')}
         extra={
           <>
-            <Button onClick={() => setManaging(true)}>Categorias</Button>
+            <Button onClick={() => setManaging(true)}>{t('Categories')}</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              Novo produto
+              {t('New product')}
             </Button>
           </>
         }
       />
       <Space wrap style={{ marginBottom: 16 }}>
-        <Input allowClear placeholder="Buscar código ou nome" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
-        <Select allowClear showSearch optionFilterProp="label" placeholder="Categoria: todas" aria-label="Categoria" style={{ width: 200 }} value={category} onChange={setCategory} options={categories.options} />
-        <Select allowClear placeholder="Situação: todas" aria-label="Situação" style={{ width: 180 }} value={status} onChange={setStatus} options={options(PRODUCT_STATUS_LABEL)} />
+        <Input allowClear placeholder={t('Search code or name')} value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 280 }} />
+        <Select allowClear showSearch optionFilterProp="label" placeholder={t('Category: all')} aria-label={t('Category')} style={{ width: 200 }} value={category} onChange={setCategory} options={categories.options} />
+        <Select allowClear placeholder={t('Status: all')} aria-label={t('Status')} style={{ width: 180 }} value={status} onChange={setStatus} options={options(PRODUCT_STATUS_LABEL)} />
       </Space>
       <Panel padded={false} style={{ overflow: 'hidden' }}>
         {!list.rows.length && !list.loading ? (
           filtered ? (
-            <EmptyState title="Nenhum produto encontrado" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+            <EmptyState title={t('No products found')} description={t('Adjust the search or filters.')} action={{ label: t('Clear filters'), onClick: clearFilters }} />
           ) : (
-            <EmptyState title="Nenhum produto" description="Cadastre os produtos que entram em orçamentos e pedidos." action={{ label: 'Novo produto', onClick: () => setCreating(true) }} />
+            <EmptyState title={t('No products')} description={t('Register the products that are included in quotes and orders.')} action={{ label: t('New product'), onClick: () => setCreating(true) }} />
           )
         ) : (
           <Table<ProductRow>
@@ -114,7 +115,7 @@ export function ProductsPage() {
             scroll={{ x: 720 }}
             columns={[
               {
-                title: 'Produto',
+                title: t('Product'),
                 key: 'name',
                 render: (_, r) => (
                   <>
@@ -125,11 +126,11 @@ export function ProductsPage() {
                   </>
                 ),
               },
-              { title: 'Categoria', dataIndex: 'category_name', render: (v) => v ?? '—' },
-              { title: 'Família', dataIndex: 'family', render: (v) => v ?? '—' },
-              { title: 'Obtenção', dataIndex: 'make_policy', render: (v: string) => MAKE_POLICY_LABEL[v] ?? v },
-              { title: 'Situação', dataIndex: 'status', render: (s: string) => <Pill tone={s === 'active' ? 'success' : 'neutral'}>{PRODUCT_STATUS_LABEL[s] ?? s}</Pill> },
-              { title: 'Preço de lista', dataIndex: 'list_price_minor', align: 'right', render: (v, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
+              { title: t('Category'), dataIndex: 'category_name', render: (v) => v ?? '—' },
+              { title: t('Family'), dataIndex: 'family', render: (v) => v ?? '—' },
+              { title: t('Obtaining'), dataIndex: 'make_policy', render: (v: string) => MAKE_POLICY_LABEL[v] ?? v },
+              { title: t('Status'), dataIndex: 'status', render: (s: string) => <Pill tone={s === 'active' ? 'success' : 'neutral'}>{PRODUCT_STATUS_LABEL[s] ?? s}</Pill> },
+              { title: t('List price'), dataIndex: 'list_price_minor', align: 'right', render: (v, r) => <span style={tabular}>{formatMinor(v, r.currency)}</span> },
             ]}
           />
         )}

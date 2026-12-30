@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../i18n';
 import { Alert, Button, Form, Input, Select, theme } from 'antd';
 import { ApiOutlined, PlusOutlined } from '@ant-design/icons';
 import { action, toast, useQuery } from '@flutics/sdk';
@@ -20,45 +21,45 @@ export function ChannelsPage() {
   const [editing, setEditing] = useState<{ record?: InboxChannelRow } | null>(null);
   const { run, busy } = useRun();
   const narrow = useBreakpoint(480);
-  const fallback = queryFallback(list, 'Canais');
+  const fallback = queryFallback(list, t('Channels'));
   if (fallback) return fallback;
   const broken = list.rows.filter((c) => c.status === 'error');
   const active = list.rows.filter((c) => c.status === 'active').length;
   const paused = list.rows.filter((c) => c.status === 'paused').length;
   const record = editing?.record;
-  const add = { label: 'Adicionar canal', onClick: () => setEditing({}) };
+  const add = { label: t('Add channel'), onClick: () => setEditing({}) };
 
   return (
     <>
       <PageHeader
-        title="Canais"
-        subtitle="Mensagens chegam pelo webhook da Meta configurado no servidor."
+        title={t('Channels')}
+        subtitle={t('Messages arrive through the Meta webhook configured on the server.')}
         extra={
           <Button type="primary" icon={<PlusOutlined />} onClick={add.onClick}>
-            Adicionar canal
+            {t('Add channel')}
           </Button>
         }
       />
       <StatGrid>
-        <StatTile label="Ativos" value={active} tone={active ? 'success' : undefined} hint="recebendo eventos" />
-        <StatTile label="Pausados" value={paused} hint="reconexão manual" />
-        <StatTile label="Com erro" value={broken.length} tone={broken.length ? 'danger' : undefined} hint="verifique tokens" />
-        <StatTile label="Total" value={list.rows.length} />
+        <StatTile label={t('Active')} value={active} tone={active ? 'success' : undefined} hint={t('receiving events')} />
+        <StatTile label={t('Paused')} value={paused} hint={t('manual reconnect')} />
+        <StatTile label={t('With errors')} value={broken.length} tone={broken.length ? 'danger' : undefined} hint={t('check tokens')} />
+        <StatTile label={t('Total')} value={list.rows.length} />
       </StatGrid>
       {broken.map((c) => {
         const markActive = (
-          <Button size="small" loading={busy === c.id} onClick={() => run('reconnect_channel', { channel_id: c.id }, 'Canal marcado como ativo', c.id)}>
-            Marcar como ativo
+          <Button size="small" loading={busy === c.id} onClick={() => run('reconnect_channel', { channel_id: c.id }, t('Channel marked as active'), c.id)}>
+            {t('Mark as active')}
           </Button>
         );
-        const detail = `Último evento ${c.last_event_at ? relTime(c.last_event_at) : 'desconhecido'}. Corrija o token na Meta e marque o canal como ativo.`;
+        const detail = t('Last event {{time}}. Fix the token on Meta and mark the channel as active.', { time: c.last_event_at ? relTime(c.last_event_at) : t('unknown') });
         return (
           <Alert
             key={c.id}
             type="error"
             showIcon
             style={{ marginBottom: 16 }}
-            message={`${CHANNEL_LABEL[c.kind]} ${c.name} parou de receber mensagens`}
+            message={t('{{channel}} {{name}} stopped receiving messages', { channel: CHANNEL_LABEL[c.kind], name: c.name })}
             description={
               narrow ? (
                 <>
@@ -76,10 +77,10 @@ export function ChannelsPage() {
       <DataTable
         rows={list.rows}
         onOpen={(r) => setEditing({ record: r })}
-        empty={{ icon: <ApiOutlined />, title: 'Nenhum canal cadastrado', description: 'Cadastre uma conta do Instagram, uma página do Facebook ou um número do WhatsApp.', action: add }}
+        empty={{ icon: <ApiOutlined />, title: t('No channels yet'), description: t('Add an Instagram account, a Facebook page, or a WhatsApp number.'), action: add }}
         columns={[
           {
-            title: 'Canal',
+            title: t('Channel'),
             dataIndex: 'kind',
             render: (v: string) => (
               <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center' }}>
@@ -87,10 +88,10 @@ export function ChannelsPage() {
               </span>
             ),
           },
-          { title: 'Nome', dataIndex: 'name', render: (v: string) => <strong style={{ fontWeight: 550 }}>{v}</strong> },
-          { title: 'Conta', dataIndex: 'external_account_id', render: (v: string) => <span style={{ color: token.colorTextSecondary }}>{v}</span> },
-          { title: 'Status', dataIndex: 'status', render: (v: string) => <Status s={v} /> },
-          { title: 'Último evento', dataIndex: 'last_event_at', render: (v: string | null) => (v ? relTime(v) : '—') },
+          { title: t('Name'), dataIndex: 'name', render: (v: string) => <strong style={{ fontWeight: 550 }}>{v}</strong> },
+          { title: t('Account'), dataIndex: 'external_account_id', render: (v: string) => <span style={{ color: token.colorTextSecondary }}>{v}</span> },
+          { title: t('Status'), dataIndex: 'status', render: (v: string) => <Status s={v} /> },
+          { title: t('Last event'), dataIndex: 'last_event_at', render: (v: string | null) => (v ? relTime(v) : '—') },
         ]}
         card={(c) => (
           <>
@@ -101,7 +102,7 @@ export function ChannelsPage() {
               <Status s={c.status} />
             </div>
             <div style={{ fontSize: 13, color: token.colorTextSecondary, marginTop: 4 }}>
-              {CHANNEL_LABEL[c.kind]}, último evento {c.last_event_at ? relTime(c.last_event_at) : '—'}
+              {t('{{channel}}, last event {{time}}', { channel: CHANNEL_LABEL[c.kind], time: c.last_event_at ? relTime(c.last_event_at) : '—' })}
             </div>
           </>
         )}
@@ -109,8 +110,8 @@ export function ChannelsPage() {
       <FormDrawer<Values>
         open={!!editing}
         recordId={record?.id}
-        title={record ? 'Editar canal' : 'Adicionar canal'}
-        submitLabel={record ? 'Salvar alterações' : 'Adicionar canal'}
+        title={record ? t('Edit channel') : t('Add channel')}
+        submitLabel={record ? t('Save changes') : t('Add channel')}
         onClose={() => setEditing(null)}
         initialValues={
           record
@@ -119,28 +120,28 @@ export function ChannelsPage() {
         }
         onSubmit={async (v, id) => {
           await action('save_channel', { id, ...blankToNull(v) });
-          toast('Canal salvo');
+          toast(t('Channel saved'));
           notifyChanged();
         }}
       >
-        <Form.Item name="kind" label="Plataforma" rules={[{ required: true }]}>
+        <Form.Item name="kind" label={t('Platform')} rules={[{ required: true }]}>
           <Select options={Object.entries(CHANNEL_LABEL).map(([value, label]) => ({ value, label }))} />
         </Form.Item>
-        <Form.Item name="name" label="Nome" rules={[{ required: true, whitespace: true }]}>
+        <Form.Item name="name" label={t('Name')} rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={120} placeholder="@minhaloja" />
         </Form.Item>
-        <Form.Item name="external_account_id" label="Id da conta na Meta" rules={[{ required: true, whitespace: true }]}>
+        <Form.Item name="external_account_id" label={t('Meta account ID')} rules={[{ required: true, whitespace: true }]}>
           <Input maxLength={128} />
         </Form.Item>
         <Form.Item
           name="secret_name"
-          label="Nome do segredo no cofre"
-          extra="Informe só o nome. O token é cadastrado em Settings, Secrets, e nunca aqui."
-          rules={[{ required: true, whitespace: true }, { pattern: /^[A-Za-z0-9._/-]+$/, message: 'Use letras, números, ponto, barra ou hífen' }]}
+          label={t('Vault secret name')}
+          extra={t('Enter only the name. The token is stored in Settings, Secrets, and never here.')}
+          rules={[{ required: true, whitespace: true }, { pattern: /^[A-Za-z0-9._/-]+$/, message: t('Use letters, numbers, dot, slash, or hyphen') }]}
         >
           <Input maxLength={200} placeholder="inbox/instagram" />
         </Form.Item>
-        <Form.Item name="status" label="Situação">
+        <Form.Item name="status" label={t('Status')}>
           <Select options={Object.entries(CHANNEL_STATUS).map(([value, s]) => ({ value, label: s.label }))} />
         </Form.Item>
       </FormDrawer>

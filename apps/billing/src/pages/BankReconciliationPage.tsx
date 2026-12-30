@@ -1,8 +1,9 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Button, Popconfirm, Segmented, Select, Table, Tag, theme, Upload } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import { action, toast, useQuery } from '@flutics/sdk';
-import { FormDrawer, friendlyError, useBreakpoint, notifyChanged, queryFallback, useRefetchOnChange } from '../flutics-ui';
+import { FormDrawer, friendlyError, useBreakpoint, notifyChanged, queryFallback, useRefetchOnChange, localized } from '../flutics-ui';
 import { EmptyState, PageHeader, Panel, Pill, tabular, toneColors } from '../components/ui';
 import { MetricStrip } from '../components/MetricStrip';
 import { eligibleTargets, suggestMatches, type MatchTarget } from '../domain/bankMatch';
@@ -27,11 +28,11 @@ type BankTx = {
 
 type Filter = 'pending' | 'reconciled' | 'ignored' | 'all';
 
-const STATUS_LABEL: Record<BankTx['status'], string> = {
-  pending: 'Pendente',
-  reconciled: 'Conciliado',
-  ignored: 'Ignorado',
-};
+const STATUS_LABEL: Record<BankTx['status'], string> = localized({
+  pending: 'Pending',
+  reconciled: 'Reconciled',
+  ignored: 'Ignored',
+});
 
 const STATUS_TONE: Record<BankTx['status'], 'warning' | 'success' | 'neutral'> = {
   pending: 'warning',
@@ -118,7 +119,7 @@ export function BankReconciliationPage() {
       await action('import_bank_lines', { lines: JSON.stringify(chunk) });
       imported += chunk.length;
     }
-    toast(`${imported} importados, ${skippedCount} ignorados por já existirem`);
+    toast(t('{{imported}} imported, {{skipped}} skipped because they already exist', { imported, skipped: skippedCount }));
     setParsed([]);
     setParseErrors([]);
     notifyChanged();
@@ -130,7 +131,7 @@ export function BankReconciliationPage() {
     setReconciling(lineId);
     try {
       await action('reconcile_bank_transaction', { id: lineId, type, target_id: targetId });
-      toast('Lançamento conciliado');
+      toast(t('Reconciled launch'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -144,7 +145,7 @@ export function BankReconciliationPage() {
     setReconciling(id);
     try {
       await action(restore ? 'restore_bank_transaction' : 'ignore_bank_transaction', { id });
-      toast(restore ? 'Lançamento restaurado' : 'Lançamento ignorado');
+      toast(restore ? t('Release restored') : t('Launch ignored'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -160,18 +161,18 @@ export function BankReconciliationPage() {
 
   const matchCell = (r: BankTx) => {
                   if (r.status === 'reconciled' && r.matched_id) {
-                    const t = targetById.get(r.matched_id);
-                    const kind = r.matched_type === 'supplier_bill' ? 'Conta' : 'Fatura';
+                    const target = targetById.get(r.matched_id);
+                    const kind = r.matched_type === 'supplier_bill' ? t('Account') : t('Invoice');
                     return (
                       <span style={{ fontSize: 13 }}>
-                        {t ? `${kind}: ${t.label} · ${t.counterparty}` : `${kind} conciliada`}
+                        {target ? `${kind}: ${target.label} · ${target.counterparty}` : `${kind} ${t('reconciled')}`}
                       </span>
                     );
                   }
                   if (r.status === 'ignored') {
                     return (
                       <Button size="small" disabled={reconciling === r.id} onClick={() => setIgnored(r.id, true)}>
-                        Restaurar
+                        {t('Restore')}
                       </Button>
                     );
                   }
@@ -192,10 +193,10 @@ export function BankReconciliationPage() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxWidth: 420 }}>
                       {top ? (
                         <span style={{ fontSize: 12, color: token.colorTextSecondary }}>
-                          {top.label} · {top.counterparty} · saldo {formatMinor(top.open_minor, top.currency)}
+                          {top.label} · {top.counterparty} · {t('balance')} {formatMinor(top.open_minor, top.currency)}
                         </span>
                       ) : (
-                        <span style={{ fontSize: 12, color: token.colorTextSecondary }}>Nenhuma sugestão automática</span>
+                        <span style={{ fontSize: 12, color: token.colorTextSecondary }}>{t('No auto-suggestions')}</span>
                       )}
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                         {top ? (
@@ -206,11 +207,11 @@ export function BankReconciliationPage() {
                             disabled={!!reconciling && reconciling !== r.id}
                             onClick={() => reconcile(r.id, top.kind, top.id)}
                           >
-                            Conciliar
+                            {t('Reconcile')}
                           </Button>
                         ) : null}
                         <Popconfirm
-                          title={altConfirm?.lineId === r.id ? `Conciliar com ${altConfirm.label}?` : ''}
+                          title={altConfirm?.lineId === r.id ? t('Reconcile with {{label}}?', { label: altConfirm.label }) : ''}
                           open={altConfirm?.lineId === r.id}
                           onConfirm={() => {
                             if (!altConfirm) return;
@@ -223,7 +224,7 @@ export function BankReconciliationPage() {
                             size="small"
                             style={{ minWidth: 160, flex: 1 }}
                             value={null}
-                            placeholder="Outro título…"
+                            placeholder={t('Another title…')}
                             options={options}
                             disabled={!options.length || !!reconciling}
                             onChange={(targetId) => {
@@ -239,9 +240,9 @@ export function BankReconciliationPage() {
                             }}
                           />
                         </Popconfirm>
-                        <Popconfirm title="Ignorar este lançamento?" onConfirm={() => setIgnored(r.id, false)}>
+                        <Popconfirm title={t('Skip this release?')} onConfirm={() => setIgnored(r.id, false)}>
                           <Button size="small" disabled={!!reconciling}>
-                            Ignorar
+                            {t('Skip')}
                           </Button>
                         </Popconfirm>
                       </div>
@@ -249,39 +250,39 @@ export function BankReconciliationPage() {
                   );
   };
 
-  const fallback = queryFallback(result, 'Conciliação bancária');
+  const fallback = queryFallback(result, t('Bank reconciliation'));
   if (fallback) return fallback;
 
   return (
     <>
       <PageHeader
-        title="Conciliação bancária"
+        title={t('Bank reconciliation')}
         extra={
           <Button type="primary" icon={<UploadOutlined />} onClick={() => setImportOpen(true)}>
-            Importar extrato (CSV / OFX)
+            {t('Import extract (CSV/OFX)')}
           </Button>
         }
       />
       <MetricStrip
         items={[
-          { label: 'Pendentes', value: String(counts.pending), emphasize: counts.pending > 0 ? 'warning' : undefined },
-          { label: 'Conciliados', value: String(counts.reconciled), emphasize: 'success' },
-          { label: 'Ignorados', value: String(counts.ignored) },
+          { label: t('Pending'), value: String(counts.pending), emphasize: counts.pending > 0 ? 'warning' : undefined },
+          { label: t('Reconciled'), value: String(counts.reconciled), emphasize: 'success' },
+          { label: t('Ignored'), value: String(counts.ignored) },
         ]}
       />
       <Segmented block={mobile} style={{ marginTop: 16 }} value={filter} onChange={(v) => setFilter(v as Filter)} options={[
-          { label: 'Pendentes', value: 'pending' },
-          { label: 'Conciliados', value: 'reconciled' },
-          { label: 'Ignorados', value: 'ignored' },
-          { label: 'Todos', value: 'all' },
+          { label: t('Pending'), value: 'pending' },
+          { label: t('Reconciled'), value: 'reconciled' },
+          { label: t('Ignored'), value: 'ignored' },
+          { label: t('All'), value: 'all' },
         ]} />
       <Panel
-        title="Lançamentos"
+        title={t('Releases')}
         padded={false}
         style={{ overflow: 'hidden', marginTop: 12 }}
       >
         {!visible.length && !result.loading ? (
-          <EmptyState title="Nenhum lançamento" description="Importe um extrato CSV ou OFX para começar." />
+          <EmptyState title={t('No release')} description={t('Import a CSV or OFX extract to get started.')} />
         ) : (
           <Table<BankTx>
             rowKey="id"
@@ -289,9 +290,9 @@ export function BankReconciliationPage() {
             dataSource={visible}
             pagination={visible.length > 20 ? { pageSize: 20, showSizeChanger: false } : false}
                         columns={[
-              { title: 'Data', dataIndex: 'transaction_date', width: 110, responsive: ['md' as const], render: (d) => formatDatePt(d) },
+              { title: t('Date'), dataIndex: 'transaction_date', width: 110, responsive: ['md' as const], render: (d) => formatDatePt(d) },
               {
-                title: 'Descrição',
+                title: t('Description'),
                 dataIndex: 'description',
                 // Narrow screens drop the Data/Valor/Status columns; fold them into this cell.
                 render: (d: string, r) => (
@@ -308,7 +309,7 @@ export function BankReconciliationPage() {
                 ),
               },
               {
-                title: 'Valor',
+                title: t('Amount'),
                 dataIndex: 'amount_minor',
                 align: 'right',
                 width: 130,
@@ -325,7 +326,7 @@ export function BankReconciliationPage() {
                 render: (s: BankTx['status']) => <Pill tone={STATUS_TONE[s]}>{STATUS_LABEL[s]}</Pill>,
               }
               ] : []),
-              { title: 'Conciliação', key: 'match', responsive: ['md' as const], render: (_, r) => matchCell(r) },
+              { title: t('Reconciliation'), key: 'match', responsive: ['md' as const], render: (_, r) => matchCell(r) },
             ]}
           />
         )}
@@ -334,19 +335,19 @@ export function BankReconciliationPage() {
       <FormDrawer
         open={importOpen}
         onClose={() => setImportOpen(false)}
-        title="Importar extrato"
+        title={t('Import extract')}
         width={560}
-        submitLabel={newLines.length ? `Importar ${newLines.length} lançamento${newLines.length === 1 ? '' : 's'}` : 'Importar'}
+        submitLabel={newLines.length ? (newLines.length === 1 ? t('Import 1 entry') : t('Import {{n}} entries', { n: newLines.length })) : t('Import')}
         onSubmit={async () => {
           if (!newLines.length) return false;
           return (await doImport()) !== false;
         }}
       >
         <Upload.Dragger accept=".csv,.ofx,.txt" multiple={false} showUploadList={false} beforeUpload={(file) => { void onFile(file); return false; }}>
-          <p>Arraste CSV ou OFX, ou clique para selecionar</p>
+          <p>{t('Drag CSV or OFX, or click to select')}</p>
         </Upload.Dragger>
         {parseErrors.length > 0 ? (
-          <Panel title="Erros de leitura" style={{ marginTop: 16 }}>
+          <Panel title={t('Reading errors')} style={{ marginTop: 16 }}>
             <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13 }}>
               {parseErrors.map((e, i) => (
                 <li key={i}>{e}</li>
@@ -355,7 +356,7 @@ export function BankReconciliationPage() {
           </Panel>
         ) : null}
         {parsed.length > 0 ? (
-          <Panel title="Pré-visualização" padded={false} style={{ marginTop: 16, overflow: 'hidden' }}>
+          <Panel title={t('Preview')} padded={false} style={{ marginTop: 16, overflow: 'hidden' }}>
             <Table<ParsedLine>
               size="small"
               rowKey="dedupe_key"
@@ -363,10 +364,10 @@ export function BankReconciliationPage() {
               dataSource={parsed}
               scroll={{ x: 480 }}
               columns={[
-                { title: 'Data', dataIndex: 'date', width: 100, render: (d: string) => formatDatePt(d) },
-                { title: 'Descrição', dataIndex: 'description', ellipsis: true },
+                { title: t('Date'), dataIndex: 'date', width: 100, render: (d: string) => formatDatePt(d) },
+                { title: t('Description'), dataIndex: 'description', ellipsis: true },
                 {
-                  title: 'Valor',
+                  title: t('Amount'),
                   dataIndex: 'amount_minor',
                   align: 'right',
                   render: (v: number) => <span style={amountStyle(v)}>{formatMinor(v)}</span>,
@@ -375,7 +376,7 @@ export function BankReconciliationPage() {
                   title: '',
                   key: 'dup',
                   width: 120,
-                  render: (_, l) => (existingKeys.has(l.dedupe_key) ? <Tag>Já importado</Tag> : null),
+                  render: (_, l) => (existingKeys.has(l.dedupe_key) ? <Tag>{t('Already imported')}</Tag> : null),
                 },
               ]}
             />

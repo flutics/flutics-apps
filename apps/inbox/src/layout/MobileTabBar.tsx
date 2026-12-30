@@ -1,6 +1,7 @@
 import { theme } from 'antd';
+import { t } from '../i18n';
 import { Link, useAppRoute } from '@flutics/sdk';
-import { NAV, activeKey } from './nav';
+import { nav, activeKey } from './nav';
 
 export function MobileTabBar() {
   const { token } = theme.useToken();
@@ -8,7 +9,7 @@ export function MobileTabBar() {
 
   return (
     <nav
-      aria-label="Navegação"
+      aria-label={t('Main navigation')}
       style={{
         position: 'fixed',
         bottom: 0,
@@ -22,7 +23,7 @@ export function MobileTabBar() {
         paddingBottom: 'env(safe-area-inset-bottom)',
       }}
     >
-      {NAV.flatMap((g) => g.items).map((t) => {
+      {nav().flatMap((g) => g.items).map((t) => {
         const on = current === t.key;
         return (
           <Link

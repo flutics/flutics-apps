@@ -1,4 +1,5 @@
 // Backend data layer shared by the department apps: board items, stages, custom fields and layout
+import { t } from '../i18n';
 // all come from the app's queries and actions. Copied into each app; keep copies identical.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { action, toast, useQuery, useUser } from '@flutics/sdk';
@@ -11,7 +12,7 @@ export async function run(id: string, args: Record<string, unknown>, ok?: string
     if (ok) toast(ok, 'success');
     return true;
   } catch (e) {
-    toast(e instanceof Error && e.message ? e.message : 'Não foi possível concluir a ação.', 'error');
+    toast(e instanceof Error && e.message ? e.message : t('Could not complete the action.'), 'error');
     return false;
   }
 }
@@ -61,9 +62,9 @@ export function useBoard<Row>(api: BoardApi<Row>, focusId?: string) {
   }, [refetch]);
 
   const move = useCallback((id: string, stage: string, label: string) =>
-    act(api.move, { id, ...(api.moveArgs ? api.moveArgs(stage) : { stage }) }, `Movido para ${label}`), [act, api]);
+    act(api.move, { id, ...(api.moveArgs ? api.moveArgs(stage) : { stage }) }, t('Moved to {{stage}}', { stage: label })), [act, api]);
   const add = useCallback((item: Item) =>
-    act(api.create, api.createArgs(item, idOf(item.owner)), 'Criado'), [act, api, idOf]);
+    act(api.create, api.createArgs(item, idOf(item.owner)), t('Created')), [act, api, idOf]);
   const patch = useCallback((id: string, p: Partial<Item>) =>
     act(api.patch, { id, ...api.patchArgs(p, idOf(p.owner)) }), [act, api, idOf]);
 
@@ -136,7 +137,7 @@ export function useConfig(entity: string) {
       const writes = diffConfig(prev, next, entity, layoutId ?? newLayoutId.current);
       const results = await Promise.all(writes.map((w) => run(w.id, w.args)));
       await refetchAll();
-      if (results.every(Boolean)) toast('Salvo', 'success');
+      if (results.every(Boolean)) toast(t('Saved'), 'success');
       setDraft((d) => (d === next ? null : d));
     });
     return chain.current;

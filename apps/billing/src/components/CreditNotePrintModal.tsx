@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useRef } from 'react';
 import { Button, Modal } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
@@ -34,10 +35,10 @@ export function CreditNotePrintModal({ note, company, onClose }: { note: CreditL
       onCancel={onClose}
       destroyOnClose
       width="min(860px, calc(100vw - 16px))"
-      title="Nota de crédito"
+      title={t('credit note')}
       footer={[
         <Button key="close" onClick={onClose}>
-          Fechar
+          {t('Close')}
         </Button>,
         <Button
           key="print"
@@ -49,14 +50,14 @@ export function CreditNotePrintModal({ note, company, onClose }: { note: CreditL
             iframeRef.current?.contentWindow?.print();
           }}
         >
-          Imprimir / PDF
+          {t('Print/PDF')}
         </Button>,
       ]}
     >
       {doc ? (
         <iframe
           ref={iframeRef}
-          title="Nota de crédito"
+          title={t('credit note')}
           srcDoc={buildCreditNoteHtml(company, doc)}
           style={{ width: '100%', height: '70vh', border: '1px solid #d9dee3', background: '#fff' }}
         />

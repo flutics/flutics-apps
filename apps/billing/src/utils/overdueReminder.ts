@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { todaySaoPaulo } from './labels';
 
 export type ReminderInstallment = { due_date: string; status: string; seq?: number };
@@ -48,9 +49,9 @@ export function canRemind(input: CanRemindInput): CanRemindResult {
     return { ok: false, reason: '' };
   }
   const email = clientEmail?.trim();
-  if (!email) return { ok: false, reason: 'Cliente sem e-mail cadastrado' };
+  if (!email) return { ok: false, reason: t('Customer without registered email') };
   if (reminderWithin24h(lastRemindedAt, now)) {
-    return { ok: false, reason: 'Lembrete já enviado nas últimas 24 horas' };
+    return { ok: false, reason: t('Reminder already sent in the last 24 hours') };
   }
   if (!firstOverdueInstallment(installments)) return { ok: false, reason: '' };
   return { ok: true };

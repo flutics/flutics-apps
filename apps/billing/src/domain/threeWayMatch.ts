@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { localized } from '../flutics-ui';
 export type MatchStatus = 'conferido' | 'parcial' | 'divergencia';
 
 export type PoMatchRow = {
@@ -24,7 +26,7 @@ export function matchPo(row: Pick<PoMatchRow, 'ordered_minor' | 'received_minor'
 }
 
 export function matchLabel(status: MatchStatus): string {
-  return ({ conferido: 'Conferido', parcial: 'Parcial', divergencia: 'Divergência' } as const)[status];
+  return ({ conferido: t('Matched'), parcial: t('Partial'), divergencia: t('Divergence') } as const)[status];
 }
 
 export function matchTone(status: MatchStatus): 'success' | 'warning' | 'danger' {
@@ -47,12 +49,12 @@ export function remainingToBill(po: Pick<PoMatchRow, 'received_minor' | 'billed_
   return Math.max(Number(po.received_minor) - Number(po.billed_minor), 0);
 }
 
-const PO_STATUS_LABELS: Record<string, string> = {
-  sent: 'Enviado',
-  partially_received: 'Recebido parcialmente',
-  received: 'Recebido',
-  approved: 'Aprovado',
-};
+const PO_STATUS_LABELS: Record<string, string> = localized({
+  sent: 'Sent',
+  partially_received: 'Partially received',
+  received: 'Received',
+  approved: 'Approved',
+});
 
 export function poStatusLabel(status: string): string {
   return PO_STATUS_LABELS[status] ?? status;

@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { localizedList } from '../flutics-ui';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Button, Col, Form, Input, InputNumber, Row, Select, theme } from 'antd';
 import { ArrowDownOutlined, ArrowUpOutlined, CheckCircleFilled, ControlOutlined, NumberOutlined, SwapOutlined } from '@ant-design/icons';
@@ -12,13 +14,13 @@ import { MOVEMENT_KIND, SITUATION, formatQty, relativeTime } from '../utils/labe
 type StockRow = { id: string; sku: string; name: string; uom: string; available: number; on_hand: number; situation: string };
 type Loc = { id: string; name: string; code: string };
 
-const KINDS = [
-  { value: 'receipt', icon: <ArrowDownOutlined />, hint: 'Chegada de material', from: false, to: true },
-  { value: 'issue', icon: <ArrowUpOutlined />, hint: 'Baixa para uso ou perda', from: true, to: false },
-  { value: 'transfer', icon: <SwapOutlined />, hint: 'Entre dois locais', from: true, to: true },
-  { value: 'adjustment', icon: <ControlOutlined />, hint: 'Acrescenta ao saldo', from: false, to: true },
-  { value: 'count', icon: <NumberOutlined />, hint: 'Define o saldo contado', from: false, to: true },
-] as const;
+const KINDS = localizedList([
+  { value: 'receipt', icon: <ArrowDownOutlined />, hint: 'Arrival of material', from: false, to: true },
+  { value: 'issue', icon: <ArrowUpOutlined />, hint: 'Write-off for use or loss', from: true, to: false },
+  { value: 'transfer', icon: <SwapOutlined />, hint: 'Between two locations', from: true, to: true },
+  { value: 'adjustment', icon: <ControlOutlined />, hint: 'Adds to balance', from: false, to: true },
+  { value: 'count', icon: <NumberOutlined />, hint: 'Defines the counted balance', from: false, to: true },
+] as const);
 
 export function MovePage() {
   const { token } = theme.useToken();
@@ -65,12 +67,12 @@ export function MovePage() {
     form.setFieldsValue({ item_id: id, lot_id: undefined });
   };
 
-  const fallback = queryFallback(locations, 'Movimentar');
+  const fallback = queryFallback(locations, t('Move stock'));
   if (fallback) return fallback;
   if (!locations.rows.length) {
     return (
       <>
-        <PageHeader title="Movimentar" subtitle="Entradas, saídas, transferências e contagens entram no histórico do item." />
+        <PageHeader title={t('Move stock')} subtitle={t('Entries, exits, transfers and counts are included in the item\'s history.')} />
         <FirstLocation locations={locations} />
       </>
     );
@@ -90,7 +92,7 @@ export function MovePage() {
     const res = await run(
       'post_movement',
       payload,
-      { success: 'Movimentação registrada', flushAlerts: true, refetch: [recent, items] },
+      { success: t('Registered movement'), flushAlerts: true, refetch: [recent, items] },
     );
     if (res) {
       setLast(`${MOVEMENT_KIND[String(v.kind)]?.label ?? ''} de ${formatQty(Number(v.qty), item?.uom)} · ${item?.sku ?? ''}`);
@@ -100,7 +102,7 @@ export function MovePage() {
 
   return (
     <>
-      <PageHeader title="Movimentar" subtitle="Entradas, saídas, transferências e contagens entram no histórico do item." />
+      <PageHeader title={t('Move stock')} subtitle={t('Entries, exits, transfers and counts are included in the item\'s history.')} />
       <Row gutter={[20, 20]}>
         <Col xs={24} lg={14}>
           <Panel>
@@ -108,7 +110,7 @@ export function MovePage() {
               <Form.Item name="kind" hidden>
                 <Input />
               </Form.Item>
-              <Form.Item label="Tipo de movimentação">
+              <Form.Item label={t('Type of movement')}>
                 <div role="radiogroup" style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fit, minmax(${mobile ? 96 : 108}px, 1fr))`, gap: 8 }}>
                   {KINDS.map((k) => {
                     const on = kind === k.value;
@@ -141,12 +143,12 @@ export function MovePage() {
                 </div>
               </Form.Item>
 
-              <Form.Item name="item_id" label="Item" rules={[{ required: true, message: 'Escolha o item' }]}>
+              <Form.Item name="item_id" label="Item" rules={[{ required: true, message: t('Choose the item') }]}>
                 <Select
                   ref={itemRef}
                   showSearch
                   size="large"
-                  placeholder="Escaneie ou digite SKU / nome"
+                  placeholder={t('Scan or enter SKU/name')}
                   filterOption={false}
                   onSearch={setTerm}
                   onChange={pick}
@@ -156,7 +158,7 @@ export function MovePage() {
                     if (exact) pick(exact.id);
                   }}
                   loading={items.loading}
-                  notFoundContent={items.loading ? 'Buscando…' : 'Nenhum item com esse SKU ou nome'}
+                  notFoundContent={items.loading ? t('Searching…') : t('No items with this SKU or name')}
                   optionLabelProp="label"
                   options={options.map((r) => ({
                     value: r.id,
@@ -171,7 +173,7 @@ export function MovePage() {
                         <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           <Sku>{r.sku}</Sku> <span style={{ marginLeft: 6 }}>{r.name}</span>
                         </span>
-                        <span style={{ ...tabular, fontSize: 12, color: token.colorTextSecondary, flexShrink: 0 }}>disp. {formatQty(r.available, r.uom)}</span>
+                        <span style={{ ...tabular, fontSize: 12, color: token.colorTextSecondary, flexShrink: 0 }}>{t('avail.')} {formatQty(r.available, r.uom)}</span>
                       </div>
                     );
                   }}
@@ -183,7 +185,7 @@ export function MovePage() {
                   <Link to={`/item/${item.id}`} style={{ fontWeight: 600 }}>{item.name}</Link>
                   {Number.isFinite(item.on_hand) && (
                   <span style={{ ...tabular, color: token.colorTextSecondary, display: 'inline-flex', gap: 10, alignItems: 'center' }}>
-                    em estoque {formatQty(item.on_hand, item.uom)} · disp. {formatQty(item.available, item.uom)}
+                    {t('on hand {{onHand}} · avail. {{available}}', { onHand: formatQty(item.on_hand, item.uom), available: formatQty(item.available, item.uom) })}
                     {SITUATION[item.situation] && <Pill tone={SITUATION[item.situation].tone}>{SITUATION[item.situation].label}</Pill>}
                   </span>
                   )}
@@ -193,8 +195,8 @@ export function MovePage() {
               <Row gutter={12}>
                 {meta.from && (
                   <Col xs={24} sm={meta.to ? 12 : 24}>
-                    <Form.Item name="from_location_id" label="Local de saída" rules={[{ required: true, message: 'Escolha o local de saída' }]}>
-                      <Select placeholder="Selecione" options={locOptions} />
+                    <Form.Item name="from_location_id" label={t('Exit location')} rules={[{ required: true, message: t('Choose your departure location') }]}>
+                      <Select placeholder={t('Select')} options={locOptions} />
                     </Form.Item>
                   </Col>
                 )}
@@ -202,23 +204,23 @@ export function MovePage() {
                   <Col xs={24} sm={meta.from ? 12 : 24}>
                     <Form.Item
                       name="to_location_id"
-                      label={kind === 'adjustment' || kind === 'count' ? 'Local' : 'Local de entrada'}
+                      label={kind === 'adjustment' || kind === 'count' ? t('Location') : t('Entry location')}
                       dependencies={['from_location_id']}
                       rules={[
-                        { required: true, message: 'Escolha o local' },
+                        { required: true, message: t('Choose the location') },
                         ({ getFieldValue }) => ({
                           validator: (_, val) =>
-                            kind === 'transfer' && val && val === getFieldValue('from_location_id') ? Promise.reject(new Error('Escolha um local diferente do de saída')) : Promise.resolve(),
+                            kind === 'transfer' && val && val === getFieldValue('from_location_id') ? Promise.reject(new Error(t('Choose a different location than the departure location'))) : Promise.resolve(),
                         }),
                       ]}
                     >
-                      <Select placeholder="Selecione" options={locOptions} />
+                      <Select placeholder={t('Select')} options={locOptions} />
                     </Form.Item>
                   </Col>
                 )}
               </Row>
 
-              <Form.Item name="lot_id" label="Lote (opcional)">
+              <Form.Item name="lot_id" label={t('Lot (optional)')}>
                 <LotSelect itemId={itemId} uom={item?.uom} />
               </Form.Item>
 
@@ -226,12 +228,12 @@ export function MovePage() {
                 <Col xs={24} sm={10}>
                   <Form.Item
                     name="qty"
-                    label={kind === 'count' ? 'Quantidade contada' : 'Quantidade'}
-                    extra={kind === 'adjustment' ? 'Para reduzir o saldo, use Saída ou Contagem.' : kind === 'count' ? 'Para zerar o saldo, registre uma Saída.' : undefined}
+                    label={kind === 'count' ? t('Quantity counted') : t('Quantity')}
+                    extra={kind === 'adjustment' ? t('To reduce the balance, use Output or Count.') : kind === 'count' ? t('To reset the balance, register a Checkout.') : undefined}
                     rules={[
-                      { required: true, message: 'Informe a quantidade' },
+                      { required: true, message: t('Enter the quantity') },
                       {
-                        validator: (_, v) => (v == null || v > 0 ? Promise.resolve() : Promise.reject(new Error('A quantidade deve ser maior que zero'))),
+                        validator: (_, v) => (v == null || v > 0 ? Promise.resolve() : Promise.reject(new Error(t('The quantity must be greater than zero')))),
                       },
                     ]}
                   >
@@ -239,18 +241,18 @@ export function MovePage() {
                   </Form.Item>
                 </Col>
                 <Col xs={24} sm={14}>
-                  <Form.Item name="reason" label={kind === 'adjustment' || kind === 'count' ? 'Motivo' : 'Motivo (opcional)'} rules={kind === 'adjustment' || kind === 'count' ? [{ required: true, whitespace: true, message: 'Informe o motivo' }] : []}>
-                    <Input size="large" maxLength={400} placeholder="Ex.: NF 4471, quebra no transporte…" />
+                  <Form.Item name="reason" label={kind === 'adjustment' || kind === 'count' ? t('Reason') : t('Reason (optional)')} rules={kind === 'adjustment' || kind === 'count' ? [{ required: true, whitespace: true, message: t('State the reason') }] : []}>
+                    <Input size="large" maxLength={400} placeholder={t('e.g. NF 4471, damage in transit…')} />
                   </Form.Item>
                 </Col>
               </Row>
 
               <Button type="primary" htmlType="submit" loading={busy === 'post_movement'} block size="large">
-                Registrar {MOVEMENT_KIND[kind]?.label.toLowerCase()}
+                {t('Register {{kind}}', { kind: MOVEMENT_KIND[kind]?.label.toLowerCase() })}
               </Button>
               {last && (
                 <div style={{ marginTop: 12, fontSize: 13, color: toneColors(token, 'success').fg, display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <CheckCircleFilled /> {last} registrada.
+                  <CheckCircleFilled /> {t('{{movement}} recorded.', { movement: last })}
                 </div>
               )}
             </Form>
@@ -258,9 +260,9 @@ export function MovePage() {
         </Col>
 
         <Col xs={24} lg={10}>
-          <Panel title="Movimentações recentes" padded={false}>
+          <Panel title={t('Recent movements')} padded={false}>
             {recent.rows.length === 0 ? (
-              <EmptyState title="Nada por aqui ainda" description="As últimas movimentações do workspace aparecem aqui." />
+              <EmptyState title={t('Nothing here yet')} description={t('The latest workspace movements appear here.')} />
             ) : (
               <div>
                 {recent.rows.map((m, i) => {

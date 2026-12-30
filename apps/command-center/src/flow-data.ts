@@ -1,11 +1,19 @@
 // The order-to-cash stages and the leave events the catalog documents.
+import { t } from './i18n';
 
+type Stage = { key: 'confirmed' | 'production' | 'shipping' | 'billing' | 'closed'; label: string; node: string; app: string };
+const stage = (key: Stage['key'], label: string, node: string, app: string): Stage => ({
+  key,
+  get label() { return t(label); },
+  node,
+  get app() { return t(app); },
+});
 export const STAGES = [
-  { key: 'confirmed', label: 'Confirmado', node: 'confirm', app: 'Vendas' },
-  { key: 'production', label: 'Em produção', node: 'produce', app: 'Produção' },
-  { key: 'shipping', label: 'Em expedição', node: 'ship', app: 'Expedição' },
-  { key: 'billing', label: 'Faturamento', node: 'invoice', app: 'Faturamento' },
-  { key: 'closed', label: 'Encerrado', node: 'close', app: 'Vendas' },
+  stage('confirmed', 'Confirmed', 'confirm', 'Sales'),
+  stage('production', 'In production', 'produce', 'Production'),
+  stage('shipping', 'In shipping', 'ship', 'Shipping'),
+  stage('billing', 'Billing', 'invoice', 'Billing'),
+  stage('closed', 'Closed', 'close', 'Sales'),
 ] as const;
 export type StageKey = (typeof STAGES)[number]['key'];
 

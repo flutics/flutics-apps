@@ -8,6 +8,8 @@ const sdk = vi.hoisted(() => ({ toast: vi.fn(), submit: undefined as undefined |
 vi.mock('@flutics/sdk', async () => {
   const denied = () => Promise.reject(Object.assign(new Error('not permitted by row-level security on settings'), { status: 403 }));
   return {
+    getLocale: () => 'pt-BR',
+    useLocale: () => 'pt-BR',
     action: denied,
     useAction: () => ({ run: denied, loading: false }),
     useQuery: () => ({ rows: [{ quote_validity_days: 30 }], loading: false, refetch: vi.fn() }),

@@ -1,3 +1,4 @@
+import './i18n';
 import { AppShell } from './layout/AppShell';
 import { StockPage } from './pages/StockPage';
 import { ItemPage } from './pages/ItemPage';

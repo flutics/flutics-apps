@@ -1,4 +1,5 @@
 import { theme } from 'antd';
+import { t } from '../i18n';
 import { ShoppingOutlined } from '@ant-design/icons';
 import { Link, config, useAppRoute, useUser } from '@flutics/sdk';
 import { AppSwitcherPopover } from '../flutics-ui';
@@ -25,7 +26,7 @@ export function Brand() {
         <ShoppingOutlined />
       </span>
       <div style={{ lineHeight: 1.2 }}>
-        <div style={{ fontWeight: 650, fontSize: 15, color: token.colorText }}>{config.name || 'Vendas'}</div>
+        <div style={{ fontWeight: 650, fontSize: 15, color: token.colorText }}>{config.name || t('Sales')}</div>
         <div style={{ fontSize: 11.5, color: token.colorTextTertiary }}>Flutics</div>
       </div>
     </div>
@@ -47,7 +48,7 @@ export function Sidebar() {
             <Brand />
           </AppSwitcherPopover>
         </div>
-        <nav aria-label="Navegação principal" style={{ flex: 1, overflowY: 'auto', padding: '4px 10px' }}>
+        <nav aria-label={t('Main navigation')} style={{ flex: 1, overflowY: 'auto', padding: '4px 10px' }}>
           {groups.map((g) => (
             <div key={g.title} style={{ marginBottom: 18 }}>
               <div

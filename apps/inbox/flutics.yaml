@@ -2,18 +2,25 @@ manifest: 1
 name: Inbox
 slug: inbox
 version: 0.9.19
-description: DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas.
+description: Instagram, Facebook, and WhatsApp DMs and comments linked to Sales.
+labels:
+  en:
+    name: "Inbox"
+    description: "Instagram, Facebook, and WhatsApp DMs and comments linked to Sales."
+  pt-BR:
+    name: "Inbox"
+    description: "DMs e comentários do Instagram, Facebook e WhatsApp, ligados a Vendas."
 category: Communication
 color: "#0e7490"
 toolchain: "2026.10"
 owners: [group:sales-manager, group:ops-admin]
 groups:
   - name: ops-admin
-    description: Administração de operações
+    description: Operations administration
   - name: sales-manager
-    description: Aprovações comerciais e gestão do pipeline
+    description: Commercial approvals and pipeline management
   - name: sales
-    description: Equipe comercial
+    description: Sales team
 agent: all
 permissions: [integrations:send]
 
@@ -21,7 +28,7 @@ permissions: [integrations:send]
 secrets:
   - name: meta_broker
     optional: true
-    description: Eventos Meta do broker; o segredo é exigido pelo contrato de hook.
+    description: Meta broker events; the hook contract requires the secret.
 
 integrations:
   - provider: meta

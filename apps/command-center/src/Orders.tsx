@@ -1,4 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react';
+import { localized } from './flutics-ui';
+import { t } from './i18n';
 import { Alert, Button, Skeleton, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
 import { brl } from './format';
@@ -9,7 +11,7 @@ import { appHref } from './appLink';
 import { StatusGlyph } from './status';
 
 const NODE_W = 128, NODE_H = 46, LANE_H = 92, PAD_L = 118, PAD_T = 18, COL_W = 134;
-const APP_NAME: Record<string, string> = { sales: 'Vendas', inventory: 'Estoque', billing: 'Faturamento', production: 'Produção', shipping: 'Expedição' };
+const APP_NAME: Record<string, string> = localized({ sales: 'Sales', inventory: 'Inventory', billing: 'Billing', production: 'Production', shipping: 'Shipping' });
 
 function ProcessMap({ counts, selected, onSelect }: { counts: Record<string, number>; selected: string | null; onSelect: (id: string | null) => void }) {
   const p = useMemo(() => parseProcess(), []);
@@ -19,7 +21,7 @@ function ProcessMap({ counts, selected, onSelect }: { counts: Record<string, num
   const key = (id: string) => (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(selected === id ? null : id); } };
   return (
     <div className="cc-mapscroll">
-      <svg className="cc-map" viewBox={`0 0 ${W} ${H}`} style={{ minWidth: W }} role="group" aria-label="Processo do pedido ao recebimento">
+      <svg className="cc-map" viewBox={`0 0 ${W} ${H}`} style={{ minWidth: W }} role="group" aria-label={t('Order-to-cash process')}>
         {p.lanes.map((l, i) => (
           <g key={l}>
             <rect x="0" y={PAD_T + i * LANE_H} width={W} height={LANE_H} className={i % 2 ? 'cc-lane cc-alt' : 'cc-lane'} />
@@ -41,7 +43,7 @@ function ProcessMap({ counts, selected, onSelect }: { counts: Record<string, num
           if (n.kind === 'task') {
             const c = counts[n.id] ?? 0;
             return (
-              <g key={n.id} transform={`translate(${x - NODE_W / 2},${y - NODE_H / 2})`} role="button" tabIndex={0} aria-pressed={selected === n.id} aria-label={`${n.name}, ${APP_NAME[n.app!]}, ${c} pedidos`}
+              <g key={n.id} transform={`translate(${x - NODE_W / 2},${y - NODE_H / 2})`} role="button" tabIndex={0} aria-pressed={selected === n.id} aria-label={t('{{name}}, {{app}}, {{n}} orders', { name: n.name, app: APP_NAME[n.app!], n: c })}
                  className={`cc-task${selected === n.id ? ' cc-sel' : ''}`} onClick={() => onSelect(selected === n.id ? null : n.id)} onKeyDown={key(n.id)}>
                 <rect width={NODE_W} height={NODE_H} rx="10" />
                 <text x={NODE_W / 2} y={NODE_H / 2 + 5} textAnchor="middle" className="cc-tasktext">{n.name}</text>
@@ -76,12 +78,12 @@ export function Orders() {
   const stuck = orders.filter((o) => o.stuck).length;
 
   if (q.loading && !orders.length) return <Skeleton active />;
-  if (q.error) return <Alert type="error" showIcon message="Não foi possível carregar os pedidos." action={<Button size="small" onClick={() => q.refetch()}>Tentar de novo</Button>} />;
+  if (q.error) return <Alert type="error" showIcon message={t('Could not load the orders.')} action={<Button size="small" onClick={() => q.refetch()}>{t('Retry')}</Button>} />;
 
   return (
     <div className="cc-stack">
-      <section className="cc-frame" aria-label="Funil de pedidos">
-        <div className="cc-fhead"><h2>Pedidos em andamento</h2><span className="cc-note">{orders.length} pedidos{orders.length >= 200 ? ' (exibindo os 200 primeiros)' : ''}, {brl(total)}{stuck ? `, ${stuck} parados` : ''}</span></div>
+      <section className="cc-frame" aria-label={t('Order funnel')}>
+        <div className="cc-fhead"><h2>{t('Orders in progress')}</h2><span className="cc-note">{t('{{n}} orders', { n: orders.length })}{orders.length >= 200 ? ` (${t('showing the first 200')})` : ''}, {brl(total)}{stuck ? `, ${t('{{n}} stuck', { n: stuck })}` : ''}</span></div>
         <ol className="cc-funnel">
           {STAGES.map((s) => {
             const list = orders.filter((o) => o.stage === s.key);
@@ -97,32 +99,32 @@ export function Orders() {
         </ol>
       </section>
 
-      <section className="cc-stage cc-processstage" aria-label="Mapa do processo">
-        <div className="cc-fhead cc-light"><h2>Do contrato ao recebimento</h2><span>Cada ponto no caminho é um evento publicado, e o próximo aplicativo reage sozinho.</span></div>
+      <section className="cc-stage cc-processstage" aria-label={t('Process map')}>
+        <div className="cc-fhead cc-light"><h2>{t('From contract to cash')}</h2><span>{t('Each dot on the path is a published event, and the next app reacts on its own.')}</span></div>
         <ProcessMap counts={counts} selected={sel} onSelect={setSel} />
-        <p className="cc-legend">Fonte: catálogo de processos (BPMN 2.0), {p.nodes.filter((n) => n.kind === 'task').length} etapas em {p.lanes.length} aplicativos.</p>
+        <p className="cc-legend">{t('Source: process catalog (BPMN 2.0), {{stages}} stages across {{apps}} apps.', { stages: p.nodes.filter((n) => n.kind === 'task').length, apps: p.lanes.length })}</p>
       </section>
 
-      <section className="cc-frame" aria-label="Pedidos">
+      <section className="cc-frame" aria-label={t('Orders')}>
         <div className="cc-fhead">
-          <h2>{sel ? `Pedidos em ${STAGES.find((s) => s.node === sel)?.label.toLowerCase() ?? 'etapa'}` : 'Todos os pedidos'}</h2>
+          <h2>{sel ? t('Orders in {{stage}}', { stage: STAGES.find((s) => s.node === sel)?.label.toLowerCase() ?? t('stage') }) : t('All orders')}</h2>
           <span style={{ display: 'inline-flex', gap: 8, flexWrap: 'wrap' }}>
             {picked && (
               <Button type="primary" href={appHref('sales', `/pedidos/${picked.id}`)} target="_blank" rel="noopener noreferrer">
-                Abrir pedido
+                {t('Open order')}
               </Button>
             )}
-            {sel && <Button size="small" onClick={() => setSel(null)}>Limpar filtro</Button>}
+            {sel && <Button size="small" onClick={() => setSel(null)}>{t('Clear filter')}</Button>}
           </span>
         </div>
-        <Table<Order> size="middle" pagination={false} rowKey="id" dataSource={shown} scroll={{ x: 640 }} locale={{ emptyText: sel ? 'Nenhum pedido nesta etapa.' : 'Nenhum pedido confirmado, ou sem acesso a Vendas.' }}
+        <Table<Order> size="middle" pagination={false} rowKey="id" dataSource={shown} scroll={{ x: 640 }} locale={{ emptyText: sel ? t('No orders in this stage.') : t('No confirmed orders, or no access to Sales.') }}
           rowClassName={(r) => (r.id === orderId ? 'cc-rowon' : '')}
           onRow={(r) => ({ tabIndex: 0, 'aria-selected': r.id === orderId, onClick: () => setOrderId((id) => (id === r.id ? null : r.id)), onKeyDown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOrderId((id) => (id === r.id ? null : r.id)); } } })}
           columns={[
-            { title: 'Pedido', dataIndex: 'number', render: (v, o) => <span><b>{v}</b><br /><span className="cc-note">{o.customer}</span></span> },
-            { title: 'Valor', dataIndex: 'value', align: 'right', render: (v) => brl(v) },
-            { title: 'Etapa', dataIndex: 'stage', render: (k: StageKey, o) => (
-              <span className="cc-stagecell">{o.stuck ? <StatusGlyph status="warning" /> : <StatusGlyph status="healthy" />}<span>{STAGES.find((s) => s.key === k)!.label}<br /><span className="cc-note">{o.stuck ?? `${o.days === 0 ? 'hoje' : `há ${o.days} d`}`}</span></span></span>
+            { title: t('Order'), dataIndex: 'number', render: (v, o) => <span><b>{v}</b><br /><span className="cc-note">{o.customer}</span></span> },
+            { title: t('Value'), dataIndex: 'value', align: 'right', render: (v) => brl(v) },
+            { title: t('Stage'), dataIndex: 'stage', render: (k: StageKey, o) => (
+              <span className="cc-stagecell">{o.stuck ? <StatusGlyph status="warning" /> : <StatusGlyph status="healthy" />}<span>{STAGES.find((s) => s.key === k)!.label}<br /><span className="cc-note">{o.stuck ?? (o.days === 0 ? t('today') : t('{{n}} d ago', { n: o.days }))}</span></span></span>
             ) },
           ]} />
       </section>

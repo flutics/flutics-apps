@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Alert, Button, Checkbox, Segmented, Select, Space, Table, theme } from 'antd';
 import { EditOutlined, PlusOutlined, ScheduleOutlined } from '@ant-design/icons';
@@ -16,10 +17,10 @@ import { useBreakpoint } from '../hooks/useBreakpoint';
 import { ACTIVITY_KIND_LABEL, formatDateTimeShort } from '../utils/labels';
 
 const TABS: { key: ActivityTab; label: string }[] = [
-  { key: 'open', label: 'Abertas' },
-  { key: 'today', label: 'Hoje' },
-  { key: 'overdue', label: 'Atrasadas' },
-  { key: 'done', label: 'Concluídas' },
+  { key: 'open', label: t('Open') },
+  { key: 'today', label: t('Today') },
+  { key: 'overdue', label: t('Late') },
+  { key: 'done', label: t('Completed') },
 ];
 
 type View = 'list' | CalendarView;
@@ -52,11 +53,11 @@ function RemindersPanel() {
               await action('read_reminders', {});
               await reminders.refetch();
             } catch (e) {
-              toast(e instanceof Error ? e.message : 'Não foi possível marcar os lembretes.', 'error');
+              toast(e instanceof Error ? e.message : t('Unable to set reminders.'), 'error');
             }
           }}
         >
-          Marcar como lidos
+          {t('Mark as read')}
         </Button>
       }
     />
@@ -83,32 +84,32 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
   const rows = list.rows.filter((r) => inActivityTab(r, tab, now) && (!kind || r.kind === kind) && (!owner || r.owner_name === owner));
   const owners = [...new Set(list.rows.map((r) => r.owner_name).filter(Boolean))] as string[];
 
-  const fallback = queryFallback(query, 'Atividades');
+  const fallback = queryFallback(query, t('Activities'));
   if (fallback) return fallback;
 
   const empty = (
     <EmptyState
       icon={<ScheduleOutlined />}
-      title={list.rows.length ? 'Nada nesta lista' : 'Nenhuma atividade'}
-      description={list.rows.length ? 'Ajuste os filtros ou escolha outra aba.' : 'Registre ligações, visitas, e-mails e tarefas.'}
-      action={list.rows.length ? undefined : { label: 'Nova atividade', onClick: () => setCreating(true) }}
+      title={list.rows.length ? t('Nothing on this list') : t('No activity')}
+      description={list.rows.length ? t('Adjust the filters or choose another tab.') : t('Record calls, visits, emails and tasks.')}
+      action={list.rows.length ? undefined : { label: t('New activity'), onClick: () => setCreating(true) }}
     />
   );
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
-        title="Atividades"
-        subtitle="Ligações, visitas, e-mails e tarefas do time comercial."
+        title={t('Activities')}
+        subtitle={t('Calls, visits, emails and tasks from the sales team.')}
         extra={
           <>
             <Segmented
               value={view}
               onChange={(v) => setView(v as View)}
-              options={[{ value: 'list', label: 'Lista' }, { value: 'week', label: 'Semana' }, { value: 'month', label: 'Mês' }]}
+              options={[{ value: 'list', label: t('List') }, { value: 'week', label: t('Week') }, { value: 'month', label: t('Month') }]}
             />
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              Nova atividade
+              {t('New activity')}
             </Button>
           </>
         }
@@ -117,10 +118,10 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
         <MetricStrip
           compact={mobile}
           items={[
-            { label: 'Abertas', value: counts.open },
-            { label: 'Hoje', value: counts.today },
-            { label: 'Atrasadas', value: counts.overdue, emphasize: counts.overdue ? 'danger' : 'default' },
-            { label: 'Concluídas', value: counts.done },
+            { label: t('Open'), value: counts.open },
+            { label: t('Today'), value: counts.today },
+            { label: t('Late'), value: counts.overdue, emphasize: counts.overdue ? 'danger' : 'default' },
+            { label: t('Completed'), value: counts.done },
           ]}
         />
       )}
@@ -131,8 +132,8 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
         <>
       <ListSegmentTabs tabs={TABS.map((t) => ({ key: t.key, label: counts[t.key] ? `${t.label} · ${counts[t.key]}` : t.label }))} active={tab} onChange={(k) => setTab(k as ActivityTab)} />
       <Space wrap>
-        <Select allowClear placeholder="Tipo: todos" style={{ minWidth: 160 }} value={kind} onChange={setKind} options={Object.entries(ACTIVITY_KIND_LABEL).map(([value, label]) => ({ value, label }))} />
-        <Select allowClear placeholder="Responsável: todos" style={{ minWidth: 180 }} value={owner} onChange={setOwner} options={owners.map((o) => ({ value: o, label: o }))} />
+        <Select allowClear placeholder={t('Type: all')} style={{ minWidth: 160 }} value={kind} onChange={setKind} options={Object.entries(ACTIVITY_KIND_LABEL).map(([value, label]) => ({ value, label }))} />
+        <Select allowClear placeholder={t('Responsible: everyone')} style={{ minWidth: 180 }} value={owner} onChange={setOwner} options={owners.map((o) => ({ value: o, label: o }))} />
       </Space>
       {mobile ? (
         rows.length ? (
@@ -141,7 +142,7 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
               <RowCard key={r.id} onClick={() => setEditing(r)}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, color: token.colorTextSecondary }}>
                   <ActivityKind kind={r.kind} />
-                  <span style={{ color: isOverdue(r, now) ? token.colorError : undefined }}>{r.done_at ? `Concluída ${formatDateTimeShort(r.done_at)}` : formatDateTimeShort(r.due_at)}</span>
+                  <span style={{ color: isOverdue(r, now) ? token.colorError : undefined }}>{r.done_at ? t('Completed {{date}}', { date: formatDateTimeShort(r.done_at) }) : formatDateTimeShort(r.due_at)}</span>
                 </div>
                 <div style={{ fontWeight: 600, margin: '4px 0 2px' }}>
                   <Checkbox
@@ -169,9 +170,9 @@ export function ActivitiesPage({ initialView = 'list' }: { initialView?: View })
             rowKey="id"
             columns={[
               ...columns.slice(0, 4),
-              { title: 'Contato', dataIndex: 'contact_name', render: (v: string | null) => v ?? '—' },
+              { title: t('Contact'), dataIndex: 'contact_name', render: (v: string | null) => v ?? '—' },
               ...columns.slice(4),
-              { title: '', key: 'edit', width: 56, render: (_, r) => <Button type="text" aria-label={`Editar ${r.subject}`} icon={<EditOutlined />} onClick={() => setEditing(r)} /> },
+              { title: '', key: 'edit', width: 56, render: (_, r) => <Button type="text" aria-label={t('Edit {{subject}}', { subject: r.subject })} icon={<EditOutlined />} onClick={() => setEditing(r)} /> },
             ]}
             dataSource={rows}
             pagination={false}

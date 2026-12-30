@@ -1,4 +1,5 @@
 // Order pipeline derived from the `order_pipeline` query (sales orders plus production and shipping progress).
+import { t } from './i18n';
 import type { StageKey } from './flow-data';
 
 export interface PipelineRow {
@@ -30,6 +31,6 @@ export function toOrder(r: PipelineRow, now = Date.now()): Order {
   return {
     id: r.id, number: r.number, customer: r.customer ?? '', value: n(r.total_minor), stage: stageOf(r),
     days: Number.isFinite(since) ? Math.max(0, Math.floor((now - since) / 86_400_000)) : 0,
-    stuck: r.payment_hold ? 'Aguardando pagamento' : r.shipment_issue ?? undefined,
+    stuck: r.payment_hold ? t('Awaiting payment') : r.shipment_issue ?? undefined,
   };
 }

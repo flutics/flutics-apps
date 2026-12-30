@@ -5,6 +5,8 @@ import { Collection, type Config, type Noun } from '../src/kit/workspace';
 import type { Board } from '../src/kit/backend';
 
 vi.mock('@flutics/sdk', () => ({
+  getLocale: () => 'pt-BR',
+  useLocale: () => 'pt-BR',
   Link: ({ children, ...props }: { children: React.ReactNode; to: string }) => <a href={props.to}>{children}</a>,
   navigateApp: () => {},
   useQuery: () => ({ rows: [], loading: false }),

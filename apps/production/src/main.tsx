@@ -1,3 +1,5 @@
+import './i18n';
+import { t } from './i18n';
 import { useCallback, useMemo } from 'react';
 import { App, Button, ConfigProvider, Modal, theme } from 'antd';
 import {
@@ -12,7 +14,7 @@ import {
 } from '@ant-design/icons';
 import { AutomationsPanel } from './flutics-ui';
 import dayjs from 'dayjs';
-import { navigateApp, query, useAppRoute, useQuery } from '@flutics/sdk';
+import { navigateApp, query, useAppRoute, useLocale, useQuery } from '@flutics/sdk';
 import { HBars, Metric, num } from './kit/charts';
 import { kitCss } from './kit/css';
 import { Collection, Panel, Personalize, Shell, day, fmtDate, usePhone, type Item, type Noun } from './kit/workspace';
@@ -25,28 +27,31 @@ import { StationEditor } from './Stations';
 import { BomsPanel, OrdersBomToolbar, WorkOrderBomSelect } from './Boms';
 import { completeWorkOrderWithStock, WorkOrderFlow, WorkOrderStockPanel, WorkOrderStockSync } from './StockSync';
 import { formatQty, materialAvailability, requiredMaterials, type BomRow, type BomSnapshot, type StockAvailRow } from './bom';
-import { ptBR } from './kit/locale';
+import { antdLocale, validateMessages } from './flutics-ui';
 
-const NOUN: Noun = { one: 'ordem', many: 'ordens de produção', add: 'Nova ordem', gender: 'f', qty: 'Quantidade planejada', amount: 'Valor da ordem' };
-const WIDGETS = [
-  { key: 'floor', label: 'Chão de fábrica', hint: 'Estações e ordens em andamento' },
-  { key: 'kpis', label: 'Indicadores', hint: 'Em produção, refugo, atrasos e estações paradas' },
-  { key: 'output', label: 'Avanço das ordens', hint: 'Ordens em produção e inspeção' },
-  { key: 'downtime', label: 'Paradas por causa', hint: 'Minutos na semana' },
-  { key: 'risk', label: 'Ordens em risco', hint: 'Vencidas ou vencendo hoje' },
-];
 const LOOK = { accent: '#C46A0E', accentDark: '#F2A33A', ink: '#10181E', ink2: '#1F2F3A' };
-const TABS = [
-  { path: '/overview', label: 'Visão geral', icon: <DashboardOutlined /> },
-  { path: '/orders', label: 'Ordens', icon: <ProfileOutlined /> },
-  { path: '/bom', label: 'Materiais', icon: <ContainerOutlined /> },
-  { path: '/analytics', label: 'Análises', icon: <BarChartOutlined /> },
-  { path: '/customize', label: 'Personalizar', icon: <SlidersOutlined /> },
-  { path: '/automacoes', label: 'Automações', icon: <ThunderboltOutlined /> },
+const WIDGET_DEFS = [
+  { key: 'floor', label: 'Shop floor', hint: 'Stations and orders in progress' },
+  { key: 'kpis', label: 'KPIs', hint: 'In production, scrap, delays, and stopped stations' },
+  { key: 'output', label: 'Order progress', hint: 'Orders in production and inspection' },
+  { key: 'downtime', label: 'Downtime by cause', hint: 'Minutes this week' },
+  { key: 'risk', label: 'Orders at risk', hint: 'Overdue or due today' },
 ];
-const WO_CSV_HEADER = ['Número', 'Título', 'Produto', 'Etapa', 'Responsável', 'Prazo', 'Planejado', 'Produzido', 'Refugo', 'Estação'];
+const TAB_DEFS = [
+  { path: '/overview', label: 'Overview', icon: <DashboardOutlined /> },
+  { path: '/orders', label: 'Orders', icon: <ProfileOutlined /> },
+  { path: '/bom', label: 'Materials', icon: <ContainerOutlined /> },
+  { path: '/analytics', label: 'Analytics', icon: <BarChartOutlined /> },
+  { path: '/customize', label: 'Customize', icon: <SlidersOutlined /> },
+  { path: '/automacoes', label: 'Automations', icon: <ThunderboltOutlined /> },
+];
 export default function ProductionApp() {
   const { token } = theme.useToken();
+  const locale = useLocale();
+  const NOUN = useMemo<Noun>(() => ({ one: t('order'), many: t('work orders'), add: t('New work order'), gender: 'f', qty: t('Planned quantity'), amount: t('Order value') }), [locale]);
+  const WIDGETS = useMemo(() => WIDGET_DEFS.map((w) => ({ ...w, label: t(w.label), hint: t(w.hint) })), [locale]);
+  const TABS = useMemo(() => TAB_DEFS.map((tab) => ({ ...tab, label: t(tab.label) })), [locale]);
+  const WO_CSV_HEADER = useMemo(() => [t('Number'), t('Title'), t('Product'), t('Stage'), t('Owner'), t('Due date'), t('Planned'), t('Produced'), t('Scrap'), t('Station')], [locale]);
   const { path } = useAppRoute();
   const phone = usePhone();
   const { config, update, reset, refetch: reloadConfig } = useConfig('work_orders');
@@ -69,16 +74,16 @@ export default function ProductionApp() {
           if (shorts.length) {
             const ok = await new Promise<boolean>((resolve) => {
               Modal.confirm({
-                title: 'Materiais em falta',
+                title: t('Missing materials'),
                 content: (
                   <ul style={{ margin: 0, paddingLeft: 18 }}>
                     {shorts.map((s) => (
-                      <li key={`${s.sku}-${s.name}`}>{s.name} ({s.sku}): faltam {formatQty(s.short)}</li>
+                      <li key={`${s.sku}-${s.name}`}>{t('{{name}} ({{sku}}): short {{qty}}', { name: s.name, sku: s.sku, qty: formatQty(s.short) })}</li>
                     ))}
                   </ul>
                 ),
-                okText: 'Iniciar mesmo assim',
-                cancelText: 'Cancelar',
+                okText: t('Start anyway'),
+                cancelText: t('Cancel'),
                 onOk: () => resolve(true),
                 onCancel: () => resolve(false),
               });
@@ -88,7 +93,7 @@ export default function ProductionApp() {
         } catch { /* ponytail: shortage warning only when stock query works */ }
       }
     }
-    const done = await run('move_work_order', { id, stage }, `Movido para ${label}`);
+    const done = await run('move_work_order', { id, stage }, t('Moved to {{stage}}', { stage: label }));
     if (done) await baseStore.refetch();
   }, [baseStore.rows, baseStore.refetch]);
   const store = { ...baseStore, move };
@@ -120,29 +125,29 @@ export default function ProductionApp() {
       return [
         byId.get(i.id)?.number ?? '',
         i.title,
-        f.Produto ?? '',
+        f[t('Product')] ?? '',
         stageLabel(i.stage),
         i.owner ?? '',
         i.due ? dayjs(i.due).format('DD/MM/YYYY') : '',
-        f.Planejado ?? '',
-        f.Produzido ?? '',
-        f.Refugo ?? '',
-        f.Estação ?? '',
+        f[t('Planned')] ?? '',
+        f[t('Produced')] ?? '',
+        f[t('Scrap')] ?? '',
+        f[t('Station')] ?? '',
       ];
     });
   }, [rows, stageLabel]);
 
   return (
-    <ConfigProvider locale={ptBR}>
+    <ConfigProvider key={locale} locale={antdLocale(locale)} form={{ validateMessages: validateMessages(locale) }}>
       <App>
         <style>{kitCss(token, LOOK)}{css}{PRINT_CSS}</style>
-        <Shell title="Produção" tabs={TABS.map((t) => (t.path === '/orders' ? { ...t, badge: store.items.filter((i) => i.stage === 'inspecao').length } : t))} current={current} phone={phone}>
+        <Shell title={t('Production')} tabs={TABS.map((t) => (t.path === '/orders' ? { ...t, badge: store.items.filter((i) => i.stage === 'inspecao').length } : t))} current={current} phone={phone}>
           {(store.error || stationsQ.error || downtimeQ.error) && (
-            <Panel title="Erro ao carregar"><p className="k-muted">Não foi possível ler os dados. <Button size="small" onClick={reload}>Tentar de novo</Button></p></Panel>
+            <Panel title={t('Error loading')}><p className="k-muted">{t('Could not read the data.')} <Button size="small" onClick={reload}>{t('Retry')}</Button></p></Panel>
           )}
           {empty && current === '/overview' && (
-            <Panel title="Nenhuma ordem ainda">
-              <p className="k-muted">Cadastre estações em Personalizar e ordens para acompanhar o chão de fábrica.</p>
+            <Panel title={t('No work orders yet')}>
+              <p className="k-muted">{t('Create stations in Customize and work orders to track the shop floor.')}</p>
               <Button type="primary" style={{ marginTop: 12 }} onClick={() => navigateApp('/orders')}>{NOUN.add}</Button>
             </Panel>
           )}
@@ -151,35 +156,35 @@ export default function ProductionApp() {
               {show('floor') && (
                 <section className="k-hero">
                   <div className="k-hero-head">
-                    <div><h2>Chão de fábrica</h2><p>O anel e a esteira mostram o avanço da ordem em curso em cada estação.</p></div>
-                    <span className="k-live">{running} de {stations.length} estações produzindo</span>
+                    <div><h2>{t('Shop floor')}</h2><p>{t('The ring and conveyor show the progress of the current order at each station.')}</p></div>
+                    <span className="k-live">{t('{{running}} of {{total}} stations producing', { running, total: stations.length })}</span>
                   </div>
                   <Floor stations={stations} />
                 </section>
               )}
               {show('kpis') && (
                 <div className="k-kpis">
-                  <Metric label="Ordens em andamento" value={open.length} />
-                  <Metric label="Refugo" value={scrapPct(rows)} format={(n) => `${num(n, 1)}%`} />
-                  <Metric label="Ordens atrasadas" value={late} />
-                  <Metric label="Estações paradas" value={stations.filter((s) => s.status === 'down').length} />
+                  <Metric label={t('Open work orders')} value={open.length} />
+                  <Metric label={t('Scrap')} value={scrapPct(rows)} format={(n) => `${num(n, 1)}%`} />
+                  <Metric label={t('Late orders')} value={late} />
+                  <Metric label={t('Stopped stations')} value={stations.filter((s) => s.status === 'down').length} />
                 </div>
               )}
               {(show('output') || show('downtime')) && (
                 <div className="k-grid2">
-                  {show('output') && <Panel title="Avanço das ordens em produção e inspeção">{active.length ? <HBars rows={active.map((r) => ({ label: r.title, value: r.progress }))} format={(n) => `${n}%`} /> : <p className="k-muted">Nenhuma ordem em produção.</p>}</Panel>}
+                  {show('output') && <Panel title={t('Order progress in production and inspection')}>{active.length ? <HBars rows={active.map((r) => ({ label: r.title, value: r.progress }))} format={(n) => `${n}%`} /> : <p className="k-muted">{t('No orders in production.')}</p>}</Panel>}
                   {show('downtime') && (
-                    <Panel title="Paradas da semana (min)">
-                      {downTotal ? <><HBars rows={downtime} /><p className="pr-sum">{num(downTotal)} min no total; {downtime[0].label.toLowerCase()} é a maior causa ({num((downtime[0].value / downTotal) * 100)}%).</p></> : <p className="k-muted">Nenhuma parada registrada na semana.</p>}
+                    <Panel title={t('Downtime this week (min)')}>
+                      {downTotal ? <><HBars rows={downtime} /><p className="pr-sum">{t('{{n}} min total; {{cause}} is the biggest cause ({{pct}}%).', { n: num(downTotal), cause: downtime[0].label.toLowerCase(), pct: num((downtime[0].value / downTotal) * 100) })}</p></> : <p className="k-muted">{t('No downtime recorded this week.')}</p>}
                     </Panel>
                   )}
                 </div>
               )}
               {show('risk') && (
-                <Panel title="Ordens em risco">
+                <Panel title={t('Orders at risk')}>
                   <ul className="pr-risk">
-                    {risk.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{i.owner ?? 'Sem responsável'} · {i.sub}</small></span><time className="k-late">{fmtDate(i.due)}</time></li>)}
-                    {!risk.length && <li className="k-muted">Nenhuma ordem em risco.</li>}
+                    {risk.map((i) => <li key={i.id}><span><b>{i.title}</b><small>{i.owner ?? t('Unassigned')} · {i.sub}</small></span><time className="k-late">{fmtDate(i.due)}</time></li>)}
+                    {!risk.length && <li className="k-muted">{t('No orders at risk.')}</li>}
                   </ul>
                 </Panel>
               )}
@@ -198,11 +203,11 @@ export default function ProductionApp() {
                   <OrdersBomToolbar boms={boms} firstStage={firstStage} onCreated={() => store.refetch()}>
                     <Button
                       icon={<DownloadOutlined />}
-                      aria-label="Exportar CSV"
+                      aria-label={t('Export CSV')}
                       disabled={!shown.length}
                       onClick={() => exportCsv(`work-orders-${dayjs().format('YYYY-MM-DD')}.csv`, WO_CSV_HEADER, woCsvRows(shown))}
                     >
-                      Exportar CSV
+                      {t('Export CSV')}
                     </Button>
                   </OrdersBomToolbar>
                 </div>
@@ -216,7 +221,7 @@ export default function ProductionApp() {
                     {row && <WorkOrderBomSelect row={row} boms={boms} locked={locked} onChanged={() => store.refetch()} />}
                     {row && <WorkOrderStockSync row={row} onChanged={() => store.refetch()} />}
                     {row && <WorkOrderStockPanel row={row} />}
-                    <Button icon={<PrinterOutlined />} onClick={() => window.print()} style={{ marginTop: 12 }}>Imprimir</Button>
+                    <Button icon={<PrinterOutlined />} onClick={() => window.print()} style={{ marginTop: 12 }}>{t('Print')}</Button>
                     <PrintSheet row={row} stageLabel={stageLabel(item.stage)} />
                   </>
                 );
@@ -228,10 +233,10 @@ export default function ProductionApp() {
           )}
           {current === '/analytics' && (
             <>
-              <Panel title="Refugo por ordem (% do produzido)">
-                {scrapByOrder(rows).length ? <HBars rows={scrapByOrder(rows)} format={(n) => `${num(n, 1)}%`} /> : <p className="k-muted">Nenhuma ordem com produção apurada.</p>}
+              <Panel title={t('Scrap by order (% produced)')}>
+                {scrapByOrder(rows).length ? <HBars rows={scrapByOrder(rows)} format={(n) => `${num(n, 1)}%`} /> : <p className="k-muted">{t('No orders with recorded production.')}</p>}
               </Panel>
-              <Panel title="Minutos parados por causa (semana)">{downTotal ? <HBars rows={downtime} /> : <p className="k-muted">Nenhuma parada registrada na semana.</p>}</Panel>
+              <Panel title={t('Downtime minutes by cause (week)')}>{downTotal ? <HBars rows={downtime} /> : <p className="k-muted">{t('No downtime recorded this week.')}</p>}</Panel>
             </>
           )}
           {current === '/customize' && (
@@ -241,8 +246,8 @@ export default function ProductionApp() {
             </>
           )}
           {current === '/automacoes' && (
-            <Panel title="Automações">
-              <p className="k-muted" style={{ marginTop: 0 }}>Inscrições, entregas recentes e eventos que este app publica.</p>
+            <Panel title={t('Automations')}>
+              <p className="k-muted" style={{ marginTop: 0 }}>{t('Subscriptions, recent deliveries, and events this app publishes.')}</p>
               <AutomationsPanel />
             </Panel>
           )}

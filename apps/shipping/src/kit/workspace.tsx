@@ -1,4 +1,5 @@
 // Shared department workspace: shell, configurable board/list, detail drawer, personalization.
+import { t } from '../i18n';
 // Copied into each department app (apps cannot import across app boundaries); keep copies identical.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
@@ -24,7 +25,7 @@ export interface Config { widgets: Record<string, boolean>; density: 'comfortabl
 export const day = (offset: number) => dayjs().add(offset, 'day').format('YYYY-MM-DD');
 export const fmtDate = (d?: string) => (d ? dayjs(d).format('DD/MM/YY') : '—');
 // dayjs locale files do not bundle here, so month names come from Intl.
-export const monthShort = (d: dayjs.Dayjs) => new Intl.DateTimeFormat('pt-BR', { month: 'short' }).format(d.toDate()).replace('.', '');
+export const monthShort = (d: dayjs.Dayjs) => new Intl.DateTimeFormat(undefined, { month: 'short' }).format(d.toDate()).replace('.', '');
 export const initials = (n = '') => n.split(' ').filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 
 export function usePhone() {
@@ -45,13 +46,13 @@ export function Shell({ title, demo = false, tabs, current, phone, children }: {
   title: string; demo?: boolean; tabs: Tab[]; current: string; phone: boolean; children: ReactNode;
 }) {
   const nav = (
-    <nav className={phone ? 'k-tabbar' : 'k-tabs'} aria-label="Seções">
-      {tabs.map((t) => (
-        <Link key={t.path} to={t.path} className={t.path === current ? 'k-tab k-on' : 'k-tab'}>
-          <span aria-current={t.path === current ? 'page' : undefined}>
-            {phone && <span className="k-tabicon" aria-hidden="true">{t.icon}</span>}
-            <span>{t.label}</span>
-            {!!t.badge && <span className="k-count" aria-label={`${t.badge} pendentes`}>{t.badge}</span>}
+    <nav className={phone ? 'k-tabbar' : 'k-tabs'} aria-label={t('Sections')}>
+      {tabs.map((tab) => (
+        <Link key={tab.path} to={tab.path} className={tab.path === current ? 'k-tab k-on' : 'k-tab'}>
+          <span aria-current={tab.path === current ? 'page' : undefined}>
+            {phone && <span className="k-tabicon" aria-hidden="true">{tab.icon}</span>}
+            <span>{tab.label}</span>
+            {!!tab.badge && <span className="k-count" aria-label={t('{{n}} pending', { n: tab.badge })}>{tab.badge}</span>}
           </span>
         </Link>
       ))}
@@ -60,7 +61,7 @@ export function Shell({ title, demo = false, tabs, current, phone, children }: {
   return (
     <div className="k-root">
       <header className="k-header">
-        <div className="k-title"><h1>{title}</h1>{demo && <span className="k-demo">Dados de demonstração</span>}</div>
+        <div className="k-title"><h1>{title}</h1>{demo && <span className="k-demo">{t('Demo data')}</span>}</div>
         {!phone && nav}
       </header>
       <main className="k-main" key={current}>{children}</main>
@@ -80,22 +81,18 @@ export function Panel({ title, extra, children, wide, className }: { title?: Rea
 
 const ownerTag = (name?: string) => name
   ? <span className="k-owner"><Avatar size={22} style={{ background: 'var(--k-accent)', fontSize: 11 }}>{initials(name)}</Avatar><span>{name.split(' ')[0]}</span></span>
-  : <span className="k-muted">Sem responsável</span>;
+  : <span className="k-muted">{t('Unassigned')}</span>;
 
 function Due({ date, done }: { date?: string; done?: boolean }) {
   if (!date) return <span className="k-muted">—</span>;
   const late = !done && dayjs(date).isBefore(dayjs(), 'day');
-  return <span className={late ? 'k-late' : 'k-due'} title={late ? 'Atrasado' : undefined}>{fmtDate(date)}{late && <small> atrasado</small>}</span>;
+  return <span className={late ? 'k-late' : 'k-due'} title={late ? t('Overdue') : undefined}>{fmtDate(date)}{late && <small> {t('overdue')}</small>}</span>;
 }
 
 export interface Noun { one: string; many: string; add: string; gender?: 'm' | 'f'; amount?: string; qty?: string }
 
-const noneLabel = (noun: Noun, found: boolean) => {
-  const f = (noun.gender ?? 'm') === 'f';
-  const lead = f ? 'Nenhuma' : 'Nenhum';
-  if (found) return `${lead} ${noun.one} encontrad${f ? 'a' : 'o'}`;
-  return `${lead} ${noun.one} cadastrad${f ? 'a' : 'o'} ainda.`;
-};
+const noneLabel = (noun: Noun, found: boolean) =>
+  found ? t('No {{item}} found', { item: noun.one }) : t('No {{item}} yet.', { item: noun.one });
 
 export function Collection({ store, config, noun, phone, doneStage, extra, onOpen, initialOpen, initialView = 'board' }: {
   store: Board; config: Config; noun: Noun; phone: boolean; doneStage?: string; initialView?: 'board' | 'list';
@@ -140,7 +137,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
         <div className="k-card-top">
           <b>{i.title}</b>
           <Dropdown menu={moveMenu(i)} trigger={['click']}>
-            <Button type="text" size="small" icon={<SwapOutlined />} aria-label={`Mover ${i.title}`} onClick={(e) => e.stopPropagation()} />
+            <Button type="text" size="small" icon={<SwapOutlined />} aria-label={t('Move {{title}}', { title: i.title })} onClick={(e) => e.stopPropagation()} />
           </Dropdown>
         </div>
         {i.sub && <p>{i.sub}</p>}
@@ -154,11 +151,11 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
     );
   };
 
-  if (store.error) return <Empty description="Não foi possível carregar os dados." />;
+  if (store.error) return <Empty description={t('Could not load the data.')} />;
   if (!stages.length) {
     return (
-      <Empty description={store.loading ? 'Carregando…' : 'Nenhuma etapa configurada ainda.'}>
-        {!store.loading && <Button type="primary" onClick={() => navigateApp('/customize')}>Personalizar etapas</Button>}
+      <Empty description={store.loading ? t('Loading…') : t('No stages configured yet.')}>
+        {!store.loading && <Button type="primary" onClick={() => navigateApp('/customize')}>{t('Customize stages')}</Button>}
       </Empty>
     );
   }
@@ -177,10 +174,10 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
   return (
     <div className={`k-coll k-${config.density}`}>
       <div className="k-bar">
-        <Input allowClear prefix={<SearchOutlined />} placeholder={`Buscar ${noun.many}`} value={q} onChange={(e) => setQ(e.target.value)} aria-label={`Buscar ${noun.many}`} />
-        <Select allowClear placeholder="Responsável" value={owner} onChange={setOwner} options={owners.map((o) => ({ value: o, label: o }))} style={{ minWidth: 160 }} aria-label="Filtrar por responsável" />
+        <Input allowClear prefix={<SearchOutlined />} placeholder={t('Search {{items}}', { items: noun.many })} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('Search {{items}}', { items: noun.many })} />
+        <Select allowClear placeholder={t('Owner')} value={owner} onChange={setOwner} options={owners.map((o) => ({ value: o, label: o }))} style={{ minWidth: 160 }} aria-label={t('Filter by owner')} />
         <Segmented value={view} onChange={(v) => setView(v as 'board' | 'list')}
-          options={[{ value: 'board', icon: <AppstoreOutlined />, label: phone ? undefined : 'Quadro' }, { value: 'list', icon: <UnorderedListOutlined />, label: phone ? undefined : 'Lista' }]} />
+          options={[{ value: 'board', icon: <AppstoreOutlined />, label: phone ? undefined : t('Board') }, { value: 'list', icon: <UnorderedListOutlined />, label: phone ? undefined : t('List') }]} />
         {showBarPrimary && (
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{noun.add}</Button>
         )}
@@ -205,7 +202,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
                 <header style={{ '--c': s.color } as React.CSSProperties}>
                   <i className="k-swatch" style={{ background: s.color }} />
                   <h3>{s.label}</h3>
-                  <Tooltip title={s.wip ? `Limite de ${s.wip} em andamento` : undefined}>
+                  <Tooltip title={s.wip ? t('Limit of {{n}} in progress', { n: s.wip }) : undefined}>
                     <span className={over ? 'k-n k-n-over' : 'k-n'}>{col.length}{s.wip ? `/${s.wip}` : ''}</span>
                   </Tooltip>
                   {total > 0 && <small>{brl(total, true)}</small>}
@@ -227,11 +224,11 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
           onRow={(r) => ({ onClick: () => select(r.id), style: { cursor: 'pointer' } })}
           columns={[
             { title: noun.one[0].toUpperCase() + noun.one.slice(1), dataIndex: 'title', render: (_, r) => <div className="k-t"><b>{r.title}</b>{r.sub && <small>{r.sub}</small>}</div>, sorter: (a, b) => a.title.localeCompare(b.title) },
-            { title: 'Etapa', dataIndex: 'stage', width: 150, render: (v: string) => <Tag color={byStage[v]?.color} bordered={false} style={{ color: '#fff' }}>{byStage[v]?.label ?? v}</Tag>, filters: stages.map((s) => ({ text: s.label, value: s.key })), onFilter: (v, r) => r.stage === v },
-            { title: 'Responsável', dataIndex: 'owner', width: 150, render: ownerTag },
-            { title: 'Prazo', dataIndex: 'due', width: 130, render: (v, r) => <Due date={v} done={r.stage === doneStage} />, sorter: (a, b) => (a.due ?? '').localeCompare(b.due ?? '') },
-            { title: noun.amount ?? 'Valor', dataIndex: 'amount', width: 130, align: 'right', render: (v?: number) => (v === undefined ? '—' : brl(v)), sorter: (a, b) => (a.amount ?? 0) - (b.amount ?? 0) },
-            { title: 'Avanço', dataIndex: 'progress', width: 130, render: (v?: number) => (v === undefined ? '—' : <Progress percent={v} size="small" strokeColor="var(--k-accent)" />) },
+            { title: t('Stage'), dataIndex: 'stage', width: 150, render: (v: string) => <Tag color={byStage[v]?.color} bordered={false} style={{ color: '#fff' }}>{byStage[v]?.label ?? v}</Tag>, filters: stages.map((s) => ({ text: s.label, value: s.key })), onFilter: (v, r) => r.stage === v },
+            { title: t('Owner'), dataIndex: 'owner', width: 150, render: ownerTag },
+            { title: t('Due date'), dataIndex: 'due', width: 130, render: (v, r) => <Due date={v} done={r.stage === doneStage} />, sorter: (a, b) => (a.due ?? '').localeCompare(b.due ?? '') },
+            { title: noun.amount ?? t('Amount'), dataIndex: 'amount', width: 130, align: 'right', render: (v?: number) => (v === undefined ? '—' : brl(v)), sorter: (a, b) => (a.amount ?? 0) - (b.amount ?? 0) },
+            { title: t('Progress'), dataIndex: 'progress', width: 130, render: (v?: number) => (v === undefined ? '—' : <Progress percent={v} size="small" strokeColor="var(--k-accent)" />) },
           ]}
         />
       )}
@@ -246,7 +243,7 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
         className="k-drawer"
         destroyOnHidden
         extra={open && (
-          <Dropdown menu={moveMenu(open)} trigger={['click']}><Button icon={<SwapOutlined />}>Mover para…</Button></Dropdown>
+          <Dropdown menu={moveMenu(open)} trigger={['click']}><Button icon={<SwapOutlined />}>{t('Move to…')}</Button></Dropdown>
         )}
       >
         {open && (
@@ -261,13 +258,13 @@ export function Collection({ store, config, noun, phone, doneStage, extra, onOpe
               className="k-steps"
             />
             <Descriptions column={1} size="small" bordered className="k-desc" items={[
-              { key: 'o', label: 'Responsável', children: <Select size="small" variant="borderless" value={open.owner} onChange={(v) => patch(open.id, { owner: v })} options={owners.map((o) => ({ value: o, label: o }))} style={{ minWidth: 200 }} /> },
-              { key: 'd', label: 'Prazo', children: <DatePicker size="small" variant="borderless" format="DD/MM/YYYY" allowClear={false} value={open.due ? dayjs(open.due) : null} onChange={(v) => v && patch(open.id, { due: v.format('YYYY-MM-DD') })} /> },
-              ...(open.amount !== undefined ? [{ key: 'a', label: noun.amount ?? 'Valor', children: brl(open.amount) }] : []),
+              { key: 'o', label: t('Owner'), children: <Select size="small" variant="borderless" value={open.owner} onChange={(v) => patch(open.id, { owner: v })} options={owners.map((o) => ({ value: o, label: o }))} style={{ minWidth: 200 }} /> },
+              { key: 'd', label: t('Due date'), children: <DatePicker size="small" variant="borderless" format="DD/MM/YYYY" allowClear={false} value={open.due ? dayjs(open.due) : null} onChange={(v) => v && patch(open.id, { due: v.format('YYYY-MM-DD') })} /> },
+              ...(open.amount !== undefined ? [{ key: 'a', label: noun.amount ?? t('Amount'), children: brl(open.amount) }] : []),
               ...Object.entries(open.fields ?? {}).map(([k, v]) => ({ key: k, label: k, children: String(v) })),
               ...config.fields.map((f) => ({
                 key: f.key, label: f.label,
-                children: <Input size="small" variant="borderless" placeholder="Preencher" type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
+                children: <Input size="small" variant="borderless" placeholder={t('Fill in')} type={f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text'}
                   value={open.custom?.[f.key] ?? ''} onChange={(e) => patch(open.id, { custom: { ...open.custom, [f.key]: e.target.value } })} />,
               })),
             ]} />
@@ -292,10 +289,10 @@ function History({ query, idArg, id, stages }: { query: string; idArg: string; i
   const label = (k?: string | null) => stages.find((s) => s.key === k)?.label ?? k ?? '';
   return (
     <>
-      <h4>Histórico</h4>
-      {!loading && !rows.length && <span className="k-muted">Sem registros ainda.</span>}
+      <h4>{t('History')}</h4>
+      {!loading && !rows.length && <span className="k-muted">{t('No records yet.')}</span>}
       <Timeline items={rows.map((r) => ({
-        children: <><b>{r.kind === 'moved' ? `Movido para ${label(r.text)}` : r.kind === 'created' ? 'Criado' : r.text}</b>
+        children: <><b>{r.kind === 'moved' ? t('Moved to {{stage}}', { stage: label(r.text) }) : r.kind === 'created' ? t('Created') : r.text}</b>
           <small className="k-muted"> · {dayjs(r.at).format('DD/MM HH:mm')}{r.by_name ? ` · ${r.by_name}` : ''}</small></>,
       }))} />
     </>
@@ -309,17 +306,17 @@ function NewModal({ open, onClose, noun, stages, owners, onCreate }: {
   const { message } = App.useApp();
   return (
     <Modal
-      open={open} title={noun.add} okText="Criar" cancelText="Cancelar" onCancel={onClose} destroyOnHidden centered
+      open={open} title={noun.add} okText={t('Create')} cancelText={t('Cancel')} onCancel={onClose} destroyOnHidden centered
       onOk={() => form.validateFields().then((v) => {
         onCreate({ id: `n-${Date.now()}`, title: v.title.trim(), stage: v.stage, owner: v.owner, due: v.due?.format('YYYY-MM-DD'), amount: v.amount !== undefined ? Math.round(v.amount * 100) : undefined });
         form.resetFields(); onClose();
-      }).catch(() => message.warning('Preencha o título'))}
+      }).catch(() => message.warning(t('Fill in the title')))}
     >
       <Form form={form} layout="vertical" initialValues={{ stage: stages[0]?.key }} requiredMark={false}>
-        <Form.Item name="title" label="Título" rules={[{ required: true, whitespace: true, message: 'Informe um título' }]}><Input maxLength={120} autoFocus /></Form.Item>
-        <Form.Item name="stage" label="Etapa"><Select options={stages.map((s) => ({ value: s.key, label: s.label }))} /></Form.Item>
-        <Form.Item name="owner" label="Responsável"><Select allowClear options={owners.map((o) => ({ value: o, label: o }))} /></Form.Item>
-        <Form.Item name="due" label="Prazo"><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} /></Form.Item>
+        <Form.Item name="title" label={t('Title')} rules={[{ required: true, whitespace: true, message: t('Enter a title') }]}><Input maxLength={120} autoFocus /></Form.Item>
+        <Form.Item name="stage" label={t('Stage')}><Select options={stages.map((s) => ({ value: s.key, label: s.label }))} /></Form.Item>
+        <Form.Item name="owner" label={t('Owner')}><Select allowClear options={owners.map((o) => ({ value: o, label: o }))} /></Form.Item>
+        <Form.Item name="due" label={t('Due date')}><DatePicker format="DD/MM/YYYY" style={{ width: '100%' }} /></Form.Item>
         {noun.amount && <Form.Item name="amount" label={`${noun.amount} (R$)`}><InputNumber min={0} style={{ width: '100%' }} /></Form.Item>}
       </Form>
     </Modal>
@@ -336,7 +333,7 @@ export function Personalize({ config, update, reset, widgets, counts, noun }: {
   const [fl, setFl] = useState(''); const [ft, setFt] = useState<CustomField['type']>('text');
   return (
     <div className="k-pers">
-      <Panel title="Painéis da visão geral">
+      <Panel title={t('Overview panels')}>
         <ul className="k-switches">
           {widgets.map((w) => (
             <li key={w.key}>
@@ -345,26 +342,26 @@ export function Personalize({ config, update, reset, widgets, counts, noun }: {
             </li>
           ))}
           <li>
-            <span><b>Densidade</b><small>Espaçamento do quadro e da lista</small></span>
-            <Segmented value={config.density} onChange={(v) => update({ ...config, density: v as Config['density'] })} options={[{ value: 'comfortable', label: 'Confortável' }, { value: 'compact', label: 'Compacta' }]} />
+            <span><b>{t('Density')}</b><small>{t('Board and list spacing')}</small></span>
+            <Segmented value={config.density} onChange={(v) => update({ ...config, density: v as Config['density'] })} options={[{ value: 'comfortable', label: t('Comfortable') }, { value: 'compact', label: t('Compact') }]} />
           </li>
         </ul>
       </Panel>
-      <Panel title="Etapas do quadro" extra={<Button icon={<PlusOutlined />} onClick={() => update({ ...config, stages: [...config.stages, { id: crypto.randomUUID(), key: `etapa_${Date.now().toString(36)}`, label: 'Nova etapa', color: '#8B95A5' }] })}>Adicionar etapa</Button>}>
+      <Panel title={t('Board stages')} extra={<Button icon={<PlusOutlined />} onClick={() => update({ ...config, stages: [...config.stages, { id: crypto.randomUUID(), key: `etapa_${Date.now().toString(36)}`, label: t('New stage'), color: '#8B95A5' }] })}>{t('Add stage')}</Button>}>
         <ol className="k-stage-list">
           {config.stages.map((s, i) => {
             const used = counts[s.key] ?? 0;
             return (
               <li key={s.key}>
                 <ColorPicker size="small" value={s.color} onChangeComplete={(c) => setStage(i, { color: c.toHexString() })} disabledAlpha />
-                <Input value={s.label} onChange={(e) => setStage(i, { label: e.target.value })} aria-label={`Nome da etapa ${i + 1}`} maxLength={32} />
-                <InputNumber min={0} max={99} placeholder="Limite" value={s.wip} onChange={(v) => setStage(i, { wip: v || undefined })} aria-label={`Limite de ${s.label}`} style={{ width: 90 }} />
+                <Input value={s.label} onChange={(e) => setStage(i, { label: e.target.value })} aria-label={t('Stage {{n}} name', { n: i + 1 })} maxLength={32} />
+                <InputNumber min={0} max={99} placeholder={t('Limit')} value={s.wip} onChange={(v) => setStage(i, { wip: v || undefined })} aria-label={t('Limit for {{stage}}', { stage: s.label })} style={{ width: 90 }} />
                 <span className="k-btns">
-                  <Button type="text" size="small" icon={<ArrowUpOutlined />} disabled={i === 0} onClick={() => shift(i, -1)} aria-label="Subir" />
-                  <Button type="text" size="small" icon={<ArrowDownOutlined />} disabled={i === config.stages.length - 1} onClick={() => shift(i, 1)} aria-label="Descer" />
-                  <Tooltip title={used ? `${used} ${noun.many} nesta etapa` : undefined}>
-                    <Popconfirm title="Remover etapa?" okText="Remover" cancelText="Cancelar" disabled={used > 0} onConfirm={() => update({ ...config, stages: config.stages.filter((_, j) => j !== i) })}>
-                      <Button type="text" size="small" danger icon={<DeleteOutlined />} disabled={used > 0 || config.stages.length <= 2} aria-label={`Remover ${s.label}`} />
+                  <Button type="text" size="small" icon={<ArrowUpOutlined />} disabled={i === 0} onClick={() => shift(i, -1)} aria-label={t('Move up')} />
+                  <Button type="text" size="small" icon={<ArrowDownOutlined />} disabled={i === config.stages.length - 1} onClick={() => shift(i, 1)} aria-label={t('Move down')} />
+                  <Tooltip title={used ? t('{{n}} {{items}} in this stage', { n: used, items: noun.many }) : undefined}>
+                    <Popconfirm title={t('Remove stage?')} okText={t('Remove')} cancelText={t('Cancel')} disabled={used > 0} onConfirm={() => update({ ...config, stages: config.stages.filter((_, j) => j !== i) })}>
+                      <Button type="text" size="small" danger icon={<DeleteOutlined />} disabled={used > 0 || config.stages.length <= 2} aria-label={t('Remove {{stage}}', { stage: s.label })} />
                     </Popconfirm>
                   </Tooltip>
                 </span>
@@ -373,17 +370,17 @@ export function Personalize({ config, update, reset, widgets, counts, noun }: {
           })}
         </ol>
       </Panel>
-      <Panel title="Campos personalizados" extra={<Popconfirm title="Restaurar o layout padrão?" okText="Restaurar" cancelText="Cancelar" onConfirm={reset}><Button>Restaurar padrão</Button></Popconfirm>}>
+      <Panel title={t('Custom fields')} extra={<Popconfirm title={t('Restore the default layout?')} okText={t('Restore')} cancelText={t('Cancel')} onConfirm={reset}><Button>{t('Restore defaults')}</Button></Popconfirm>}>
         <div className="k-fields">
           {config.fields.map((f) => (
-            <Tag key={f.key} closable onClose={() => update({ ...config, fields: config.fields.filter((x) => x.key !== f.key) })}>{f.label} · {{ text: 'texto', number: 'número', date: 'data' }[f.type]}</Tag>
+            <Tag key={f.key} closable onClose={() => update({ ...config, fields: config.fields.filter((x) => x.key !== f.key) })}>{f.label} · {{ text: t('text'), number: t('number'), date: t('date') }[f.type]}</Tag>
           ))}
-          {!config.fields.length && <span className="k-muted">Nenhum campo extra. Os campos criados aparecem no detalhe de cada {noun.one}.</span>}
+          {!config.fields.length && <span className="k-muted">{t('No extra fields. Created fields appear in each {{item}} detail.', { item: noun.one })}</span>}
         </div>
         <form className="k-addfield" onSubmit={(e) => { e.preventDefault(); const l = fl.trim(); if (!l) return; update({ ...config, fields: [...config.fields, { id: crypto.randomUUID(), key: `f_${Date.now().toString(36)}`, label: l, type: ft }] }); setFl(''); }}>
-          <Input value={fl} onChange={(e) => setFl(e.target.value)} placeholder="Nome do campo" maxLength={40} aria-label="Nome do campo" />
-          <Select value={ft} onChange={setFt} options={[{ value: 'text', label: 'Texto' }, { value: 'number', label: 'Número' }, { value: 'date', label: 'Data' }]} style={{ width: 120 }} aria-label="Tipo do campo" />
-          <Button htmlType="submit" type="primary" icon={<PlusOutlined />}>Adicionar campo</Button>
+          <Input value={fl} onChange={(e) => setFl(e.target.value)} placeholder={t('Field name')} maxLength={40} aria-label={t('Field name')} />
+          <Select value={ft} onChange={setFt} options={[{ value: 'text', label: t('Text') }, { value: 'number', label: t('Number') }, { value: 'date', label: t('Date') }]} style={{ width: 120 }} aria-label={t('Field type')} />
+          <Button htmlType="submit" type="primary" icon={<PlusOutlined />}>{t('Add field')}</Button>
         </form>
       </Panel>
     </div>

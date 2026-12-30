@@ -9,6 +9,8 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('@flutics/sdk', () => ({
+  getLocale: () => 'pt-BR',
+  useLocale: () => 'pt-BR',
   action: (...args: unknown[]) => mocks.action(...args),
   toast: (...args: unknown[]) => mocks.toast(...args),
   query: (...args: unknown[]) => mocks.query(...args),

@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { t } from '../i18n';
 import { Button, Dropdown, Input, Segmented, theme } from 'antd';
 import { SendOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { action } from '@flutics/sdk';
@@ -40,7 +41,7 @@ export function Composer({
         note
           ? action('add_internal_note', { conversation_id: conversationId, body, client_ref: clientRef })
           : sendReply({ conversationId, accountId: accountId!, recipientId: recipientId!, body, clientRef }),
-      note ? 'Nota salva' : 'Resposta enviada',
+      note ? t('Note saved') : t('Reply sent'),
     );
     if (ok) {
       setText('');
@@ -56,11 +57,11 @@ export function Composer({
           value={note ? 'note' : 'reply'}
           onChange={(v) => setMode(v as 'reply' | 'note')}
           options={[
-            { value: 'reply', label: 'Responder', disabled: !canReply },
-            { value: 'note', label: 'Nota interna' },
+            { value: 'reply', label: t('Reply'), disabled: !canReply },
+            { value: 'note', label: t('Internal note') },
           ]}
         />
-        {tooLong && <span style={{ fontSize: 12, color: token.colorError }}>A Meta aceita até 1000 bytes.</span>}
+        {tooLong && <span style={{ fontSize: 12, color: token.colorError }}>{t('Meta accepts up to 1000 bytes.')}</span>}
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
         <Dropdown
@@ -70,11 +71,11 @@ export function Composer({
             items: quick.map((r) => ({ key: r.id, label: r.title })),
             onClick: ({ key }) => {
               const reply = quick.find((r) => r.id === key);
-              if (reply) setText((t) => (t.trim() ? `${t.trimEnd()}\n${reply.body}` : reply.body));
+              if (reply) setText((prev) => (prev.trim() ? `${prev.trimEnd()}\n${reply.body}` : reply.body));
             },
           }}
         >
-          <Button icon={<ThunderboltOutlined />} aria-label="Respostas prontas" />
+          <Button icon={<ThunderboltOutlined />} aria-label={t('Canned replies')} />
         </Dropdown>
         <Input.TextArea
           autoSize={{ minRows: 1, maxRows: 6 }}
@@ -87,11 +88,11 @@ export function Composer({
               void send();
             }
           }}
-          placeholder={note ? 'Nota visível só para a equipe' : 'Escreva uma resposta (Ctrl Enter envia)'}
-          aria-label={note ? 'Nota interna' : 'Resposta'}
+          placeholder={note ? t('Visible only to the team') : t('Write a reply (Ctrl Enter sends)')}
+          aria-label={note ? t('Internal note') : t('Reply')}
           style={note ? { background: `${token.colorWarning}12` } : undefined}
         />
-        <Button type="primary" icon={<SendOutlined />} aria-label={note ? 'Salvar nota' : 'Enviar'} disabled={!body || tooLong || (!note && (!accountId || !recipientId))} loading={busy === 'send_reply' || busy === 'add_internal_note'} onClick={send} />
+        <Button type="primary" icon={<SendOutlined />} aria-label={note ? t('Save note') : t('Send')} disabled={!body || tooLong || (!note && (!accountId || !recipientId))} loading={busy === 'send_reply' || busy === 'add_internal_note'} onClick={send} />
       </div>
     </div>
   );

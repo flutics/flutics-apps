@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { t } from './i18n';
 import { fmtDate } from './kit/workspace';
 import { formatQty, requiredMaterials, type BomSnapshot } from './bom';
 import type { OrderRow } from './model';
@@ -27,28 +28,28 @@ export function PrintSheet({ row, stageLabel }: { row: OrderRow | undefined; sta
   const materials = row.bom ? requiredMaterials(row.bom as BomSnapshot, n(row.qty)) : [];
   const sheet = (
     <div className="pr-print" role="document" aria-hidden="true">
-      <h1>Ordem de produção</h1>
+      <h1>{t('Work order')}</h1>
       <dl>
-        <dt>Número</dt><dd>{row.number ?? row.title}</dd>
-        <dt>Cliente</dt><dd>{row.customer ?? '—'}</dd>
-        <dt>Produto</dt><dd>{row.product ?? '—'}</dd>
-        <dt>Estação</dt><dd>{row.station ?? '—'}</dd>
-        <dt>Status</dt><dd>{stageLabel}</dd>
-        <dt>Planejado</dt><dd>{n(row.qty)}</dd>
-        <dt>Produzido</dt><dd>{n(row.produced_qty)}</dd>
-        <dt>Refugo</dt><dd>{n(row.scrap_qty)}</dd>
-        <dt>Prazo</dt><dd>{fmtDate(row.due_date ?? undefined)}</dd>
-        <dt>Início planejado</dt><dd>{fmtDate(row.planned_start ?? undefined)}</dd>
-        <dt>Fim planejado</dt><dd>{fmtDate(row.planned_end ?? undefined)}</dd>
-        <dt>Início real</dt><dd>{fmtDate(row.actual_start ?? undefined)}</dd>
-        <dt>Fim real</dt><dd>{fmtDate(row.actual_end ?? undefined)}</dd>
-        <dt>Responsável</dt><dd>{row.owner_name ?? '—'}</dd>
+        <dt>{t('Number')}</dt><dd>{row.number ?? row.title}</dd>
+        <dt>{t('Customer')}</dt><dd>{row.customer ?? '—'}</dd>
+        <dt>{t('Product')}</dt><dd>{row.product ?? '—'}</dd>
+        <dt>{t('Station')}</dt><dd>{row.station ?? '—'}</dd>
+        <dt>{t('Status')}</dt><dd>{stageLabel}</dd>
+        <dt>{t('Planned')}</dt><dd>{n(row.qty)}</dd>
+        <dt>{t('Produced')}</dt><dd>{n(row.produced_qty)}</dd>
+        <dt>{t('Scrap')}</dt><dd>{n(row.scrap_qty)}</dd>
+        <dt>{t('Due date')}</dt><dd>{fmtDate(row.due_date ?? undefined)}</dd>
+        <dt>{t('Planned start')}</dt><dd>{fmtDate(row.planned_start ?? undefined)}</dd>
+        <dt>{t('Planned end')}</dt><dd>{fmtDate(row.planned_end ?? undefined)}</dd>
+        <dt>{t('Actual start')}</dt><dd>{fmtDate(row.actual_start ?? undefined)}</dd>
+        <dt>{t('Actual end')}</dt><dd>{fmtDate(row.actual_end ?? undefined)}</dd>
+        <dt>{t('Owner')}</dt><dd>{row.owner_name ?? '—'}</dd>
       </dl>
       {!!materials.length && (
         <>
-          <p><strong>Materiais necessários</strong></p>
+          <p><strong>{t('Required materials')}</strong></p>
           <table className="pr-mat">
-            <thead><tr><th>SKU</th><th>Material</th><th>Quantidade</th><th>Un.</th></tr></thead>
+            <thead><tr><th>SKU</th><th>{t('Material')}</th><th>{t('Quantity')}</th><th>{t('Un.')}</th></tr></thead>
             <tbody>
               {materials.map((m, i) => (
                 <tr key={i}><td>{m.sku}</td><td>{m.name}</td><td>{formatQty(m.qty)}</td><td>{m.uom}</td></tr>
@@ -57,9 +58,9 @@ export function PrintSheet({ row, stageLabel }: { row: OrderRow | undefined; sta
           </table>
         </>
       )}
-      <p><strong>Observações</strong></p>
+      <p><strong>{t('Notes')}</strong></p>
       <div className="pr-notes">{row.subtitle?.trim() || '—'}</div>
-      <div className="pr-sign">Assinatura do responsável</div>
+      <div className="pr-sign">{t('Signature of the person responsible')}</div>
     </div>
   );
   return createPortal(sheet, document.body);

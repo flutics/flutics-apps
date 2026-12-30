@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useMemo, useRef, useState } from 'react';
 import { Button, Modal, Segmented, Select, Space, Steps, Table, Typography, Upload, theme } from 'antd';
 import { DownloadOutlined, InboxOutlined } from '@ant-design/icons';
@@ -55,11 +56,11 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
   const loadFile = (text: string, name: string) => {
     const parsed = parseCsv(text);
     if (!parsed.length) {
-      toast('Nenhuma linha encontrada. A primeira linha deve ter os nomes das colunas.', 'error');
+      toast(t('No lines found. The first line should have the column names.'), 'error');
       return;
     }
     if (parsed.length > MAX_ROWS) {
-      toast(`O arquivo tem ${parsed.length} linhas; o limite é ${MAX_ROWS}.`, 'error');
+      toast(t('The file has {{n}} lines; the limit is {{max}}.', { n: parsed.length, max: MAX_ROWS }), 'error');
       return;
     }
     setCsvRows(parsed);
@@ -92,7 +93,7 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
         const res = await query('item_import_result', { import_id: importId });
         const row = res.rows[0];
         if (!row) {
-          throw new Error('Não foi possível ler o resultado da importação. Tente novamente.');
+          throw new Error(t('Unable to read the import result. Please try again.'));
         }
         parts.push(parseActionResult(row));
       }
@@ -100,7 +101,7 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
       setStep(2);
     } catch (err) {
       onDone(); // some batches may already be saved; refresh the list
-      Modal.error({ title: 'Importação não concluída', content: `${friendlyError(err)} Tentar de novo é seguro: lotes já gravados não são repetidos.` });
+      Modal.error({ title: t('Import not completed'), content: `${friendlyError(err)} ${t('Retrying is safe: batches already written are not repeated.')}` });
     } finally {
       setRunning(false);
     }
@@ -111,7 +112,7 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
   return (
     <Modal
       open={open}
-      title="Importar CSV"
+      title={t('Import CSV')}
       width={mobile ? '100%' : 960}
       style={mobile ? { top: 8, maxWidth: '100vw', paddingBottom: 0 } : undefined}
       styles={{ body: { maxHeight: mobile ? 'calc(100vh - 120px)' : 'min(75vh, 720px)', overflowY: 'auto' } }}
@@ -128,7 +129,7 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
         direction={mobile ? 'vertical' : 'horizontal'}
         responsive={false}
         style={{ marginBottom: 16, maxWidth: '100%' }}
-        items={[{ title: 'Arquivo' }, { title: 'Colunas' }, { title: 'Resultado' }]}
+        items={[{ title: t('File') }, { title: t('Columns') }, { title: t('Result') }]}
       />
 
       {step === 0 && (
@@ -145,9 +146,9 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
             <p style={{ fontSize: 28, margin: 0, color: token.colorTextSecondary }}>
               <InboxOutlined />
             </p>
-            <p style={{ fontWeight: 600, margin: '8px 0 2px' }}>Arraste o CSV ou clique para escolher</p>
+            <p style={{ fontWeight: 600, margin: '8px 0 2px' }}>{t('Drag the CSV or click to choose')}</p>
             <p style={{ color: token.colorTextSecondary, margin: 0, fontSize: 13 }}>
-              Separador ; ou ,, UTF-8, até {MAX_ROWS} linhas. SKU e nome são obrigatórios.
+              {t('Separator ; or ,, UTF-8, up to {{n}} rows. SKU and name are required.', { n: MAX_ROWS })}
             </p>
           </Upload.Dragger>
           <Button
@@ -156,7 +157,7 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
             style={{ marginTop: 12, padding: 0 }}
             onClick={() => void exportCsv('modelo-itens.csv', ['sku', 'nome', 'unidade', 'categoria', 'custo'], [])}
           >
-            Baixar modelo
+            {t('Download template')}
           </Button>
         </Panel>
       )}
@@ -164,10 +165,10 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
       {step === 1 && (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Typography.Text type="secondary">
-            {fileName} · {csvRows.length} linha{csvRows.length === 1 ? '' : 's'}
+            {t('{{file}} · {{n}} rows', { file: fileName, n: csvRows.length })}
           </Typography.Text>
           {missing.length > 0 && (
-            <Typography.Text type="danger">Relacione as colunas obrigatórias: {missing.map((f) => f.label).join(', ')}</Typography.Text>
+            <Typography.Text type="danger">{t('Match the required columns: {{fields}}', { fields: missing.map((f) => f.label).join(', ') })}</Typography.Text>
           )}
           <Table
             rowKey="h"
@@ -176,19 +177,19 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
             scroll={{ x: 560 }}
             dataSource={headers.map((h) => ({ h }))}
             columns={[
-              { title: 'Coluna', dataIndex: 'h', width: 160 },
+              { title: t('Column'), dataIndex: 'h', width: 160 },
               {
-                title: 'Importar como',
+                title: t('Import as'),
                 render: (_, { h }: { h: string }) => (
                   <Select
                     style={{ width: '100%', maxWidth: 240 }}
                     value={mapping[h] ?? 'ignore'}
                     onChange={(v) => setMapping({ ...mapping, [h]: v === 'ignore' ? null : (v as ItemImportField) })}
                     options={[
-                      { value: 'ignore', label: 'Ignorar' },
+                      { value: 'ignore', label: t('Skip') },
                       ...ITEM_IMPORT_FIELDS.map((f) => ({
                         value: f.key,
-                        label: f.required ? `${f.label} (obrigatório)` : f.label,
+                        label: f.required ? t('{{label}} (required)', { label: f.label }) : f.label,
                         disabled: Object.entries(mapping).some(([k, val]) => val === f.key && k !== h),
                       })),
                     ]}
@@ -197,7 +198,7 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
               },
             ]}
           />
-          <Panel title="Prévia (5 primeiras linhas)" padded={false}>
+          <Panel title={t('Preview (first 5 lines)')} padded={false}>
             <Table
               size="small"
               pagination={false}
@@ -207,8 +208,8 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
             />
           </Panel>
           <Space wrap>
-            <Pill tone="success">Válidas: {validCount}</Pill>
-            <Pill tone={errorCount ? 'danger' : 'neutral'}>Com erro: {errorCount}</Pill>
+            <Pill tone="success">{t('Valid: {{n}}', { n: validCount })}</Pill>
+            <Pill tone={errorCount ? 'danger' : 'neutral'}>{t('With errors: {{n}}', { n: errorCount })}</Pill>
           </Space>
           {errorCount > 0 && (
             <Table
@@ -218,28 +219,28 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
               rowKey="row"
               dataSource={built.errors.slice(0, 20)}
               columns={[
-                { title: 'Linha', dataIndex: 'row', width: 70, render: (n: number) => <span style={tabular}>{n}</span> },
-                { title: 'Mensagem', dataIndex: 'message' },
+                { title: t('Line'), dataIndex: 'row', width: 70, render: (n: number) => <span style={tabular}>{n}</span> },
+                { title: t('Message'), dataIndex: 'message' },
               ]}
             />
           )}
           <div>
             <Typography.Text type="secondary" style={{ display: 'block', marginBottom: 8 }}>
-              Itens já cadastrados
+              {t('Items already registered')}
             </Typography.Text>
             <Segmented<ImportMode>
               value={mode}
               onChange={setMode}
               options={[
-                { value: 'skip', label: 'Ignorar existentes' },
-                { value: 'update', label: 'Atualizar existentes' },
+                { value: 'skip', label: t('Ignore existing') },
+                { value: 'update', label: t('Update existing') },
               ]}
             />
           </div>
           <Space style={{ justifyContent: 'flex-end', width: '100%' }}>
-            <Button onClick={() => setStep(0)}>Trocar arquivo</Button>
+            <Button onClick={() => setStep(0)}>{t('Change file')}</Button>
             <Button type="primary" disabled={missing.length > 0 || validCount === 0 || running} loading={running} onClick={() => void doImport()}>
-              Importar
+              {t('Import')}
             </Button>
           </Space>
         </Space>
@@ -248,10 +249,10 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
       {step === 2 && result && (
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <StatGrid min={140}>
-            <StatTile label="Importados" value={result.imported} tone="success" />
-            <StatTile label="Atualizados" value={result.updated} tone="info" />
-            <StatTile label="Ignorados" value={result.skipped} />
-            <StatTile label="Erros" value={result.errors.length} tone={result.errors.length ? 'danger' : undefined} />
+            <StatTile label={t('Imported')} value={result.imported} tone="success" />
+            <StatTile label={t('Updated')} value={result.updated} tone="info" />
+            <StatTile label={t('Ignored')} value={result.skipped} />
+            <StatTile label={t('Errors')} value={result.errors.length} tone={result.errors.length ? 'danger' : undefined} />
           </StatGrid>
           {result.errors.length > 0 && (
             <Table
@@ -261,13 +262,13 @@ export function ItemImportModal({ open, onClose, onDone }: Props) {
               rowKey={(r) => `${r.row}-${r.message}`}
               dataSource={result.errors}
               columns={[
-                { title: 'Linha', dataIndex: 'row', width: 70, render: (n: number) => <span style={tabular}>{n}</span> },
-                { title: 'Mensagem', dataIndex: 'message' },
+                { title: t('Line'), dataIndex: 'row', width: 70, render: (n: number) => <span style={tabular}>{n}</span> },
+                { title: t('Message'), dataIndex: 'message' },
               ]}
             />
           )}
           <Button type="primary" onClick={close} block={mobile}>
-            Fechar
+            {t('Close')}
           </Button>
         </Space>
       )}

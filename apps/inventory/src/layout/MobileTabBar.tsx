@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from '../i18n';
 import { Drawer, theme } from 'antd';
 import { AlertOutlined, AppstoreOutlined, FileTextOutlined, MenuOutlined, RightOutlined, SwapOutlined } from '@ant-design/icons';
 import { Link, navigateApp, useAppRoute } from '@flutics/sdk';
@@ -16,10 +17,10 @@ export function MobileTabBar() {
   const current = activeKey(route.path);
 
   const tabs = [
-    { key: '/', label: 'Estoque', icon: <AppstoreOutlined /> },
-    { key: '/movimentar', label: 'Movimentar', icon: <SwapOutlined /> },
-    { key: '/alertas', label: 'Alertas', icon: <AlertOutlined />, count: alerts, tone: 'danger' as const },
-    { key: '/minutas', label: 'Minutas', icon: <FileTextOutlined />, count: drafts, tone: 'warning' as const },
+    { key: '/', label: t('Stock'), icon: <AppstoreOutlined /> },
+    { key: '/movimentar', label: t('Movements'), icon: <SwapOutlined /> },
+    { key: '/alertas', label: t('Alerts'), icon: <AlertOutlined />, count: alerts, tone: 'danger' as const },
+    { key: '/minutas', label: t('Purchase drafts'), icon: <FileTextOutlined />, count: drafts, tone: 'warning' as const },
   ];
 
   const color = (on: boolean) => (on ? token.colorPrimary : token.colorTextSecondary);
@@ -42,7 +43,7 @@ export function MobileTabBar() {
   return (
     <>
       <nav
-        aria-label="Navegação"
+        aria-label={t('Main navigation')}
         style={{
           position: 'fixed',
           bottom: 0,
@@ -56,28 +57,28 @@ export function MobileTabBar() {
           paddingBottom: 'env(safe-area-inset-bottom)',
         }}
       >
-        {tabs.map((t) => {
-          const on = current === t.key;
-          const c = toneColors(token, t.tone ?? 'neutral');
+        {tabs.map((tab) => {
+          const on = current === tab.key;
+          const c = toneColors(token, tab.tone ?? 'neutral');
           return (
-            <Link key={t.key} to={t.key} style={tabStyle(on)}>
+            <Link key={tab.key} to={tab.key} style={tabStyle(on)}>
               <span style={{ position: 'relative', fontSize: 19, lineHeight: 1 }}>
-                {t.icon}
-                {t.count ? (
+                {tab.icon}
+                {tab.count ? (
                   <span style={{ ...tabular, position: 'absolute', top: -5, left: 13, minWidth: 16, height: 16, padding: '0 4px', borderRadius: 99, fontSize: 10, lineHeight: '16px', fontWeight: 700, textAlign: 'center', background: c.solid, color: '#fff', boxShadow: `0 0 0 2px ${token.colorBgContainer}` }}>
-                    {t.count}
+                    {tab.count}
                   </span>
                 ) : null}
               </span>
-              {t.label}
+              {tab.label}
             </Link>
           );
         })}
-        <button type="button" style={tabStyle(!PRIMARY.includes(current))} onClick={() => setMore(true)} aria-label="Mais opções">
+        <button type="button" style={tabStyle(!PRIMARY.includes(current))} onClick={() => setMore(true)} aria-label={t('More options')}>
           <span style={{ fontSize: 19, lineHeight: 1 }}>
             <MenuOutlined />
           </span>
-          Mais
+          {t('More')}
         </button>
       </nav>
       <Drawer
@@ -85,7 +86,7 @@ export function MobileTabBar() {
         onClose={() => setMore(false)}
         placement="bottom"
         height="auto"
-        title="Mais"
+        title={t('More')}
         styles={{ body: { padding: '8px 12px 24px' }, content: { borderRadius: '16px 16px 0 0' } }}
       >
         <AppSwitcherSection onNavigate={() => setMore(false)} />

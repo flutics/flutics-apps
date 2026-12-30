@@ -1,21 +1,23 @@
-import type { InboxMessageRow } from '../flutics-ui';
+import { localized, type InboxMessageRow } from '../flutics-ui';
+import '../i18n';
+import { t } from '../i18n';
 
 export type MessageAttachment = InboxMessageRow['attachments'][number];
 
-const LABELS: Record<string, string> = {
-  image: 'Imagem',
-  video: 'Vídeo',
-  audio: 'Áudio',
-  file: 'Arquivo',
-  document: 'Documento',
-  sticker: 'Figurinha',
-  share: 'Compartilhamento',
-  story_mention: 'Menção em story',
+const LABELS: Record<string, string> = localized({
+  image: 'Image',
+  video: 'Video',
+  audio: 'Audio',
+  file: 'File',
+  document: 'Document',
+  sticker: 'Sticker',
+  share: 'Share',
+  story_mention: 'Story mention',
   ig_reel: 'Reel',
-};
+});
 
 export function attachmentLabel(kind: string) {
-  return LABELS[kind] ?? 'Anexo';
+  return LABELS[kind] ?? t('Attachment');
 }
 
 /** Attachment URLs come from Meta webhooks; only open HTTP(S) links from the renderer. */

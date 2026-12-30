@@ -148,7 +148,7 @@ export function InlineField(props: InlineFieldProps) {
         ref={viewRef}
         type="button"
         className="ifx-view"
-        aria-label={`${label}: ${typeof text === 'string' ? text : (current ?? 'vazio')}. Editar`}
+        aria-label={`${label}: ${typeof text === 'string' ? text : (current ?? t('empty'))}. ${t('Edit')}`}
         data-saving={saving || undefined}
         style={box}
         onClick={(e) => {

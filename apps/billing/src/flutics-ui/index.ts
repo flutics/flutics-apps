@@ -10,6 +10,7 @@ export * from './tone';
 export * from './hooks/useBreakpoint';
 export * from './hooks/useDebounced';
 export * from './shell/locale';
+export * from './i18n';
 export * from './shell/styles';
 export * from './shell/suiteApps';
 export * from './shell/AppSwitcher';

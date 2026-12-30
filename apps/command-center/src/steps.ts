@@ -1,4 +1,6 @@
 import type { StationRow } from './station-data';
+import './i18n';
+import { localizedList } from './flutics-ui';
 
 export type Step = {
   key: string;
@@ -7,35 +9,35 @@ export type Step = {
   links: { label: string; app: string; path?: string }[];
 };
 
-export const STEPS: Step[] = [
+export const STEPS: Step[] = localizedList([
   {
     key: 'base',
-    title: 'Cadastrar a base',
-    hint: 'Traga clientes, produtos e fornecedores do Dolibarr ou cadastre à mão.',
-    links: [{ label: 'Importar do Dolibarr', app: 'import' }],
+    title: 'Set up the master data',
+    hint: 'Bring customers, products, and suppliers from Dolibarr or enter them by hand.',
+    links: [{ label: 'Import from Dolibarr', app: 'import' }],
   },
   {
     key: 'pedido',
-    title: 'Emitir pedido ou proposta',
-    hint: 'Crie o primeiro pedido para o fluxo começar.',
-    links: [{ label: 'Abrir Vendas', app: 'sales' }],
+    title: 'Issue an order or quote',
+    hint: 'Create the first order to start the flow.',
+    links: [{ label: 'Open Sales', app: 'sales' }],
   },
   {
     key: 'estoque',
-    title: 'Receber estoque',
-    hint: 'Dê entrada nas compras e confira o recebimento.',
-    links: [{ label: 'Recebimento', app: 'inventory', path: '/recebimento' }],
+    title: 'Receive stock',
+    hint: 'Receive purchases and check the receipt.',
+    links: [{ label: 'Receiving', app: 'inventory', path: '/recebimento' }],
   },
   {
     key: 'faturar',
-    title: 'Faturar e conciliar',
-    hint: 'Fature os pedidos, confira contas a pagar e concilie o extrato.',
+    title: 'Invoice and reconcile',
+    hint: 'Invoice orders, check payables, and reconcile the bank statement.',
     links: [
-      { label: 'Contas a pagar', app: 'billing', path: '/pagar' },
-      { label: 'Conciliação bancária', app: 'billing', path: '/conciliacao' },
+      { label: 'Payables', app: 'billing', path: '/pagar' },
+      { label: 'Bank reconciliation', app: 'billing', path: '/conciliacao' },
     ],
   },
-];
+]);
 
 function visibleCount(rows: StationRow[], station: StationRow['station']): number | null {
   const r = rows.find((x) => x.station === station);

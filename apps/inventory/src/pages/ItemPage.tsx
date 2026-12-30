@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, DatePicker, Form, Input, Modal, Popconfirm, Table, Tabs, Tooltip, theme } from 'antd';
 import dayjs from 'dayjs';
@@ -31,7 +32,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
   if (!row)
     return (
       <Panel>
-        <EmptyState title="Item não encontrado" description="Ele pode ter sido removido ou o link está incorreto." action={{ label: 'Voltar ao estoque', onClick: () => navigateApp('/') }} />
+        <EmptyState title={t('Item not found')} description={t('It may have been removed or the link is incorrect.')} action={{ label: t('Back to stock'), onClick: () => navigateApp('/') }} />
       </Panel>
     );
 
@@ -42,7 +43,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
   const available = sum('available');
   const min = Number(row.min_qty ?? 0);
   const tone: Tone = available <= 0 && min > 0 ? 'danger' : available < min ? 'warning' : 'success';
-  const situation = tone === 'danger' ? 'Sem disponível' : tone === 'warning' ? 'Abaixo do mínimo' : 'Normal';
+  const situation = tone === 'danger' ? t('Not available') : tone === 'warning' ? t('Below minimum') : t('OK');
   const reversed = new Set(movements.rows.map((m) => m.reverses_id).filter(Boolean));
   const activeRes = reservations.rows.filter((r) => r.status === 'active').length;
   const qtyCell = (v: unknown) => <span style={tabular}>{formatQty(Number(v))}</span>;
@@ -51,7 +52,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
     const v = await lotForm.validateFields();
     const code = String(v.lot_code).trim();
     if (lots.rows.some((l) => l.lot_code === code)) {
-      lotForm.setFields([{ name: 'lot_code', errors: ['Já existe um lote com este código'] }]);
+      lotForm.setFields([{ name: 'lot_code', errors: [t('There is already a batch with this code')] }]);
       return;
     }
     const expires = v.expires_on ? (v.expires_on as dayjs.Dayjs).format('YYYY-MM-DD') : undefined;
@@ -63,7 +64,7 @@ export function ItemPage({ itemId }: { itemId: string }) {
         expires_on: expires ?? null,
         notes: v.notes ? String(v.notes).trim() : null,
       },
-      { success: 'Lote salvo', refetch: [lots, balances] },
+      { success: t('Lot saved'), refetch: [lots, balances] },
     );
     if (res) {
       lotForm.resetFields();
@@ -72,15 +73,15 @@ export function ItemPage({ itemId }: { itemId: string }) {
   };
 
   const lotExpiryPill = (r: Row) => {
-    if (r.expired) return <Pill tone="danger">vencido</Pill>;
-    if (r.expiring_soon) return <Pill tone="warning">vence em breve</Pill>;
+    if (r.expired) return <Pill tone="danger">{t('expired')}</Pill>;
+    if (r.expiring_soon) return <Pill tone="warning">{t('expires soon')}</Pill>;
     return null;
   };
 
   return (
     <>
       <PageHeader
-        back={{ to: '/', label: 'Estoque' }}
+        back={{ to: '/', label: t('Inventory') }}
         title={String(row.name)}
         subtitle={
           <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -92,44 +93,44 @@ export function ItemPage({ itemId }: { itemId: string }) {
         }
         extra={
           <Button type="primary" icon={<SwapOutlined />} onClick={() => navigateApp('/movimentar', `?item=${encodeURIComponent(itemId)}`)}>
-            Movimentar este item
+            {t('Move this item')}
           </Button>
         }
       />
 
       <StatGrid min={mobile ? 150 : 170}>
-        <StatTile label="Em estoque" value={formatQty(onHand, uom)} hint={`${balances.rows.length} ${balances.rows.length === 1 ? 'local' : 'locais'}`} />
-        <StatTile label="Reservado" value={formatQty(reserved, uom)} hint={`${activeRes} ${activeRes === 1 ? 'reserva ativa' : 'reservas ativas'}`} />
+        <StatTile label={t('In stock')} value={formatQty(onHand, uom)} hint={`${balances.rows.length} ${balances.rows.length === 1 ? 'local' : 'locais'}`} />
+        <StatTile label={t('Reserved')} value={formatQty(reserved, uom)} hint={`${activeRes} ${activeRes === 1 ? t('active reserve') : t('active reservations')}`} />
         <StatTile
-          label="Disponível"
+          label={t('Available')}
           value={formatQty(available, uom)}
           tone={tone === 'success' ? undefined : tone}
           hint={<Meter value={available} min={min} tone={tone} />}
         />
-        <StatTile label="Mínimo · recompra" value={formatQty(min, uom)} hint={`lote de recompra ${formatQty(Number(row.reorder_qty ?? 0), uom)}`} />
+        <StatTile label={t('Minimum buyback')} value={formatQty(min, uom)} hint={t('reorder lot {{qty}}', { qty: formatQty(Number(row.reorder_qty ?? 0), uom) })} />
         {!mobile && (
           <StatTile
-            label="Fornecedor preferido"
+            label={t('Preferred supplier')}
             value={<span style={{ fontSize: 16, lineHeight: '32px', fontWeight: 600 }}>{row.preferred_supplier ? String(row.preferred_supplier) : '—'}</span>}
-            hint={row.std_cost_minor ? `custo padrão ${formatMinor(Number(row.std_cost_minor))}` : 'sem custo padrão'}
+            hint={row.std_cost_minor ? t('standard cost {{cost}}', { cost: formatMinor(Number(row.std_cost_minor)) }) : t('no standard cost')}
           />
         )}
       </StatGrid>
 
       <Panel
-        title="Lotes"
+        title={t('Lots')}
         extra={
           <Button size="small" type="primary" onClick={() => setLotModal(true)} loading={busy === 'save_lot'}>
-            Novo lote
+            {t('New batch')}
           </Button>
         }
       >
         {lots.error ? (
-          <EmptyState title="Não foi possível carregar os lotes" description="Tente novamente em instantes." />
+          <EmptyState title={t('Unable to load batches')} description={t('Please try again in a moment.')} />
         ) : lots.loading && !lots.rows.length ? (
-          <div style={{ color: token.colorTextSecondary, fontSize: 13 }}>Carregando…</div>
+          <div style={{ color: token.colorTextSecondary, fontSize: 13 }}>{t('Loading…')}</div>
         ) : lots.rows.length === 0 ? (
-          <EmptyState title="Nenhum lote" description="Cadastre um lote para rastrear validade e saldo por código." action={{ label: 'Novo lote', onClick: () => setLotModal(true) }} />
+          <EmptyState title={t('No batch')} description={t('Register a batch to track validity and balance by code.')} action={{ label: t('New batch'), onClick: () => setLotModal(true) }} />
         ) : (
           <Table<Row>
             rowKey="id"
@@ -138,9 +139,9 @@ export function ItemPage({ itemId }: { itemId: string }) {
             dataSource={lots.rows}
             scroll={mobile ? undefined : { x: 520 }}
             columns={[
-              { title: 'Código', dataIndex: 'lot_code', render: (v) => <span style={{ fontWeight: 600 }}>{String(v)}</span> },
+              { title: t('Code'), dataIndex: 'lot_code', render: (v) => <span style={{ fontWeight: 600 }}>{String(v)}</span> },
               {
-                title: 'Validade',
+                title: t('Validity'),
                 dataIndex: 'expires_on',
                 render: (v, r) => (
                   <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
@@ -149,8 +150,8 @@ export function ItemPage({ itemId }: { itemId: string }) {
                   </span>
                 ),
               },
-              { title: 'Saldo', dataIndex: 'balance', align: 'right', render: (v) => <b style={tabular}>{formatQty(Number(v), uom)}</b> },
-              { title: 'Observações', dataIndex: 'notes', responsive: ['md'], ellipsis: true, render: (v) => (v ? String(v) : '—') },
+              { title: t('Balance'), dataIndex: 'balance', align: 'right', render: (v) => <b style={tabular}>{formatQty(Number(v), uom)}</b> },
+              { title: t('Notes'), dataIndex: 'notes', responsive: ['md'], ellipsis: true, render: (v) => (v ? String(v) : '—') },
             ]}
           />
         )}
@@ -158,22 +159,22 @@ export function ItemPage({ itemId }: { itemId: string }) {
 
       <Modal
         open={lotModal}
-        title="Novo lote"
-        okText="Salvar"
-        cancelText="Cancelar"
+        title={t('New batch')}
+        okText={t('Save')}
+        cancelText={t('Cancel')}
         onOk={saveLot}
         onCancel={() => { lotForm.resetFields(); setLotModal(false); }}
         confirmLoading={busy === 'save_lot'}
         destroyOnHidden
       >
         <Form form={lotForm} layout="vertical" style={{ marginTop: 16 }}>
-          <Form.Item name="lot_code" label="Código" rules={[{ required: true, whitespace: true, message: 'Informe o código' }]}>
-            <Input maxLength={80} placeholder="Ex.: L2025-042" />
+          <Form.Item name="lot_code" label={t('Code')} rules={[{ required: true, whitespace: true, message: t('Enter the code') }]}>
+            <Input maxLength={80} placeholder={t('e.g. L2025-042')} />
           </Form.Item>
-          <Form.Item name="expires_on" label="Validade (opcional)">
+          <Form.Item name="expires_on" label={t('Validity (optional)')}>
             <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
           </Form.Item>
-          <Form.Item name="notes" label="Observações (opcional)">
+          <Form.Item name="notes" label={t('Notes (optional)')}>
             <Input.TextArea maxLength={400} rows={2} />
           </Form.Item>
         </Form>
@@ -185,48 +186,48 @@ export function ItemPage({ itemId }: { itemId: string }) {
           items={[
             {
               key: 'balances',
-              label: `Saldos · ${balances.rows.length}`,
+              label: `${t('Balances')} · ${balances.rows.length}`,
               children: (
                 <Table<Row>
                   rowKey="id"
                   dataSource={balances.rows}
                   pagination={false}
                   scroll={mobile ? undefined : { x: 560 }}
-                  locale={{ emptyText: 'Sem saldo em nenhum local.' }}
+                  locale={{ emptyText: t('No balance anywhere.') }}
                   columns={[
-                    { title: 'Local', dataIndex: 'location_name', render: (v, r) => <span style={{ fontWeight: 550 }}>{String(v)}{r.lot_key ? <span style={{ color: token.colorTextTertiary }}> · lote {String(r.lot_key)}</span> : null}</span> },
-                    { title: 'Em estoque', dataIndex: 'on_hand', align: 'right', render: qtyCell },
-                    { title: 'Reservado', dataIndex: 'reserved', align: 'right', responsive: ['sm'], render: qtyCell },
-                    { title: 'Disponível', dataIndex: 'available', align: 'right', render: (v) => <b style={tabular}>{formatQty(Number(v), uom)}</b> },
-                    { title: 'Última mov.', dataIndex: 'last_movement_at', responsive: ['md'], render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
+                    { title: t('Location'), dataIndex: 'location_name', render: (v, r) => <span style={{ fontWeight: 550 }}>{String(v)}{r.lot_key ? <span style={{ color: token.colorTextTertiary }}> · {t('lot {{code}}', { code: String(r.lot_key) })}</span> : null}</span> },
+                    { title: t('In stock'), dataIndex: 'on_hand', align: 'right', render: qtyCell },
+                    { title: t('Reserved'), dataIndex: 'reserved', align: 'right', responsive: ['sm'], render: qtyCell },
+                    { title: t('Available'), dataIndex: 'available', align: 'right', render: (v) => <b style={tabular}>{formatQty(Number(v), uom)}</b> },
+                    { title: t('Last move.'), dataIndex: 'last_movement_at', responsive: ['md'], render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
                   ]}
                 />
               ),
             },
             {
               key: 'movements',
-              label: `Movimentações · ${movements.rows.length}`,
+              label: `${t('Movements')} · ${movements.rows.length}`,
               children: (
                 <Table<Row>
                   rowKey="id"
                   dataSource={movements.rows}
                   pagination={movements.rows.length > 20 ? { pageSize: 20, showSizeChanger: false } : false}
                   scroll={mobile ? undefined : { x: 720 }}
-                  locale={{ emptyText: 'Nenhuma movimentação registrada.' }}
+                  locale={{ emptyText: t('No movement recorded.') }}
                   columns={[
-                    { title: 'Quando', dataIndex: 'created_at', width: 130, render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
+                    { title: t('When'), dataIndex: 'created_at', width: 130, render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
                     {
-                      title: 'Tipo',
+                      title: t('Type'),
                       dataIndex: 'kind',
                       render: (k: string, r) => (
                         <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
                           <Pill tone={MOVEMENT_KIND[k]?.tone ?? 'neutral'}>{MOVEMENT_KIND[k]?.label ?? k}</Pill>
-                          {r.reverses_id ? <Pill tone="neutral" dot={false}>estorno</Pill> : null}
+                          {r.reverses_id ? <Pill tone="neutral" dot={false}>{t('reversal')}</Pill> : null}
                         </span>
                       ),
                     },
                     {
-                      title: 'Qtd',
+                      title: t('Qty'),
                       dataIndex: 'qty',
                       align: 'right',
                       render: (v, r) => {
@@ -235,8 +236,8 @@ export function ItemPage({ itemId }: { itemId: string }) {
                         return <b style={tabular}>{s > 0 ? '+' : s < 0 ? '−' : ''}{formatQty(Math.abs(Number(v)), uom)}</b>;
                       },
                     },
-                    { title: 'Origem → destino', key: 'route', responsive: ['md'], render: (_, r) => <span style={{ color: token.colorTextSecondary }}>{[r.from_location, r.to_location].filter(Boolean).join(' → ') || '—'}</span> },
-                    { title: 'Nº', dataIndex: 'number', responsive: ['lg'], render: (v) => <Sku>{String(v)}</Sku> },
+                    { title: t('Origin → destination'), key: 'route', responsive: ['md'], render: (_, r) => <span style={{ color: token.colorTextSecondary }}>{[r.from_location, r.to_location].filter(Boolean).join(' → ') || '—'}</span> },
+                    { title: t('No.'), dataIndex: 'number', responsive: ['lg'], render: (v) => <Sku>{String(v)}</Sku> },
                     {
                       title: '',
                       key: 'act',
@@ -246,18 +247,18 @@ export function ItemPage({ itemId }: { itemId: string }) {
                         // reverse_movement swaps from/to and keeps the kind, which only balances for transfers.
                         r.kind === 'transfer' && !r.reverses_id && !reversed.has(r.id) ? (
                           <Popconfirm
-                            title="Estornar movimentação?"
-                            description="Um lançamento reverso é criado no histórico."
-                            okText="Estornar"
-                            cancelText="Cancelar"
-                            onConfirm={() => run('reverse_movement', { movement_id: r.id }, { success: 'Movimentação estornada', flushAlerts: true, refetch: [movements, balances], key: `rev:${String(r.id)}` })}
+                            title={t('Reverse movement?')}
+                            description={t('A reverse posting is created in history.')}
+                            okText={t('Reverse')}
+                            cancelText={t('Cancel')}
+                            onConfirm={() => run('reverse_movement', { movement_id: r.id }, { success: t('Movement reversed'), flushAlerts: true, refetch: [movements, balances], key: `rev:${String(r.id)}` })}
                           >
                             <Button size="small" type="text" icon={<RollbackOutlined />} loading={busy === `rev:${String(r.id)}`}>
-                              Estornar
+                              {t('Reverse')}
                             </Button>
                           </Popconfirm>
                         ) : reversed.has(r.id) ? (
-                          <span style={{ fontSize: 12, color: token.colorTextTertiary }}>estornada</span>
+                          <span style={{ fontSize: 12, color: token.colorTextTertiary }}>{t('reversed')}</span>
                         ) : null,
                     },
                   ]}
@@ -266,35 +267,35 @@ export function ItemPage({ itemId }: { itemId: string }) {
             },
             {
               key: 'reservations',
-              label: `Reservas · ${reservations.rows.length}`,
+              label: `${t('Reservations')} · ${reservations.rows.length}`,
               children: (
                 <Table<Row>
                   rowKey="id"
                   dataSource={reservations.rows}
                   pagination={false}
-                  locale={{ emptyText: 'Nenhuma reserva para este item.' }}
+                  locale={{ emptyText: t('No reservation for this item.') }}
                   columns={[
-                    { title: 'Pedido', dataIndex: 'order_number', render: (v) => <span style={{ fontWeight: 550 }}>{String(v ?? '—')}</span> },
-                    { title: 'Qtd', dataIndex: 'qty', align: 'right', render: (v) => <b style={tabular}>{formatQty(Number(v), uom)}</b> },
+                    { title: t('Order'), dataIndex: 'order_number', render: (v) => <span style={{ fontWeight: 550 }}>{String(v ?? '—')}</span> },
+                    { title: t('Qty'), dataIndex: 'qty', align: 'right', render: (v) => <b style={tabular}>{formatQty(Number(v), uom)}</b> },
                     { title: 'Status', dataIndex: 'status', render: (s: string) => <Pill tone={RESERVATION_STATUS[s]?.tone ?? 'neutral'}>{RESERVATION_STATUS[s]?.label ?? s}</Pill> },
-                    { title: 'Criada', dataIndex: 'created_at', responsive: ['md'], render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
+                    { title: t('Created'), dataIndex: 'created_at', responsive: ['md'], render: (v) => <span style={{ color: token.colorTextSecondary }}>{relativeTime(v)}</span> },
                   ]}
                 />
               ),
             },
             {
               key: 'suppliers',
-              label: `Fornecedores · ${suppliers.rows.length}`,
+              label: `${t('Suppliers')} · ${suppliers.rows.length}`,
               children: (
                 <Table<Row>
                   rowKey="id"
                   dataSource={suppliers.rows}
                   pagination={false}
                   scroll={mobile ? undefined : { x: 620 }}
-                  locale={{ emptyText: 'Nenhum fornecedor vinculado. Vincule um fornecedor para gerar minutas automáticas.' }}
+                  locale={{ emptyText: t('No linked suppliers. Link a vendor to generate automatic drafts.') }}
                   columns={[
                     {
-                      title: 'Fornecedor',
+                      title: t('Supplier'),
                       dataIndex: 'supplier',
                       render: (n, r) => (
                         <span>
@@ -303,18 +304,18 @@ export function ItemPage({ itemId }: { itemId: string }) {
                         </span>
                       ),
                     },
-                    { title: 'Preço', dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabular}><InlineField kind="money" label={`Preço de ${String(r.supplier)}`} align="right" currency={String(r.currency ?? 'BRL')} value={v == null ? null : Number(v)} onSave={(price_minor) => saveField('save_supplier_item', { supplier_id: r.supplier_id, item_id: itemId, price_minor }, [suppliers])} /></span> },
-                    { title: 'Lote mín.', dataIndex: 'moq', align: 'right', responsive: ['sm'], render: (v, r) => <span style={tabular}><InlineField kind="number" label={`Lote mínimo de ${String(r.supplier)}`} align="right" min={0.0001} required suffix={uom} value={v == null ? null : Number(v)} onSave={(moq) => saveField('save_supplier_item', { supplier_id: r.supplier_id, item_id: itemId, moq }, [suppliers])} /></span> },
-                    { title: 'Prazo (dias)', dataIndex: 'lead_time_days', align: 'right', responsive: ['md'], render: (v, r) => <span style={tabular}><InlineField kind="number" label={`Prazo de ${String(r.supplier)}`} align="right" value={v == null ? null : Number(v)} onSave={(lead_time_days) => saveField('save_supplier_item', { supplier_id: r.supplier_id, item_id: itemId, lead_time_days }, [suppliers])} /></span> },
+                    { title: t('Price'), dataIndex: 'price_minor', align: 'right', render: (v, r) => <span style={tabular}><InlineField kind="money" label={t('Price for {{supplier}}', { supplier: String(r.supplier) })} align="right" currency={String(r.currency ?? 'BRL')} value={v == null ? null : Number(v)} onSave={(price_minor) => saveField('save_supplier_item', { supplier_id: r.supplier_id, item_id: itemId, price_minor }, [suppliers])} /></span> },
+                    { title: t('Min lot'), dataIndex: 'moq', align: 'right', responsive: ['sm'], render: (v, r) => <span style={tabular}><InlineField kind="number" label={t('Minimum lot for {{supplier}}', { supplier: String(r.supplier) })} align="right" min={0.0001} required suffix={uom} value={v == null ? null : Number(v)} onSave={(moq) => saveField('save_supplier_item', { supplier_id: r.supplier_id, item_id: itemId, moq }, [suppliers])} /></span> },
+                    { title: t('Deadline (days)'), dataIndex: 'lead_time_days', align: 'right', responsive: ['md'], render: (v, r) => <span style={tabular}><InlineField kind="number" label={t('Lead time for {{supplier}}', { supplier: String(r.supplier) })} align="right" value={v == null ? null : Number(v)} onSave={(lead_time_days) => saveField('save_supplier_item', { supplier_id: r.supplier_id, item_id: itemId, lead_time_days }, [suppliers])} /></span> },
                     {
-                      title: 'Preferido',
+                      title: t('Preferred'),
                       dataIndex: 'preferred',
                       align: 'center',
                       width: 110,
                       render: (p: boolean, r) =>
                         p ? (
-                          <Tooltip title="Fornecedor preferido">
-                            <StarFilled style={{ color: token.colorWarning, fontSize: 16 }} aria-label="Preferido" />
+                          <Tooltip title={t('Preferred supplier')}>
+                            <StarFilled style={{ color: token.colorWarning, fontSize: 16 }} aria-label={t('Preferred')} />
                           </Tooltip>
                         ) : (
                           <Button
@@ -322,9 +323,9 @@ export function ItemPage({ itemId }: { itemId: string }) {
                             type="text"
                             icon={<StarOutlined />}
                             loading={busy === `pref:${String(r.id)}`}
-                            onClick={() => run('set_preferred_supplier', { item_id: itemId, supplier_item_id: r.id }, { success: 'Fornecedor preferido atualizado', refetch: [suppliers, detail], key: `pref:${String(r.id)}` })}
+                            onClick={() => run('set_preferred_supplier', { item_id: itemId, supplier_item_id: r.id }, { success: t('Updated Preferred Supplier'), refetch: [suppliers, detail], key: `pref:${String(r.id)}` })}
                           >
-                            Preferir
+                            {t('Prefer')}
                           </Button>
                         ),
                     },

@@ -1,29 +1,36 @@
 manifest: 1
-name: Vendas
+name: Sales
 slug: sales
 version: 0.11.31
-description: CRM de vendas, orçamentos e pedidos para operações comerciais.
+description: Sales CRM, quotes, and orders for commercial operations.
+labels:
+  en:
+    name: "Sales"
+    description: "Sales CRM, quotes, and orders for commercial operations."
+  pt-BR:
+    name: "Vendas"
+    description: "CRM de vendas, orçamentos e pedidos para operações comerciais."
 category: Sales
 color: "#2563eb"
 toolchain: "2026.10"
 owners: [group:sales-manager, group:ops-admin]
 groups:
   - name: sales-manager
-    description: Aprovações comerciais e gestão do pipeline
+    description: Commercial approvals and pipeline management
   - name: finance
-    description: Faturas e pagamentos
+    description: Invoices and payments
   - name: sales
-    description: Equipe comercial
+    description: Sales team
   - name: ops-admin
-    description: Administração de operações
+    description: Operations administration
   - name: warehouse
-    description: Estoque e expedições
+    description: Stock and shipping
   - name: purchasing
-    description: Rascunhos de compra e fornecedores
+    description: Purchase drafts and suppliers
   - name: production
-    description: Chão de fábrica e ordens de produção
+    description: Shop floor and work orders
   - name: exec
-    description: Aprovações executivas
+    description: Executive approvals
 agent: all
 
 imports:

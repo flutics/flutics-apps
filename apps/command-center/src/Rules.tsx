@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { t } from './i18n';
 import { Alert, Button, InputNumber, Skeleton, Switch, Table } from 'antd';
 import { action, toast, useQuery } from '@flutics/sdk';
 import { NODES } from './data';
@@ -12,7 +13,7 @@ async function save(args: Record<string, unknown>) {
     await action('save_rule', args);
     return true;
   } catch (e) {
-    toast(e instanceof Error && e.message ? e.message : 'Não foi possível salvar a regra.', 'error');
+    toast(e instanceof Error && e.message ? e.message : t('Could not save the rule.'), 'error');
     return false;
   }
 }
@@ -20,7 +21,7 @@ async function save(args: Record<string, unknown>) {
 function Limit({ rule, field, admin, onSaved }: { rule: RuleRow; field: 'warn' | 'crit'; admin: boolean; onSaved: () => unknown }) {
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const label = `${field === 'warn' ? 'Atenção' : 'Crítico'} de ${area(rule.subsystem)}`;
+  const label = t('{{level}} for {{area}}', { level: field === 'warn' ? t('Warning') : t('Critical'), area: area(rule.subsystem) });
   if (!admin) return <span>{rule[field]}</span>;
   return (
     <InputNumber size="small" min={1} max={999} precision={0} key={`${rule.id}-${rule.version}-${attempt}`} defaultValue={rule[field] ?? 1} disabled={busy} aria-label={label} style={{ width: 72 }}
@@ -45,7 +46,7 @@ export function Rules() {
   const [busyId, setBusyId] = useState<string>();
   if (!q.data) {
     return q.error
-      ? <Alert type="error" showIcon message="Não foi possível ler as regras." description={q.error.message} action={<Button size="small" onClick={() => void q.refetch()}>Tentar de novo</Button>} />
+      ? <Alert type="error" showIcon message={t('Could not read the rules.')} description={q.error.message} action={<Button size="small" onClick={() => void q.refetch()}>{t('Retry')}</Button>} />
       : <Skeleton active paragraph={{ rows: 8 }} />;
   }
   const of = (scope: RuleRow['scope']) => q.rows.filter((r) => r.scope === scope);
@@ -57,7 +58,7 @@ export function Rules() {
       setBusyId(undefined);
     }
   };
-  const empty = 'Nenhuma regra cadastrada.';
+  const empty = t('No rules configured.');
 
   return (
     <div className="cc-stack">
@@ -65,35 +66,35 @@ export function Rules() {
         <Alert
           type="warning"
           showIcon
-          message="Mostrando a última leitura; a atualização falhou."
-          action={<Button size="small" onClick={() => void q.refetch()}>Tentar de novo</Button>}
+          message={t('Showing the last reading; the refresh failed.')}
+          action={<Button size="small" onClick={() => void q.refetch()}>{t('Retry')}</Button>}
         />
       )}
-      <section className="cc-frame" aria-label="Regras centrais">
+      <section className="cc-frame" aria-label={t('Central rules')}>
         <div className="cc-fhead">
-          <h2>Regras centrais</h2>
-          <span className="cc-note">{admin ? 'Itens necessários para a área mudar de estado. Edite e saia do campo para salvar.' : 'Somente administradores ajustam os limites.'}</span>
+          <h2>{t('Central rules')}</h2>
+          <span className="cc-note">{admin ? t('Items needed for the area to change state. Edit and leave the field to save.') : t('Only administrators adjust the limits.')}</span>
         </div>
         <Table<RuleRow> size="middle" pagination={false} rowKey="id" dataSource={of('central')} scroll={{ x: 640 }} locale={{ emptyText: empty }}
           columns={[
-            { title: 'Nome', dataIndex: 'name', render: (v, r) => <span><b>{v}</b><br /><span className="cc-note">{r.description}</span></span> },
-            { title: 'Subsistema', dataIndex: 'subsystem', render: (v) => area(v) },
-            { title: 'Atenção', key: 'warn', align: 'right', render: (_, r) => <Limit rule={r} field="warn" admin={admin} onSaved={q.refetch} /> },
-            { title: 'Crítico', key: 'crit', align: 'right', render: (_, r) => <Limit rule={r} field="crit" admin={admin} onSaved={q.refetch} /> },
-            { title: 'Versão', dataIndex: 'version', align: 'right' },
-            { title: 'Ativa', key: 'on', align: 'center', render: (_, r) => <Switch checked={r.enabled} disabled={!admin} loading={busyId === r.id} onChange={(v) => void toggle(r, v)} aria-label={`${r.enabled ? 'Desligar' : 'Ligar'} a regra de ${r.name}`} /> },
+            { title: t('Name'), dataIndex: 'name', render: (v, r) => <span><b>{v}</b><br /><span className="cc-note">{r.description}</span></span> },
+            { title: t('Subsystem'), dataIndex: 'subsystem', render: (v) => area(v) },
+            { title: t('Warning'), key: 'warn', align: 'right', render: (_, r) => <Limit rule={r} field="warn" admin={admin} onSaved={q.refetch} /> },
+            { title: t('Critical'), key: 'crit', align: 'right', render: (_, r) => <Limit rule={r} field="crit" admin={admin} onSaved={q.refetch} /> },
+            { title: t('Version'), dataIndex: 'version', align: 'right' },
+            { title: t('Active'), key: 'on', align: 'center', render: (_, r) => <Switch checked={r.enabled} disabled={!admin} loading={busyId === r.id} onChange={(v) => void toggle(r, v)} aria-label={r.enabled ? t('Turn off the {{name}} rule', { name: r.name }) : t('Turn on the {{name}} rule', { name: r.name })} /> },
           ]} />
       </section>
-      <section className="cc-frame" aria-label="Regras dos aplicativos">
-        <div className="cc-fhead"><h2>Regras dos aplicativos</h2></div>
+      <section className="cc-frame" aria-label={t('App rules')}>
+        <div className="cc-fhead"><h2>{t('App rules')}</h2></div>
         <Table<RuleRow> size="middle" pagination={false} rowKey="id" dataSource={of('app')} locale={{ emptyText: empty }}
           columns={[
-            { title: 'Nome', dataIndex: 'name', render: (v, r) => <span><b>{v}</b><br /><span className="cc-note">{r.description}</span></span> },
-            { title: 'Aplicativo', dataIndex: 'app' },
+            { title: t('Name'), dataIndex: 'name', render: (v, r) => <span><b>{v}</b><br /><span className="cc-note">{r.description}</span></span> },
+            { title: t('App'), dataIndex: 'app' },
           ]} />
       </section>
-      <section className="cc-frame" aria-label="Políticas">
-        <div className="cc-fhead"><h2>Políticas</h2></div>
+      <section className="cc-frame" aria-label={t('Policies')}>
+        <div className="cc-fhead"><h2>{t('Policies')}</h2></div>
         {of('policy').length === 0 ? <p className="cc-note">{empty}</p> : (
           <ul className="cc-failures">
             {of('policy').map((r) => <li key={r.id}><div><b>{r.name}</b><br /><span className="cc-note">{r.description}</span></div></li>)}

@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@flutics/sdk', () => ({
+  getLocale: () => 'pt-BR',
+  useLocale: () => 'pt-BR',
   shellHref: (path = '/') => `https://demo.flutics.test/shell/apps/command-center${path === '/' ? '' : path}`,
 }));
 

@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { useMemo, useState } from 'react';
 import { Button, Checkbox, Input, Segmented, Select, Table, theme } from 'antd';
 import { action, Link, useQuery } from '@flutics/sdk';
@@ -27,31 +28,31 @@ export function ProductionPage() {
   // The board always shows every status column; the status tabs only narrow the list.
   const rows = useMemo(() => filterWorkOrders(all, { ...f, status: view === 'board' ? 'all' : f.status }, today), [all, f, view, today]);
   const products = useMemo(() => [...new Set(all.map((w) => w.product))].sort(), [all]);
-  const fallback = queryFallback(result, 'Ordens de produção');
+  const fallback = queryFallback(result, t('Work orders'));
   if (fallback) return fallback;
   const open = all.filter((w) => w.status !== 'done');
   const late = open.filter((w) => isLate(w, today));
-  const tabs = [{ key: 'all', label: `Todas · ${all.length}` }, ...WO_STATUS.map((s) => ({ key: s.key, label: `${s.label} · ${all.filter((w) => w.status === s.key).length}` }))];
+  const tabs = [{ key: 'all', label: `${t('All')} · ${all.length}` }, ...WO_STATUS.map((s) => ({ key: s.key, label: `${s.label} · ${all.filter((w) => w.status === s.key).length}` }))];
 
   return (
     <>
-      <PageHeader title="Ordens de produção" subtitle="O que está sendo fabricado, para qual pedido e quanto está custando." />
+      <PageHeader title={t('Work orders')} subtitle={t('What is being manufactured, for what order and how much is it costing.')} />
       <MetricStrip
         items={[
-          { label: 'Ordens abertas', value: String(open.length) },
-          { label: 'Em produção', value: String(all.filter((w) => w.status === 'in_production').length) },
-          { label: 'Atrasadas', value: String(late.length), emphasize: late.length ? 'danger' : 'default' },
-          { label: 'Peças a fabricar', value: formatQty(open.reduce((s, w) => s + Math.max(w.qty - w.produced_qty, 0), 0)) },
+          { label: t('Open orders'), value: String(open.length) },
+          { label: t('In production'), value: String(all.filter((w) => w.status === 'in_production').length) },
+          { label: t('Late'), value: String(late.length), emphasize: late.length ? 'danger' : 'default' },
+          { label: t('Parts to be manufactured'), value: formatQty(open.reduce((s, w) => s + Math.max(w.qty - w.produced_qty, 0), 0)) },
         ]}
       />
       {waiting.rows.length > 0 && <WaitingLines lines={waiting.rows} />}
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center', margin: '16px 0' }}>
-        <Input.Search allowClear aria-label="Buscar ordem" placeholder="Ordem, pedido ou cliente" style={{ width: 260, maxWidth: '100%' }} value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
-        <Select aria-label="Produto" allowClear placeholder="Todos os produtos" style={{ minWidth: 220 }} value={f.product || undefined} onChange={(v) => setF({ ...f, product: v ?? '' })} options={products.map((value) => ({ value, label: value }))} />
-        <Checkbox checked={f.lateOnly} onChange={(e) => setF({ ...f, lateOnly: e.target.checked })}>Só atrasadas</Checkbox>
-        <Segmented style={{ marginLeft: 'auto' }} aria-label="Visualização" value={view} onChange={(v) => setView(v as 'board' | 'list')} options={[{ value: 'board', label: 'Quadro' }, { value: 'list', label: 'Lista' }]} />
+        <Input.Search allowClear aria-label={t('Search order')} placeholder={t('Order, request or customer')} style={{ width: 260, maxWidth: '100%' }} value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
+        <Select aria-label={t('Product')} allowClear placeholder={t('All products')} style={{ minWidth: 220 }} value={f.product || undefined} onChange={(v) => setF({ ...f, product: v ?? '' })} options={products.map((value) => ({ value, label: value }))} />
+        <Checkbox checked={f.lateOnly} onChange={(e) => setF({ ...f, lateOnly: e.target.checked })}>{t('Just late')}</Checkbox>
+        <Segmented style={{ marginLeft: 'auto' }} aria-label={t('Preview')} value={view} onChange={(v) => setView(v as 'board' | 'list')} options={[{ value: 'board', label: t('Board') }, { value: 'list', label: t('List') }]} />
       </div>
-      {all.length >= LIMIT && <div style={{ fontSize: 12, color: token.colorTextTertiary, marginBottom: 8 }}>Mostrando as {LIMIT} ordens mais urgentes.</div>}
+      {all.length >= LIMIT && <div style={{ fontSize: 12, color: token.colorTextTertiary, marginBottom: 8 }}>{t('Showing the {{n}} most urgent orders.', { n: LIMIT })}</div>}
       {view === 'list' && (
         <div style={{ marginBottom: 16 }}>
           <ListSegmentTabs tabs={tabs} active={f.status} onChange={(k) => setF({ ...f, status: k as WoFilter['status'] })} />
@@ -69,7 +70,7 @@ export function ProductionPage() {
                 </h2>
                 <div style={{ display: 'grid', gap: 8 }}>
                   {col.map((w) => <Card key={w.id} w={w} today={today} />)}
-                  {!col.length && <div style={{ fontSize: 13, color: token.colorTextTertiary }}>Nenhuma ordem.</div>}
+                  {!col.length && <div style={{ fontSize: 13, color: token.colorTextTertiary }}>{t('No order.')}</div>}
                 </div>
               </section>
             );
@@ -83,15 +84,15 @@ export function ProductionPage() {
             rowKey="id"
             dataSource={rows}
             scroll={{ x: 900 }}
-            locale={{ emptyText: <EmptyState title="Nenhuma ordem encontrada" description="Mude os filtros ou crie ordens a partir das linhas de pedido." /> }}
+            locale={{ emptyText: <EmptyState title={t('No order found')} description={t('Change filters or create orders from order lines.')} /> }}
             columns={[
-              { title: 'Ordem', key: 'n', render: (_: unknown, w) => (<><Link to={workOrderPath(w.id)} style={{ fontWeight: 600 }}>{w.number}</Link><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{w.product}</div></>) },
-              { title: 'Status', key: 's', render: (_: unknown, w) => <span style={{ display: 'inline-flex', gap: 6 }}><WoPill status={w.status} />{isLate(w, today) && <Pill tone="danger">Atrasada</Pill>}</span> },
-              { title: 'Pedido', key: 'o', render: (_: unknown, w) => (w.order_id ? (<><Link to={`/acompanhamento/${w.order_id}`}>{w.order_number}</Link><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{w.customer}</div></>) : <span style={{ color: token.colorTextTertiary }}>Estoque</span>) },
-              { title: 'Produzido', key: 'q', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, w) => `${formatQty(w.produced_qty)} de ${formatQty(w.qty)}` },
-              { title: 'Início', key: 'a', render: (_: unknown, w) => dm(w.actual_start ?? w.planned_start) },
-              { title: 'Entrega', key: 'e', render: (_: unknown, w) => dm(w.actual_end ?? w.planned_end) },
-              { title: 'Custo por un.', key: 'c', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, w) => formatMinor(w.unit_cost_minor) },
+              { title: t('Order'), key: 'n', render: (_: unknown, w) => (<><Link to={workOrderPath(w.id)} style={{ fontWeight: 600 }}>{w.number}</Link><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{w.product}</div></>) },
+              { title: t('Status'), key: 's', render: (_: unknown, w) => <span style={{ display: 'inline-flex', gap: 6 }}><WoPill status={w.status} />{isLate(w, today) && <Pill tone="danger">{t('Late')}</Pill>}</span> },
+              { title: t('Order'), key: 'o', render: (_: unknown, w) => (w.order_id ? (<><Link to={`/acompanhamento/${w.order_id}`}>{w.order_number}</Link><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{w.customer}</div></>) : <span style={{ color: token.colorTextTertiary }}>{t('Inventory')}</span>) },
+              { title: t('Produced'), key: 'q', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, w) => t('{{done}} of {{total}}', { done: formatQty(w.produced_qty), total: formatQty(w.qty) }) },
+              { title: t('Home'), key: 'a', render: (_: unknown, w) => dm(w.actual_start ?? w.planned_start) },
+              { title: t('Delivery'), key: 'e', render: (_: unknown, w) => dm(w.actual_end ?? w.planned_end) },
+              { title: t('Cost per unit.'), key: 'c', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, w) => formatMinor(w.unit_cost_minor) },
             ]}
           />
         </Panel>
@@ -106,10 +107,10 @@ function WaitingLines({ lines }: { lines: MakeLine[] }) {
   const create = (l: MakeLine) =>
     run(
       () => action('create_work_orders', { order_id: l.order_id, line_id: l.line_id }),
-      `Ordem solicitada para ${l.order_number}`,
+      t('Order requested for {{number}}', { number: l.order_number }),
     );
   return (
-    <Panel title={`Linhas aguardando ordem · ${lines.length}`} style={{ marginTop: 16 }} padded={false}>
+    <Panel title={`${t('Lines awaiting order')} · ${lines.length}`} style={{ marginTop: 16 }} padded={false}>
       <Table<MakeLine>
         size="small"
         pagination={false}
@@ -117,11 +118,11 @@ function WaitingLines({ lines }: { lines: MakeLine[] }) {
         dataSource={lines}
         scroll={{ x: 640 }}
         columns={[
-          { title: 'Pedido', key: 'o', render: (_: unknown, l) => (<><Link to={`/acompanhamento/${l.order_id}`} style={{ fontWeight: 600 }}>{l.order_number}</Link><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{l.customer}</div></>) },
-          { title: 'Produto', dataIndex: 'product_name' },
-          { title: 'Qtd.', key: 'q', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, l) => formatQty(Number(l.qty)) },
-          { title: 'Prometido', key: 'p', render: (_: unknown, l) => dm(l.promised_date) },
-          { title: '', key: 'a', align: 'right', render: (_: unknown, l) => <Button size="small" type="primary" disabled={busy} onClick={() => create(l)}>Criar ordem</Button> },
+          { title: t('Order'), key: 'o', render: (_: unknown, l) => (<><Link to={`/acompanhamento/${l.order_id}`} style={{ fontWeight: 600 }}>{l.order_number}</Link><div style={{ fontSize: 12, color: token.colorTextTertiary }}>{l.customer}</div></>) },
+          { title: t('Product'), dataIndex: 'product_name' },
+          { title: t('Qty.'), key: 'q', align: 'right', onCell: () => ({ style: tabularNums }), render: (_: unknown, l) => formatQty(Number(l.qty)) },
+          { title: t('Promised'), key: 'p', render: (_: unknown, l) => dm(l.promised_date) },
+          { title: '', key: 'a', align: 'right', render: (_: unknown, l) => <Button size="small" type="primary" disabled={busy} onClick={() => create(l)}>{t('Create order')}</Button> },
         ]}
       />
     </Panel>
@@ -137,16 +138,16 @@ function Card({ w, today }: { w: WorkOrder; today: string }) {
       <div style={{ background: token.colorBgContainer, border: `1px solid ${late ? token.colorErrorBorder : token.colorBorderSecondary}`, borderRadius: token.borderRadius, padding: 12 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
           <strong style={{ color: token.colorPrimary, whiteSpace: 'nowrap' }}>{w.number}</strong>
-          {late && <Pill tone="danger">Atrasada</Pill>}
+          {late && <Pill tone="danger">{t('Late')}</Pill>}
         </div>
         <div style={{ margin: '4px 0 2px', fontWeight: 500 }}>{w.product}</div>
-        <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{w.order_number ? `${w.order_number} · ${w.customer ?? ''}` : 'Reposição de estoque'}</div>
-        <div role="img" aria-label={`${pct}% produzido`} style={{ height: 4, borderRadius: 4, background: token.colorFillSecondary, margin: '10px 0 6px', overflow: 'hidden' }}>
+        <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{w.order_number ? `${w.order_number} · ${w.customer ?? ''}` : t('Stock replenishment')}</div>
+        <div role="img" aria-label={t('{{pct}}% produced', { pct })} style={{ height: 4, borderRadius: 4, background: token.colorFillSecondary, margin: '10px 0 6px', overflow: 'hidden' }}>
           <div style={{ width: `${pct}%`, height: '100%', background: w.status === 'done' ? token.colorSuccess : token.colorPrimary }} />
         </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: token.colorTextSecondary, ...tabularNums }}>
-          <span>{formatQty(w.produced_qty)} de {formatQty(w.qty)} un.</span>
-          <span>{w.actual_end || w.planned_end ? `até ${dm(w.actual_end ?? w.planned_end)}` : 'sem prazo'}</span>
+          <span>{t('{{done}} of {{total}} un.', { done: formatQty(w.produced_qty), total: formatQty(w.qty) })}</span>
+          <span>{w.actual_end || w.planned_end ? t('by {{date}}', { date: dm(w.actual_end ?? w.planned_end) }) : t('no deadline')}</span>
         </div>
       </div>
     </Link>

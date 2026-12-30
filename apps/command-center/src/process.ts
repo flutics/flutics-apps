@@ -1,4 +1,6 @@
 import { ORDER_TO_CASH_BPMN } from './bpmn';
+import './i18n';
+import { localized } from './flutics-ui';
 
 export type NodeKind = 'start' | 'end' | 'task' | 'gateway';
 export interface PNode { id: string; kind: NodeKind; name: string; app?: string; lane: string; col: number; row: number }
@@ -6,6 +8,19 @@ export interface PEdge { from: string; to: string; event?: string }
 export interface Process { nodes: PNode[]; edges: PEdge[]; lanes: string[]; cols: number }
 
 const attr = (s: string, k: string) => new RegExp(`${k}=["']([^"']*)["']`).exec(s)?.[1];
+
+const NODE_NAME = localized({
+  'Order to cash': 'Order to cash',
+  'Signed contract': 'Signed contract',
+  'Confirm order': 'Confirm order',
+  'Reserve stock': 'Reserve stock',
+  'Open receivable': 'Open receivable',
+  Produce: 'Produce',
+  Ship: 'Ship',
+  'Invoice and receive': 'Invoice and receive',
+  'Close order': 'Close order',
+  'Order closed': 'Order closed',
+});
 
 /** Reads the BPMN subset used by the catalog and lays it out as swimlanes by app. Message events become labels on the edge they sit on. */
 export function parseProcess(xml: string = ORDER_TO_CASH_BPMN): Process {
@@ -65,7 +80,7 @@ export function parseProcess(xml: string = ORDER_TO_CASH_BPMN): Process {
   const lanes = [...new Set(ids.map((id) => lane.get(id)!))];
   const nodes = ids.map((id): PNode => {
     const r = raw.get(id)!;
-    return { id, kind: r.kind as NodeKind, name: r.name, app: r.app, lane: lane.get(id)!, col: col.get(id)!, row: lanes.indexOf(lane.get(id)!) };
+    return { id, kind: r.kind as NodeKind, name: (NODE_NAME as Record<string, string>)[r.name] ?? r.name, app: r.app, lane: lane.get(id)!, col: col.get(id)!, row: lanes.indexOf(lane.get(id)!) };
   });
   return { nodes, edges, lanes, cols: Math.max(0, ...nodes.map((n) => n.col)) + 1 };
 }

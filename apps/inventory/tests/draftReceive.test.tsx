@@ -16,6 +16,8 @@ const sdk = vi.hoisted(() => ({
 }));
 
 vi.mock('@flutics/sdk', () => ({
+  getLocale: () => 'pt-BR',
+  useLocale: () => 'pt-BR',
   toast: () => {},
   Link: ({ children }: { children: unknown }) => <span>{children}</span>,
   navigateApp: vi.fn(),

@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, DatePicker, Form, Input, Modal, Select } from 'antd';
 import dayjs from 'dayjs';
@@ -42,7 +43,7 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
     const v = await form.validateFields();
     const code = String(v.lot_code).trim();
     if (rows.some((l) => l.lot_code === code)) {
-      form.setFields([{ name: 'lot_code', errors: ['Já existe um lote com este código'] }]);
+      form.setFields([{ name: 'lot_code', errors: [t('There is already a batch with this code')] }]);
       return;
     }
     const expires = v.expires_on ? (v.expires_on as dayjs.Dayjs).format('YYYY-MM-DD') : undefined;
@@ -54,7 +55,7 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
         expires_on: expires ?? null,
         notes: v.notes ? String(v.notes).trim() : null,
       },
-      { success: 'Lote criado', refetch: [lots] },
+      { success: t('Batch created'), refetch: [lots] },
     );
     if (!res) return;
     const row = res.rows[0] as { id?: string } | undefined;
@@ -67,7 +68,7 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
   };
 
   if (!itemId) {
-    return <Select disabled placeholder="Escolha o item primeiro" />;
+    return <Select disabled placeholder={t('Choose the item first')} />;
   }
 
   return (
@@ -76,7 +77,7 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
         allowClear
         disabled={disabled}
         loading={lots.loading}
-        placeholder="Sem lote"
+        placeholder={t('No batch')}
         value={value}
         onChange={(id) => onChange?.(id)}
         options={rows.map((l) => ({
@@ -89,7 +90,7 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
           return (
             <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
               <span>{l.lot_code}</span>
-              <span style={{ ...tabular, fontSize: 12, opacity: 0.75 }}>saldo {formatQty(Number(l.balance), uom)}</span>
+              <span style={{ ...tabular, fontSize: 12, opacity: 0.75 }}>{t('balance {{qty}}', { qty: formatQty(Number(l.balance), uom) })}</span>
             </span>
           );
         }}
@@ -98,7 +99,7 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
             {menu}
             <div style={{ padding: '8px 8px 4px', borderTop: '1px solid rgba(0,0,0,0.06)' }}>
               <Button type="link" size="small" block onClick={openCreate} disabled={busy === 'save_lot'}>
-                Criar lote…
+                {t('Create batch…')}
               </Button>
             </div>
           </>
@@ -106,22 +107,22 @@ export function LotSelect({ itemId, value, onChange, disabled, uom }: Props) {
       />
       <Modal
         open={creating}
-        title="Novo lote"
-        okText="Salvar"
-        cancelText="Cancelar"
+        title={t('New batch')}
+        okText={t('Save')}
+        cancelText={t('Cancel')}
         onOk={createLot}
         onCancel={() => { form.resetFields(); setCreating(false); }}
         confirmLoading={busy === 'save_lot'}
         destroyOnHidden
       >
         <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
-          <Form.Item name="lot_code" label="Código" rules={[{ required: true, whitespace: true, message: 'Informe o código' }]}>
-            <Input maxLength={80} placeholder="Ex.: L2025-042" />
+          <Form.Item name="lot_code" label={t('Code')} rules={[{ required: true, whitespace: true, message: t('Enter the code') }]}>
+            <Input maxLength={80} placeholder={t('e.g. L2025-042')} />
           </Form.Item>
-          <Form.Item name="expires_on" label="Validade (opcional)">
+          <Form.Item name="expires_on" label={t('Validity (optional)')}>
             <DatePicker style={{ width: '100%' }} format="DD/MM/YYYY" />
           </Form.Item>
-          <Form.Item name="notes" label="Observações (opcional)">
+          <Form.Item name="notes" label={t('Notes (optional)')}>
             <Input.TextArea maxLength={400} rows={2} />
           </Form.Item>
         </Form>

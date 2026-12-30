@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Button, Input, InputNumber, Select, Table } from 'antd';
 import { useQuery } from '@flutics/sdk';
@@ -26,18 +27,18 @@ export function CountSheetPage() {
   const filled = Object.entries(counted).filter(([, v]) => v != null);
   const changed = filled.filter(([key, v]) => v !== rows.find((r) => r.key === key)?.on_hand).length;
 
-  const locFallback = queryFallback(locations, 'Contagem');
+  const locFallback = queryFallback(locations, t('Count'));
   if (locFallback) return locFallback;
   if (!locations.rows.length) {
     return (
       <>
-        <PageHeader title="Contagem" subtitle="Conte uma prateleira de uma vez. Só os itens que você preencher e que diferem do saldo geram ajuste." />
+        <PageHeader title={t('Count')} subtitle={t('Count one shelf at once. Only items that you fill in and that differ from the balance generate an adjustment.')} />
         <FirstLocation locations={locations} />
       </>
     );
   }
   if (location) {
-    const linesFallback = queryFallback(lines, 'Contagem');
+    const linesFallback = queryFallback(lines, t('Count'));
     if (linesFallback) return linesFallback;
   }
 
@@ -45,25 +46,25 @@ export function CountSheetPage() {
     const res = await run(
       'post_count_sheet',
       { location_id: location, reason: reason.trim(), lines: filled.map(([key, qty]) => { const [item_id, lot_key] = key.split('|'); return { item_id, qty, ...(lot_key ? { lot_key } : {}) }; }), client_ref: crypto.randomUUID() },
-      { success: 'Contagem registrada', flushAlerts: true, refetch: [lines, recent] },
+      { success: t('Registered count'), flushAlerts: true, refetch: [lines, recent] },
     );
     if (res) setCounted({});
   };
 
   return (
     <>
-      <PageHeader title="Contagem" subtitle="Conte uma prateleira de uma vez. Só os itens que você preencher e que diferem do saldo geram ajuste." />
+      <PageHeader title={t('Count')} subtitle={t('Count one shelf at once. Only items that you fill in and that differ from the balance generate an adjustment.')} />
       <Panel>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
           <Select
             style={{ minWidth: 220 }}
-            placeholder="Local contado"
+            placeholder={t('Location counted')}
             value={location}
             onChange={(v) => { setLocation(v); setCounted({}); }}
             options={locations.rows.map((l) => ({ value: l.id, label: l.name }))}
           />
-          <Input.Search style={{ maxWidth: 260 }} placeholder="Buscar SKU ou nome" allowClear value={term} onChange={(e) => setTerm(e.target.value)} />
-          <Input style={{ flex: '1 1 240px' }} maxLength={400} placeholder="Motivo (ex.: inventário de dezembro)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Input.Search style={{ maxWidth: 260 }} placeholder={t('Search SKU or name')} allowClear value={term} onChange={(e) => setTerm(e.target.value)} />
+          <Input style={{ flex: '1 1 240px' }} maxLength={400} placeholder={t('Reason (e.g.: December inventory)')} value={reason} onChange={(e) => setReason(e.target.value)} />
         </div>
         <Table<Line>
           size="middle"
@@ -72,18 +73,18 @@ export function CountSheetPage() {
           dataSource={rows}
           rowKey="key"
           scroll={{ x: 640 }}
-          locale={{ emptyText: <EmptyState title={location ? 'Nenhum item encontrado' : 'Escolha o local para começar'} /> }}
+          locale={{ emptyText: <EmptyState title={location ? t('No items found') : t('Choose the location to start')} /> }}
           columns={[
-            { title: 'Item', key: 'n', render: (_: unknown, r) => <><div>{r.name}</div><Sku>{r.sku}</Sku>{r.lot_key && <div style={{ opacity: 0.65 }}>Lote {r.lot_key}</div>}</> },
-            { title: 'Saldo no sistema', dataIndex: 'on_hand', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
+            { title: 'Item', key: 'n', render: (_: unknown, r) => <><div>{r.name}</div><Sku>{r.sku}</Sku>{r.lot_key && <div style={{ opacity: 0.65 }}>{t('Lot {{code}}', { code: r.lot_key })}</div>}</> },
+            { title: t('Balance in the system'), dataIndex: 'on_hand', align: 'right', onCell: () => ({ style: tabular }), render: (v: number, r) => formatQty(v, r.uom) },
             {
-              title: 'Contado',
+              title: t('Counted'),
               key: 'c',
               align: 'right',
               render: (_: unknown, r) => (
                 <InputNumber
                   min={0}
-                  aria-label={`Contagem de ${r.sku}`}
+                  aria-label={t('Count for {{sku}}', { sku: r.sku })}
                   value={counted[r.key] ?? null}
                   onChange={(v) => setCounted((c) => ({ ...c, [r.key]: v }))}
                   style={{ width: 120 }}
@@ -91,7 +92,7 @@ export function CountSheetPage() {
               ),
             },
             {
-              title: 'Diferença',
+              title: t('Difference'),
               key: 'd',
               align: 'right',
               onCell: () => ({ style: tabular }),
@@ -103,25 +104,25 @@ export function CountSheetPage() {
           ]}
         />
         <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12 }}>
-          <span style={{ opacity: 0.65 }}>{filled.length} contados, {changed} com diferença</span>
+          <span style={{ opacity: 0.65 }}>{t('{{counted}} counted, {{changed}} with a difference', { counted: filled.length, changed })}</span>
           <Button type="primary" disabled={!location || !filled.length || !reason.trim() || !!busy} loading={busy === 'post_count_sheet'} onClick={submit}>
-            Registrar contagem
+            {t('Record count')}
           </Button>
         </div>
       </Panel>
-      <Panel title="Contagens recentes" padded={false} style={{ marginTop: 16, overflow: 'hidden' }}>
+      <Panel title={t('Recent counts')} padded={false} style={{ marginTop: 16, overflow: 'hidden' }}>
         <Table<Recent>
           size="middle"
           pagination={false}
           dataSource={recent.rows}
           rowKey="id"
-          locale={{ emptyText: <EmptyState title="Nenhuma contagem em lote ainda" /> }}
+          locale={{ emptyText: <EmptyState title={t('No batch counting yet')} /> }}
           columns={[
-            { title: 'Quando', dataIndex: 'created_at', render: (d: string) => relativeTime(d) },
-            { title: 'Local', dataIndex: 'location' },
-            { title: 'Motivo', dataIndex: 'reason' },
-            { title: 'Itens', dataIndex: 'lines', align: 'right' },
-            { title: 'Ajustados', dataIndex: 'changed', align: 'right' },
+            { title: t('When'), dataIndex: 'created_at', render: (d: string) => relativeTime(d) },
+            { title: t('Location'), dataIndex: 'location' },
+            { title: t('Reason'), dataIndex: 'reason' },
+            { title: t('Items'), dataIndex: 'lines', align: 'right' },
+            { title: t('Adjusted'), dataIndex: 'changed', align: 'right' },
           ]}
         />
       </Panel>

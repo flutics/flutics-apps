@@ -1,8 +1,9 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Button, Input, Select, Space, Table, Typography, theme } from 'antd';
 import { DownloadOutlined, MergeCellsOutlined, PlusOutlined, UploadOutlined } from '@ant-design/icons';
 import { Link, navigateApp, toast, useQuery } from '@flutics/sdk';
-import { useDebounced, useRefetchOnChange } from '../flutics-ui';
+import { useDebounced, useRefetchOnChange, localizedList } from '../flutics-ui';
 import { AccountForm, AccountImport } from '../components/crmForms';
 import { EmptyState, PageHeader, Panel, Pill, queryFallback } from '../components/ui';
 import { EntityAvatar } from '../components/EntityAvatar';
@@ -27,12 +28,12 @@ type AccountRow = {
   open_orders_count?: number;
 };
 
-const TABS = [
-  { key: 'all', label: 'Todas' },
-  { key: 'active', label: 'Clientes' },
+const TABS = localizedList([
+  { key: 'all', label: 'All' },
+  { key: 'active', label: 'Customers' },
   { key: 'prospect', label: 'Prospects' },
-  { key: 'inactive', label: 'Inativas' },
-];
+  { key: 'inactive', label: 'Inactive' },
+]);
 
 export function AccountsPage() {
   const { token } = theme.useToken();
@@ -68,41 +69,41 @@ export function AccountsPage() {
     setQ('');
   };
 
-  const fallback = queryFallback(list, 'Empresas');
+  const fallback = queryFallback(list, t('Companies'));
   if (fallback) return fallback;
 
   return (
     <Space direction="vertical" size="large" style={{ width: '100%' }}>
       <PageHeader
-        title="Empresas"
-        subtitle="Clientes, prospects e parceiros com pipeline e pedidos em aberto."
+        title={t('Companies')}
+        subtitle={t('Customers, prospects and partners with pipeline and open orders.')}
         extra={
           <>
             <Button
               icon={<DownloadOutlined />}
               disabled={!rows.length}
               onClick={() => {
-                if (rows.length >= 200) toast('A lista tem o limite de 200 linhas. Refine a busca para exportar o restante.');
+                if (rows.length >= 200) toast(t('The list is limited to 200 rows. Refine the search to export the rest.'));
                 void exportCsv(
                   'empresas.csv',
-                  ['Razão social', 'Nome fantasia', 'Segmento', 'Situação', 'Responsável', 'Contatos', 'Pipeline aberto'],
+                  [t('Legal name'), t('Trade name'), t('Segment'), t('Status'), t('Assignee'), t('Contacts'), t('Open pipeline')],
                   rows.map((r) => [r.legal_name, r.trade_name, SEGMENT_LABEL[r.segment] ?? r.segment, ACCOUNT_STATUS_LABEL[r.status] ?? r.status, r.owner_name, r.contacts_count, Number(r.pipeline_open_minor ?? 0) / 100]),
                 );
               }}
             >
-              Exportar CSV
+              {t('Export CSV')}
             </Button>
             <Button icon={<MergeCellsOutlined />} onClick={() => navigateApp('/duplicados/empresas')}>
-              Duplicados
+              {t('Duplicates')}
             </Button>
             <Button icon={<UploadOutlined />} onClick={() => setImporting(true)}>
-              Importar CSV
+              {t('Import CSV')}
             </Button>
             <Button icon={<UploadOutlined />} onClick={() => navigateApp('/empresas/importar')}>
-              Importar com revisão
+              {t('Import with revision')}
             </Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>
-              Nova empresa
+              {t('New company')}
             </Button>
           </>
         }
@@ -111,10 +112,10 @@ export function AccountsPage() {
       <MetricStrip
         compact={mobile}
         items={[
-          { label: 'Empresas', value: kpis.total },
-          { label: 'Clientes ativos', value: kpis.active, emphasize: 'success' },
+          { label: t('Companies'), value: kpis.total },
+          { label: t('Active customers'), value: kpis.active, emphasize: 'success' },
           { label: 'Prospects', value: kpis.prospect },
-          { label: 'Pipeline aberto', value: formatMinor(kpis.pipeline) },
+          { label: t('Open pipeline'), value: formatMinor(kpis.pipeline) },
         ]}
       />
 
@@ -129,7 +130,7 @@ export function AccountsPage() {
 
       <Space wrap style={{ width: '100%' }}>
         <Input
-          placeholder="Buscar por nome"
+          placeholder={t('Search by name')}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           style={{ width: mobile ? '100%' : 280 }}
@@ -137,7 +138,7 @@ export function AccountsPage() {
         />
         <Select
           allowClear
-          placeholder="Segmento"
+          placeholder={t('Segment')}
           style={{ minWidth: 160 }}
           value={segment}
           onChange={setSegment}
@@ -148,13 +149,13 @@ export function AccountsPage() {
       {!rows.length && !list.loading ? (
         <Panel>
           {filtered ? (
-            <EmptyState title="Nenhuma empresa encontrada" description="Ajuste a busca ou os filtros." action={{ label: 'Limpar filtros', onClick: clearFilters }} />
+            <EmptyState title={t('No companies found')} description={t('Adjust the search or filters.')} action={{ label: t('Clear filters'), onClick: clearFilters }} />
           ) : (
             <EmptyState
-              title="Nenhuma empresa"
-              description="Cadastre uma empresa ou importe um CSV."
-              action={{ label: 'Nova empresa', onClick: () => setCreating(true) }}
-              secondary={{ label: 'Importar CSV', onClick: () => navigateApp('/empresas/importar') }}
+              title={t('No company')}
+              description={t('Register a company or import a CSV.')}
+              action={{ label: t('New company'), onClick: () => setCreating(true) }}
+              secondary={{ label: t('Import CSV'), onClick: () => navigateApp('/empresas/importar') }}
             />
           )}
         </Panel>
@@ -163,12 +164,12 @@ export function AccountsPage() {
           rowKey="id"
           loading={list.loading}
           dataSource={rows}
-          pagination={{ pageSize: 10, showTotal: (t) => `${t} empresas` }}
+          pagination={{ pageSize: 10, showTotal: (count) => t('{{n}} companies', { n: count }) }}
           scroll={{ x: mobile ? 800 : undefined }}
           sticky
           columns={[
             {
-              title: 'Empresa',
+              title: t('Company'),
               width: 260,
               render: (_, r) => {
                 const name = r.trade_name ?? r.legal_name;
@@ -193,14 +194,14 @@ export function AccountsPage() {
               },
             },
             {
-              title: 'Situação',
+              title: t('Status'),
               dataIndex: 'status',
               render: (s: string) => (
                 <Pill tone={s === 'active' ? 'success' : s === 'prospect' ? 'info' : 'neutral'}>{ACCOUNT_STATUS_LABEL[s] ?? s}</Pill>
               ),
             },
             {
-              title: 'Responsável',
+              title: t('Assignee'),
               render: (_, r) =>
                 r.owner_name ? (
                   <Space size={8}>
@@ -212,12 +213,12 @@ export function AccountsPage() {
                 ),
             },
             {
-              title: 'Contatos',
+              title: t('Contacts'),
               align: 'center',
               render: (_, r) => <span style={tabularNums}>{r.contacts_count ?? '—'}</span>,
             },
             {
-              title: 'Pipeline aberto',
+              title: t('Open pipeline'),
               align: 'right',
               render: (_, r) =>
                 r.pipeline_open_minor != null ? (
@@ -227,7 +228,7 @@ export function AccountsPage() {
                 ),
             },
             {
-              title: 'Pedidos abertos',
+              title: t('Open orders'),
               align: 'right',
               render: (_, r) =>
                 r.open_orders_count != null ? (

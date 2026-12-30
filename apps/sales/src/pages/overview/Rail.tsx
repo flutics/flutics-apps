@@ -1,3 +1,4 @@
+import { t } from '../../i18n';
 import { theme } from 'antd';
 import { STAGES, type StageKey, type StageState } from './model';
 
@@ -21,7 +22,7 @@ export function Rail({ value, compact = false }: { value: Record<StageKey, numbe
 }
 
 function describe(v: number | StageState): string {
-  if (v === 'done') return 'concluído';
-  if (v === 'pending') return 'pendente';
-  return `${Math.round(v * 100)}% dos itens`;
+  if (v === 'done') return t('completed');
+  if (v === 'pending') return t('pending');
+  return t('{{pct}}% of items', { pct: Math.round(v * 100) });
 }

@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 // A plain function (not vi.fn) so a rejecting call is not tracked as an unhandled rejection.
 const sdk = vi.hoisted(() => ({ calls: [] as unknown[][], fail: false }));
 vi.mock('@flutics/sdk', () => ({
+  getLocale: () => 'pt-BR',
+  useLocale: () => 'pt-BR',
   toast: () => {},
   action: async (...args: unknown[]) => {
     sdk.calls.push(args);

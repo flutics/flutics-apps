@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { files, saveFile, toast } from '@flutics/sdk';
 import { toCsv } from '../flutics-ui';
 
@@ -14,8 +15,8 @@ export async function exportCsv(filename: string, header: string[], rows: unknow
   try {
     const opts = { filename, contentType: 'text/csv;charset=utf-8' };
     await files.save(csvText(header, rows), opts).catch(() => saveFile(csvText(header, rows), opts));
-    toast('CSV exportado');
+    toast(t('CSV exported'));
   } catch {
-    toast('Não foi possível exportar o CSV', 'error');
+    toast(t('Could not export the CSV'), 'error');
   }
 }

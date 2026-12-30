@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useState } from 'react';
 import { Button, Table, Typography } from 'antd';
 import { EditOutlined, PlusOutlined } from '@ant-design/icons';
@@ -16,9 +17,9 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   const [form, setForm] = useState<'edit' | 'bom' | null>(null);
   const row = detail.rows[0];
 
-  const fallback = queryFallback(detail, 'Produto');
+  const fallback = queryFallback(detail, t('Product'));
   if (fallback) return fallback;
-  if (!row) return <EmptyState title="Produto não encontrado" description="Ele pode ter sido removido." action={{ label: 'Ver produtos', onClick: () => navigateApp('/produtos') }} />;
+  if (!row) return <EmptyState title={t('Product not found')} description={t('It may have been removed.')} action={{ label: t('View products'), onClick: () => navigateApp('/produtos') }} />;
 
   const status = String(row.status);
   // save_product requires code and name on every call; other omitted fields keep their value.
@@ -29,39 +30,39 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   return (
     <>
       <PageHeader
-        back={{ to: '/produtos', label: 'Produtos' }}
-        title={<InlineField kind="text" label="Nome" required maxLength={240} value={String(row.name)} onSave={save('name')} />}
+        back={{ to: '/produtos', label: t('Products') }}
+        title={<InlineField kind="text" label={t('Name')} required maxLength={240} value={String(row.name)} onSave={save('name')} />}
         subtitle={
           <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
             <Sku>{String(row.code)}</Sku>
-            <InlineField kind="select" label="Situação" value={status} options={options(PRODUCT_STATUS_LABEL)} onSave={save('status')} render={(v: string) => <Pill tone={v === 'active' ? 'success' : 'neutral'}>{PRODUCT_STATUS_LABEL[v] ?? v}</Pill>} />
+            <InlineField kind="select" label={t('Status')} value={status} options={options(PRODUCT_STATUS_LABEL)} onSave={save('status')} render={(v: string) => <Pill tone={v === 'active' ? 'success' : 'neutral'}>{PRODUCT_STATUS_LABEL[v] ?? v}</Pill>} />
           </span>
         }
         extra={
           <Button icon={<EditOutlined />} onClick={() => setForm('edit')}>
-            Código e vínculos
+            {t('Code and bindings')}
           </Button>
         }
       />
       <div style={{ display: 'grid', gap: 16 }}>
         <Panel>
           <StatGrid min={150}>
-            <Field label="Preço de lista"><InlineField kind="money" label="Preço de lista" required currency={String(row.currency ?? 'BRL')} value={Number(row.list_price_minor)} onSave={save('list_price_minor')} /></Field>
-            <Field label="Obtenção"><InlineField kind="select" label="Obtenção" value={String(row.make_policy)} options={options(MAKE_POLICY_LABEL)} onSave={save('make_policy')} /></Field>
-            <Field label="Entrega">{String(row.make_policy) === 'make' ? (row.stocked ? 'Do estoque' : 'Sob encomenda') : '—'}</Field>
-            <Field label="Família"><InlineField kind="text" label="Família" maxLength={64} value={(row.family as string | null) ?? null} onSave={save('family')} /></Field>
-            <Field label="Acabamento"><InlineField kind="text" label="Acabamento" maxLength={64} value={(row.finish as string | null) ?? null} onSave={save('finish')} /></Field>
-            <Field label="Prazo"><InlineField kind="number" label="Prazo" required integer suffix="dias" value={Number(row.lead_time_days)} onSave={save('lead_time_days')} /></Field>
-            <Field label="Item no Estoque">{row.inventory_item_id ? <Typography.Link onClick={() => openRecordTab('inventory', 'item', String(row.inventory_item_id))}>Abrir no Estoque</Typography.Link> : 'Sem vínculo'}</Field>
+            <Field label={t('List price')}><InlineField kind="money" label={t('List price')} required currency={String(row.currency ?? 'BRL')} value={Number(row.list_price_minor)} onSave={save('list_price_minor')} /></Field>
+            <Field label={t('Obtaining')}><InlineField kind="select" label={t('Obtaining')} value={String(row.make_policy)} options={options(MAKE_POLICY_LABEL)} onSave={save('make_policy')} /></Field>
+            <Field label={t('Delivery')}>{String(row.make_policy) === 'make' ? (row.stocked ? t('From stock') : t('To order')) : '—'}</Field>
+            <Field label={t('Family')}><InlineField kind="text" label={t('Family')} maxLength={64} value={(row.family as string | null) ?? null} onSave={save('family')} /></Field>
+            <Field label={t('Finish')}><InlineField kind="text" label={t('Finish')} maxLength={64} value={(row.finish as string | null) ?? null} onSave={save('finish')} /></Field>
+            <Field label={t('Deadline')}><InlineField kind="number" label={t('Deadline')} required integer suffix="dias" value={Number(row.lead_time_days)} onSave={save('lead_time_days')} /></Field>
+            <Field label={t('Item in Stock')}>{row.inventory_item_id ? <Typography.Link onClick={() => openRecordTab('inventory', 'item', String(row.inventory_item_id))}>{t('Open in Stock')}</Typography.Link> : t('No bond')}</Field>
           </StatGrid>
         </Panel>
         <Panel
-          title={`Lista de materiais, revisão ${Number(row.bom_revision ?? 1)}`}
+          title={t('Bill of materials, revision {{n}}', { n: Number(row.bom_revision ?? 1) })}
           padded={false}
           style={{ overflow: 'hidden' }}
           extra={
             <Button size="small" icon={<PlusOutlined />} onClick={() => setForm('bom')}>
-              Adicionar componente
+              {t('Add component')}
             </Button>
           }
         >
@@ -71,12 +72,12 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             loading={bom.loading}
             dataSource={bom.rows}
             scroll={{ x: 560 }}
-            locale={{ emptyText: 'Nenhum componente cadastrado.' }}
+            locale={{ emptyText: t('No components registered.') }}
             columns={[
-              { title: 'Componente', key: 'item', render: (_, r) => (r.item_name ? `${r.sku} ${r.item_name}` : r.component_item_id) },
-              { title: 'Por unidade', dataIndex: 'qty_per', align: 'right', render: (v, r) => <span style={tabular}>{formatQty(Number(v), r.uom)}</span> },
-              { title: 'Perda', dataIndex: 'scrap_pct', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}%</span> },
-              { title: 'Disponível', dataIndex: 'available', align: 'right', render: (v, r) => <span style={tabular}>{formatQty(Number(v), r.uom)}</span> },
+              { title: t('Component'), key: 'item', render: (_, r) => (r.item_name ? `${r.sku} ${r.item_name}` : r.component_item_id) },
+              { title: t('Per unit'), dataIndex: 'qty_per', align: 'right', render: (v, r) => <span style={tabular}>{formatQty(Number(v), r.uom)}</span> },
+              { title: t('Loss'), dataIndex: 'scrap_pct', align: 'right', render: (v) => <span style={tabular}>{formatQty(Number(v))}%</span> },
+              { title: t('Available'), dataIndex: 'available', align: 'right', render: (v, r) => <span style={tabular}>{formatQty(Number(v), r.uom)}</span> },
             ]}
           />
         </Panel>

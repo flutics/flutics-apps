@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { useMemo, useState } from 'react';
 import { Button, Card, DatePicker, Form, Input, Popconfirm, Segmented, Select, Table, theme } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
@@ -42,10 +43,10 @@ const addDays = (iso: string, n: number) => {
 };
 
 function situation(b: Bill, now: string): { label: string; tone: 'success' | 'danger' | 'warning' | 'neutral' } {
-  if (b.paid_on) return { label: 'Paga', tone: 'success' };
-  if (b.due < now) return { label: 'Vencida', tone: 'danger' };
-  if (b.due === now) return { label: 'Vence hoje', tone: 'warning' };
-  return { label: 'A vencer', tone: 'neutral' };
+  if (b.paid_on) return { label: t('Paid'), tone: 'success' };
+  if (b.due < now) return { label: t('Overdue'), tone: 'danger' };
+  if (b.due === now) return { label: t('Win today'), tone: 'warning' };
+  return { label: t('Due soon'), tone: 'neutral' };
 }
 
 export function PayablesPage() {
@@ -98,7 +99,7 @@ export function PayablesPage() {
     setPaying(id);
     try {
       await action('pay_bill', { id, paid_on: now });
-      toast('Pagamento registrado');
+      toast(t('Registered payment'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -112,7 +113,7 @@ export function PayablesPage() {
     setPaying(id);
     try {
       await action('void_bill', { id });
-      toast('Conta cancelada');
+      toast(t('Account canceled'));
     } catch (e) {
       toast(friendlyError(e), 'error');
     } finally {
@@ -121,40 +122,40 @@ export function PayablesPage() {
     }
   };
 
-  const fallback = queryFallback(result, 'Contas a pagar');
+  const fallback = queryFallback(result, t('Payables'));
   if (fallback) return fallback;
 
   return (
     <>
       <PageHeader
-        title="Contas a pagar"
+        title={t('Payables')}
         subtitle={
           <>
-            Contas de fornecedores e despesas, por vencimento.{' '}
-            <Link to="/recorrentes">Modelos recorrentes</Link>
+            {t('Supplier and expense accounts, by due date.')}{' '}
+            <Link to="/recorrentes">{t('Recurring templates')}</Link>
           </>
         }
-        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>Nova conta</Button>}
+        extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>{t('New account')}</Button>}
       />
       <NewBillDrawer open={creating} onClose={() => setCreating(false)} poOptions={poOptions} />
       <MetricStrip
         items={[
-          { label: 'Total a pagar', value: formatMinor(sum(open)) },
-          { label: 'Vencidas', value: formatMinor(sum(late)), emphasize: late.length ? 'danger' : 'default' },
-          { label: 'Vencem em 7 dias', value: formatMinor(sum(week)), emphasize: week.length ? 'warning' : 'default' },
-          { label: 'Pago em 30 dias', value: formatMinor(sum(paidRecent)), emphasize: 'success' },
+          { label: t('Total payable'), value: formatMinor(sum(open)) },
+          { label: t('Overdue'), value: formatMinor(sum(late)), emphasize: late.length ? 'danger' : 'default' },
+          { label: t('Expires in 7 days'), value: formatMinor(sum(week)), emphasize: week.length ? 'warning' : 'default' },
+          { label: t('Paid in 30 days'), value: formatMinor(sum(paidRecent)), emphasize: 'success' },
         ]}
       />
       <div className="billing-hscroll" style={{ margin: '16px 0' }}>
         <Segmented
-          aria-label="Filtrar contas"
+          aria-label={t('Filter accounts')}
           value={filter}
           onChange={(v) => setFilter(v as Filter)}
           options={[
-            { value: 'open', label: `Em aberto · ${open.length}` },
-            { value: 'late', label: `Vencidas · ${late.length}` },
-            { value: 'week', label: `Esta semana · ${week.length}` },
-            { value: 'paid', label: `Pagas · ${bills.length - open.length}` },
+            { value: 'open', label: `${t('Open')} · ${open.length}` },
+            { value: 'late', label: `${t('Overdue')} · ${late.length}` },
+            { value: 'week', label: `${t('This week')} · ${week.length}` },
+            { value: 'paid', label: `${t('Paid')} · ${bills.length - open.length}` },
           ]}
         />
       </div>
@@ -171,37 +172,37 @@ export function PayablesPage() {
               const po = r.po_id ? poById.get(String(r.po_id)) : undefined;
               if (!po) return null;
               return (
-                <Card size="small" title="Conferência do pedido (3 vias)" style={{ margin: '8px 0' }}>
+                <Card size="small" title={t('Checking the order (3 copies)')} style={{ margin: '8px 0' }}>
                   <div style={{ fontSize: 13, marginBottom: 8 }}>
                     {po.po_number} · {po.supplier} · {poStatusLabel(po.status)}
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, ...tabularNums }}>
-                    <div><div style={{ fontSize: 12, color: token.colorTextSecondary }}>Pedido</div>{formatMinor(po.ordered_minor)}</div>
-                    <div><div style={{ fontSize: 12, color: token.colorTextSecondary }}>Recebido</div>{formatMinor(po.received_minor)}</div>
-                    <div><div style={{ fontSize: 12, color: token.colorTextSecondary }}>Faturado</div>{formatMinor(po.billed_minor)}</div>
+                    <div><div style={{ fontSize: 12, color: token.colorTextSecondary }}>{t('Order')}</div>{formatMinor(po.ordered_minor)}</div>
+                    <div><div style={{ fontSize: 12, color: token.colorTextSecondary }}>{t('Received')}</div>{formatMinor(po.received_minor)}</div>
+                    <div><div style={{ fontSize: 12, color: token.colorTextSecondary }}>{t('Invoiced')}</div>{formatMinor(po.billed_minor)}</div>
                   </div>
                 </Card>
               );
             },
           }}
-          locale={{ emptyText: <EmptyState title="Nenhuma conta aqui" description="Contas lançadas aparecem neste filtro conforme o vencimento." /> }}
+          locale={{ emptyText: <EmptyState title={t('No accounts here')} description={t('Posted accounts appear in this filter according to their due date.')} /> }}
           columns={[
-            { title: 'Fornecedor', dataIndex: 'supplier' },
+            { title: t('Supplier'), dataIndex: 'supplier' },
             {
-              title: 'Documento',
+              title: t('Document'),
               dataIndex: 'document',
               render: (d: string | null, r) => (
                 <>
                   <div>{d ?? '—'}</div>
-                  {r.po_number && r.po_number !== d ? <div style={{ fontSize: 12, color: token.colorTextSecondary }}>Pedido de compra: {r.po_number}</div> : null}
+                  {r.po_number && r.po_number !== d ? <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{t('Purchase order: {{number}}', { number: r.po_number })}</div> : null}
                   {r.category ? <div style={{ fontSize: 12, color: token.colorTextSecondary }}>{r.category}</div> : null}
                 </>
               ),
             },
-            { title: 'Emissão', dataIndex: 'issued_on', render: (d: string | null) => (d ? formatDatePt(String(d).slice(0, 10)) : '–') },
-            { title: 'Vencimento', dataIndex: 'due', render: (d: string) => formatDatePt(d) },
+            { title: t('Emission'), dataIndex: 'issued_on', render: (d: string | null) => (d ? formatDatePt(String(d).slice(0, 10)) : '–') },
+            { title: t('Due date'), dataIndex: 'due', render: (d: string) => formatDatePt(d) },
             {
-              title: 'Situação',
+              title: t('Status'),
               key: 'st',
               render: (_: unknown, r) => {
                 const s = situation(r, now);
@@ -210,20 +211,20 @@ export function PayablesPage() {
                   <>
                     <Pill tone={s.tone}>{s.label}</Pill>
                     {m ? <div style={{ marginTop: 4 }}><Pill tone={matchTone(m)}>{matchLabel(m)}</Pill></div> : null}
-                    {r.receipt_reversed && <div style={{ fontSize: 12, marginTop: 4 }}>Recebimento estornado: recupere o valor com o fornecedor</div>}
+                    {r.receipt_reversed && <div style={{ fontSize: 12, marginTop: 4 }}>{t('Receipt reversed: recover the amount from the supplier')}</div>}
                   </>
                 );
               },
             },
-            { title: 'Valor', dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
+            { title: t('Amount'), dataIndex: 'amount_minor', align: 'right', onCell: () => ({ style: tabularNums }), render: (v: number) => formatMinor(v) },
             {
-              title: 'Ação',
+              title: t('Action'),
               key: 'act',
               align: 'right',
-              render: (_: unknown, r) => (r.paid_on ? <span style={{ fontSize: 12, color: token.colorTextSecondary }}>Paga em {formatDatePt(r.paid_on)}</span> : (
+              render: (_: unknown, r) => (r.paid_on ? <span style={{ fontSize: 12, color: token.colorTextSecondary }}>{t('Paid on {{date}}', { date: formatDatePt(r.paid_on) })}</span> : (
                 <span style={{ whiteSpace: 'nowrap' }}>
-                  <Popconfirm title={`Registrar pagamento de ${formatMinor(r.amount_minor)} a ${r.supplier}?`} okText="Registrar" cancelText="Voltar" onConfirm={() => pay(r.id)}><Button size="small" icon={<CheckOutlined />} aria-label={`Registrar pagamento de ${r.supplier}`} loading={paying === r.id}>Registrar pagamento</Button></Popconfirm>{' '}
-                  <Popconfirm title={`Cancelar a conta de ${r.supplier}?`} description="Use para uma conta lançada por engano." okText="Cancelar conta" cancelText="Voltar" onConfirm={() => cancel(r.id)}><Button size="small" type="text" danger icon={<CloseOutlined />} aria-label={`Cancelar conta de ${r.supplier}`} disabled={paying === r.id} /></Popconfirm>
+                  <Popconfirm title={t('Register payment of {{amount}} to {{supplier}}?', { amount: formatMinor(r.amount_minor), supplier: r.supplier })} okText={t('Register')} cancelText={t('Back')} onConfirm={() => pay(r.id)}><Button size="small" icon={<CheckOutlined />} aria-label={t('Register payment for {{supplier}}', { supplier: r.supplier })} loading={paying === r.id}>{t('Register payment')}</Button></Popconfirm>{' '}
+                  <Popconfirm title={t('Cancel {{supplier}} account?', { supplier: r.supplier })} description={t('Use for an account launched in error.')} okText={t('Cancel account')} cancelText={t('Back')} onConfirm={() => cancel(r.id)}><Button size="small" type="text" danger icon={<CloseOutlined />} aria-label={t('Cancel {{supplier}} account', { supplier: r.supplier })} disabled={paying === r.id} /></Popconfirm>
                 </span>
               )),
             },
@@ -261,8 +262,8 @@ function NewBillDrawer({
     <FormDrawer<NewBillValues>
       open={open}
       onClose={onClose}
-      title="Nova conta a pagar"
-      submitLabel="Lançar conta"
+      title={t('New account payable')}
+      submitLabel={t('Launch account')}
       form={form}
       initialValues={{ due_date: dayjs(), issued_on: dayjs() }}
       onSubmit={async (v, id) => {
@@ -278,16 +279,16 @@ function NewBillDrawer({
           po_id: v.po_id ?? '',
           po_number: v.po_number ?? '',
         });
-        toast('Conta lançada');
+        toast(t('Account launched'));
         notifyChanged();
       }}
     >
-      <Form.Item name="po_id" label="Pedido de compra">
+      <Form.Item name="po_id" label={t('Purchase order')}>
         <Select
           allowClear
           showSearch
           optionFilterProp="label"
-          placeholder="Vincular a um pedido (opcional)"
+          placeholder={t('Link to an order (optional)')}
           options={poOptions}
           onChange={(poId: string | undefined) => {
             if (!poId) {
@@ -312,25 +313,25 @@ function NewBillDrawer({
       <Form.Item name="po_number" hidden>
         <Input />
       </Form.Item>
-      <Form.Item name="supplier" label="Fornecedor" rules={[{ required: true, whitespace: true }]}>
+      <Form.Item name="supplier" label={t('Supplier')} rules={[{ required: true, whitespace: true }]}>
         <Input maxLength={240} autoFocus />
       </Form.Item>
-      <Form.Item name="document" label="Documento">
+      <Form.Item name="document" label={t('Document')}>
         <Input maxLength={120} placeholder="NF 1234" />
       </Form.Item>
-      <Form.Item name="category" label="Categoria">
+      <Form.Item name="category" label={t('Category')}>
         <Input maxLength={80} />
       </Form.Item>
-      <Form.Item name="issued_on" label="Emissão" extra="Define o mês da despesa no Resultado por competência." rules={[{ required: true }]}>
+      <Form.Item name="issued_on" label={t('Emission')} extra={t('Defines the month of the expense in Result by accrual.')} rules={[{ required: true }]}>
         <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="due_date" label="Vencimento" rules={[{ required: true }]}>
+      <Form.Item name="due_date" label={t('Due date')} rules={[{ required: true }]}>
         <DatePicker format="DD/MM/YYYY" allowClear={false} style={{ width: '100%' }} />
       </Form.Item>
-      <Form.Item name="amount_minor" label="Valor" rules={[{ required: true, type: 'number', min: 1, message: 'Informe o valor' }]}>
+      <Form.Item name="amount_minor" label={t('Amount')} rules={[{ required: true, type: 'number', min: 1, message: t('Enter the value') }]}>
         <MoneyInput />
       </Form.Item>
-      <Form.Item name="notes" label="Observações">
+      <Form.Item name="notes" label={t('Notes')}>
         <Input.TextArea maxLength={2000} rows={2} />
       </Form.Item>
     </FormDrawer>

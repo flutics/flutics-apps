@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { DatePicker, Input, InputNumber, Select, Switch } from 'antd';
 import dayjs from 'dayjs';
-import { toast } from '@flutics/sdk';
+import { formatCurrency, formatDate, formatNumber, toast } from '@flutics/sdk';
 import { friendlyError, fromMinor } from './format';
 import { MoneyInput } from './forms';
+import { t } from './i18n';
 
 type Option = { value: string; label: ReactNode };
 
@@ -35,17 +36,17 @@ const empty = (v: unknown) => v == null || v === '';
 
 function format(p: Typed): ReactNode {
   const v = p.value;
-  if (p.kind === 'boolean') return v ? 'Sim' : 'Não';
+  if (p.kind === 'boolean') return v ? t('Yes') : t('No');
   if (empty(v)) return null;
   switch (p.kind) {
     case 'money': {
       const cur = p.currency ?? 'BRL';
-      return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: cur }).format(fromMinor(v as number, cur));
+      return formatCurrency(fromMinor(v as number, cur), cur);
     }
     case 'number':
-      return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 4 }).format(v as number)}${p.suffix ? ` ${p.suffix}` : ''}`;
+      return `${formatNumber(v as number, { maximumFractionDigits: 4 })}${p.suffix ? ` ${p.suffix}` : ''}`;
     case 'date':
-      return dayjs(v as string).format('DD/MM/YYYY');
+      return formatDate(v as string, { day: '2-digit', month: '2-digit', year: 'numeric' });
     case 'select':
       return p.options.find((o) => o.value === v)?.label ?? String(v);
     default:
@@ -147,7 +148,7 @@ export function InlineField(props: InlineFieldProps) {
         ref={viewRef}
         type="button"
         className="ifx-view"
-        aria-label={`${label}: ${typeof text === 'string' ? text : (current ?? 'vazio')}. Editar`}
+        aria-label={`${label}: ${typeof text === 'string' ? text : (current ?? t('empty'))}. ${t('Edit')}`}
         data-saving={saving || undefined}
         style={box}
         onClick={(e) => {

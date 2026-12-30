@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { localizedList } from '../flutics-ui';
 import { useDeferredValue, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Input, Modal, Spin, theme } from 'antd';
 import type { InputRef } from 'antd';
@@ -20,30 +22,30 @@ type SearchRow = { kind: string; id: string; label: string; subtitle: string | n
 type Entry = { key: string; icon: ReactNode; title: ReactNode; subtitle?: ReactNode; trailing?: ReactNode; path: string; tone: Tone };
 
 const KIND_META: Record<string, { title: string; icon: ReactNode; tone: Tone; path: (id: string) => string }> = {
-  item: { title: 'Itens', icon: <InboxOutlined />, tone: 'primary', path: (id) => `/item/${id}` },
-  supplier: { title: 'Fornecedores', icon: <ShopOutlined />, tone: 'info', path: (id) => `/fornecedores/${id}` },
-  draft: { title: 'Minutas', icon: <FileTextOutlined />, tone: 'warning', path: (id) => `/minutas/${id}` },
-  alert: { title: 'Alertas', icon: <AlertOutlined />, tone: 'danger', path: () => '/alertas' },
+  item: { title: t('Items'), icon: <InboxOutlined />, tone: 'primary', path: (id) => `/item/${id}` },
+  supplier: { title: t('Suppliers'), icon: <ShopOutlined />, tone: 'info', path: (id) => `/fornecedores/${id}` },
+  draft: { title: t('Purchase drafts'), icon: <FileTextOutlined />, tone: 'warning', path: (id) => `/minutas/${id}` },
+  alert: { title: t('Alerts'), icon: <AlertOutlined />, tone: 'danger', path: () => '/alertas' },
 };
 
 const ORDER = ['item', 'alert', 'draft', 'supplier'];
 
-const FILTERS = [
-  { key: 'all', label: 'Tudo' },
-  { key: 'item', label: 'Itens' },
-  { key: 'alert', label: 'Alertas' },
-  { key: 'draft', label: 'Minutas' },
-  { key: 'supplier', label: 'Fornecedores' },
-];
+const FILTERS = localizedList([
+  { key: 'all', label: 'Everything' },
+  { key: 'item', label: 'Items' },
+  { key: 'alert', label: 'Alerts' },
+  { key: 'draft', label: 'Purchase drafts' },
+  { key: 'supplier', label: 'Suppliers' },
+]);
 
-const SHORTCUTS: Entry[] = [
-  { key: 'go-estoque', icon: <AppstoreOutlined />, title: 'Ir para Estoque', path: '/', tone: 'neutral' },
-  { key: 'go-mov', icon: <SwapOutlined />, title: 'Registrar movimentação', path: '/movimentar', tone: 'neutral' },
-  { key: 'go-alertas', icon: <AlertOutlined />, title: 'Ver alertas abertos', path: '/alertas', tone: 'neutral' },
-  { key: 'go-minutas', icon: <FileTextOutlined />, title: 'Ver minutas de compra', path: '/minutas', tone: 'neutral' },
-  { key: 'go-forn', icon: <ShopOutlined />, title: 'Ver fornecedores', path: '/fornecedores', tone: 'neutral' },
-  { key: 'go-mont', icon: <BuildOutlined />, title: 'Abrir fila de montagem', path: '/montagem', tone: 'neutral' },
-];
+const SHORTCUTS: Entry[] = localizedList([
+  { key: 'go-estoque', icon: <AppstoreOutlined />, title: 'Go to Stock', path: '/', tone: 'neutral' },
+  { key: 'go-mov', icon: <SwapOutlined />, title: 'Register movement', path: '/movimentar', tone: 'neutral' },
+  { key: 'go-alertas', icon: <AlertOutlined />, title: 'View open alerts', path: '/alertas', tone: 'neutral' },
+  { key: 'go-minutas', icon: <FileTextOutlined />, title: 'View purchase drafts', path: '/minutas', tone: 'neutral' },
+  { key: 'go-forn', icon: <ShopOutlined />, title: 'View suppliers', path: '/fornecedores', tone: 'neutral' },
+  { key: 'go-mont', icon: <BuildOutlined />, title: 'Open assembly queue', path: '/montagem', tone: 'neutral' },
+]);
 
 export function GlobalSearchModal({ open, mobile, onClose }: { open: boolean; mobile: boolean; onClose: () => void }) {
   const { token } = theme.useToken();
@@ -56,7 +58,7 @@ export function GlobalSearchModal({ open, mobile, onClose }: { open: boolean; mo
   const search = useQuery<SearchRow>('search', { q: q || ' ' }, { enabled: open && q.length > 0 });
 
   const groups = useMemo(() => {
-    if (!q) return [{ title: 'Atalhos', entries: SHORTCUTS }];
+    if (!q) return [{ title: t('Shortcuts'), entries: SHORTCUTS }];
     const rows = (search.rows ?? []).filter((r) => filter === 'all' || r.kind === filter);
     return ORDER.filter((k) => KIND_META[k])
       .map((kind) => {
@@ -141,12 +143,12 @@ export function GlobalSearchModal({ open, mobile, onClose }: { open: boolean; mo
             size="large"
             prefix={<SearchOutlined style={{ color: token.colorTextTertiary, marginRight: 6 }} />}
             suffix={loading ? <Spin size="small" /> : <kbd className="inv-kbd">Esc</kbd>}
-            placeholder="Buscar SKU, item, fornecedor ou minuta…"
+            placeholder={t('Search for SKU, item, supplier or draft…')}
             value={term}
             maxLength={120}
             onChange={(e) => setTerm(e.target.value)}
             style={{ padding: '4px 0', fontSize: 16 }}
-            aria-label="Buscar"
+            aria-label={t('Search')}
           />
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
             {FILTERS.map((f) => {
@@ -178,8 +180,8 @@ export function GlobalSearchModal({ open, mobile, onClose }: { open: boolean; mo
         <div ref={listRef} style={{ maxHeight: mobile ? 'calc(100vh - 170px)' : 420, overflowY: 'auto', padding: '6px 8px 10px' }}>
           {q && !loading && flat.length === 0 && (
             <div style={{ padding: '36px 16px', textAlign: 'center', color: token.colorTextSecondary }}>
-              Nada encontrado para “{q}”.
-              <div style={{ fontSize: 12.5, color: token.colorTextTertiary, marginTop: 4 }}>Tente o SKU completo ou parte do nome.</div>
+              {t('Nothing found for “{{query}}”.', { query: q })}
+              <div style={{ fontSize: 12.5, color: token.colorTextTertiary, marginTop: 4 }}>{t('Try the full SKU or part of the name.')}</div>
             </div>
           )}
           {groups.map((g) => (
@@ -232,8 +234,8 @@ export function GlobalSearchModal({ open, mobile, onClose }: { open: boolean; mo
         {!mobile && (
           <div style={{ display: 'flex', gap: 16, padding: '9px 16px', borderTop: `1px solid ${token.colorBorderSecondary}`, background: token.colorFillQuaternary, fontSize: 12, color: token.colorTextTertiary }}>
             <span><kbd className="inv-kbd">↑</kbd> <kbd className="inv-kbd">↓</kbd> navegar</span>
-            <span><kbd className="inv-kbd">↵</kbd> abrir</span>
-            <span><kbd className="inv-kbd">Esc</kbd> fechar</span>
+            <span><kbd className="inv-kbd">↵</kbd> {t('open')}</span>
+            <span><kbd className="inv-kbd">Esc</kbd> {t('close')}</span>
           </div>
         )}
       </div>

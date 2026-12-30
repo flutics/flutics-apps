@@ -8,6 +8,21 @@ export type Catalog = Record<string, string>;
 
 const BASE_EN: Catalog = {
   'Could not load': 'Could not load',
+  Clear: 'Clear',
+  'Search (shortcut {{key}})': 'Search (shortcut {{key}})',
+  'Shortcut: {{key}}': 'Shortcut: {{key}}',
+  empty: 'empty',
+  Edit: 'Edit',
+  Apps: 'Apps',
+  'Switch app': 'Switch app',
+  Sales: 'Sales',
+  Production: 'Production',
+  Shipping: 'Shipping',
+  Billing: 'Billing',
+  Inventory: 'Inventory',
+  Inbox: 'Inbox',
+  'Command Center': 'Command Center',
+  Import: 'Import',
   Retry: 'Retry',
   'Check your connection and try again.': 'Check your connection and try again.',
   Yes: 'Yes',
@@ -70,6 +85,21 @@ const BASE_EN: Catalog = {
 
 const BASE_PT: Catalog = {
   'Could not load': 'Não foi possível carregar',
+  Clear: 'Limpar',
+  'Search (shortcut {{key}})': 'Buscar (atalho {{key}})',
+  'Shortcut: {{key}}': 'Atalho: {{key}}',
+  empty: 'vazio',
+  Edit: 'Editar',
+  Apps: 'Apps',
+  'Switch app': 'Switch app',
+  Sales: 'Vendas',
+  Production: 'Produção',
+  Shipping: 'Expedição',
+  Billing: 'Faturamento',
+  Inventory: 'Estoque',
+  Inbox: 'Inbox',
+  'Command Center': 'Centro de comando',
+  Import: 'Importação',
   Retry: 'Tentar novamente',
   'Check your connection and try again.': 'Verifique sua conexão e tente novamente.',
   Yes: 'Sim',
@@ -188,7 +218,7 @@ export function localized<T extends Record<string, string>>(en: T): T {
 }
 
 const SKIP_LIST_KEYS = new Set([
-  'key', 'value', 'path', 'to', 'href', 'id', 'field', 'name', 'code', 'type', 'stage', 'status', 'kind',
+  'key', 'value', 'path', 'to', 'href', 'id', 'field', 'code', 'type', 'stage', 'status', 'kind',
   'icon', 'action', 'query', 'app', 'entity', 'role', 'route', 'slug', 'color', 'tone', 'bg', 'fg', 'aliases',
 ]);
 

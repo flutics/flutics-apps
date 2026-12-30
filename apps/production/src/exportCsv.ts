@@ -1,4 +1,5 @@
 import { files, toast } from '@flutics/sdk';
+import { t } from './i18n';
 
 const ptNum = (n: number) => String(n).replace('.', ',');
 
@@ -22,8 +23,8 @@ export function csvText(header: string[], rows: unknown[][]): string {
 export async function exportCsv(filename: string, header: string[], rows: unknown[][]) {
   try {
     await files.save(csvText(header, rows), { filename, contentType: 'text/csv;charset=utf-8' });
-    toast('CSV exportado');
+    toast(t('CSV exported'));
   } catch {
-    toast('Não foi possível exportar o CSV', 'error');
+    toast(t('Could not export the CSV'), 'error');
   }
 }

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
+import { t } from '../i18n';
 import { theme } from 'antd';
 import { Link, config, useAppRoute, useUser } from '@flutics/sdk';
 import { Avatar } from '../flutics-ui';
-import { NAV, activeKey } from './nav';
+import { nav, activeKey } from './nav';
 
 export function Brand({ icon, fallbackName }: { icon: ReactNode; fallbackName: string }) {
   const { token } = theme.useToken();
@@ -41,8 +42,8 @@ export function Sidebar({ brand }: { brand: ReactNode }) {
     <aside style={{ width: 240, flexShrink: 0, background: token.colorBgContainer, borderRight: `1px solid ${token.colorBorderSecondary}` }}>
       <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '18px 18px 14px' }}>{brand}</div>
-        <nav aria-label="Navegação principal" style={{ flex: 1, overflowY: 'auto', padding: '4px 10px' }}>
-          {NAV.map((g) => (
+        <nav aria-label={t('Main navigation')} style={{ flex: 1, overflowY: 'auto', padding: '4px 10px' }}>
+          {nav().map((g) => (
             <div key={g.title} style={{ marginBottom: 18 }}>
               <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: token.colorTextTertiary, padding: '6px 10px' }}>
                 {g.title}
