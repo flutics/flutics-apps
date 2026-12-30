@@ -4577,7 +4577,7 @@ actions:
                    'due_date', coalesce(l.promised_date, o.promised_date, current_date),
                    'planned_start', least(coalesce(l.promised_date, o.promised_date, current_date) - 20, current_date),
                    'customer', coalesce(a.trade_name, a.legal_name),
-                   'bom', {schema}.sales_bom_snapshot_for_line(l.id)) as data
+                   'bom', sales_bom_snapshot_for_line(l.id)) as data
           from sales_order_lines l
           join sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status = 'confirmed'
           join products p on p.id = l.product_id and p.make_policy = 'make'
@@ -4666,7 +4666,7 @@ actions:
                    'due_date', coalesce(l.promised_date, o.promised_date, current_date),
                    'planned_start', least(coalesce(l.promised_date, o.promised_date, current_date) - 20, current_date),
                    'customer', coalesce(a.trade_name, a.legal_name),
-                   'bom', {schema}.sales_bom_snapshot_for_line(l.id)) as data
+                   'bom', sales_bom_snapshot_for_line(l.id)) as data
           from sales_order_lines l
           join sales_orders o on o.id = l.order_id and o.deleted_at is null and o.status in ('confirmed','in_fulfillment')
           join products p on p.id = l.product_id and p.make_policy = 'make'
@@ -6204,33 +6204,6 @@ exports:
       status: text
       updated_at: timestamp
 
-  - name: product_boms_v1
-    description: Listas de materiais por produto make (fonte única para Produção).
-    visibility: protected
-    share_with: [app:production]
-    sql: |
-      select p.id, p.name as product, p.code as sku, 1::numeric as output_qty,
-             coalesce((
-               select jsonb_agg(jsonb_build_object(
-                        'name', ci.name, 'sku', ci.sku,
-                        'qty', bl.qty_per * (1 + coalesce(bl.scrap_pct, 0) / 100.0), 'uom', bl.uom
-                      ) order by ci.sku)
-               from bom_lines bl
-               join items_v1 ci on ci.id = bl.component_item_id
-               where bl.product_id = p.id and bl.revision = coalesce(p.bom_revision, 1) and bl.deleted_at is null
-             ), '[]'::jsonb) as components
-      from products p
-      where p.deleted_at is null and p.make_policy = 'make'
-        and exists (
-          select 1 from bom_lines bl
-          where bl.product_id = p.id and bl.revision = coalesce(p.bom_revision, 1) and bl.deleted_at is null
-        )
-    columns:
-      id: uuid
-      product: text
-      sku: text
-      output_qty: number
-      components: json
 
   - name: bom_lines_v1
     description: Linhas de BOM por produto.
