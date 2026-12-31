@@ -1326,6 +1326,7 @@ tables:
           end loop;
           insert into {schema}.order_events (order_id, kind, data)
           values (new.id, 'confirmed', json_build_object('revision', new.revision));
+          perform {schema}.sales_sync_line_facts_for_order(new.id);
         end if;
         return new;
         end; $$;
@@ -1389,8 +1390,9 @@ tables:
             'source_key', 'res:' || v_order.id::text || ':' || v_order.revision::text || ':' || v_attempt,
             'payload', v_payload);
         end; $$;
+        -- Invoker without a fixed search_path: it reads the imported items_v1.
         create or replace function {schema}.sales_bom_snapshot_for_line(p_line_id uuid) returns jsonb
-        language plpgsql stable security definer set search_path = {schema}, flutics_rt, public as $$
+        language plpgsql stable security invoker as $$
         declare v_rev int; v_product uuid; v_name text; v_sku text; v_components jsonb;
         begin
           if p_line_id is null then return null; end if;
@@ -1991,6 +1993,7 @@ tables:
         where l.deleted_at is null and not l.cancelled;
         return true;
         end; $$;
+        -- Runs when an order is confirmed. Freight, labor and machine start at 0: hooks cannot read imported views, so the refresh_line_facts schedule fills them in.
         create or replace function {schema}.sales_sync_line_facts_for_order(p_order uuid) returns boolean language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         begin
         delete from {schema}.line_facts where order_line_id in (
@@ -2001,11 +2004,7 @@ tables:
                coalesce(nullif(o.ship_to->>'region', ''), a.region, 'N/D'), coalesce(nullif(o.ship_to->>'city', ''), a.city, 'N/D'),
                coalesce(op.source::text, 'direto'), coalesce((select name from flutics_users u where u.id = o.owner), 'sem vendedor'),
                l.qty, l.line_total_minor, l.tax_minor, coalesce(round(l.qty * l.unit_cost_minor)::bigint, 0),
-               coalesce((select sum(freight_minor) from shipment_line_freight_v1 f where f.sales_order_line_id = l.id), 0),
-               coalesce((select sum(c.labor_cost_minor) from work_order_progress_v2 p join work_order_cost_v1 c on c.work_order_id = p.work_order_id
-                         where p.sales_order_line_id = l.id), 0),
-               coalesce((select sum(coalesce(c.machine_cost_minor, 0) + coalesce(c.overhead_cost_minor, 0)) from work_order_progress_v2 p join work_order_cost_v1 c on c.work_order_id = p.work_order_id
-                         where p.sales_order_line_id = l.id), 0),
+               0, 0, 0,
                case when l.line_no = min(l.line_no) over (partition by l.order_id) then 1 else 0 end,
                case when l.line_no = min(l.line_no) over (partition by l.order_id) and o.id = (
                  select o2.id from {schema}.sales_orders o2
@@ -4536,9 +4535,6 @@ actions:
       - id: schedule
         sql: "select sales_build_schedule(:order_id)"
         error: { code: BAD_PAYMENT_TERM, message: Não foi possível calcular as parcelas do pedido. }
-      - id: line_facts
-        sql: "select sales_sync_line_facts_for_order(:order_id)"
-        error: { code: LINE_FACTS_FAILED, message: Não foi possível atualizar os fatos de receita. }
     mutations:
       - kind: transition
         machine: sales_order

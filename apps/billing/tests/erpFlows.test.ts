@@ -160,6 +160,21 @@ describe('cross-app event wiring', () => {
     }
   });
 
+  it('hook functions with a fixed search_path read no imported view', () => {
+    // Their search_path has only the app schema, so an imported view fails at run time.
+    const appsDir = new URL('../../', import.meta.url);
+    for (const app of readdirSync(appsDir)) {
+      const file = new URL(`${app}/flutics.yaml`, appsDir);
+      if (!existsSync(file)) continue;
+      const yaml = readFileSync(file, 'utf8');
+      const imports = [...(yaml.match(/^imports:\n((?: +.*\n|\n)+)/m)?.[1] ?? '').matchAll(/^ +- [\w-]+\.(\w+)/gm)].map((m) => m[1]);
+      const fixed = [...yaml.matchAll(/create or replace function[^$]*set search_path[^$]*\$(\w*)\$([\s\S]*?)\$\1\$/g)]
+        .map((m) => m[2].replace(/--.*/g, ''))
+        .join('\n');
+      expect(imports.filter((v) => new RegExp(`(from|join)\\s+${v}\\b`).test(fixed)), app).toEqual([]);
+    }
+  });
+
   it('subscriber actions are exported to their publisher app', () => {
     const pairs: Array<{ consumer: string; publisher: string; on: string; action: string }> = [
       { consumer: 'billing', publisher: 'sales', on: 'sales.order_confirmed.v1', action: 'invoice_order_v1' },
