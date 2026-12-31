@@ -29,7 +29,8 @@ describe('production BOM manifest', () => {
 
   it('exposes list query and manager actions', () => {
     expect(yaml).toContain('- id: boms_list');
-    expect(yaml).toMatch(/production_ensure_wo_stock/);
+    expect(yaml).toMatch(/production_ensure_wo_stock\(p_id uuid, p_posted boolean\)/);
+    expect(yaml).toMatch(/drop function if exists \{schema\}\.production_ensure_wo_stock\(uuid\)/);
     expect(yaml).toMatch(/from work_orders/);
     expect(yaml).toMatch(/bom is not null/);
     expect(yaml).toContain('- id: save_bom');

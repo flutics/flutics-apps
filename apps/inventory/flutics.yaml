@@ -1,7 +1,7 @@
 manifest: 1
 name: Inventory
 slug: inventory
-version: 0.5.50
+version: 0.5.51
 description: Stock, purchasing, and suppliers for industrial operations.
 labels:
   en:
@@ -862,11 +862,11 @@ tables:
           end loop;
           return true;
         end; $pwo$;
-        -- ponytail: shared wrapper so Production can post stock on complete_work_order in the same transaction.
-        create or replace function flutics_rt.post_work_order_stock(p_ref text, p_lines jsonb, p_sales_order_line_id uuid default null) returns boolean
-        language sql security definer as $$
-          select {schema}.inventory_post_work_order(p_ref, p_lines, p_sales_order_line_id);
-        $$;
+        do $$ begin
+          drop function if exists flutics_rt.post_work_order_stock(text, jsonb, uuid);
+          drop function if exists flutics_rt.release_line_reservations(uuid);
+        exception when insufficient_privilege then null; end $$;
+        drop function if exists {schema}.inventory_release_line_reservations(uuid);
       - |
         do $trgm$
         declare ns text;
@@ -1995,18 +1995,6 @@ tables:
           values (p_order, p_revision::int, 'reserve', p_payload, p_source_key);
           return true;
         end; $$;
-        create or replace function {schema}.inventory_release_line_reservations(p_line_id uuid) returns boolean
-        language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
-        begin
-          if p_line_id is null then return false; end if;
-          update {schema}.reservations set status = 'released', updated_at = now()
-          where sales_order_line_id = p_line_id and status = 'active' and deleted_at is null;
-          return true;
-        end; $$;
-        create or replace function flutics_rt.release_line_reservations(p_line_id uuid) returns boolean
-        language sql security definer as $$
-          select {schema}.inventory_release_line_reservations(p_line_id);
-        $$;
     rls:
       select: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('finance') or has_group('ops-admin') or has_group('viewer') or has_group('sales') or has_group('sales-manager')"
       insert: "has_group('warehouse') or has_group('purchasing') or has_group('purchasing-lead') or has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"

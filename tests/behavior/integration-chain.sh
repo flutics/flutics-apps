@@ -176,6 +176,21 @@ expect "tracking delivered closes the order" "$(qry sales orders_list '{"limit":
 for _ in $(seq 20); do [[ $(stock_pair) == "6/0" ]] && break; sleep 1; done
 expect "tracking delivered issues the line from stock" "$(stock_pair)" "6/0"
 
+echo "== sales: shrinking or cancelling a confirmed line adjusts its reservation"
+O6=$(uuid); L61=$(uuid)
+line6() { act sales save_order_line "{\"id\":\"$L61\",\"order_id\":\"$O6\",\"line_no\":1,\"product_id\":\"$P1\",\"unit_price_minor\":5000,$1}" >/dev/null; }
+act sales save_order "{\"id\":\"$O6\",\"account_id\":\"$AC\"}" >/dev/null
+line6 '"qty":5'
+act sales confirm_order "{\"order_id\":\"$O6\"}" >/dev/null
+for _ in $(seq 40); do [[ $(stock_pair) == "6/5" ]] && break; sleep 0.5; done
+expect "the order reserves its line" "$(stock_pair)" "6/5"
+line6 '"qty":3'
+for _ in $(seq 40); do [[ $(stock_pair) == "6/3" ]] && break; sleep 0.5; done
+expect "shrinking the line keeps only the smaller quantity reserved" "$(stock_pair):$(active_reserved)" "6/3:3"
+line6 '"qty":3,"cancelled":true'
+for _ in $(seq 40); do [[ $(stock_pair) == "6/0" ]] && break; sleep 0.5; done
+expect "cancelling the line releases its reservation" "$(stock_pair):$(active_reserved)" "6/0:0"
+
 echo "== sales: cancelling an order releases its reservation"
 O5=$(uuid); L51=$(uuid)
 act sales save_order "{\"id\":\"$O5\",\"account_id\":\"$AC\"}" >/dev/null

@@ -187,7 +187,6 @@ jobs:
           FLUTICS_URL: ${{ vars.FLUTICS_URL }}
           FLUTICS_TOKEN: ${{ secrets.FLUTICS_DEPLOY_TOKEN }}
           FLUTICS_WORKSPACE: default
-          CHANGED_JSON: "[]" # still required by the script on main while this change is in review
           APPS_JSON: ${{ needs.plan.outputs.apps }}
           APPS_ORDER: order.txt
         run: |

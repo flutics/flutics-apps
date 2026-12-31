@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const billing = readFileSync(new URL('../flutics.yaml', import.meta.url), 'utf8');
@@ -144,6 +144,34 @@ describe('cross-app event wiring', () => {
           expect(slice, `${slug} ${type}`).toMatch(/\n\s+schema:\n/);
         }
       }
+    }
+  });
+
+  it('apps use no flutics_rt function of their own', () => {
+    // flutics_rt is shared by every workspace on the server; only core may define functions there.
+    const appsDir = new URL('../../', import.meta.url);
+    for (const app of readdirSync(appsDir)) {
+      const file = new URL(`${app}/flutics.yaml`, appsDir);
+      if (!existsSync(file)) continue;
+      const yaml = readFileSync(file, 'utf8').replace(/drop function if exists flutics_rt\.\w+/g, '');
+      const used = new Set([...yaml.matchAll(/flutics_rt\.(\w+)/g)].map((m) => m[1]));
+      used.delete('current_user_id');
+      expect([...used], app).toEqual([]);
+    }
+  });
+
+  it('hook functions with a fixed search_path read no imported view', () => {
+    // Their search_path has only the app schema, so an imported view fails at run time.
+    const appsDir = new URL('../../', import.meta.url);
+    for (const app of readdirSync(appsDir)) {
+      const file = new URL(`${app}/flutics.yaml`, appsDir);
+      if (!existsSync(file)) continue;
+      const yaml = readFileSync(file, 'utf8');
+      const imports = [...(yaml.match(/^imports:\n((?: +.*\n|\n)+)/m)?.[1] ?? '').matchAll(/^ +- [\w-]+\.(\w+)/gm)].map((m) => m[1]);
+      const fixed = [...yaml.matchAll(/create or replace function[^$]*set search_path[^$]*\$(\w*)\$([\s\S]*?)\$\1\$/g)]
+        .map((m) => m[2].replace(/--.*/g, ''))
+        .join('\n');
+      expect(imports.filter((v) => new RegExp(`(from|join)\\s+${v}\\b`).test(fixed)), app).toEqual([]);
     }
   });
 

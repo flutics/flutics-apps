@@ -127,7 +127,6 @@ const ptBR: Record<string, string> = {
   "OK": "Normal",
   "Open work orders": "Ordens em andamento",
   "Order completed without a stock posting (no bill of materials with SKU or no recorded output).": "Ordem concluída sem baixa de estoque (sem lista de materiais com SKU ou sem produção apurada).",
-  "Order completed, but the stock synchronization could not be marked.": "Ordem concluída, mas não foi possível marcar a sincronização de estoque.",
   "Order completed.": "Ordem concluída.",
   "Order completed. Stock not updated: {{detail}}. You can try again on the order.": "Ordem concluída. Estoque não atualizado: {{detail}}. Você pode tentar de novo na ordem.",
   "Order from BOM": "Ordem por BOM",

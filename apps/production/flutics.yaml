@@ -1,7 +1,7 @@
 manifest: 1
 name: Production
 slug: production
-version: 0.4.19
+version: 0.4.20
 description: Work orders, stations, downtime, and shop-floor efficiency.
 labels:
   en:
@@ -631,7 +631,8 @@ tables:
           end if;
           return v_out;
         end; $$;
-        create or replace function {schema}.production_ensure_wo_stock(p_id uuid) returns boolean
+        drop function if exists {schema}.production_ensure_wo_stock(uuid);
+        create or replace function {schema}.production_ensure_wo_stock(p_id uuid, p_posted boolean) returns boolean
         language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
         declare w record; v_lines jsonb;
         begin
@@ -640,7 +641,7 @@ tables:
           if not found then return false; end if;
           v_lines := {schema}.production_stock_lines_json(w.bom, w.produced_qty);
           if v_lines is null or jsonb_array_length(v_lines) = 0 then return true; end if;
-          if not flutics_rt.post_work_order_stock(w.id::text, v_lines, w.sales_order_line_id) then return false; end if;
+          if not coalesce(p_posted, false) then return false; end if;
           update {schema}.work_orders set stock_synced_at = coalesce(stock_synced_at, now()) where id = p_id;
           return true;
         end; $$;
@@ -1295,7 +1296,7 @@ actions:
     rate_limit: 120/min
 
   - id: complete_work_order
-    description: Conclui a ordem aprovada na inspeção e congela o custo. materials_cost_minor deve ser igual ao custo dos materiais consumidos segundo o Estoque (work_order_materials), senão a chamada é recusada.
+    description: Conclui a ordem aprovada na inspeção e congela o custo. Com lista de materiais, o consumo/produção precisa ter sido registrado antes com inventory.post_work_order_stock_v1. materials_cost_minor deve ser igual ao custo dos materiais consumidos segundo o Estoque (work_order_materials), senão a chamada é recusada.
     kind: transaction
     require: production
     args:
@@ -1303,8 +1304,8 @@ actions:
       materials_cost_minor: { type: bigint, required: true, description: "Custo dos materiais consumidos, como mostrado por work_order_cost." }
     assertions:
       - id: stock_posted
-        sql: "select production_ensure_wo_stock(:id)"
-        error: { code: STOCK_FAILED, message: "Não foi possível registrar consumo/produção no Estoque." }
+        sql: "select production_ensure_wo_stock(:id, exists (select 1 from stock_movements_v2 m where m.reason = 'OP ' || :id::text))"
+        error: { code: STOCK_FAILED, message: "O estoque da ordem ainda não foi registrado no Estoque. Conclua a ordem no app Produção ou registre antes com inventory.post_work_order_stock_v1." }
       - id: consumption_settled
         # Waits for any consumption on this line still being committed (shared lock in Inventory's stock_movements trigger); the checks below then see it.
         sql: "select lock_line_consumption(:id)"

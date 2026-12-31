@@ -127,7 +127,6 @@ const en: Record<string, string> = {
   "OK": "OK",
   "Open work orders": "Open work orders",
   "Order completed without a stock posting (no bill of materials with SKU or no recorded output).": "Order completed without a stock posting (no bill of materials with SKU or no recorded output).",
-  "Order completed, but the stock synchronization could not be marked.": "Order completed, but the stock synchronization could not be marked.",
   "Order completed.": "Order completed.",
   "Order completed. Stock not updated: {{detail}}. You can try again on the order.": "Order completed. Stock not updated: {{detail}}. You can try again on the order.",
   "Order from BOM": "Order from BOM",
