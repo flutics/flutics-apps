@@ -1,7 +1,7 @@
 manifest: 1
 name: Sales
 slug: sales
-version: 0.11.34
+version: 0.11.35
 description: Sales CRM, quotes, and orders for commercial operations.
 labels:
   en:
@@ -1638,12 +1638,12 @@ tables:
         begin
           if tg_op = 'UPDATE' and (
                (coalesce(new.cancelled, false) and not coalesce(old.cancelled, false))
-               or (new.qty < old.qty and not coalesce(new.cancelled, false))
+               or (new.qty is distinct from old.qty and not coalesce(new.cancelled, false))
              ) then
             if coalesce(new.cancelled, false) then
               delete from {schema}.order_line_requirements where order_line_id = new.id and deleted_at is null;
             else
-              -- keep the smaller need, or the new reservation would skip this line and still report it as full
+              -- Rescale material need to the new quantity so replace_reservation picks up the right qty.
               update {schema}.order_line_requirements
               set qty_required = {schema}.round_half_even(qty_required * new.qty / old.qty, 4)
               where order_line_id = new.id and deleted_at is null;
