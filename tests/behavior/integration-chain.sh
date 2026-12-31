@@ -191,6 +191,48 @@ line6 '"qty":3,"cancelled":true'
 for _ in $(seq 40); do [[ $(stock_pair) == "6/0" ]] && break; sleep 0.5; done
 expect "cancelling the line releases its reservation" "$(stock_pair):$(active_reserved)" "6/0:0"
 
+echo "== sales: raising qty on a fully reserved line re-reserves inventory"
+O7=$(uuid); L71=$(uuid)
+act sales save_order "{\"id\":\"$O7\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L71\",\"order_id\":\"$O7\",\"line_no\":1,\"product_id\":\"$P1\",\"qty\":3,\"unit_price_minor\":5000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O7\"}" >/dev/null
+for _ in $(seq 40); do [[ $(active_reserved) == 3 ]] && break; sleep 0.5; done
+expect "line fully reserved before qty increase" "$(qry sales order_overview "{\"order_id\":\"$O7\"}" | jq -r 'select(.line_no==1)|(.reserved|tostring)')" "true"
+act sales save_order_line "{\"id\":\"$L71\",\"order_id\":\"$O7\",\"line_no\":1,\"product_id\":\"$P1\",\"qty\":6,\"unit_price_minor\":5000}" >/dev/null
+for _ in $(seq 40); do
+  st=$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O7\")|.reservation_state")
+  [[ $st == full && $(active_reserved) == 6 ]] && break
+  sleep 0.5
+done
+expect "raising qty increases active reservation" "$(active_reserved)" "6"
+expect "order reservation_state is full after qty increase" "$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O7\")|.reservation_state")" "full"
+act sales save_order_line "{\"id\":\"$L71\",\"order_id\":\"$O7\",\"line_no\":1,\"product_id\":\"$P1\",\"qty\":6,\"unit_price_minor\":5000}" >/dev/null
+sleep 3
+expect "second identical save does not duplicate reservation qty" "$(active_reserved)" "6"
+SKR="CHR-$T"
+act inventory save_item "{\"sku\":\"$SKR\",\"name\":\"Short $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+RS2=$(qry inventory stock_list "{\"q\":\"$SKR\"}" | jq -r .id)
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$RS2\",\"to_location_id\":\"$LOC\",\"qty\":2,\"client_ref\":\"$(uuid)\"}" >/dev/null
+PR2=$(uuid)
+act sales save_product "{\"id\":\"$PR2\",\"code\":\"$SKR\",\"name\":\"Short prod $T\",\"make_policy\":\"resell\",\"inventory_item_id\":\"$RS2\",\"list_price_minor\":5000}" >/dev/null
+O8=$(uuid); L81=$(uuid)
+act sales save_order "{\"id\":\"$O8\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L81\",\"order_id\":\"$O8\",\"line_no\":1,\"product_id\":\"$PR2\",\"qty\":2,\"unit_price_minor\":5000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O8\"}" >/dev/null
+short_reserved() { qry inventory item_reservations "{\"item_id\":\"$RS2\"}" | jq -s '[.[]|select(.status=="active")]|map(.qty|tonumber)|add // 0'; }
+for _ in $(seq 40); do [[ $(short_reserved) == 2 ]] && break; sleep 0.5; done
+act sales save_order_line "{\"id\":\"$L81\",\"order_id\":\"$O8\",\"line_no\":1,\"product_id\":\"$PR2\",\"qty\":5,\"unit_price_minor\":5000}" >/dev/null
+for _ in $(seq 40); do
+  st=$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O8\")|.reservation_state")
+  [[ $st == partial ]] && break
+  sleep 0.5
+done
+expect "short stock leaves partial reservation_state" "$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O8\")|.reservation_state")" "partial"
+expect "reserved qty capped at on-hand stock" "$(short_reserved)" "2"
+act sales cancel_order "{\"order_id\":\"$O7\"}" >/dev/null
+act sales cancel_order "{\"order_id\":\"$O8\"}" >/dev/null
+for _ in $(seq 40); do [[ $(active_reserved) == 0 ]] && break; sleep 0.5; done
+
 echo "== sales: cancelling an order releases its reservation"
 O5=$(uuid); L51=$(uuid)
 act sales save_order "{\"id\":\"$O5\",\"account_id\":\"$AC\"}" >/dev/null
@@ -228,6 +270,22 @@ for _ in $(seq 20); do [[ $(cp_reserved) == 0 ]] && break; sleep 1; done
 expect "the full delivery releases the leftover component reservations" "$(cp_reserved)" "0"
 expect "the reserved balance returns to zero" "$(pair_of "$CP_SKU")" "6/0"
 expect "the component on_hand drops by every delivered unit" "$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r '.on_hand|tonumber|floor')" "6"
+
+echo "== sales: raising a make line recomputes its material from the BOM"
+P9=$(uuid); O9=$(uuid); L91=$(uuid)
+act inventory save_item "{\"sku\":\"FR-$T\",\"name\":\"Fracionado $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+FR=$(qry inventory stock_list "{\"q\":\"FR-$T\"}" | jq -r .id)
+act sales save_product "{\"id\":\"$P9\",\"code\":\"FR-$T\",\"name\":\"Fracionado $T\",\"make_policy\":\"make\",\"inventory_item_id\":\"$FR\",\"list_price_minor\":9000}" >/dev/null
+act sales save_bom_line "{\"id\":\"$(uuid)\",\"product_id\":\"$P9\",\"component_item_id\":\"$CP\",\"qty_per\":0.001,\"scrap_pct\":5,\"uom\":\"un\",\"revision\":1}" >/dev/null
+act sales save_order "{\"id\":\"$O9\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L91\",\"order_id\":\"$O9\",\"line_no\":1,\"product_id\":\"$P9\",\"qty\":1,\"unit_price_minor\":9000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O9\"}" >/dev/null
+for _ in $(seq 40); do [[ $(cp_reserved) != 0 ]] && break; sleep 0.5; done
+act sales save_order_line "{\"id\":\"$L91\",\"order_id\":\"$O9\",\"line_no\":1,\"product_id\":\"$P9\",\"qty\":1000,\"unit_price_minor\":9000}" >/dev/null
+for _ in $(seq 40); do [[ $(cp_reserved) == 1.05 ]] && break; sleep 0.5; done
+expect "the rounded need of one unit does not carry over to a thousand" "$(cp_reserved)" "1.05"
+act sales cancel_order "{\"order_id\":\"$O9\"}" >/dev/null
+for _ in $(seq 40); do [[ $(cp_reserved) == 0 ]] && break; sleep 0.5; done
 
 if [[ -n ${FLUTICS_PSQL:-} ]]; then
   echo "== sales: a short component leaves the uncovered units unissued"
