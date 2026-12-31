@@ -17,7 +17,8 @@ has to resume a half-built company.
 
 ## Record mode (`--record`)
 
-Against a **throwaway local workspace** with the suite published, record a replayable install plan
+Against a **new throwaway local workspace** (never seeded: settings left by an earlier run end up
+in the plan as references a new workspace cannot resolve) with the suite published, record a replayable install plan
 for [flutics-cloud](https://github.com/flutics/flutics-cloud) Sample Stack (fixture data only):
 
 ```bash
@@ -52,6 +53,8 @@ Plan shape (`version: 1`):
   the recording run (paths like `rows.0.id` refer to the stored API response).
 - **`$ref`**: any arg string equal to a UUID from an **earlier** step becomes
   `{"$ref":"<stepId>.<dotted.path>"}`.
+  An id inside a longer text stays literal: fine for an opaque key (`source_key`), but the replay
+  breaks if an app looks the id up, so pass such ids as whole arguments.
 - **Deterministic ids** from `uid('helioforma:…')` / `client_ref` stay literal in the plan.
 - **`$date` / `$at`**: `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM:SSZ` values relative to today in
   `America/Sao_Paulo` (±900 days) become `{"$date":N}` and `{"$at":N}` (optional `"time":"HH:MM:SS"`;
@@ -73,7 +76,9 @@ Plan shape (`version: 1`):
 - **`inbox`**: `true` for every Inbox app step (including `clear_demo` and the intake seed).
 
 Replay is strictly sequential; branches taken from query results on the recording run are baked
-into the step list. Re-record after changing `run.mjs` or fixture data.
+into the step list. Re-record after changing `run.mjs` or fixture data, or when an action the plan
+calls gets stricter. The plan needs Inventory 0.5.48 or later (`mark_purchase_draft_ordered`).
+flutics-cloud embeds the same plan without the marketing, legal and people steps.
 
 ### Known limits (recorded plans)
 
@@ -111,7 +116,8 @@ stdin and retries. Never put credentials in this folder.
   timestamps: unanswered and breached, replied, internal notes, snoozed, closed, linked to Sales.
   The unsigned intake is switched on only while the script posts them.
 - 15 staff, time off, candidates, legal contracts with obligations and two matters.
-- Every Command Center area (`area_health`) has active, overdue and due-soon items, and
+- Every Command Center area checked by `check.mjs` (sales, billing, purchasing, inventory,
+  production, shipping) has active, overdue and due-soon items, and
   `order_pipeline` has orders at every stage.
 
 ## Idempotency
