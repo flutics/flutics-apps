@@ -66,16 +66,18 @@ Behavior tests under `tests/behavior/` need a running Flutics stack and CLI; see
 
 ## Cross-app changes
 
-Additive exports shared across apps (new `@flutics/ui` APIs, manifest queries/actions consumed by another app, bundle membership) ship in **PR #1** and merge first so CI publishes them live before consumer changes land in **PR #2**. Do not break published manifests without a version bump and migration notes.
+Additive exports shared across apps (new `@flutics/ui` APIs, manifest queries/actions consumed by another app, bundle membership) ship in **PR #1**, merge first, and are **released through the marketplace** before consumer changes land in **PR #2**. Do not break published manifests without a version bump and migration notes.
 
 ## Publishing
+
+Self-hosted (instance admin, raw SQL manifests): `flutics publish apps/<slug> --allow-raw-sql`. Hosted cells: marketplace only (`scripts/publish-marketplace.mjs`). Always `flutics validate` and `flutics publish --dry-run` first.
 
 ```bash
 flutics login --url https://<host>
 flutics workspace use <workspace-slug>
 flutics validate apps/<slug>
 flutics publish --dry-run apps/<slug>
-flutics publish apps/<slug>
+flutics publish apps/<slug> --allow-raw-sql   # self-hosted admin only
 ```
 
 Workspace infra: `flutics infra plan` / `flutics infra apply` with manifests under `infra/workspaces/`.

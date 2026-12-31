@@ -17,8 +17,8 @@ on:
       - ".github/scripts/**"
   workflow_dispatch:
     inputs:
-      publish_all:
-        description: Publish every app in dependency order
+      check_all:
+        description: Validate and dry-run every app in dependency order
         type: boolean
         default: false
 
@@ -49,14 +49,14 @@ jobs:
           if [ -n "$missing" ]; then
             echo "ready=false" >> "$GITHUB_OUTPUT"
             echo "missing=$missing" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Settings missing::Configure these before apps CI can publish:$missing"
+            echo "::notice title=Settings missing::Configure these before apps CI can validate and dry-run:$missing"
           else
             echo "ready=true" >> "$GITHUB_OUTPUT"
             echo "missing=" >> "$GITHUB_OUTPUT"
           fi
 
   order-tests:
-    name: Publish order tests
+    name: Check order tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -99,12 +99,11 @@ jobs:
       - run: python3 -m unittest discover -s .github/scripts -p 'test_export_views_pg16.py' -v
 
   plan:
-    name: Plan publish order
+    name: Plan check order
     needs: [config, order-tests, app-tests, export-sql-pg16]
     runs-on: ubuntu-latest
     outputs:
       apps: ${{ steps.plan.outputs.apps }}
-      changed: ${{ steps.plan.outputs.changed }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -112,13 +111,12 @@ jobs:
 
       - id: plan
         env:
-          PUBLISH_ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_all || 'false' }}
+          CHECK_ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.check_all || 'false' }}
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
         run: |
           set -euo pipefail
-          if [ "$PUBLISH_ALL" = "true" ]; then
+          if [ "$CHECK_ALL" = "true" ]; then
             python3 .github/scripts/publish_order.py --all | tee order.txt
-            changed=$(python3 -c 'import json; print(json.dumps([l.strip() for l in open("order.txt") if l.strip()]))')
           else
             if [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ] && { [ -z "${BASE:-}" ] || ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; }; then
               BASE="$(git rev-parse HEAD~1)"
@@ -131,20 +129,18 @@ jobs:
               | while read -r d; do if [ -f "$d/flutics.yaml" ]; then echo "$d"; fi; done \
               | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
             if [ "$changed" = "[]" ] && [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
-              echo "No changed apps; nothing to publish."
+              echo "No changed apps; nothing to check."
               echo 'apps=[]' >> "$GITHUB_OUTPUT"
-              echo "changed=$changed" >> "$GITHUB_OUTPUT"
               exit 0
             fi
             python3 .github/scripts/publish_order.py --targets "$changed" | tee order.txt
           fi
           apps=$(python3 -c 'import json; print(json.dumps([l.strip() for l in open("order.txt") if l.strip()]))')
           echo "apps=$apps" >> "$GITHUB_OUTPUT"
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          echo "publish order: $apps"
+          echo "check order: $apps"
 
   deploy:
-    name: Publish apps
+    name: Check apps
     needs: [config, plan]
     if: needs.config.outputs.ready == 'true' && needs.plan.outputs.apps != '[]'
     runs-on: ubuntu-latest
@@ -186,12 +182,12 @@ jobs:
           GITHUB_TOKEN: ${{ steps.core-app-token.outputs.token }}
         run: bash "${{ steps.ciscripts.outputs.dir }}/install-cli.sh"
 
-      - name: Publish in dependency order
+      - name: Validate and dry-run in dependency order
         env:
           FLUTICS_URL: ${{ vars.FLUTICS_URL }}
           FLUTICS_TOKEN: ${{ secrets.FLUTICS_DEPLOY_TOKEN }}
           FLUTICS_WORKSPACE: default
-          CHANGED_JSON: ${{ needs.plan.outputs.changed }}
+          CHANGED_JSON: "[]" # still required by the script on main while this change is in review
           APPS_JSON: ${{ needs.plan.outputs.apps }}
           APPS_ORDER: order.txt
         run: |
