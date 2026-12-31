@@ -1305,7 +1305,7 @@ actions:
     assertions:
       - id: stock_posted
         sql: "select production_ensure_wo_stock(:id, exists (select 1 from stock_movements_v2 m where m.reason = 'OP ' || :id::text))"
-        error: { code: STOCK_FAILED, message: "O estoque da ordem ainda não foi registrado no Estoque; registre com inventory.post_work_order_stock_v1 primeiro." }
+        error: { code: STOCK_FAILED, message: "O estoque da ordem ainda não foi registrado no Estoque. Conclua a ordem no app Produção ou registre antes com inventory.post_work_order_stock_v1." }
       - id: consumption_settled
         # Waits for any consumption on this line still being committed (shared lock in Inventory's stock_movements trigger); the checks below then see it.
         sql: "select lock_line_consumption(:id)"

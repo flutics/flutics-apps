@@ -559,7 +559,7 @@ export async function action(id: string, args: Record<string, unknown> = {}) {
     }
     const posted = db.movements.some((m) => m.reason === `OP ${woid}`);
     if (needsPost && !posted) {
-      throw fluticsErr('O estoque da ordem ainda não foi registrado no Estoque; registre com inventory.post_work_order_stock_v1 primeiro.', 'STOCK_FAILED');
+      throw fluticsErr('O estoque da ordem ainda não foi registrado no Estoque. Conclua a ordem no app Produção ou registre antes com inventory.post_work_order_stock_v1.', 'STOCK_FAILED');
     }
     if (needsPost || posted) wo.stock_synced_at = wo.stock_synced_at ?? new Date().toISOString();
     const expected = woMaterialsCost(woid);

@@ -851,14 +851,14 @@ for (const o of d.orders) {
         await cli.action('inventory', 'post_movement', {
           kind: 'assembly_consume', item_id: itemId(component), from_location_id: loc('factory'),
           qty: Math.round(lineQty * qtyPer * (1 + (scrap ?? 0) / 100) * 10000) / 10000,
-          sales_order_line_id: makeLine.id,
+          sales_order_line_id: makeLine.id, reason: `OP ${wo.id}`, // complete_work_order looks for this reason
           client_ref: id(`consume:${o.n}:${makeLine.line_no}:${component}`),
         }, { idem: true });
       }
       if (product) {
         await cli.action('inventory', 'post_movement', {
           kind: 'assembly_output', item_id: itemId(product.sku), to_location_id: loc('factory'),
-          qty: lineQty, sales_order_line_id: makeLine.id,
+          qty: lineQty, sales_order_line_id: makeLine.id, reason: `OP ${wo.id}`,
           client_ref: id(`output:${o.n}:${makeLine.line_no}`),
         }, { idem: true });
       }
