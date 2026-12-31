@@ -14,7 +14,7 @@ Listas filtradas (contatos, leads, orçamentos, etc.) exportam CSV com separador
 
 - Views: `inventory.items_v1`, `inventory.stock_v1`, `inventory.reservations_v1`, `inventory.line_progress_v1`, `inventory.stock_movements_v1`, `inventory.stock_movements_v2`
 - No Inventory actions are imported: reservations travel as events (`sales.reservation_requested.v1` / `inventory.order_reserved.v1`), see `docs/catalog/automations.md`.
-- Changing quantity or cancelling a line on a confirmed order rescales its material needs, sets `reservation_state` to `pending`, and emits `sales.reservation_requested.v1` so Inventory replaces the reservation (same path as confirm and `reserve_order`).
+- Changing quantity or cancelling a line on a confirmed order recomputes its material needs, sets `reservation_state` to `pending`, and emits `sales.reservation_requested.v1` so Inventory replaces the reservation (same path as confirm and `reserve_order`).
 
 **Billing / Inbox:** Sales does not import them. Both already import Sales, and importing back would make a publish cycle.
 

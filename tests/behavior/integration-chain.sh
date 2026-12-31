@@ -271,6 +271,22 @@ expect "the full delivery releases the leftover component reservations" "$(cp_re
 expect "the reserved balance returns to zero" "$(pair_of "$CP_SKU")" "6/0"
 expect "the component on_hand drops by every delivered unit" "$(qry inventory stock_list "{\"q\":\"$CP_SKU\"}" | jq -r '.on_hand|tonumber|floor')" "6"
 
+echo "== sales: raising a make line recomputes its material from the BOM"
+P9=$(uuid); O9=$(uuid); L91=$(uuid)
+act inventory save_item "{\"sku\":\"FR-$T\",\"name\":\"Fracionado $T\",\"kind\":\"finished_good\",\"uom\":\"un\"}" >/dev/null
+FR=$(qry inventory stock_list "{\"q\":\"FR-$T\"}" | jq -r .id)
+act sales save_product "{\"id\":\"$P9\",\"code\":\"FR-$T\",\"name\":\"Fracionado $T\",\"make_policy\":\"make\",\"inventory_item_id\":\"$FR\",\"list_price_minor\":9000}" >/dev/null
+act sales save_bom_line "{\"id\":\"$(uuid)\",\"product_id\":\"$P9\",\"component_item_id\":\"$CP\",\"qty_per\":0.001,\"scrap_pct\":5,\"uom\":\"un\",\"revision\":1}" >/dev/null
+act sales save_order "{\"id\":\"$O9\",\"account_id\":\"$AC\"}" >/dev/null
+act sales save_order_line "{\"id\":\"$L91\",\"order_id\":\"$O9\",\"line_no\":1,\"product_id\":\"$P9\",\"qty\":1,\"unit_price_minor\":9000}" >/dev/null
+act sales confirm_order "{\"order_id\":\"$O9\"}" >/dev/null
+for _ in $(seq 40); do [[ $(cp_reserved) != 0 ]] && break; sleep 0.5; done
+act sales save_order_line "{\"id\":\"$L91\",\"order_id\":\"$O9\",\"line_no\":1,\"product_id\":\"$P9\",\"qty\":1000,\"unit_price_minor\":9000}" >/dev/null
+for _ in $(seq 40); do [[ $(cp_reserved) == 1.05 ]] && break; sleep 0.5; done
+expect "the rounded need of one unit does not carry over to a thousand" "$(cp_reserved)" "1.05"
+act sales cancel_order "{\"order_id\":\"$O9\"}" >/dev/null
+for _ in $(seq 40); do [[ $(cp_reserved) == 0 ]] && break; sleep 0.5; done
+
 if [[ -n ${FLUTICS_PSQL:-} ]]; then
   echo "== sales: a short component leaves the uncovered units unissued"
   SC_SKU="SC-$T"; SFG_SKU="SFG-$T"

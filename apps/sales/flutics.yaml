@@ -1643,10 +1643,14 @@ tables:
             if coalesce(new.cancelled, false) then
               delete from {schema}.order_line_requirements where order_line_id = new.id and deleted_at is null;
             else
-              -- Rescale material need to the new quantity so replace_reservation picks up the right qty.
-              update {schema}.order_line_requirements
-              set qty_required = {schema}.round_half_even(qty_required * new.qty / old.qty, 4)
-              where order_line_id = new.id and deleted_at is null;
+              -- Recompute from the BOM: scaling the stored, already rounded need would grow its rounding error.
+              -- A finished-item need has no BOM line and equals the line quantity, so scaling it is exact.
+              update {schema}.order_line_requirements r
+              set qty_required = {schema}.round_half_even(coalesce(
+                (select sum(new.qty * bl.qty_per * (1 + bl.scrap_pct / 100.0)) from {schema}.bom_lines bl
+                 where bl.product_id = new.product_id and bl.revision = r.revision and bl.component_item_id = r.item_id and bl.deleted_at is null),
+                r.qty_required * new.qty / old.qty), 4)
+              where r.order_line_id = new.id and r.deleted_at is null;
             end if;
             update {schema}.sales_orders set reservation_state = 'pending'
             where id = new.order_id and deleted_at is null and status in ('confirmed', 'in_fulfillment');

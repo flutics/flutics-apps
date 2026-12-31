@@ -9,7 +9,7 @@ describe('confirmed order line qty and reservation', () => {
       /create or replace function \{schema\}\.trg_order_line_material\(\)[\s\S]*?end; \$\$;/,
     )?.[0] ?? '';
 
-  it('rescales material need when qty changes in either direction and marks the order pending', () => {
+  it('recomputes material need when qty changes in either direction and marks the order pending', () => {
     expect(materialTrigger).toMatch(
       /new\.qty is distinct from old\.qty and not coalesce\(new\.cancelled, false\)/,
     );
