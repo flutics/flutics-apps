@@ -1,7 +1,7 @@
 manifest: 1
 name: RH
 slug: people
-version: 0.2.2
+version: 0.2.3
 description: Seleção de candidatos, pessoas, férias e cobertura da equipe.
 category: People
 color: "#5B4BDB"
@@ -369,7 +369,6 @@ actions:
   - id: create_candidate
     description: Cria um candidato.
     kind: insert_data
-    require: people
     table: candidates
     args:
       title: { description: Título. }
@@ -412,7 +411,6 @@ actions:
   - id: update_candidate
     description: Atualiza campos de um candidato; o id é obrigatório (para criar use create_candidate).
     kind: merge_data
-    require: people
     table: candidates
     args:
       id: { optional: true, description: Id para atualizar. }
@@ -430,7 +428,6 @@ actions:
     description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
     kind: merge_data
     upsert: true
-    require: people-manager
     table: stages
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -447,7 +444,6 @@ actions:
     description: Cria ou edita um campo personalizado.
     kind: merge_data
     upsert: true
-    require: people-manager
     table: custom_fields
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -461,7 +457,6 @@ actions:
   - id: delete_stage
     description: Remove uma etapa do quadro (sem itens nela).
     kind: delete_data
-    require: people-manager
     table: stages
     args:
       id: { description: Id da etapa. }
@@ -470,7 +465,6 @@ actions:
   - id: delete_custom_field
     description: Remove um campo personalizado.
     kind: delete_data
-    require: people-manager
     table: custom_fields
     args:
       id: { description: Id do campo. }
@@ -502,7 +496,6 @@ actions:
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
     upsert: true
-    require: people
     table: layouts
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -513,7 +506,6 @@ actions:
   - id: create_person
     description: Cadastra uma pessoa na equipe.
     kind: insert_data
-    require: people
     table: people
     args:
       full_name: { description: Nome completo. }
@@ -527,7 +519,6 @@ actions:
   - id: update_person
     description: Atualiza situação, cargo ou departamento de uma pessoa; o id é obrigatório.
     kind: merge_data
-    require: people
     table: people
     args:
       id: { description: Id da pessoa. }
@@ -539,7 +530,6 @@ actions:
   - id: request_time_off
     description: Registra um pedido de férias ou afastamento.
     kind: insert_data
-    require: people
     table: time_off
     args:
       person_id: { description: Pessoa. }

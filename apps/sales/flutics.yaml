@@ -1,7 +1,7 @@
 manifest: 1
 name: Sales
 slug: sales
-version: 0.11.35
+version: 0.11.36
 description: Sales CRM, quotes, and orders for commercial operations.
 labels:
   en:
@@ -4266,7 +4266,6 @@ actions:
   - id: create_opportunity
     description: Cria uma oportunidade no pipeline comercial.
     kind: insert_data
-    require: sales
     table: opportunities
     args:
       title: { description: Título da oportunidade. }
@@ -4301,7 +4300,6 @@ actions:
     description: Cria ou atualiza cabeçalho de orçamento.
     kind: merge_data
     upsert: true
-    require: sales
     table: quotes
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -4321,7 +4319,6 @@ actions:
     description: Insere ou atualiza linha de orçamento.
     kind: merge_data
     upsert: true
-    require: sales
     table: quote_lines
     args:
       id: { optional: true, description: "Id da linha; para criar, informe um UUID novo." }
@@ -4447,7 +4444,6 @@ actions:
     description: Cria ou atualiza cabeçalho de pedido de venda.
     kind: merge_data
     upsert: true
-    require: sales
     table: sales_orders
     args:
       id: { optional: true, description: "Id do pedido; para criar, informe um UUID novo." }
@@ -4470,7 +4466,6 @@ actions:
     description: Insere ou atualiza linha de pedido.
     kind: merge_data
     upsert: true
-    require: sales
     table: sales_order_lines
     args:
       id: { optional: true, description: "Id da linha; para criar, informe um UUID novo." }
@@ -4811,7 +4806,6 @@ actions:
   - id: record_delivery
     description: Registra entrega parcial ou total de linha de pedido.
     kind: insert_data
-    require: sales
     table: deliveries
     args:
       order_line_id: { description: Linha entregue. }
@@ -4913,7 +4907,6 @@ actions:
     description: Cria ou atualiza conta comercial.
     kind: merge_data
     upsert: true
-    require: sales
     table: accounts
     args:
       id: { optional: true, description: "Id da conta; para criar, informe um UUID novo." }
@@ -4935,7 +4928,6 @@ actions:
     description: Cria ou atualiza contato.
     kind: merge_data
     upsert: true
-    require: sales
     table: contacts
     args:
       id: { optional: true, description: "Id do contato; para criar, informe um UUID novo." }
@@ -4953,7 +4945,6 @@ actions:
     description: Vincula contato a conta com papel.
     kind: merge_data
     upsert: true
-    require: sales
     table: account_contacts
     args:
       id: { optional: true, description: "Id do vínculo; para criar, informe um UUID novo." }
@@ -4967,7 +4958,6 @@ actions:
     description: Salva endereço de conta.
     kind: merge_data
     upsert: true
-    require: sales
     table: addresses
     args:
       id: { optional: true, description: "Id do endereço; para criar, informe um UUID novo." }
@@ -4985,7 +4975,6 @@ actions:
   - id: log_activity
     description: Registra atividade comercial.
     kind: insert_data
-    require: sales
     table: activities
     args:
       account_id: { optional: true, description: Conta relacionada. }
@@ -5001,7 +4990,6 @@ actions:
     description: Cria ou renomeia categoria de produto.
     kind: merge_data
     upsert: true
-    require: sales-manager
     table: product_categories
     args:
       id: { optional: true, description: "Id da categoria; para criar, informe um UUID novo." }
@@ -5012,7 +5000,6 @@ actions:
     description: Cria, renomeia ou arquiva tabela de preços.
     kind: merge_data
     upsert: true
-    require: sales-manager
     table: price_lists
     args:
       id: { optional: true, description: "Id da tabela; para criar, informe um UUID novo." }
@@ -5024,7 +5011,6 @@ actions:
     description: Define o preço de um produto numa tabela de preços.
     kind: merge_data
     upsert: true
-    require: sales-manager
     table: price_list_items
     args:
       id: { optional: true, description: "Id do item; para criar, informe um UUID novo." }
@@ -5119,7 +5105,6 @@ actions:
     description: Cria ou atualiza produto do catálogo.
     kind: merge_data
     upsert: true
-    require: sales-manager
     table: products
     args:
       id: { optional: true, description: "Id do produto; para criar, informe um UUID novo." }
@@ -5142,7 +5127,6 @@ actions:
     description: Adiciona ou atualiza linha de BOM de produto.
     kind: merge_data
     upsert: true
-    require: ops-admin
     table: bom_lines
     args:
       id: { optional: true, description: "Id da linha de BOM; para criar, informe um UUID novo." }
@@ -5224,7 +5208,6 @@ actions:
     description: Cria ou edita uma oportunidade do pipeline.
     kind: merge_data
     upsert: true
-    require: sales
     table: opportunities
     args:
       id: { optional: true, description: "Id da oportunidade; para criar, informe um UUID novo." }
@@ -5241,7 +5224,6 @@ actions:
   - id: set_activity_done
     description: Conclui ou reabre uma atividade (done_at vazio reabre).
     kind: merge_data
-    require: sales
     table: activities
     args:
       id: { description: Atividade. }
@@ -5657,7 +5639,6 @@ actions:
     description: Define a comissão de um vendedor, em pontos base sobre pedidos pagos (100 = 1%). Só gerente de vendas.
     kind: merge_data
     upsert: true
-    require: sales-manager
     table: commission_rates
     args:
       id: { optional: true, description: "Id da comissão; para criar, informe um UUID novo; para alterar, o id existente." }
@@ -5669,7 +5650,6 @@ actions:
     description: Define ou altera a meta de vendas de um vendedor num mês (period = primeiro dia do mês). Só gerente de vendas.
     kind: merge_data
     upsert: true
-    require: sales-manager
     table: sales_targets
     args:
       id: { optional: true, description: "Id da meta; para criar, informe um UUID novo; para alterar, o id existente." }
@@ -5718,7 +5698,6 @@ actions:
     description: Cria ou edita um lead.
     kind: merge_data
     upsert: true
-    require: sales
     table: leads
     args:
       id: { optional: true, description: "Id do lead; para criar, informe um UUID novo." }

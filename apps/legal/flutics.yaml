@@ -1,7 +1,7 @@
 manifest: 1
 name: Jurídico
 slug: legal
-version: 0.1.7
+version: 0.1.8
 description: Contratos, vencimentos, processos e obrigações legais.
 category: Legal
 color: "#8A2B43"
@@ -351,7 +351,6 @@ actions:
   - id: create_contract
     description: Cria um contrato.
     kind: insert_data
-    require: legal
     table: contracts
     args:
       title: { description: Título. }
@@ -397,7 +396,6 @@ actions:
   - id: update_contract
     description: Atualiza campos de um contrato; o id é obrigatório (para criar use create_contract).
     kind: merge_data
-    require: legal
     table: contracts
     args:
       id: { optional: true, description: Id para atualizar. }
@@ -422,7 +420,6 @@ actions:
     description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
     kind: merge_data
     upsert: true
-    require: legal-manager
     table: stages
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -439,7 +436,6 @@ actions:
     description: Cria ou edita um campo personalizado.
     kind: merge_data
     upsert: true
-    require: legal-manager
     table: custom_fields
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -453,7 +449,6 @@ actions:
   - id: delete_stage
     description: Remove uma etapa do quadro (sem contratos nela).
     kind: delete_data
-    require: legal-manager
     table: stages
     args:
       id: { description: Id da etapa. }
@@ -462,7 +457,6 @@ actions:
   - id: delete_custom_field
     description: Remove um campo personalizado.
     kind: delete_data
-    require: legal-manager
     table: custom_fields
     args:
       id: { description: Id do campo. }
@@ -472,7 +466,6 @@ actions:
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
     upsert: true
-    require: legal
     table: layouts
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -483,7 +476,6 @@ actions:
   - id: create_matter
     description: Registra um processo.
     kind: insert_data
-    require: legal
     table: matters
     args:
       title: { description: Título. }
@@ -498,7 +490,6 @@ actions:
   - id: update_matter
     description: Atualiza situação, audiência, responsável ou exposição de um processo.
     kind: merge_data
-    require: legal
     table: matters
     args:
       id: { description: Id do processo. }
@@ -511,7 +502,6 @@ actions:
   - id: add_obligation
     description: Cria uma obrigação com prazo, ligada a um contrato ou processo.
     kind: insert_data
-    require: legal
     table: obligations
     args:
       title: { description: O que precisa ser feito. }
@@ -523,7 +513,6 @@ actions:
   - id: complete_obligation
     description: Marca uma obrigação como cumprida.
     kind: merge_data
-    require: legal
     table: obligations
     args:
       id: { description: Id da obrigação. }

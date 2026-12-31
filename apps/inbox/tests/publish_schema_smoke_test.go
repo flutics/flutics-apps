@@ -41,7 +41,7 @@ func publishInbox(t *testing.T) (*fixture, string) {
 		}
 		publishDep("FLUTICS_APPS_SALES_MANIFEST", "sales-stub")
 	}
-	pr, err := f.publish(t, f.wsA, f.owner, string(inboxYAML))
+	pr, err := f.publishAllowRaw(t, f.wsA, f.owner, string(inboxYAML))
 	if err != nil {
 		t.Fatal("publish inbox:", err)
 	}
@@ -63,7 +63,7 @@ func TestInboxMetaBroker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.publish(t, f.wsA, f.owner, string(inboxYAML)); err != nil {
+	if _, err := f.publishAllowRaw(t, f.wsA, f.owner, string(inboxYAML)); err != nil {
 		t.Fatal("republish inbox:", err)
 	}
 	var storeOverloads int

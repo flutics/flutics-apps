@@ -1,7 +1,7 @@
 manifest: 1
 name: Billing
 slug: billing
-version: 0.8.9
+version: 0.8.10
 description: Invoices, installments, and receivables for commercial and financial operations.
 labels:
   en:
@@ -2528,7 +2528,6 @@ actions:
   - id: save_settings
     description: Atualiza dados da empresa emissora.
     kind: merge_data
-    require: finance
     table: settings
     key: [singleton]
     args:
@@ -2554,7 +2553,6 @@ actions:
     description: Cria ou atualiza cliente de faturamento.
     kind: merge_data
     upsert: true
-    require: finance
     table: clients
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }

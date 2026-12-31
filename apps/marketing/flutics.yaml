@@ -1,7 +1,7 @@
 manifest: 1
 name: Marketing
 slug: marketing
-version: 0.2.2
+version: 0.2.3
 description: Campanhas, canais, leads e funil de conversão em um só lugar.
 category: Marketing
 color: "#B0286B"
@@ -563,7 +563,6 @@ actions:
   - id: create_campaign
     description: Cria uma campanha.
     kind: insert_data
-    require: marketing
     table: campaigns
     args:
       title: { description: Título. }
@@ -608,7 +607,6 @@ actions:
   - id: update_campaign
     description: Atualiza campos de uma campanha; o id é obrigatório (para criar use create_campaign).
     kind: merge_data
-    require: marketing
     table: campaigns
     args:
       id: { optional: true, description: Id para atualizar. }
@@ -628,7 +626,6 @@ actions:
     description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
     kind: merge_data
     upsert: true
-    require: marketing-manager
     table: stages
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -645,7 +642,6 @@ actions:
     description: Cria ou edita um campo personalizado.
     kind: merge_data
     upsert: true
-    require: marketing-manager
     table: custom_fields
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -659,7 +655,6 @@ actions:
   - id: delete_stage
     description: Remove uma etapa do quadro (sem itens nela).
     kind: delete_data
-    require: marketing-manager
     table: stages
     args:
       id: { description: Id da etapa. }
@@ -668,7 +663,6 @@ actions:
   - id: delete_custom_field
     description: Remove um campo personalizado.
     kind: delete_data
-    require: marketing-manager
     table: custom_fields
     args:
       id: { description: Id do campo. }
@@ -700,7 +694,6 @@ actions:
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
     upsert: true
-    require: marketing
     table: layouts
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -711,7 +704,6 @@ actions:
   - id: record_channel_metrics
     description: Registra o resultado diário de um canal (investimento, cliques, leads e pedidos).
     kind: insert_data
-    require: marketing
     table: channel_metrics
     args:
       day: { description: Dia do resultado. }

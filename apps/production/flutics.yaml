@@ -1,7 +1,7 @@
 manifest: 1
 name: Production
 slug: production
-version: 0.4.20
+version: 0.4.21
 description: Work orders, stations, downtime, and shop-floor efficiency.
 labels:
   en:
@@ -694,6 +694,11 @@ queries:
       q: { type: text, required: true, max_length: 120, description: Texto buscado. }
     rate_limit: 120/min
 
+  - id: can_manage_stations
+    description: Informa se a pessoa pode editar estações (só gerente de produção; ops-admin não passa na ação).
+    sql: select has_group('production-manager') as allowed
+    rate_limit: 120/min
+
   - id: can_seed
     description: Informa se a pessoa pode carregar dados de demonstração (ops-admin).
     sql: select has_group('ops-admin') as admin
@@ -928,7 +933,6 @@ actions:
   - id: create_work_order
     description: Cria uma ordem de produção.
     kind: insert_data
-    require: production
     table: work_orders
     args:
       title: { description: Título. }
@@ -979,7 +983,6 @@ actions:
   - id: update_work_order
     description: Atualiza campos de uma ordem de produção; o id é obrigatório (para criar use create_work_order).
     kind: merge_data
-    require: production
     table: work_orders
     args:
       id: { optional: true, description: Id para atualizar. }
@@ -1004,7 +1007,6 @@ actions:
     description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
     kind: merge_data
     upsert: true
-    require: production-manager
     table: stages
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -1021,7 +1023,6 @@ actions:
     description: Cria ou edita um campo personalizado.
     kind: merge_data
     upsert: true
-    require: production-manager
     table: custom_fields
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -1035,7 +1036,6 @@ actions:
   - id: delete_stage
     description: Remove uma etapa do quadro (sem itens nela).
     kind: delete_data
-    require: production-manager
     table: stages
     args:
       id: { description: Id da etapa. }
@@ -1044,7 +1044,6 @@ actions:
   - id: delete_custom_field
     description: Remove um campo personalizado.
     kind: delete_data
-    require: production-manager
     table: custom_fields
     args:
       id: { description: Id do campo. }
@@ -1089,7 +1088,6 @@ actions:
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
     upsert: true
-    require: production
     table: layouts
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -1101,7 +1099,6 @@ actions:
     description: Cria ou edita uma lista de materiais (produto, rendimento por lote e componentes).
     kind: merge_data
     upsert: true
-    require: production-manager
     table: boms
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -1114,7 +1111,6 @@ actions:
   - id: delete_bom
     description: Remove uma lista de materiais.
     kind: delete_data
-    require: production-manager
     agent: { enabled: true, confirm: true }
     table: boms
     args:
@@ -1139,7 +1135,6 @@ actions:
   - id: set_station_status
     description: Altera o estado de uma estação (produzindo, setup, parada ou ociosa).
     kind: merge_data
-    require: production
     table: stations
     args:
       id: { description: Id da estação. }
@@ -1151,7 +1146,6 @@ actions:
   - id: log_downtime
     description: Registra uma parada de estação com a causa.
     kind: insert_data
-    require: production
     table: downtime_events
     args:
       station_id: { description: Estação parada. }
@@ -1164,7 +1158,6 @@ actions:
   - id: report_output
     description: Apura quantidade produzida e refugo de uma ordem.
     kind: merge_data
-    require: production
     table: work_orders
     args:
       id: { description: Id da ordem. }
@@ -1191,7 +1184,6 @@ actions:
   - id: log_time
     description: Apontamento de horas (mão de obra ou máquina) em uma ordem; as taxas vêm do recurso no momento do apontamento.
     kind: insert_data
-    require: production
     table: work_order_time
     args:
       work_order_id: { description: Ordem de produção. }
