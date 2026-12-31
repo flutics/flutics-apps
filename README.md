@@ -107,7 +107,7 @@ GitHub Actions applies workspace config and **validates and dry-runs** apps agai
 Workflows:
 
 - **`.github/workflows/infra.yml`** — on PR: validate app group references (`infra/validate.py`), then `flutics infra plan` over `infra/` with one PR comment. On push to `main`: `flutics infra apply` in the `production` environment.
-- **`.github/workflows/apps.yml`** — computes the check set as changed apps plus any missing `imports:` dependencies (transitive), in topological order (`.github/scripts/publish_order.py`). PRs, pushes to `main`, and manual runs all **validate** and **`publish --dry-run`** in that order only. Manual `workflow_dispatch` with optional `check_all` validates and dry-runs every app in dependency order.
+- **`.github/workflows/apps.yml`** — computes the check set as changed apps plus their `imports:` dependencies (transitive), in topological order (`.github/scripts/publish_order.py`). PRs, pushes to `main`, and manual runs all **validate** and **`publish --dry-run`** in that order only. Manual `workflow_dispatch` with optional `check_all` validates and dry-runs every app in dependency order.
 
 Org config lives under [`infra/`](infra/README.md).
 
