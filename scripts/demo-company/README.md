@@ -53,7 +53,8 @@ Plan shape (`version: 1`):
   the recording run (paths like `rows.0.id` refer to the stored API response).
 - **`$ref`**: any arg string equal to a UUID from an **earlier** step becomes
   `{"$ref":"<stepId>.<dotted.path>"}`.
-  An id inside a longer text stays literal and breaks the replay, so pass ids as whole arguments.
+  An id inside a longer text stays literal: fine for an opaque key (`source_key`), but the replay
+  breaks if an app looks the id up, so pass such ids as whole arguments.
 - **Deterministic ids** from `uid('helioforma:…')` / `client_ref` stay literal in the plan.
 - **`$date` / `$at`**: `YYYY-MM-DD` and `YYYY-MM-DDTHH:MM:SSZ` values relative to today in
   `America/Sao_Paulo` (±900 days) become `{"$date":N}` and `{"$at":N}` (optional `"time":"HH:MM:SS"`;
