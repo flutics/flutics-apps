@@ -39,6 +39,11 @@ act production release_work_order "{\"id\":\"$W\"}" >/dev/null
 act production start_work_order "{\"id\":\"$W\"}" >/dev/null
 act production report_output "{\"id\":\"$W\",\"produced_qty\":3}" >/dev/null
 act production send_to_qc "{\"id\":\"$W\"}" >/dev/null
+LINES=$(qry production work_orders_list '{"limit":200}' | jq -c --arg id "$W" --argjson pq 3 '
+  select(.id == $id) | .bom as $b
+  | (($b.components // []) | map(select(.sku != null and .sku != "") | {sku: .sku, qty: ((.qty | tonumber) * $pq), kind: "consume"}))
+    + (if ($b.sku // "" | length) > 0 then [{sku: $b.sku, qty: $pq, kind: "output"}] else [] end)')
+act inventory post_work_order_stock_v1 "{\"ref\":\"$W\",\"lines\":$LINES,\"sales_order_line_id\":\"$L\"}" >/dev/null
 MAT=$(qry production work_order_cost "{\"work_order_id\":\"$W\"}" | jq -r '.materials_minor|tonumber')
 act production complete_work_order "{\"id\":\"$W\",\"materials_cost_minor\":$MAT}" >/dev/null
 

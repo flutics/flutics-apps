@@ -1,7 +1,7 @@
 manifest: 1
 name: Sales
 slug: sales
-version: 0.11.33
+version: 0.11.34
 description: Sales CRM, quotes, and orders for commercial operations.
 labels:
   en:
@@ -1638,8 +1638,14 @@ tables:
                (coalesce(new.cancelled, false) and not coalesce(old.cancelled, false))
                or (new.qty < old.qty and not coalesce(new.cancelled, false))
              ) then
-            delete from {schema}.order_line_requirements where order_line_id = new.id and deleted_at is null;
-            perform flutics_rt.release_line_reservations(new.id);
+            if coalesce(new.cancelled, false) then
+              delete from {schema}.order_line_requirements where order_line_id = new.id and deleted_at is null;
+            else
+              -- keep the smaller need, or the new reservation would skip this line and still report it as full
+              update {schema}.order_line_requirements
+              set qty_required = {schema}.round_half_even(qty_required * new.qty / old.qty, 4)
+              where order_line_id = new.id and deleted_at is null;
+            end if;
             update {schema}.sales_orders set reservation_state = 'pending'
             where id = new.order_id and deleted_at is null and status in ('confirmed', 'in_fulfillment');
           end if;
@@ -4476,6 +4482,23 @@ actions:
       promised_date: { optional: true, description: Data prometida da linha. }
       unit_cost_minor: { optional: true, description: "Custo unitário da linha (reparo/dados históricos)." }
       cancelled: { optional: true, description: Linha cancelada. }
+    emits:
+      - type: sales.reservation_requested.v1
+        required: [order_id, revision]
+        schema:
+          - { name: order_id, type: uuid, required: true }
+          - { name: revision, type: int, required: true }
+          - { name: source_key, type: text, required: true }
+          - { name: payload, type: json, required: true }
+        sql: |
+          select o.id::text as subject, o.id::text as correlation_id,
+                 d.data->>'source_key' as dedupe_key, d.data
+          from sales_orders o
+          cross join lateral (select sales_reservation_event(o.id) as data) d
+          where o.id = :order_id
+            and o.status in ('confirmed', 'in_fulfillment')
+            and o.reservation_state = 'pending'
+            and d.data is not null
     rate_limit: 120/min
 
   - id: confirm_order

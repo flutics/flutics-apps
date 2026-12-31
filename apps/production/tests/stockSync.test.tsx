@@ -48,6 +48,7 @@ describe('syncWorkOrderStock', () => {
         { sku: 'PAR-1', qty: 20, kind: 'consume' },
         { sku: 'OUT-1', qty: 10, kind: 'output' },
       ],
+      sales_order_line_id: '',
     });
     expect(mocks.run).toHaveBeenCalledWith('mark_stock_synced', { id: row.id });
     expect(mocks.toast).toHaveBeenCalledWith('Estoque atualizado.', 'success');
@@ -67,11 +68,10 @@ describe('syncWorkOrderStock', () => {
 const inspecaoRow = { ...row, stage: 'inspecao' } as OrderRow;
 
 describe('completeWorkOrderWithStock', () => {
-  it('posts stock, reads materials cost, completes and marks synced', async () => {
+  it('posts stock, reads materials cost, then completes', async () => {
     mocks.action.mockImplementation(async (id: string) => {
       if (id === 'inventory.post_work_order_stock_v1') return {};
       if (id === 'complete_work_order') return {};
-      if (id === 'mark_stock_synced') return {};
       throw new Error(id);
     });
     mocks.query.mockResolvedValue({ rows: [{ materials_minor: 1500 }] });
@@ -79,7 +79,6 @@ describe('completeWorkOrderWithStock', () => {
     expect(mocks.action.mock.calls.map((c) => c[0])).toEqual([
       'inventory.post_work_order_stock_v1',
       'complete_work_order',
-      'mark_stock_synced',
     ]);
     expect(mocks.action).toHaveBeenCalledWith('complete_work_order', { id: row.id, materials_cost_minor: 1500 });
     expect(mocks.query).toHaveBeenCalledWith('work_order_cost', { work_order_id: row.id });
@@ -124,7 +123,6 @@ describe('completeWorkOrderWithStock', () => {
         return {};
       }
       if (id === 'complete_work_order') return {};
-      if (id === 'mark_stock_synced') return {};
       throw new Error(id);
     });
     mocks.query.mockResolvedValue({ rows: [{ cost_minor: 100 }] });

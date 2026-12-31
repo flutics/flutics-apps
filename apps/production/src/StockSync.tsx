@@ -27,7 +27,7 @@ export async function completeWorkOrderWithStock(row: OrderRow, onDone?: () => v
     const { lines } = stockLines(row);
     if (lines.length) {
       try {
-        await action('inventory.post_work_order_stock_v1', { ref: row.id, lines });
+        await action('inventory.post_work_order_stock_v1', { ref: row.id, lines, sales_order_line_id: row.sales_order_line_id ?? '' });
       } catch (e) {
         toast(actionDetail(e), 'error');
         return;
@@ -51,15 +51,6 @@ export async function completeWorkOrderWithStock(row: OrderRow, onDone?: () => v
       onDone?.();
       return;
     }
-    if (lines.length) {
-      try {
-        await action('mark_stock_synced', { id: row.id });
-      } catch {
-        toast(t('Order completed, but the stock synchronization could not be marked.'), 'error');
-        onDone?.();
-        return;
-      }
-    }
     toast(t('Order completed.'), 'success');
     onDone?.();
   } finally {
@@ -75,7 +66,7 @@ export async function syncWorkOrderStock(row: OrderRow, onDone?: () => void): Pr
     return;
   }
   try {
-    await action('inventory.post_work_order_stock_v1', { ref: row.id, lines });
+    await action('inventory.post_work_order_stock_v1', { ref: row.id, lines, sales_order_line_id: row.sales_order_line_id ?? '' });
     const marked = await run('mark_stock_synced', { id: row.id });
     if (marked) toast(t('Stock updated.'), 'success');
     onDone?.();
