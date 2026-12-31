@@ -99,6 +99,7 @@ export default function ProductionApp() {
   const store = { ...baseStore, move };
   const bomsQ = useQuery<BomRow>('boms_list', {});
   const stationsQ = useQuery<StationRow>('stations_status', {});
+  const canStationsQ = useQuery<{ allowed: boolean }>('can_manage_stations', {}); // save_station requires production-manager
   const downtimeQ = useQuery<DowntimeRow>('downtime_by_cause', {});
   const stations = useMemo(() => stationsQ.rows.map(toStation), [stationsQ.rows]);
   const downtime = useMemo(() => downtimeRows(downtimeQ.rows), [downtimeQ.rows]);
@@ -241,7 +242,7 @@ export default function ProductionApp() {
           )}
           {current === '/customize' && (
             <>
-              <div className="k-pers pr-stations"><StationEditor stations={stations} refetch={stationsQ.refetch} /></div>
+              {canStationsQ.rows[0]?.allowed && <div className="k-pers pr-stations"><StationEditor stations={stations} refetch={stationsQ.refetch} /></div>}
               <Personalize config={config} update={update} reset={reset} widgets={WIDGETS} counts={counts} noun={NOUN} />
             </>
           )}

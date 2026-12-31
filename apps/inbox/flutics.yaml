@@ -1,7 +1,7 @@
 manifest: 1
 name: Inbox
 slug: inbox
-version: 0.9.20
+version: 0.9.21
 description: Instagram, Facebook, and WhatsApp DMs and comments linked to Sales.
 labels:
   en:
@@ -477,7 +477,7 @@ tables:
     rls:
       select: "has_group('sales') or has_group('sales-manager') or has_group('viewer') or has_group('ops-admin')"
       insert: "has_group('sales-manager') or has_group('ops-admin')"
-      update: "has_group('sales') or has_group('sales-manager') or has_group('ops-admin')"
+      update: "has_group('sales-manager') or has_group('ops-admin')"
       delete: "has_group('sales-manager') or has_group('ops-admin')"
 
   participants:
@@ -1145,7 +1145,6 @@ actions:
     description: Cadastra ou edita um canal (o token fica no cofre; aqui vai só o nome do segredo).
     kind: merge_data
     upsert: true
-    require: sales-manager
     table: channels
     args:
       id: { optional: true, description: "Canal; para criar, informe um UUID novo." }
@@ -1160,7 +1159,6 @@ actions:
     description: Cria ou atualiza resposta pronta.
     kind: merge_data
     upsert: true
-    require: sales-manager
     table: canned_replies
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }

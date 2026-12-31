@@ -22,6 +22,8 @@ apps/<slug>/
   tests/          # optional app tests
 ```
 
+`require:` on `insert_data`, `merge_data` and `delete_data` actions is enforced like on transactions and queries: everyone outside that one group gets 403, `ops-admin` included. Let the table policies decide where they can. Name a group only where they admit people the action must refuse: `people` may update `time_off`, but only `people-manager` may call `decide_time_off`. `apps/requireGroups.test.ts` lists those actions.
+
 Shared TypeScript types for `@flutics/sdk` live under [`toolchain/sdk.d.ts`](toolchain/sdk.d.ts). At publish time the platform serves the runtime SDK from its toolchain import map; locally you typecheck against those declarations.
 
 Shared UI primitives live in [`packages/ui`](packages/ui/README.md) (`@flutics/ui`). Design tokens are under [`docs/design/tokens`](docs/design/tokens/). Agent guidance: [`skills/flutics-frontend-design/SKILL.md`](skills/flutics-frontend-design/SKILL.md).

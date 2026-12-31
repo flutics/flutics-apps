@@ -1,7 +1,7 @@
 manifest: 1
 name: Shipping
 slug: shipping
-version: 0.3.14
+version: 0.3.15
 description: Shipments, docks, carriers, and delivery tracking.
 labels:
   en:
@@ -522,7 +522,6 @@ actions:
   - id: create_shipment
     description: Cria uma remessa.
     kind: insert_data
-    require: shipping
     table: shipments
     args:
       title: { description: Título. }
@@ -550,7 +549,6 @@ actions:
     description: Liga uma linha de pedido de venda a uma remessa (qtd, peso em gramas e valor da linha em centavos, usados para ratear o frete). Para criar, informe um UUID novo em id.
     kind: merge_data
     upsert: true
-    require: shipping
     table: shipment_lines
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -633,7 +631,6 @@ actions:
   - id: update_shipment
     description: Atualiza campos de uma remessa; o id é obrigatório (para criar use create_shipment).
     kind: merge_data
-    require: shipping
     table: shipments
     args:
       id: { optional: true, description: Id para atualizar. }
@@ -657,7 +654,6 @@ actions:
     description: Cria ou edita uma etapa do quadro (nome, cor, limite, posição).
     kind: merge_data
     upsert: true
-    require: shipping-manager
     table: stages
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -674,7 +670,6 @@ actions:
     description: Cria ou edita uma transportadora externa ou a frota própria.
     kind: merge_data
     upsert: true
-    require: shipping-manager
     table: carriers
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -688,7 +683,6 @@ actions:
     description: Cria ou edita um campo personalizado.
     kind: merge_data
     upsert: true
-    require: shipping-manager
     table: custom_fields
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
@@ -702,7 +696,6 @@ actions:
   - id: delete_stage
     description: Remove uma etapa do quadro (sem itens nela).
     kind: delete_data
-    require: shipping-manager
     table: stages
     args:
       id: { description: Id da etapa. }
@@ -711,7 +704,6 @@ actions:
   - id: delete_custom_field
     description: Remove um campo personalizado.
     kind: delete_data
-    require: shipping-manager
     table: custom_fields
     args:
       id: { description: Id do campo. }
@@ -756,7 +748,6 @@ actions:
     description: Salva painéis visíveis e densidade da pessoa atual.
     kind: merge_data
     upsert: true
-    require: shipping
     table: layouts
     args:
       id: { optional: true, description: "Id do registro; para criar, informe um UUID novo." }
