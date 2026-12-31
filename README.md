@@ -63,14 +63,16 @@ The pre-commit hook runs [`scripts/check.sh`](scripts/check.sh): TypeScript, man
 
 ## Publishing
 
-Sign in and select a workspace, then publish from an app directory or pass its path:
+On a **self-hosted** Flutics instance, an **instance admin** can publish these apps to a workspace with raw SQL manifests:
 
 ```bash
 flutics login --url https://<your-flutics-host>
 flutics workspace use <workspace-slug>
 flutics validate apps/inventory
-flutics publish apps/inventory
+flutics publish apps/inventory --allow-raw-sql
 ```
+
+The hosted Flutics cloud does not accept direct workspace publish for raw SQL apps; use the **marketplace** flow below instead.
 
 Config-as-code for workspace settings (groups, SSO, storage, etc.) uses `flutics infra plan` / `flutics infra apply`. Agents can apply the same manifests with MCP `apply_config` after `validate_manifest` and a dry-run publish.
 
@@ -92,7 +94,7 @@ The script maps `FLUTICS_PUBLISHER_TOKEN` into `FLUTICS_MARKETPLACE_TOKEN` for t
 
 ## Infra and deploy
 
-GitHub Actions applies workspace config and publishes apps to the owner's `default` workspace. The CLI is **built in CI** from [`flutics/flutics`](https://github.com/flutics/flutics) (pinned with `FLUTICS_CLI_REF` when set; otherwise `main`). Nothing in this repo runs builds on the Flutics cell.
+GitHub Actions applies workspace config and **validates and dry-runs** apps against the owner's cell (no direct publish to `default`). **Releases** go through [`scripts/publish-marketplace.mjs`](scripts/publish-marketplace.mjs); workspaces install from the marketplace and pick up updates via marketplace auto-update. A workspace that still has apps that were published by CLI must **install each app once from the marketplace** to receive marketplace updates. The CLI is **built in CI** from [`flutics/flutics`](https://github.com/flutics/flutics) (pinned with `FLUTICS_CLI_REF` when set; otherwise `main`). Nothing in this repo runs builds on the Flutics cell.
 
 | Kind | Name | Purpose |
 | --- | --- | --- |
@@ -105,7 +107,7 @@ GitHub Actions applies workspace config and publishes apps to the owner's `defau
 Workflows:
 
 - **`.github/workflows/infra.yml`** — on PR: validate app group references (`infra/validate.py`), then `flutics infra plan` over `infra/` with one PR comment. On push to `main`: `flutics infra apply` in the `production` environment.
-- **`.github/workflows/apps.yml`** — computes the publish set as changed apps plus any unpublished `imports:` dependencies (transitive), in topological order (`.github/scripts/publish_order.py`). PRs: validate and `publish --dry-run` in that order; pushes to `main` publish to `default` (dependencies first; unchanged deps are skipped when already on the workspace). Manual runs: `workflow_dispatch` with optional `publish_all` to publish every app in dependency order.
+- **`.github/workflows/apps.yml`** — computes the check set as changed apps plus any missing `imports:` dependencies (transitive), in topological order (`.github/scripts/publish_order.py`). PRs, pushes to `main`, and manual runs all **validate** and **`publish --dry-run`** in that order only. Manual `workflow_dispatch` with optional `check_all` validates and dry-runs every app in dependency order.
 
 Org config lives under [`infra/`](infra/README.md).
 

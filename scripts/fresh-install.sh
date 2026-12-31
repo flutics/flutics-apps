@@ -60,7 +60,7 @@ cd "$ROOT"
 mapfile -t ORDER < <(python3 .github/scripts/publish_order.py --all)
 printf '   %s\n' "${ORDER[@]}"
 for app in "${ORDER[@]}"; do
-  "$FL" publish "$app" --workspace "$WS" >"$WORK/publish.log" 2>&1 || { cat "$WORK/publish.log"; echo "fresh-install: FAILED at $app" >&2; exit 1; }
+  "$FL" publish "$app" --workspace "$WS" --allow-raw-sql >"$WORK/publish.log" 2>&1 || { cat "$WORK/publish.log"; echo "fresh-install: FAILED at $app" >&2; exit 1; }
   echo "ok $app"
 done
 
