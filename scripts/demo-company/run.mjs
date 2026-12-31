@@ -851,16 +851,17 @@ for (const o of d.orders) {
         await cli.action('inventory', 'post_movement', {
           kind: 'assembly_consume', item_id: itemId(component), from_location_id: loc('factory'),
           qty: Math.round(lineQty * qtyPer * (1 + (scrap ?? 0) / 100) * 10000) / 10000,
-          sales_order_line_id: makeLine.id, reason: `OP ${wo.id}`, // complete_work_order looks for this reason
+          sales_order_line_id: makeLine.id,
           client_ref: id(`consume:${o.n}:${makeLine.line_no}:${component}`),
         }, { idem: true });
       }
       if (product) {
-        await cli.action('inventory', 'post_movement', {
-          kind: 'assembly_output', item_id: itemId(product.sku), to_location_id: loc('factory'),
-          qty: lineQty, sales_order_line_id: makeLine.id, reason: `OP ${wo.id}`,
-          client_ref: id(`output:${o.n}:${makeLine.line_no}`),
-        }, { idem: true });
+        // Records the output under the order's id, which complete_work_order looks for. The id must stay a whole
+        // argument: a recorded plan cannot replace one inside a longer text. Components go above because this
+        // action refuses stock reserved for the same sales line.
+        await cli.action('inventory', 'post_work_order_stock_v1', {
+          ref: wo.id, sales_order_line_id: makeLine.id, lines: [{ sku: product.sku, kind: 'output', qty: lineQty }],
+        });
       }
       await cli.action('production', 'report_output', { id: wo.id, produced_qty: lineQty, scrap_qty: 0, progress: 100 });
       await cli.action('production', 'log_time', {
@@ -1058,6 +1059,8 @@ async function receiveDraft(name, fraction) {
   const current = drafts.find((x) => x.id === draft.id);
   // A resumed run may find a draft half received; the absolute target below finishes it without over-receiving.
   if (!current || !['approved', 'sent', 'partially_received'].includes(current.status)) return;
+  // Inventory only receives drafts already ordered; this marks the order without e-mailing the supplier.
+  if (current.status === 'approved') await cli.action('inventory', 'mark_purchase_draft_ordered', { draft_id: current.id });
   const lines = await draftLines(current);
   for (const l of lines) {
     // Absolute target, so a resumed run never receives the rest of a half-received line.
