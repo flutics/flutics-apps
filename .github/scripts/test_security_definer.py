@@ -6,8 +6,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 CREATE = re.compile(r"\bcreate\s+(?:or\s+replace\s+)?function\s+([^\s(]+)", re.I)
-# A dollar-quoted body, or a comment in the YAML or the SQL.
-SKIP = re.compile(r"(\$\w*\$).*?\1|^\s*#.*?$|--.*?$", re.S | re.M)
+# A function body (not a `do` block, which can create functions), or a comment in the YAML or the SQL.
+SKIP = re.compile(r"\bas\s+(\$\w*\$).*?\1|^\s*#.*?$|--.*?$", re.S | re.M | re.I)
 
 
 def unpinned(text: str) -> list[str]:
@@ -27,6 +27,7 @@ class SecurityDefinerTest(unittest.TestCase):
         fn = "create or replace function {schema}.%s() returns int language sql %s as $$ select 1 $$\n"
         text = fn % ("bad", "security definer") + fn % ("good", "security definer set search_path = {schema}")
         self.assertEqual(unpinned(text + fn % ("plain", "")), ["{schema}.bad"])
+        self.assertEqual(unpinned("do $do$ begin " + fn % ("bad", "security definer") + "end $do$"), ["{schema}.bad"])
 
     def test_apps(self):
         manifests = sorted(REPO.glob("apps/*/flutics.yaml"))
