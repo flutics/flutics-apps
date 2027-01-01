@@ -18,7 +18,7 @@ expect() { # expect <label> <actual> <expected>
 }
 # A fresh workspace has no demo data: load it once, the scripts use its locations and catalog.
 if [[ -n ${FLUTICS_PSQL:-} && -z $(qry inventory locations_list 2>/dev/null) ]]; then
-  for a in inventory sales; do act $a seed_sample_data '{}' >/dev/null 2>&1 || true; done
+  for a in inventory/seed_sample_data sales/seed_sample_data billing/seed_sample production/seed_demo shipping/seed_demo marketing/seed_demo; do act "${a%/*}" "${a#*/}" '{}' >/dev/null 2>&1 || true; done
 fi
 # receive_draft_line only accepts sent or partially_received POs (#183).
 prep_draft_receive() {

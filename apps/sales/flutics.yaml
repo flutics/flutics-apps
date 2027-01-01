@@ -296,7 +296,8 @@ tables:
           ('0a010000-0000-4000-8000-000000000010', 'Reposição de kits LED Lumen Sul', 'a0010000-0000-4000-8000-000000000002', 'c0010000-0000-4000-8000-000000000009', 'negotiation', 7630000, 'BRL', (current_date + (15)), 70, 'visit', null, least(now(), date_trunc('day', now()) + make_interval(days => -4, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -4, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -4, hours => 11))),
           ('0a010000-0000-4000-8000-000000000011', 'Novo restaurante Serra Azul', 'a0010000-0000-4000-8000-000000000001', 'c0010000-0000-4000-8000-000000000010', 'proposal', 8620000, 'BRL', (current_date + (25)), 50, 'referral', null, least(now(), date_trunc('day', now()) + make_interval(days => -9, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -9, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -9, hours => 11))),
           ('0a010000-0000-4000-8000-000000000012', 'Segunda coleção Loja Aurora', 'a0010000-0000-4000-8000-000000000004', 'c0010000-0000-4000-8000-000000000004', 'qualified', 2800000, 'BRL', (current_date + (45)), 30, 'inbox', null, least(now(), date_trunc('day', now()) + make_interval(days => -6, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -6, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -6, hours => 11))),
-          ('0a010000-0000-4000-8000-000000000013', 'Showroom Casa Brisa · filial', 'a0010000-0000-4000-8000-000000000005', 'c0010000-0000-4000-8000-000000000005', 'lost', 5840000, 'BRL', (current_date + (-15)), 0, 'trade_show', 'Fechou com outro fornecedor (preço)', least(now(), date_trunc('day', now()) + make_interval(days => -15, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -60, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -60, hours => 11)));
+          ('0a010000-0000-4000-8000-000000000013', 'Showroom Casa Brisa · filial', 'a0010000-0000-4000-8000-000000000005', 'c0010000-0000-4000-8000-000000000005', 'lost', 5840000, 'BRL', (current_date + (-15)), 0, 'trade_show', 'Fechou com outro fornecedor (preço)', least(now(), date_trunc('day', now()) + make_interval(days => -15, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -60, hours => 11)), least(now(), date_trunc('day', now()) + make_interval(days => -60, hours => 11)))
+        on conflict (id) do nothing;
         insert into {schema}.leads (id, company, contact_name, contact_role, email, phone, source, status, interest, est_value_minor, score, next_step, converted_account_id, converted_opportunity_id, created_at, updated_at) values
           ('1ead0000-0000-4000-8000-000000000001', 'Loja Aurora Decoração Ltda', 'Camila Duarte', 'Proprietária', 'camila.duarte@example.com', '+55 41 96666-4400', 'inbox', 'converted', 'Pendentes Aurora e luminárias de mesa para a loja', 3100000, 85, 'Pedido fechado', 'a0010000-0000-4000-8000-000000000004', '0a010000-0000-4000-8000-000000000003', least(now(), date_trunc('day', now()) + make_interval(days => -52, hours => 9)), least(now(), date_trunc('day', now()) + make_interval(days => -52, hours => 9))),
           ('1ead0000-0000-4000-8000-000000000002', 'Pousada Ventos do Sul Ltda', 'Larissa Weber', 'Gerente geral', 'larissa.weber@example.com', '+55 54 94444-6600', 'inbox', 'converted', 'Pendentes e lustre para o salão', 8500000, 90, 'Pedido fechado', 'a0010000-0000-4000-8000-000000000006', '0a010000-0000-4000-8000-000000000005', least(now(), date_trunc('day', now()) + make_interval(days => -45, hours => 9)), least(now(), date_trunc('day', now()) + make_interval(days => -45, hours => 9))),
@@ -314,12 +315,15 @@ tables:
           ('1ead0000-0000-4000-8000-000000000014', 'Hotel Serra Azul Ltda', 'Contato Compras', 'Gerente de compras', 'compras@example.com', '+55 45 98888-2100', 'referral', 'converted', 'Lobby e restaurante', 11400000, 92, 'Pedido fechado', 'a0010000-0000-4000-8000-000000000001', '0a010000-0000-4000-8000-000000000001', least(now(), date_trunc('day', now()) + make_interval(days => -120, hours => 9)), least(now(), date_trunc('day', now()) + make_interval(days => -120, hours => 9))),
           ('1ead0000-0000-4000-8000-000000000015', 'Distribuidora Lumen Sul Ltda', 'Fábio Teixeira', 'Comprador', 'fabio.teixeira@example.com', '+55 51 97777-3300', 'visit', 'converted', 'Reposição de arandelas e spots', 22000000, 90, 'Pedido fechado', 'a0010000-0000-4000-8000-000000000002', '0a010000-0000-4000-8000-000000000002', least(now(), date_trunc('day', now()) + make_interval(days => -98, hours => 9)), least(now(), date_trunc('day', now()) + make_interval(days => -98, hours => 9))),
           ('1ead0000-0000-4000-8000-000000000016', 'Casa Brisa Interiores Ltda', 'Bruno Hoffmann', 'Gerente de loja', 'bruno.hoffmann@example.com', '+55 48 95555-5500', 'trade_show', 'converted', 'Plafons e arandelas para a loja', 9200000, 80, 'Pedido fechado', 'a0010000-0000-4000-8000-000000000005', '0a010000-0000-4000-8000-000000000004', least(now(), date_trunc('day', now()) + make_interval(days => -42, hours => 9)), least(now(), date_trunc('day', now()) + make_interval(days => -42, hours => 9)));
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000001') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000001', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0001' and q.id <> 'f0010000-0000-4000-8000-000000000001'::uuid) then nextval('{schema}.seq_or') else 1 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000001', 'c0010000-0000-4000-8000-000000000001', '0a010000-0000-4000-8000-000000000001', 'draft', (current_date + (-97)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -112, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -112, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
           ('f0020000-0000-4000-8000-000000000011', 'f0010000-0000-4000-8000-000000000001', 1, 'd0010000-0000-4000-8000-000000000001', 'Bronze escovado', 24, 289000, 0),
           ('f0020000-0000-4000-8000-000000000012', 'f0010000-0000-4000-8000-000000000001', 2, 'd0010000-0000-4000-8000-000000000003', 'Bronze envelhecido', 36, 124000, 0);
         update {schema}.quotes set status = 'accepted' where id = 'f0010000-0000-4000-8000-000000000001';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000002') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000002', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0002' and q.id <> 'f0010000-0000-4000-8000-000000000002'::uuid) then nextval('{schema}.seq_or') else 2 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000002', 'c0010000-0000-4000-8000-000000000002', '0a010000-0000-4000-8000-000000000002', 'draft', (current_date + (-77)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -92, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -92, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
@@ -327,48 +331,64 @@ tables:
           ('f0020000-0000-4000-8000-000000000022', 'f0010000-0000-4000-8000-000000000002', 2, 'd0010000-0000-4000-8000-000000000008', 'Preto fosco', 200, 50000, 1000),
           ('f0020000-0000-4000-8000-000000000023', 'f0010000-0000-4000-8000-000000000002', 3, 'd0010000-0000-4000-8000-000000000011', null, 300, 8900, 0);
         update {schema}.quotes set status = 'accepted' where id = 'f0010000-0000-4000-8000-000000000002';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000003') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000003', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0003' and q.id <> 'f0010000-0000-4000-8000-000000000003'::uuid) then nextval('{schema}.seq_or') else 3 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000004', 'c0010000-0000-4000-8000-000000000004', '0a010000-0000-4000-8000-000000000003', 'draft', (current_date + (-29)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -44, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -44, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
           ('f0020000-0000-4000-8000-000000000031', 'f0010000-0000-4000-8000-000000000003', 1, 'd0010000-0000-4000-8000-000000000001', 'Bronze escovado', 6, 289000, 0),
           ('f0020000-0000-4000-8000-000000000032', 'f0010000-0000-4000-8000-000000000003', 2, 'd0010000-0000-4000-8000-000000000007', 'Preto fosco', 10, 140000, 0);
         update {schema}.quotes set status = 'accepted' where id = 'f0010000-0000-4000-8000-000000000003';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000004') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000004', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0004' and q.id <> 'f0010000-0000-4000-8000-000000000004'::uuid) then nextval('{schema}.seq_or') else 4 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000005', 'c0010000-0000-4000-8000-000000000005', '0a010000-0000-4000-8000-000000000004', 'draft', (current_date + (-21)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -36, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -36, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
           ('f0020000-0000-4000-8000-000000000041', 'f0010000-0000-4000-8000-000000000004', 1, 'd0010000-0000-4000-8000-000000000005', 'Branco fosco', 40, 168000, 0),
           ('f0020000-0000-4000-8000-000000000042', 'f0010000-0000-4000-8000-000000000004', 2, 'd0010000-0000-4000-8000-000000000003', 'Bronze envelhecido', 20, 124000, 0);
         update {schema}.quotes set status = 'accepted' where id = 'f0010000-0000-4000-8000-000000000004';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000005') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000005', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0005' and q.id <> 'f0010000-0000-4000-8000-000000000005'::uuid) then nextval('{schema}.seq_or') else 5 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000006', 'c0010000-0000-4000-8000-000000000006', '0a010000-0000-4000-8000-000000000005', 'draft', (current_date + (-7)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -22, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -22, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
           ('f0020000-0000-4000-8000-000000000051', 'f0010000-0000-4000-8000-000000000005', 1, 'd0010000-0000-4000-8000-000000000002', 'Bronze escovado', 12, 398000, 0),
           ('f0020000-0000-4000-8000-000000000052', 'f0010000-0000-4000-8000-000000000005', 2, 'd0010000-0000-4000-8000-000000000006', 'Bronze escovado', 2, 1900000, 0);
         update {schema}.quotes set status = 'accepted' where id = 'f0010000-0000-4000-8000-000000000005';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000006') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000006', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0006' and q.id <> 'f0010000-0000-4000-8000-000000000006'::uuid) then nextval('{schema}.seq_or') else 6 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000007', 'c0010000-0000-4000-8000-000000000007', '0a010000-0000-4000-8000-000000000006', 'draft', (current_date + (3)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -12, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -12, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
           ('f0020000-0000-4000-8000-000000000061', 'f0010000-0000-4000-8000-000000000006', 1, 'd0010000-0000-4000-8000-000000000009', 'Vidro opalino', 18, 300000, 0),
           ('f0020000-0000-4000-8000-000000000062', 'f0010000-0000-4000-8000-000000000006', 2, 'd0010000-0000-4000-8000-000000000010', 'Bronze escovado', 4, 520000, 0);
         update {schema}.quotes set status = 'accepted' where id = 'f0010000-0000-4000-8000-000000000006';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000007') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000007', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0007' and q.id <> 'f0010000-0000-4000-8000-000000000007'::uuid) then nextval('{schema}.seq_or') else 7 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000008', 'c0010000-0000-4000-8000-000000000008', '0a010000-0000-4000-8000-000000000007', 'draft', (current_date + (5)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -10, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -10, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
           ('f0020000-0000-4000-8000-000000000071', 'f0010000-0000-4000-8000-000000000007', 1, 'd0010000-0000-4000-8000-000000000008', 'Preto fosco', 60, 50000, 0),
           ('f0020000-0000-4000-8000-000000000072', 'f0010000-0000-4000-8000-000000000007', 2, 'd0010000-0000-4000-8000-000000000005', 'Branco fosco', 24, 168000, 0);
         update {schema}.quotes set status = 'accepted' where id = 'f0010000-0000-4000-8000-000000000007';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000008') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000008', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0008' and q.id <> 'f0010000-0000-4000-8000-000000000008'::uuid) then nextval('{schema}.seq_or') else 8 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000003', 'c0010000-0000-4000-8000-000000000003', '0a010000-0000-4000-8000-000000000008', 'draft', (current_date + (9)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -6, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -6, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
           ('f0020000-0000-4000-8000-000000000081', 'f0010000-0000-4000-8000-000000000008', 1, 'd0010000-0000-4000-8000-000000000007', 'Preto fosco', 30, 140000, 0),
           ('f0020000-0000-4000-8000-000000000082', 'f0010000-0000-4000-8000-000000000008', 2, 'd0010000-0000-4000-8000-000000000001', 'Bronze escovado', 10, 289000, 0);
         update {schema}.quotes set status = 'accepted' where id = 'f0010000-0000-4000-8000-000000000008';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000009') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000009', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0009' and q.id <> 'f0010000-0000-4000-8000-000000000009'::uuid) then nextval('{schema}.seq_or') else 9 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000001', 'c0010000-0000-4000-8000-000000000001', '0a010000-0000-4000-8000-000000000009', 'draft', (current_date + (10)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -5, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -5, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
           ('f0020000-0000-4000-8000-000000000091', 'f0010000-0000-4000-8000-000000000009', 1, 'd0010000-0000-4000-8000-000000000003', 'Bronze envelhecido', 12, 124000, 0),
           ('f0020000-0000-4000-8000-000000000092', 'f0010000-0000-4000-8000-000000000009', 2, 'd0010000-0000-4000-8000-000000000011', null, 50, 8900, 0);
         update {schema}.quotes set status = 'accepted' where id = 'f0010000-0000-4000-8000-000000000009';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000010') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000010', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0010' and q.id <> 'f0010000-0000-4000-8000-000000000010'::uuid) then nextval('{schema}.seq_or') else 10 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000001', 'c0010000-0000-4000-8000-000000000010', '0a010000-0000-4000-8000-000000000011', 'draft', (current_date + (11)), 'BRL', 'Proposta do novo restaurante', least(now(), date_trunc('day', now()) + make_interval(days => -4, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -4, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
@@ -376,12 +396,15 @@ tables:
           ('f0020000-0000-4000-8000-000000000102', 'f0010000-0000-4000-8000-000000000010', 2, 'd0010000-0000-4000-8000-000000000009', 'Vidro opalino', 10, 300000, 0),
           ('f0020000-0000-4000-8000-000000000103', 'f0010000-0000-4000-8000-000000000010', 3, 'd0010000-0000-4000-8000-000000000006', 'Bronze escovado', 1, 1900000, 0);
         update {schema}.quotes set status = 'sent' where id = 'f0010000-0000-4000-8000-000000000010';
+        end if;
+        if not exists (select 1 from {schema}.quotes where id = 'f0010000-0000-4000-8000-000000000011') then
         insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
         values ('f0010000-0000-4000-8000-000000000011', 'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-0011' and q.id <> 'f0010000-0000-4000-8000-000000000011'::uuid) then nextval('{schema}.seq_or') else 11 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000005', 'c0010000-0000-4000-8000-000000000005', '0a010000-0000-4000-8000-000000000013', 'draft', (current_date + (-35)), 'BRL', null, least(now(), date_trunc('day', now()) + make_interval(days => -50, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -50, hours => 10)));
         insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
           ('f0020000-0000-4000-8000-000000000111', 'f0010000-0000-4000-8000-000000000011', 1, 'd0010000-0000-4000-8000-000000000005', 'Branco fosco', 20, 168000, 0),
           ('f0020000-0000-4000-8000-000000000112', 'f0010000-0000-4000-8000-000000000011', 2, 'd0010000-0000-4000-8000-000000000003', 'Bronze envelhecido', 20, 124000, 0);
         update {schema}.quotes set status = 'declined' where id = 'f0010000-0000-4000-8000-000000000011';
+        end if;
         insert into {schema}.sales_orders (id, number, account_id, quote_id, status, currency, promised_date, payment_terms, ship_to, created_at, updated_at)
         values ('b0010000-0000-4000-8000-000000000001', 'PV-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.sales_orders o where o.deleted_at is null and o.number = 'PV-' || v_yy || '-0001' and o.id <> 'b0010000-0000-4000-8000-000000000001'::uuid) then nextval('{schema}.seq_pv') else 1 end)::text, 4, '0'), 'a0010000-0000-4000-8000-000000000001', 'f0010000-0000-4000-8000-000000000001', 'draft', 'BRL', (current_date + (-80)), '30/60/90', '{"line1":"Av. das Cataratas, 1200","city":"Foz do Iguaçu","region":"PR","postal_code":"85853-000"}'::json, least(now(), date_trunc('day', now()) + make_interval(days => -108, hours => 10)), least(now(), date_trunc('day', now()) + make_interval(days => -108, hours => 10)));
         insert into {schema}.sales_order_lines (id, order_id, line_no, product_id, description, qty, unit_price_minor, discount_bp, promised_date) values
@@ -537,7 +560,7 @@ tables:
                 when 'activities' then 'account_id = any($1)' when 'account_contacts' then 'account_id = any($1)' when 'addresses' then 'account_id = any($1)'
                 when 'bom_lines' then 'product_id = any($1)' else 'false' end) using v_ids loop
               v_used := false;
-              if v_tbl in ('contacts', 'accounts', 'products') then
+              if v_tbl in ('contacts', 'accounts', 'products', 'opportunities', 'quotes') then
                 for v_fk in select c.conrelid::regclass as child, a.attname as col from pg_constraint c
                   join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
                   where c.contype = 'f' and c.confrelid = format('{schema}.%I', v_tbl)::regclass loop
@@ -545,7 +568,9 @@ tables:
                   exit when v_used;
                 end loop;
               end if;
-              if v_used then
+              if v_used and v_tbl = 'quotes' then
+                null; -- only its id is still needed
+              elsif v_used then
                 execute format('update {schema}.%I set deleted_at = null, deleted_by = null where id = $1', v_tbl) using v_id;
               else
                 execute format('delete from {schema}.%I where id = $1', v_tbl) using v_id;

@@ -54,6 +54,7 @@ act production complete_work_order "{\"id\":\"$W\",\"materials_cost_minor\":$MAT
 
 expect "stock synced at completion" "$(qry production work_orders_list '{"limit":200}' | jq -r "select(.id==\"$W\")|.stock_synced_at!=null")" "true"
 expect "assembly consume on line" "$(qry inventory movements_recent '{"limit":200}' | jq -r "select(.reason==\"OP $W\" and .kind==\"assembly_consume\")|.qty|tonumber" | head -1)" "6"
+expect "the order's reservation was used up" "$(qry inventory item_balances "{\"item_id\":\"$COMP\"}" | jq -s 'map(.reserved|tonumber)|add // 0')" "0"
 expect "finished output" "$(qry inventory movements_recent '{"limit":200}' | jq -r "select(.reason==\"OP $W\" and .kind==\"assembly_output\")|.qty|tonumber" | head -1)" "3"
 
 finish

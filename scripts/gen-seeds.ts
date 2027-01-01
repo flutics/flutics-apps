@@ -68,7 +68,8 @@ ${Object.entries(f.bom).flatMap(([code, ls]) => ls.map(([sku, per, scrap]) => ` 
   );
   // Leads, then the deals they became.
   o.push(`insert into {schema}.opportunities (id, title, account_id, contact_id, stage, value_minor, currency, expected_close, probability, source, lost_reason, stage_changed_at, created_at, updated_at) values
-${f.opps.map((p) => `  ('${f.oppId(p.n)}', ${q(p.title)}, '${f.accId(p.acc)}', '${f.contactId(p.contact)}', '${p.stage}', ${f.oppValue(p)}, 'BRL', ${dt(p.closeDay)}, ${p.probability}, '${p.source}', ${q(p.lost)}, ${ts(p.stage === 'won' || p.stage === 'lost' ? p.closeDay : p.day, 11)}, ${ts(p.day, 11)}, ${ts(p.day, 11)})`).join(',\n')};`);
+${f.opps.map((p) => `  ('${f.oppId(p.n)}', ${q(p.title)}, '${f.accId(p.acc)}', '${f.contactId(p.contact)}', '${p.stage}', ${f.oppValue(p)}, 'BRL', ${dt(p.closeDay)}, ${p.probability}, '${p.source}', ${q(p.lost)}, ${ts(p.stage === 'won' || p.stage === 'lost' ? p.closeDay : p.day, 11)}, ${ts(p.day, 11)}, ${ts(p.day, 11)})`).join(',\n')}
+on conflict (id) do nothing;`);
   o.push(`insert into {schema}.leads (id, company, contact_name, contact_role, email, phone, source, status, interest, est_value_minor, score, next_step, converted_account_id, converted_opportunity_id, created_at, updated_at) values
 ${f.leads.map((l) => {
     const opp = l.converted ? f.opps.find((p) => p.acc === l.converted && p.stage === 'won') : undefined;
@@ -76,11 +77,13 @@ ${f.leads.map((l) => {
   }).join(',\n')};`);
   // Quotes: lines go in while the quote is a draft, then the status moves (the line trigger refuses lines otherwise).
   for (const qt of f.quotes) {
-    o.push(`insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
+    o.push(`if not exists (select 1 from {schema}.quotes where id = '${f.quoteId(qt.n)}') then
+insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
 values ('${f.quoteId(qt.n)}', ${ORseed(qt.n, f.quoteId(qt.n))}, '${f.accId(qt.acc)}', '${f.contactId(qt.contact)}', '${f.oppId(qt.opp)}', 'draft', ${dt(qt.day + qt.validDays)}, 'BRL', ${q(qt.notes ?? null)}, ${ts(qt.day)}, ${ts(qt.day)});
 insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
 ${qt.lines.map((l, i) => `  ('${f.quoteLineId(qt.n, i + 1)}', '${f.quoteId(qt.n)}', ${i + 1}, '${f.productId(f.product(l.code).n)}', ${q(f.product(l.code).finish)}, ${l.qty}, ${f.product(l.code).price}, ${l.discountBp ?? 0})`).join(',\n')};
-update {schema}.quotes set status = '${qt.status}' where id = '${f.quoteId(qt.n)}';`);
+update {schema}.quotes set status = '${qt.status}' where id = '${f.quoteId(qt.n)}';
+end if;`);
   }
   // Orders walk the same status ladder the app does, so triggers build requirements, stamps and delivery roll-ups.
   const paid = (n: number) => f.invoices.find((i) => i.order === n);
@@ -183,7 +186,8 @@ end; $clear$;`;
 }
 
 // Loading the sample again after a clear: the archived demo rows still hold the fixture ids. Drop them, except
-// customers, contacts and products that some other record still points at: those come back to life instead.
+// those some other record still points at: customers, contacts, products and deals come back to life, a quote
+// stays archived and the seed skips it. Lines, addresses, notes and events that hang on a demo record go with it.
 function salesPurge() {
   const i = salesIds();
   return `create or replace function {schema}.vendas_purge_sample() returns boolean
@@ -199,7 +203,7 @@ begin
     for v_id in execute format('select id from {schema}.%I where deleted_at is not null and (id = any($1) or %s)', v_tbl,
       ${DEMO_CHILD}) using v_ids loop
       v_used := false;
-      if v_tbl in ('contacts', 'accounts', 'products') then
+      if v_tbl in ('contacts', 'accounts', 'products', 'opportunities', 'quotes') then
         for v_fk in select c.conrelid::regclass as child, a.attname as col from pg_constraint c
           join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
           where c.contype = 'f' and c.confrelid = format('{schema}.%I', v_tbl)::regclass loop
@@ -207,7 +211,9 @@ begin
           exit when v_used;
         end loop;
       end if;
-      if v_used then
+      if v_used and v_tbl = 'quotes' then
+        null; -- only its id is still needed
+      elsif v_used then
         execute format('update {schema}.%I set deleted_at = null, deleted_by = null where id = $1', v_tbl) using v_id;
       else
         execute format('delete from {schema}.%I where id = $1', v_tbl) using v_id;

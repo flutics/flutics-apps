@@ -73,4 +73,22 @@ expect "retry changes nothing" "$(mv_consume "$REF" | cut -d. -f1)" "${NEED%.*}"
 act inventory post_work_order_stock_v1 "{\"ref\":\"WO-PART-$T\",\"lines\":[{\"sku\":\"$COMP2_SKU\",\"qty\":2,\"kind\":\"consume\"}],\"sales_order_line_id\":\"$L2\"}" >/dev/null
 expect "the unused part stays reserved" "$(res_sum "$L2" "$COMP2" | cut -d. -f1)" "3"
 expect "the balance matches the reservations" "$(qry inventory item_balances "{\"item_id\":\"$COMP2\"}" | jq -r 'select((.on_hand|tonumber)>0)|"\(.on_hand|tonumber) \(.reserved|tonumber)"')" "3 3"
+
+# Stock another line reserved stays reserved when a line without a reservation uses the free part.
+act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$COMP2\",\"to_location_id\":\"$LOC\",\"qty\":4,\"client_ref\":\"$(uuid)\"}" >/dev/null
+act inventory post_work_order_stock_v1 "{\"ref\":\"WO-FREE-$T\",\"lines\":[{\"sku\":\"$COMP2_SKU\",\"qty\":4,\"kind\":\"consume\"}],\"sales_order_line_id\":\"$L\"}" >/dev/null
+expect "the other line keeps its 3" "$(qry inventory item_balances "{\"item_id\":\"$COMP2\"}" | jq -r 'select((.on_hand|tonumber)>0)|"\(.on_hand|tonumber) \(.reserved|tonumber)"')" "3 3"
+
+# Two locations: the reservation left over sits where the stock still is.
+if [[ -n ${FLUTICS_PSQL:-} ]]; then
+  sch=$(inv_schema); LOC2=$(qry inventory locations_list | jq -r 'select(.reservable==true)|.id' | sed -n 2p)
+  act inventory save_item "{\"sku\":\"WO-C3-$T\",\"name\":\"Comp3 $T\",\"kind\":\"component\",\"uom\":\"un\"}" >/dev/null
+  C3=$(qry inventory stock_list "{\"q\":\"WO-C3-$T\"}" | jq -r .id | head -1); L3=$(uuid)
+  for x in "$LOC 3" "$LOC2 7"; do set -- $x
+    act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$C3\",\"to_location_id\":\"$1\",\"qty\":$2,\"client_ref\":\"$(uuid)\"}" >/dev/null
+    $FLUTICS_PSQL -qc "insert into $sch.reservations (sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key) values ('$L3', '$O', 'T', '$C3', '$1', $2, 'active', 1, 'test:$L3:$1'); update $sch.stock_balances set reserved = $2 where item_id = '$C3' and location_id = '$1'"
+  done
+  act inventory post_work_order_stock_v1 "{\"ref\":\"WO-LOC-$T\",\"lines\":[{\"sku\":\"WO-C3-$T\",\"qty\":5,\"kind\":\"consume\"}],\"sales_order_line_id\":\"$L3\"}" >/dev/null
+  expect "each location keeps exactly what is still there reserved" "$(qry inventory item_balances "{\"item_id\":\"$C3\"}" | jq -r '"\(.on_hand|tonumber) \(.reserved|tonumber)"' | sort | paste -sd,)" "2 2,3 3"
+fi
 finish

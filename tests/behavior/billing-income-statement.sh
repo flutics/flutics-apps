@@ -3,6 +3,7 @@
 # beside what was received and paid (cash). Uses deltas on the current month so existing data does not matter.
 source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
+export TZ=America/Sao_Paulo # Billing books months in this zone
 THIS=$(date +%Y-%m-01)
 cell() { qry billing income_statement | jq -r "select(.month==\"$THIS\")|.$1"; }
 R0=$(cell revenue_accrual); C0=$(cell credits_accrual); E0=$(cell expense_accrual); RC0=$(cell revenue_cash); EC0=$(cell expense_cash)

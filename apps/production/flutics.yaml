@@ -872,8 +872,8 @@ queries:
       )
       select ia.sku, ia.name, ia.uom, ia.std_cost_minor, ia.on_hand,
         case when w.sales_order_line_id is not null then
-          ia.available + coalesce((select sum(r.qty) from reservations_v1 r
-            where r.item_id = ia.item_id and r.sales_order_line_id = w.sales_order_line_id and r.status = 'active'), 0)
+          least(ia.on_hand, ia.available + coalesce((select sum(r.qty) from reservations_v1 r
+            where r.item_id = ia.item_id and r.sales_order_line_id = w.sales_order_line_id and r.status = 'active'), 0))
         else ia.available end as available
       from item_availability_v1 ia
       join sku_list s on lower(trim(ia.sku)) = s.norm
