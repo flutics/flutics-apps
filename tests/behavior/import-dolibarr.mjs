@@ -4,15 +4,22 @@
  */
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import {
+
+// The engine only needs t() from the browser i18n bundle, which Node cannot load: labels stay as their keys here.
+registerHooks({
+  resolve: (spec, ctx, next) =>
+    spec === './i18n' ? { url: 'data:text/javascript,export const t = (k) => k', shortCircuit: true } : next(spec, ctx),
+});
+const {
   buildPlan,
   errorsToCsv,
   fetchAllRefs,
   parseCsv,
   runImport,
-} from '../../apps/import/src/dolibarr.ts';
+} = await import('../../apps/import/src/dolibarr.ts');
 
 const fixtureDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -145,7 +152,7 @@ async function runExportFixturesScenario(suffix) {
     process.exit(1);
   }
   const errCsv = errorsToCsv(res1.errors);
-  if (!errCsv.includes('Cliente não encontrado') || !errCsv.includes('duplicada')) {
+  if (!errCsv.includes('Customer not found') || !errCsv.includes('Duplicate key in the file')) {
     console.error('errorsToCsv missing expected rows', errCsv);
     process.exit(1);
   }

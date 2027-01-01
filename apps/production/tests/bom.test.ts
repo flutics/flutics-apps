@@ -22,6 +22,7 @@ describe('production BOM manifest', () => {
     expect(yaml).toContain("raise exception 'Lista de materiais não encontrada.'");
     expect(yaml).toContain('old.bom_id is not distinct from new.bom_id');
     expect(yaml).toContain('new.bom := old.bom');
+    expect(yaml).toContain('old.bom_id is not null');
     expect(yaml).toContain('bom_id: { type: uuid }');
     expect(yaml).toContain('new.product is not distinct from old.bom->>\'product\'');
     expect(yaml).toContain('bom: { type: json }');
@@ -60,6 +61,8 @@ describe('production BOM manifest', () => {
     const complete = yaml.slice(yaml.indexOf('- id: complete_work_order'), yaml.indexOf('- id: backfill_materials_cost'));
     const move = yaml.slice(yaml.indexOf('- id: move_work_order'), yaml.indexOf('- id: update_work_order'));
     expect(yaml).toContain('inventory.item_availability_v1');
+    expect(yaml).toContain('inventory.reservations_v1');
+    expect(yaml).toContain('reservations_v1 r');
     expect(materials).toContain(reason);
     expect(cost).toContain(reason);
     expect((complete.match(new RegExp(reason.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? []).length).toBe(2);

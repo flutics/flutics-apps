@@ -26,7 +26,7 @@ Settings hold the workspace gates (`production_gate`: none, first_installment, p
 
 ## Agent / MCP
 
-Marketplace installs do not auto-load demo data (`demo_mode` default false). Use `seed_sample_data` from Settings (ops-admin) when you want the Lumina fixture.
+Marketplace installs do not auto-load demo data (`demo_mode` default false). Use `seed_sample_data` from Settings (ops-admin) when you want the Lumina fixture. Loading the sample again after `clear_sample_data` keeps records people created, and demo documents take the next free number when a live one already uses theirs.
 
 Delete actions (agent confirm): `delete_account`, `delete_contact`, `delete_lead`, `delete_opportunity`, `delete_quote`, `delete_product`, `delete_order` (draft only). `clear_all_data` wipes the Sales schema after `confirm=DELETE ALL` (ops-admin).
 

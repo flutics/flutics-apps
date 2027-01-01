@@ -30,7 +30,7 @@ INV=$(qry billing invoices_list "{\"client_id\":\"$CLI\",\"limit\":200}" | jq -r
 expect "the person's invoice exists" "$([[ -n $INV ]] && echo yes || echo no)" "yes"
 act billing clear_sample '{}' >/dev/null
 expect "the person's invoice survived the clear" "$(qry billing invoices_list "{\"client_id\":\"$CLI\",\"limit\":200}" | jq -r .id | head -1)" "$INV"
-expect "the fixture invoice was removed" "$(qry billing invoices_list '{"limit":200}' | jq -r 'select((.number // "")|endswith("-0001"))|.number' | head -1)" ""
+expect "the fixture invoice was removed" "$(qry billing invoices_list '{"limit":200}' | jq -r 'select(.id=="9a010000-0000-4000-8000-000000000001")|.number' | head -1)" ""
 
 if [[ -n ${FLUTICS_PSQL:-} ]]; then
   echo "== production clear removes the fixture work orders' projections and downtime"

@@ -1,7 +1,7 @@
 manifest: 1
 name: Inventory
 slug: inventory
-version: 0.5.51
+version: 0.5.52
 description: Stock, purchasing, and suppliers for industrial operations.
 labels:
   en:
@@ -780,6 +780,8 @@ tables:
           v_need numeric(18,4);
           v_take numeric(18,4);
           v_total numeric(18,4);
+          v_ids uuid[];
+          v_taken jsonb;
           v_loc record;
           v_to_loc uuid;
           v_reason text;
@@ -812,9 +814,13 @@ tables:
             where i.deleted_at is null and i.active and lower(trim(i.sku)) = v_sku;
             if v_item_id is null then return false; end if;
             if v_kind = 'consume' then
-              select coalesce(sum(greatest(0, b.on_hand - b.reserved)), 0) into v_total from {schema}.stock_balances b
-              where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = ''
-                and greatest(0, b.on_hand - b.reserved) > 0;
+              -- Stock reserved for this same order line counts as available, like in trg_delivery_issue.
+              select coalesce(sum(greatest(0, b.on_hand - greatest(0, b.reserved - coalesce(r.q, 0)))), 0) into v_total
+              from {schema}.stock_balances b
+              left join (select location_id, sum(qty) as q from {schema}.reservations
+                where sales_order_line_id = p_sales_order_line_id and item_id = v_item_id and status = 'active' and deleted_at is null
+                group by location_id) r on r.location_id = b.location_id
+              where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = '';
               if v_total < v_qty then return false; end if;
             else
               select l.id into v_to_loc from {schema}.locations l
@@ -835,19 +841,34 @@ tables:
             where i.deleted_at is null and i.active and lower(trim(i.sku)) = v_sku;
             if v_kind = 'consume' then
               v_need := v_qty;
+              v_taken := '{}';
+              perform 1 from {schema}.stock_balances where item_id = v_item_id and deleted_at is null and lot_key = '' order by id for update;
+              select coalesce(array_agg(id), '{}') into v_ids from {schema}.reservations
+              where sales_order_line_id = p_sales_order_line_id and item_id = v_item_id and status = 'active' and deleted_at is null;
               for v_loc in
-                select b.location_id, greatest(0, b.on_hand - b.reserved) as available from {schema}.stock_balances b
+                select b.location_id, greatest(0, b.on_hand - greatest(0, b.reserved - coalesce(r.q, 0))) as available
+                from {schema}.stock_balances b
+                left join (select location_id, sum(qty) as q from {schema}.reservations where id = any(v_ids) group by location_id) r
+                  on r.location_id = b.location_id
                 where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = ''
-                  and greatest(0, b.on_hand - b.reserved) > 0
-                order by greatest(0, b.on_hand - b.reserved) desc
+                order by coalesce(r.q, 0) desc, 2 desc
               loop
                 exit when v_need <= 0;
                 v_take := least(v_need, v_loc.available);
+                continue when v_take <= 0;
                 insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, reason, client_ref, sales_order_line_id)
                 values ('MV-OP-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'assembly_consume', v_item_id, v_loc.location_id, v_take,
                   v_reason, md5(p_ref || ':' || v_kind || ':' || v_item_id::text || ':' || v_loc.location_id::text)::uuid, p_sales_order_line_id);
                 v_need := v_need - v_take;
+                v_taken := v_taken || jsonb_build_object(v_loc.location_id::text, v_take);
               end loop;
+              if v_need > 0 then raise exception 'insufficient stock'; end if;
+              -- The movement trigger consumes every reservation of the line and lowers reserved by the moved qty: keep the
+              -- part this work order did not use and recompute the balances from the active reservations.
+              perform {schema}.inventory_split_reservations(v_ids, v_qty, 'wo:' || p_ref || ':' || v_i || ':', v_taken);
+              update {schema}.stock_balances b set reserved = coalesce((select sum(r.qty) from {schema}.reservations r
+                where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active' and r.deleted_at is null), 0)
+              where b.item_id = v_item_id and b.lot_key = '';
             else
               select l.id into v_to_loc from {schema}.locations l
               where l.deleted_at is null
@@ -1717,25 +1738,32 @@ tables:
       source_key: { type: text, unique: true, max_length: 200 }
     hooks:
       - |
-        -- A movement consumed every active reservation of the line+item. Keep active the first p_qty units
-        -- (consumed) and re-create the remainder of a split reservation; the caller recomputes balances.
-        create or replace function {schema}.inventory_split_reservations(p_ids uuid[], p_qty numeric, p_key text)
+        -- A movement consumed every active reservation of the line+item. Keep only p_qty units consumed, first where the
+        -- stock left from (p_taken: location id -> qty), then the oldest, and re-create the remainder of a split
+        -- reservation; the caller recomputes balances.
+        drop function if exists {schema}.inventory_split_reservations(uuid[], numeric, text);
+        create or replace function {schema}.inventory_split_reservations(p_ids uuid[], p_qty numeric, p_key text, p_taken jsonb)
         returns void language plpgsql security definer set search_path = {schema}, flutics_rt, public as $$
-        declare v_here numeric := p_qty; v_row record;
+        declare v_here numeric := p_qty; v_row record; v_used numeric; v_use jsonb := '{}'; v_left jsonb := coalesce(p_taken, '{}');
         begin
         if p_ids is null or cardinality(p_ids) = 0 then return; end if;
         update {schema}.reservations set status = 'active' where id = any(p_ids);
         for v_row in select * from {schema}.reservations where id = any(p_ids) order by created_at, id loop
-        exit when v_here <= 0;
-        if v_row.qty <= v_here then
-        update {schema}.reservations set status = 'consumed' where id = v_row.id;
-        v_here := v_here - v_row.qty;
-        else
-        update {schema}.reservations set status = 'consumed', qty = v_here where id = v_row.id;
+        v_used := greatest(0, least(v_row.qty, v_here, coalesce((v_left->>v_row.location_id::text)::numeric, 0)));
+        v_use := v_use || jsonb_build_object(v_row.id::text, v_used);
+        v_left := v_left || jsonb_build_object(v_row.location_id::text, coalesce((v_left->>v_row.location_id::text)::numeric, 0) - v_used);
+        v_here := v_here - v_used;
+        end loop;
+        for v_row in select * from {schema}.reservations where id = any(p_ids) order by created_at, id loop
+        v_used := (v_use->>v_row.id::text)::numeric;
+        v_used := v_used + greatest(0, least(v_row.qty - v_used, v_here));
+        v_here := v_here - (v_used - (v_use->>v_row.id::text)::numeric);
+        continue when v_used <= 0;
+        update {schema}.reservations set status = 'consumed', qty = v_used where id = v_row.id;
+        if v_row.qty > v_used then
         insert into {schema}.reservations (sales_order_line_id, sales_order_id, order_number, item_id, location_id, qty, status, revision, source_key)
         values (v_row.sales_order_line_id, v_row.sales_order_id, v_row.order_number, v_row.item_id, v_row.location_id,
-        v_row.qty - v_here, 'active', v_row.revision, p_key || v_row.id::text);
-        v_here := 0;
+        v_row.qty - v_used, 'active', v_row.revision, p_key || v_row.id::text);
         end if;
         end loop;
         end; $$;
@@ -1755,6 +1783,7 @@ tables:
         v_total_reserved numeric(18,4) := 0;
         v_total_short numeric(18,4) := 0;
         v_item_row record;
+        v_taken jsonb;
         v_ids uuid[];
         v_here numeric(18,4);
         v_row record;
@@ -1868,6 +1897,7 @@ tables:
         v_here := v_need;
         select coalesce(array_agg(id), '{}') into v_ids from {schema}.reservations
         where sales_order_line_id = v_line_id and item_id = v_item and status = 'active';
+        v_taken := '{}';
         for v_loc in
         select b.location_id, b.on_hand from {schema}.stock_balances b
         left join (select location_id, sum(qty) as q from {schema}.reservations where id = any(v_ids) group by location_id) r
@@ -1881,12 +1911,13 @@ tables:
         values ('MV-DLV-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'ship', v_item, v_loc.location_id, v_reserved,
         v_line_id, 'Entrega ' || coalesce(v_line->>'order_number', ''));
         v_need := v_need - v_reserved;
+        v_taken := v_taken || jsonb_build_object(v_loc.location_id::text, v_reserved);
         v_total_reserved := v_total_reserved + v_reserved;
         end loop;
         v_total_short := v_total_short + v_need;
         -- v_here: units shipped, to be matched against the reservations the ship trigger consumed
         v_here := v_here - v_need;
-        perform {schema}.inventory_split_reservations(v_ids, v_here, new.source_key || ':rest:');
+        perform {schema}.inventory_split_reservations(v_ids, v_here, new.source_key || ':rest:', v_taken);
         update {schema}.stock_balances b set reserved = coalesce((select sum(r.qty) from {schema}.reservations r
           where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active'), 0)
         where b.item_id = v_item and b.lot_key = '';
@@ -1912,6 +1943,7 @@ tables:
         select coalesce(array_agg(id), '{}') into v_ids from {schema}.reservations
         where sales_order_line_id = v_line_id and item_id = v_mat_item and status = 'active';
         v_units := v_take;
+        v_taken := '{}';
         for v_loc in
         select b.location_id, b.on_hand,
                greatest(0, b.on_hand - greatest(0, b.reserved - coalesce(r.q, 0))) as avail
@@ -1928,8 +1960,9 @@ tables:
         values ('MV-DLV-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'assembly_consume', v_mat_item, v_loc.location_id, v_avail,
         v_line_id, 'Entrega ' || coalesce(v_line->>'order_number', ''));
         v_units := v_units - v_avail;
+        v_taken := v_taken || jsonb_build_object(v_loc.location_id::text, v_avail);
         end loop;
-        perform {schema}.inventory_split_reservations(v_ids, v_take - v_units, new.source_key || ':mat:' || v_mat_item::text || ':');
+        perform {schema}.inventory_split_reservations(v_ids, v_take - v_units, new.source_key || ':mat:' || v_mat_item::text || ':', v_taken);
         update {schema}.stock_balances b set reserved = coalesce((select sum(r.qty) from {schema}.reservations r
           where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active'), 0)
         where b.item_id = v_mat_item and b.lot_key = '';
@@ -4157,7 +4190,7 @@ exports:
   - name: reservations_v1
     description: Reservas ativas exportáveis.
     visibility: protected
-    share_with: [app:sales, app:billing]
+    share_with: [app:sales, app:billing, app:production]
     sql: |
       select id, sales_order_id, sales_order_line_id, order_number, item_id, location_id, qty, status, revision, source_key, updated_at
       from reservations where deleted_at is null

@@ -16,6 +16,16 @@ uuid() { cat /proc/sys/kernel/random/uuid; }
 expect() { # expect <label> <actual> <expected>
   if [[ "$2" == "$3" ]]; then echo "ok   $1"; else echo "FAIL $1: got '$2', want '$3'"; FAILS=$((FAILS+1)); fi
 }
+# A fresh workspace has no demo data: load it once, the scripts use its locations and catalog.
+if [[ -n ${FLUTICS_PSQL:-} && -z $(qry inventory locations_list 2>/dev/null) ]]; then
+  for a in inventory/seed_sample_data sales/seed_sample_data billing/seed_sample production/seed_demo shipping/seed_demo marketing/seed_demo; do act "${a%/*}" "${a#*/}" '{}' >/dev/null 2>&1 || true; done
+fi
+# receive_draft_line only accepts sent or partially_received POs (#183).
+prep_draft_receive() {
+  local draft_id=$1
+  act inventory approve_purchase_draft "{\"draft_id\":\"$draft_id\"}" >/dev/null
+  act inventory mark_purchase_draft_ordered "{\"draft_id\":\"$draft_id\"}" >/dev/null
+}
 finish() { [[ $FAILS -eq 0 ]] && echo "all passed" || { echo "$FAILS failed"; exit 1; }; }
 # Sending a purchase draft needs a workspace from address. The email API takes a browser session (cookie + CSRF), not the CLI token.
 # Fills the address only when it is empty, so a configured server is left alone.

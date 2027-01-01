@@ -15,8 +15,10 @@ expect "draft order deleted" "$(qry sales orders_list "{\"account_id\":\"$ACC\"}
 # --- delete_order: confirmed order rejected ---
 prod=$(uuid)
 q=$(uuid)
-ITEM=$(qry inventory stock_list '{"limit":1}' | jq -r .id | head -1)
-act sales save_product "{\"id\":\"$prod\",\"code\":\"DEL-$T\",\"name\":\"Prod Del $T\",\"make_policy\":\"resell\",\"inventory_item_id\":\"$ITEM\",\"list_price_minor\":1000}" >/dev/null
+SKU="DEL-$T"
+act inventory save_item "{\"sku\":\"$SKU\",\"name\":\"Item Del $T\",\"kind\":\"component\",\"uom\":\"un\",\"min_qty\":0}" >/dev/null
+ITEM=$(qry inventory stock_list "{\"q\":\"$SKU\"}" | jq -r .id)
+act sales save_product "{\"id\":\"$prod\",\"code\":\"$SKU\",\"name\":\"Prod Del $T\",\"make_policy\":\"resell\",\"inventory_item_id\":\"$ITEM\",\"list_price_minor\":1000}" >/dev/null
 act sales save_quote "{\"id\":\"$q\",\"account_id\":\"$ACC\"}" >/dev/null
 act sales save_quote_line "{\"id\":\"$(uuid)\",\"quote_id\":\"$q\",\"line_no\":1,\"product_id\":\"$prod\",\"qty\":1,\"unit_price_minor\":1000}" >/dev/null
 act sales send_quote "{\"quote_id\":\"$q\"}" >/dev/null

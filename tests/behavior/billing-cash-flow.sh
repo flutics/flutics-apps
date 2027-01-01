@@ -2,6 +2,7 @@
 # Behavior: the cash flow query puts open bills and installments in their due month and paid ones in the month paid (gap 10). Uses deltas so existing data does not matter.
 source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
+export TZ=America/Sao_Paulo # Billing books months in this zone
 THIS=$(date +%Y-%m-01)
 M2=$(date -d "$THIS +2 month" +%F); M3=$(date -d "$THIS +3 month" +%F)
 cell() { qry billing cash_flow | jq -r "select(.month==\"$1\")|.$2"; }

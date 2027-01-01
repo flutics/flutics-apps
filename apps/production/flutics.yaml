@@ -1,7 +1,7 @@
 manifest: 1
 name: Production
 slug: production
-version: 0.4.21
+version: 0.4.22
 description: Work orders, stations, downtime, and shop-floor efficiency.
 labels:
   en:
@@ -35,6 +35,7 @@ imports:
   - inventory.stock_movements_v2
   - inventory.post_work_order_stock_v1
   - inventory.item_availability_v1
+  - inventory.reservations_v1
 
 tables:
   settings:
@@ -656,6 +657,9 @@ tables:
             raise exception 'Ordem concluída ou cancelada não pode alterar a lista de materiais.';
           end if;
           if new.bom_id is null then
+            if tg_op = 'UPDATE' and old.bom_id is not null then
+              new.bom := null;
+            end if;
             return new;
           end if;
           select product, sku, output_qty, components into v_row from {schema}.boms where id = new.bom_id and deleted_at is null;
@@ -866,9 +870,14 @@ queries:
         from target t
         where coalesce(btrim(t.snapshot->>'sku'), '') <> ''
       )
-      select ia.sku, ia.name, ia.uom, ia.std_cost_minor, ia.on_hand, ia.available
+      select ia.sku, ia.name, ia.uom, ia.std_cost_minor, ia.on_hand,
+        case when w.sales_order_line_id is not null then
+          least(ia.on_hand, ia.available + coalesce((select sum(r.qty) from reservations_v1 r
+            where r.item_id = ia.item_id and r.sales_order_line_id = w.sales_order_line_id and r.status = 'active'), 0))
+        else ia.available end as available
       from item_availability_v1 ia
       join sku_list s on lower(trim(ia.sku)) = s.norm
+      left join work_orders w on w.id = :work_order_id and w.deleted_at is null
       order by ia.sku, ia.item_id
     args:
       work_order_id: { type: uuid, optional: true, description: Id da ordem (usa o snapshot da lista). }
@@ -907,14 +916,12 @@ queries:
     rate_limit: 120/min
 
   - id: boms_list
-    description: Listas de materiais vistas nas ordens (snapshot de Vendas na criação); cadastro em Vendas.
+    description: Listas de materiais cadastradas em Produção.
     sql: |
-      select distinct on (lower(coalesce(bom->>'sku', bom->>'product', id::text)))
-             id, coalesce(bom->>'product', product) as product, bom->>'sku' as sku,
-             coalesce((bom->>'output_qty')::numeric, 1) as output_qty, bom->'components' as components
-      from work_orders
-      where deleted_at is null and bom is not null
-      order by lower(coalesce(bom->>'sku', bom->>'product', id::text)), updated_at desc
+      select id, product, sku, output_qty, components
+      from boms
+      where deleted_at is null
+      order by product, id
       limit 500
     rate_limit: 120/min
 

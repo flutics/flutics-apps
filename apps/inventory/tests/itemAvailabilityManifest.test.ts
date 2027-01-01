@@ -13,7 +13,7 @@ function exportBlock(name: string): string {
 }
 
 describe('inventory item availability and work-order stock manifest', () => {
-  it('exports item_availability_v1 to production with WO consume-aligned available', () => {
+  it('exports item_availability_v1 to production (unreserved aggregate; bom_stock adjusts per line)', () => {
     const block = exportBlock('item_availability_v1');
     expect(block).toContain('visibility: protected');
     expect(block).toContain('share_with: [app:production]');
@@ -22,6 +22,15 @@ describe('inventory item availability and work-order stock manifest', () => {
     expect(block).toContain('coalesce(sum(b.on_hand), 0) as on_hand');
     expect(block).toMatch(/item_id: uuid/);
     expect(block).toMatch(/std_cost_minor: bigint/);
+  });
+
+  it('inventory_post_work_order counts same-line reservations as available', () => {
+    const fnStart = yaml.indexOf('create or replace function {schema}.inventory_post_work_order');
+    expect(fnStart).toBeGreaterThanOrEqual(0);
+    const fnBody = yaml.slice(fnStart, fnStart + 7000);
+    expect(fnBody).toContain('p_sales_order_line_id');
+    expect(fnBody).toContain("r.status = 'active'");
+    expect(fnBody).toContain('inventory_split_reservations(v_ids');
   });
 
   it('serializes concurrent inventory_post_work_order by OP ref before idempotency check', () => {
@@ -37,7 +46,7 @@ describe('inventory item availability and work-order stock manifest', () => {
 
   it('posts assembly movements idempotently by reason and stable client_ref', () => {
     const fnStart = yaml.indexOf('create or replace function {schema}.inventory_post_work_order');
-    const fnBody = yaml.slice(fnStart, fnStart + 6000);
+    const fnBody = yaml.slice(fnStart, fnStart + 8000);
     expect(fnBody).toContain("'assembly_consume'");
     expect(fnBody).toContain("'assembly_output'");
     expect(fnBody).toContain('client_ref');
