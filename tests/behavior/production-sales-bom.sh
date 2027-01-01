@@ -35,6 +35,11 @@ done
 expect "work order auto-created on confirm" "$([[ -n $W ]] && echo yes)" "yes"
 expect "bom snapshot has component sku" "$(qry production work_orders_list '{"limit":200}' | jq -r "select(.id==\"$W\")|.bom.components[0].sku")" "CP-$T"
 
+# Only the units reserved for this very order are left: the work order must still be able to use them.
+act inventory post_movement "{\"kind\":\"issue\",\"item_id\":\"$COMP\",\"from_location_id\":\"$LOC\",\"qty\":44,\"client_ref\":\"$(uuid)\"}" >/dev/null
+expect "nothing but the reserved parts is left" "$(qry inventory item_balances "{\"item_id\":\"$COMP\"}" | jq -r 'select((.on_hand|tonumber)>0)|"\(.on_hand|tonumber) \(.reserved|tonumber)"')" "6 6"
+expect "the materials list shows them as available" "$(qry production bom_stock "{\"work_order_id\":\"$W\"}" | jq -r "select(.sku==\"CP-$T\")|.available|tonumber")" "6"
+
 act production release_work_order "{\"id\":\"$W\"}" >/dev/null
 act production start_work_order "{\"id\":\"$W\"}" >/dev/null
 act production report_output "{\"id\":\"$W\",\"produced_qty\":3}" >/dev/null
@@ -48,7 +53,7 @@ MAT=$(qry production work_order_cost "{\"work_order_id\":\"$W\"}" | jq -r '.mate
 act production complete_work_order "{\"id\":\"$W\",\"materials_cost_minor\":$MAT}" >/dev/null
 
 expect "stock synced at completion" "$(qry production work_orders_list '{"limit":200}' | jq -r "select(.id==\"$W\")|.stock_synced_at!=null")" "true"
-expect "assembly consume on line" "$(qry inventory stock_movements_v2 | jq -r "select(.sales_order_line_id==\"$L\" and .kind==\"assembly_consume\")|.qty|tonumber" | head -1)" "6"
-expect "finished output" "$(qry inventory stock_movements_v2 | jq -r "select(.sales_order_line_id==\"$L\" and .kind==\"assembly_output\")|.qty|tonumber" | head -1)" "3"
+expect "assembly consume on line" "$(qry inventory movements_recent '{"limit":200}' | jq -r "select(.reason==\"OP $W\" and .kind==\"assembly_consume\")|.qty|tonumber" | head -1)" "6"
+expect "finished output" "$(qry inventory movements_recent '{"limit":200}' | jq -r "select(.reason==\"OP $W\" and .kind==\"assembly_output\")|.qty|tonumber" | head -1)" "3"
 
 finish

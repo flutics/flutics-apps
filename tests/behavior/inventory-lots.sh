@@ -39,6 +39,7 @@ DRAFT=$(qry inventory drafts_list | jq -r "select(.supplier==\"$SUPN\")|.id" | h
 LINE=$(qry inventory draft_lines "{\"draft_id\":\"$DRAFT\"}" | jq -r '.id' | head -1)
 act inventory save_lot "{\"item_id\":\"$RI\",\"lot_code\":\"PO-$T\",\"notes\":null}" >/dev/null
 PLID=$(lot_id "$RI" "PO-$T")
+prep_draft_receive "$DRAFT"
 act inventory receive_draft_line "{\"line_id\":\"$LINE\",\"item_id\":\"$RI\",\"qty\":5,\"location_id\":\"$LOC\",\"lot_id\":\"$PLID\"}" >/dev/null
 expect "receive_draft_line with lot_id posts balance" "$(balance "$RI" "PO-$T")" "5"
 

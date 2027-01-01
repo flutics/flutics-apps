@@ -6,6 +6,7 @@ APPS=$("$FLUTICS_CLI" apps list --workspace "$FLUTICS_WORKSPACE" 2>/dev/null)
 grep -qw marketing <<<"$APPS" || { echo "skip: marketing not installed"; exit 0; }
 
 REF=$(uuid)
+act marketing seed_demo '{}' >/dev/null
 act marketing create_campaign "{\"title\":\"Teste preservar $T\",\"client_ref\":\"$REF\"}" >/dev/null
 expect "fixture campaign present before clear" "$(qry marketing campaigns_list | jq -r 'select(.title=="Coleção Aurora · lançamento")|.title' | head -1)" "Coleção Aurora · lançamento"
 

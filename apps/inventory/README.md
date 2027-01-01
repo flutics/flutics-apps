@@ -2,7 +2,7 @@
 
 Localization: the UI follows the shell locale (`@flutics/sdk`), with English source copy and a Brazilian Portuguese catalog under `src/locales/`; manifest display labels live in `flutics.yaml` under `labels:`.
 
-App Flutics de estoque, compras e fornecedores (`toolchain: 2026.10`). **Estoque**, listas de minutas e movimentações exportam CSV com BOM UTF-8, `;` e números em formato pt-BR para o Excel; no detalhe da minuta use **Imprimir** (`window.print()` com folha de estilo A4). Itens abaixo do mínimo têm **Repor estoque**, que abre **Movimentar** com entrada pré-selecionada.
+App Flutics de estoque, compras e fornecedores (`toolchain: 2026.10`). Ao concluir uma ordem de produção, o estoque reservado para a mesma linha do pedido conta como disponível. **Estoque**, listas de minutas e movimentações exportam CSV com BOM UTF-8, `;` e números em formato pt-BR para o Excel; no detalhe da minuta use **Imprimir** (`window.print()` com folha de estilo A4). Itens abaixo do mínimo têm **Repor estoque**, que abre **Movimentar** com entrada pré-selecionada.
 
 Em **Minutas**, **Novo pedido** abre um pedido de compra manual para um fornecedor (ou a minuta já aberta dele); no rascunho, **Adicionar item** inclui linhas com quantidade e preço opcional.
 

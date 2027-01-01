@@ -28,7 +28,7 @@ if [[ "$FIN" == "true" ]]; then
   FC=$(qry sales fixed_costs_month "{\"period\":\"$MONTH\"}" | jq -s 'length')
   expect "demo fixed costs seeded for current month" "$([[ $FC -ge 2 ]] && echo yes || echo no)" "yes"
   expect "demo fixed cost label" "$(qry sales fixed_costs_month "{\"period\":\"$MONTH\"}" | jq -r 'select(.label=="Aluguel e energia")|.label' | head -1)" "Aluguel e energia"
-  REAL_COST=$(uuid)
+  REAL_COST="f1660000-0000-4000-8000-000000000001"
   act sales save_fixed_cost "{\"id\":\"$REAL_COST\",\"period\":\"$MONTH\",\"kind\":\"fixed\",\"label\":\"Custo real $T\",\"amount_minor\":$REAL_AMT}" >/dev/null
   for r in fixed_by_revenue overhead_by_revenue; do act sales metrics.cost_run "{\"period\":\"$MONTH\",\"rule\":\"$r\"}" >/dev/null; done
 else

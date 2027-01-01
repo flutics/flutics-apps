@@ -12,6 +12,7 @@ act inventory save_item "{\"sku\":\"RP-$T\",\"name\":\"Estorno pagar $T\",\"min_
 act inventory generate_purchase_drafts "{\"scope\":\"low_stock\",\"supplier_id\":\"$SUP\"}" >/dev/null
 DRAFT=$(qry inventory drafts_list | jq -r "select(.supplier==\"$SUPN\")|.id" | head -1)
 LINE=$(qry inventory draft_lines "{\"draft_id\":\"$DRAFT\"}" | jq -r '.id' | head -1)
+prep_draft_receive "$DRAFT"
 for q in 4 3; do act inventory receive_draft_line "{\"line_id\":\"$LINE\",\"item_id\":\"$ITEM\",\"qty\":$q,\"location_id\":\"$LOC\"}" >/dev/null; done
 act billing bill_receipts "{}" >/dev/null
 bill() { qry billing bills_list | jq -r "select(.supplier==\"$SUPN\" and .amount_minor==$1)|.$2"; }

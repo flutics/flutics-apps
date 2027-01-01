@@ -1,7 +1,7 @@
 manifest: 1
 name: Inventory
 slug: inventory
-version: 0.5.51
+version: 0.5.52
 description: Stock, purchasing, and suppliers for industrial operations.
 labels:
   en:
@@ -780,6 +780,7 @@ tables:
           v_need numeric(18,4);
           v_take numeric(18,4);
           v_total numeric(18,4);
+          v_ids uuid[];
           v_loc record;
           v_to_loc uuid;
           v_reason text;
@@ -812,9 +813,13 @@ tables:
             where i.deleted_at is null and i.active and lower(trim(i.sku)) = v_sku;
             if v_item_id is null then return false; end if;
             if v_kind = 'consume' then
-              select coalesce(sum(greatest(0, b.on_hand - b.reserved)), 0) into v_total from {schema}.stock_balances b
-              where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = ''
-                and greatest(0, b.on_hand - b.reserved) > 0;
+              -- Stock reserved for this same order line counts as available, like in trg_delivery_issue.
+              select coalesce(sum(greatest(0, b.on_hand - greatest(0, b.reserved - coalesce(r.q, 0)))), 0) into v_total
+              from {schema}.stock_balances b
+              left join (select location_id, sum(qty) as q from {schema}.reservations
+                where sales_order_line_id = p_sales_order_line_id and item_id = v_item_id and status = 'active' and deleted_at is null
+                group by location_id) r on r.location_id = b.location_id
+              where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = '';
               if v_total < v_qty then return false; end if;
             else
               select l.id into v_to_loc from {schema}.locations l
@@ -835,19 +840,33 @@ tables:
             where i.deleted_at is null and i.active and lower(trim(i.sku)) = v_sku;
             if v_kind = 'consume' then
               v_need := v_qty;
+              perform 1 from {schema}.stock_balances where item_id = v_item_id and deleted_at is null and lot_key = '' order by id for update;
+              select coalesce(array_agg(id), '{}') into v_ids from {schema}.reservations
+              where sales_order_line_id = p_sales_order_line_id and item_id = v_item_id and status = 'active' and deleted_at is null;
               for v_loc in
-                select b.location_id, greatest(0, b.on_hand - b.reserved) as available from {schema}.stock_balances b
+                select b.location_id, greatest(0, b.on_hand - greatest(0, b.reserved - coalesce(r.q, 0))) as available
+                from {schema}.stock_balances b
+                left join (select location_id, sum(qty) as q from {schema}.reservations where id = any(v_ids) group by location_id) r
+                  on r.location_id = b.location_id
                 where b.item_id = v_item_id and b.deleted_at is null and b.lot_key = ''
-                  and greatest(0, b.on_hand - b.reserved) > 0
-                order by greatest(0, b.on_hand - b.reserved) desc
+                order by coalesce(r.q, 0) desc, 2 desc
               loop
                 exit when v_need <= 0;
                 v_take := least(v_need, v_loc.available);
+                continue when v_take <= 0;
                 insert into {schema}.stock_movements (number, kind, item_id, from_location_id, qty, reason, client_ref, sales_order_line_id)
                 values ('MV-OP-' || lpad(nextval('{schema}.seq_mv')::text, 6, '0'), 'assembly_consume', v_item_id, v_loc.location_id, v_take,
                   v_reason, md5(p_ref || ':' || v_kind || ':' || v_item_id::text || ':' || v_loc.location_id::text)::uuid, p_sales_order_line_id);
                 v_need := v_need - v_take;
               end loop;
+              if v_need > 0 then raise exception 'insufficient stock'; end if;
+              -- The movement trigger marks every reservation of the line as consumed: keep the part this order did not use.
+              if cardinality(v_ids) > 0 then
+                perform {schema}.inventory_split_reservations(v_ids, v_qty, 'wo:' || p_ref || ':' || v_i || ':');
+                update {schema}.stock_balances b set reserved = coalesce((select sum(r.qty) from {schema}.reservations r
+                  where r.item_id = b.item_id and r.location_id = b.location_id and r.status = 'active' and r.deleted_at is null), 0)
+                where b.item_id = v_item_id and b.lot_key = '';
+              end if;
             else
               select l.id into v_to_loc from {schema}.locations l
               where l.deleted_at is null
@@ -4157,7 +4176,7 @@ exports:
   - name: reservations_v1
     description: Reservas ativas exportáveis.
     visibility: protected
-    share_with: [app:sales, app:billing]
+    share_with: [app:sales, app:billing, app:production]
     sql: |
       select id, sales_order_id, sales_order_line_id, order_number, item_id, location_id, qty, status, revision, source_key, updated_at
       from reservations where deleted_at is null

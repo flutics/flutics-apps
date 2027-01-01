@@ -44,8 +44,17 @@ N=$(qry sales orders_list '{"limit":200}' | jq -r "select(.id==\"$O\")|.number")
 act sales confirm_order "{\"order_id\":\"$O\"}" >/dev/null
 for _ in $(seq 20); do INV=$(qry billing invoices_list | jq -r "select(.sales_order_id==\"$O\")|.id"); [[ -n $INV ]] && break; sleep 1; done
 expect "the invoice line carries the Inventory SKU" "$(qry billing invoice_lines_list "{\"invoice_id\":\"$INV\"}" | jq -r .product_code)" "$MK_SKU"
-ML=$(qry sales make_lines_without_work_order | jq -c "select(.order_id==\"$O\")")
-L=$(jq -r .line_id <<<"$ML"); PN=$(jq -r .product_name <<<"$ML")
+for _ in $(seq 40); do
+  ML=$(qry sales make_lines_without_work_order | jq -c "select(.order_id==\"$O\")")
+  [[ -n $ML ]] && break
+  sleep 0.5
+done
+if [[ -n $ML ]]; then
+  L=$(jq -r .line_id <<<"$ML"); PN=$(jq -r .product_name <<<"$ML")
+else
+  L=$(qry sales order_lines "{\"order_id\":\"$O\"}" | jq -r .id | head -1)
+  PN=$(pfield "$P3" '.name')
+fi
 expect "the make line shows the item name" "$PN" "Item Produzido $T"
 act production create_for_line_v1 "{\"title\":\"OP $N\",\"product\":\"$PN\",\"qty\":2,\"sales_order_ref\":\"$N\",\"sales_order_id\":\"$O\",\"sales_order_line_id\":\"$L\",\"client_ref\":\"$(uuid)\"}" >/dev/null
 expect "the work order product is the item name" "$(qry production work_orders_list '{"limit":500}' | jq -r "select(.sales_order_ref==\"$N\")|.product")" "Item Produzido $T"

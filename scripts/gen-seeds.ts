@@ -13,7 +13,12 @@ const at = (d: number, h = 10) => `(date_trunc('day', now()) + make_interval(day
 const dt = (d: number) => `(current_date + (${d}))`;
 const num = (n: number) => String(n);
 const PV = (n: number) => `'PV-' || v_yy || '-${String(n).padStart(4, '0')}'`;
+const PVseed = (n: number, orderId: string) =>
+  `'PV-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.sales_orders o where o.deleted_at is null and o.number = 'PV-' || v_yy || '-${String(n).padStart(4, '0')}' and o.id <> '${orderId}'::uuid) then nextval('{schema}.seq_pv') else ${n} end)::text, 4, '0')`;
 const OR = (n: number) => `'OR-' || v_yy || '-${String(n).padStart(4, '0')}'`;
+// Demo quote numbers use OR-YY-000n; if a live quote already took that number, take the next seq slot instead.
+const ORseed = (n: number, quoteId: string) =>
+  `'OR-' || v_yy || '-' || lpad((case when exists (select 1 from {schema}.quotes q where q.deleted_at is null and q.number = 'OR-' || v_yy || '-${String(n).padStart(4, '0')}' and q.id <> '${quoteId}'::uuid) then nextval('{schema}.seq_or') else ${n} end)::text, 4, '0')`;
 const NF = (n: number) => `'NF-' || v_yy || '-${String(n).padStart(4, '0')}'`;
 const seqTo = (name: string, n: number) => `perform setval('{schema}.${name}', greatest((select last_value from {schema}.${name}), ${n}));`;
 const fn = (name: string, body: string, decl = '') => `create or replace function {schema}.${name}() returns boolean
@@ -38,22 +43,29 @@ function sales() {
   const o: string[] = [];
   o.push(`perform set_config('sales.dup_ok', '1', true);`);
   o.push(`if exists (select 1 from {schema}.accounts where id = '${f.accId(1)}' and deleted_at is null) then return true; end if;`);
+  o.push(`if exists (select 1 from {schema}.accounts where id = '${f.accId(1)}') then perform {schema}.vendas_purge_sample(); end if;`);
   o.push(`insert into {schema}.settings (singleton, currency, locale, timezone, quote_validity_days) values ('main', 'BRL', 'pt-BR', 'America/Sao_Paulo', 15)
 on conflict (singleton) where deleted_at is null do update set currency = excluded.currency, quote_validity_days = excluded.quote_validity_days;`);
   o.push(`insert into {schema}.accounts (id, kind, legal_name, trade_name, segment, status, tax_id_type, tax_id, payment_terms, created_at, updated_at) values
-${f.accounts.map((a) => `  ('${f.accId(a.n)}', 'company', ${q(a.legal)}, ${q(a.trade)}, '${a.segment}', 'active', 'cnpj', ${q(a.taxId)}, ${q(a.terms)}, ${ts(firstDay(a.n), 9)}, ${ts(firstDay(a.n), 9)})`).join(',\n')};`);
+${f.accounts.map((a) => `  ('${f.accId(a.n)}', 'company', ${q(a.legal)}, ${q(a.trade)}, '${a.segment}', 'active', 'cnpj', ${q(a.taxId)}, ${q(a.terms)}, ${ts(firstDay(a.n), 9)}, ${ts(firstDay(a.n), 9)})`).join(',\n')}
+on conflict (id) do nothing;`);
   o.push(`insert into {schema}.contacts (id, full_name, email, phone, job_title, instagram_handle, whatsapp, created_at, updated_at) values
-${f.contacts.map((c) => { const d = firstDay(c.links[0][0]); return `  ('${f.contactId(c.n)}', ${q(c.name)}, ${q(c.email)}, ${q(c.phone)}, ${q(c.title)}, ${q(c.insta)}, ${q(c.phone)}, ${ts(d, 9)}, ${ts(d, 9)})`; }).join(',\n')};`);
+${f.contacts.map((c) => { const d = firstDay(c.links[0][0]); return `  ('${f.contactId(c.n)}', ${q(c.name)}, ${q(c.email)}, ${q(c.phone)}, ${q(c.title)}, ${q(c.insta)}, ${q(c.phone)}, ${ts(d, 9)}, ${ts(d, 9)})`; }).join(',\n')}
+on conflict (id) do nothing;`);
   o.push(`insert into {schema}.account_contacts (account_id, contact_id, role, is_primary) values
 ${f.contacts.flatMap((c) => c.links.map(([a, r, p]) => `  ('${f.accId(a)}', '${f.contactId(c.n)}', '${r}', ${p})`)).join(',\n')};`);
   o.push(`insert into {schema}.addresses (account_id, kind, line1, city, region, postal_code, country, is_default) values
 ${f.accounts.map((a) => `  ('${f.accId(a.n)}', 'shipping', ${q(a.street)}, ${q(a.city)}, '${a.uf}', ${q(a.cep)}, 'BR', true)`).join(',\n')};`);
   o.push(`insert into {schema}.products (id, code, name, family, finish, make_policy, list_price_minor, currency, status, bom_revision, inventory_item_id, stocked) values
-${f.products.map((p) => `  ('${f.productId(p.n)}', ${q(p.code)}, ${q(p.name)}, ${q(p.family)}, ${q(p.finish)}, '${p.policy}', ${p.price}, 'BRL', 'active', 1, '${f.itemId(f.itemBySku(p.code).n)}', false)`).join(',\n')};`);
+${f.products.map((p) => `  ('${f.productId(p.n)}', ${q(p.code)}, ${q(p.name)}, ${q(p.family)}, ${q(p.finish)}, '${p.policy}', ${p.price}, 'BRL', 'active', 1, '${f.itemId(f.itemBySku(p.code).n)}', false)`).join(',\n')}
+on conflict (id) do nothing;`);
   // Every product is priced on top of the Inventory item with the same SKU; make products still explode their BOM.
   o.push(`insert into {schema}.bom_lines (product_id, component_item_id, qty_per, uom, scrap_pct, revision) values
 ${Object.entries(f.bom).flatMap(([code, ls]) => ls.map(([sku, per, scrap]) => `  ('${f.productId(f.product(code).n)}', '${f.itemId(f.itemBySku(sku).n)}', ${per}, '${f.itemBySku(sku).uom}', ${scrap}, 1)`)).join(',\n')};`);
-  o.push(seqTo('seq_pv', 10), seqTo('seq_or', 11));
+  o.push(
+    `perform setval('{schema}.seq_pv', greatest((select last_value from {schema}.seq_pv), coalesce((select max(split_part(number, '-', 3)::int) from {schema}.sales_orders where deleted_at is null and number ~ ('^PV-' || v_yy || '-[0-9]{1,9}$')), 0), 10));`,
+    `perform setval('{schema}.seq_or', greatest((select last_value from {schema}.seq_or), coalesce((select max(split_part(number, '-', 3)::int) from {schema}.quotes where deleted_at is null and number ~ ('^OR-' || v_yy || '-[0-9]{1,9}$')), 0), 11));`,
+  );
   // Leads, then the deals they became.
   o.push(`insert into {schema}.opportunities (id, title, account_id, contact_id, stage, value_minor, currency, expected_close, probability, source, lost_reason, stage_changed_at, created_at, updated_at) values
 ${f.opps.map((p) => `  ('${f.oppId(p.n)}', ${q(p.title)}, '${f.accId(p.acc)}', '${f.contactId(p.contact)}', '${p.stage}', ${f.oppValue(p)}, 'BRL', ${dt(p.closeDay)}, ${p.probability}, '${p.source}', ${q(p.lost)}, ${ts(p.stage === 'won' || p.stage === 'lost' ? p.closeDay : p.day, 11)}, ${ts(p.day, 11)}, ${ts(p.day, 11)})`).join(',\n')};`);
@@ -65,7 +77,7 @@ ${f.leads.map((l) => {
   // Quotes: lines go in while the quote is a draft, then the status moves (the line trigger refuses lines otherwise).
   for (const qt of f.quotes) {
     o.push(`insert into {schema}.quotes (id, number, account_id, contact_id, opportunity_id, status, valid_until, currency, notes, created_at, updated_at)
-values ('${f.quoteId(qt.n)}', ${OR(qt.n)}, '${f.accId(qt.acc)}', '${f.contactId(qt.contact)}', '${f.oppId(qt.opp)}', 'draft', ${dt(qt.day + qt.validDays)}, 'BRL', ${q(qt.notes ?? null)}, ${ts(qt.day)}, ${ts(qt.day)});
+values ('${f.quoteId(qt.n)}', ${ORseed(qt.n, f.quoteId(qt.n))}, '${f.accId(qt.acc)}', '${f.contactId(qt.contact)}', '${f.oppId(qt.opp)}', 'draft', ${dt(qt.day + qt.validDays)}, 'BRL', ${q(qt.notes ?? null)}, ${ts(qt.day)}, ${ts(qt.day)});
 insert into {schema}.quote_lines (id, quote_id, line_no, product_id, description, qty, unit_price_minor, discount_bp) values
 ${qt.lines.map((l, i) => `  ('${f.quoteLineId(qt.n, i + 1)}', '${f.quoteId(qt.n)}', ${i + 1}, '${f.productId(f.product(l.code).n)}', ${q(f.product(l.code).finish)}, ${l.qty}, ${f.product(l.code).price}, ${l.discountBp ?? 0})`).join(',\n')};
 update {schema}.quotes set status = '${qt.status}' where id = '${f.quoteId(qt.n)}';`);
@@ -77,7 +89,7 @@ update {schema}.quotes set status = '${qt.status}' where id = '${f.quoteId(qt.n)
     const id = f.orderId(od.n);
     const a = acc(od.acc);
     o.push(`insert into {schema}.sales_orders (id, number, account_id, quote_id, status, currency, promised_date, payment_terms, ship_to, created_at, updated_at)
-values ('${id}', ${PV(od.n)}, '${f.accId(od.acc)}', ${od.quote ? `'${f.quoteId(od.quote)}'` : 'null'}, 'draft', 'BRL', ${dt(od.promised)}, ${q(a.terms)}, ${q(JSON.stringify({ line1: a.street, city: a.city, region: a.uf, postal_code: a.cep })) }::json, ${ts(od.created)}, ${ts(od.created)});
+values ('${id}', ${PVseed(od.n, id)}, '${f.accId(od.acc)}', ${od.quote ? `'${f.quoteId(od.quote)}'` : 'null'}, 'draft', 'BRL', ${dt(od.promised)}, ${q(a.terms)}, ${q(JSON.stringify({ line1: a.street, city: a.city, region: a.uf, postal_code: a.cep })) }::json, ${ts(od.created)}, ${ts(od.created)});
 insert into {schema}.sales_order_lines (id, order_id, line_no, product_id, description, qty, unit_price_minor, discount_bp, promised_date) values
 ${od.lines.map((l, i) => `  ('${f.orderLineId(od.n, i + 1)}', '${id}', ${i + 1}, '${f.productId(f.product(l.code).n)}', ${q(f.product(l.code).finish)}, ${l.qty}, ${f.product(l.code).price}, ${l.discountBp ?? 0}, ${dt(od.promised)})`).join(',\n')};`);
     if (idx >= 1) o.push(`update {schema}.sales_orders set status = 'confirmed', revision = 1, reservation_state = '${f.reservationState(od.n)}' where id = '${id}';`);
@@ -126,6 +138,13 @@ const salesIds = () => {
     opps: L(f.opps.map((p) => f.oppId(p.n))), leads: L(f.leads.map((l) => f.uid('1ead', l.n))), quotes: L(f.quotes.map((x) => f.quoteId(x.n))), orders: L(f.orders.map((x) => f.orderId(x.n))),
   };
 };
+// Which rows of each table belong to a demo parent ($1 = the fixture ids).
+const DEMO_CHILD = `case v_tbl
+        when 'sales_order_lines' then 'order_id = any($1)' when 'sales_orders' then 'false' when 'quote_lines' then 'quote_id = any($1)'
+        when 'deliveries' then 'order_line_id in (select id from {schema}.sales_order_lines where order_id = any($1))'
+        when 'order_events' then 'order_id = any($1)' when 'order_emails' then 'order_id = any($1)' when 'order_line_requirements' then 'order_id = any($1)' when 'order_payments' then 'sales_order_id = any($1)'
+        when 'activities' then 'account_id = any($1)' when 'account_contacts' then 'account_id = any($1)' when 'addresses' then 'account_id = any($1)'
+        when 'bom_lines' then 'product_id = any($1)' else 'false' end`;
 function salesClear() {
   const i = salesIds();
   return `create or replace function {schema}.vendas_clear_sample() returns boolean
@@ -148,12 +167,7 @@ begin
   foreach v_tbl in array array['deliveries','order_events','order_line_requirements','order_payments','sales_order_lines','sales_orders',
     'quote_lines','quotes','activities','leads','opportunities','account_contacts','addresses','bom_lines','contacts','accounts','products','fixed_costs'] loop
     for v_id in execute format('select id from {schema}.%I where deleted_at is null and (id = any($1) or created_at = (select sample_at from {schema}.settings where singleton = ''main'' and deleted_at is null) or %s)', v_tbl,
-      case v_tbl
-        when 'sales_order_lines' then 'order_id = any($1)' when 'sales_orders' then 'false' when 'quote_lines' then 'quote_id = any($1)'
-        when 'deliveries' then 'order_line_id in (select id from {schema}.sales_order_lines where order_id = any($1))'
-        when 'order_events' then 'order_id = any($1)' when 'order_line_requirements' then 'order_id = any($1)' when 'order_payments' then 'sales_order_id = any($1)'
-        when 'activities' then 'account_id = any($1)' when 'account_contacts' then 'account_id = any($1)' when 'addresses' then 'account_id = any($1)'
-        when 'bom_lines' then 'product_id = any($1)' else 'false' end) using v_ids loop
+      ${DEMO_CHILD}) using v_ids loop
       begin
         execute format('delete from {schema}.%I where id = $1', v_tbl) using v_id;
       exception when foreign_key_violation then null;
@@ -166,6 +180,42 @@ begin
   on conflict (singleton) where deleted_at is null do update set demo_mode = false, sample_at = null;
   return true;
 end; $clear$;`;
+}
+
+// Loading the sample again after a clear: the archived demo rows still hold the fixture ids. Drop them, except
+// customers, contacts and products that some other record still points at: those come back to life instead.
+function salesPurge() {
+  const i = salesIds();
+  return `create or replace function {schema}.vendas_purge_sample() returns boolean
+language plpgsql security definer set search_path = {schema}, flutics_rt, public as $purge$
+declare v_tbl text; v_id uuid; v_fk record; v_used boolean;
+  v_ids uuid[] := array[${i.accounts},${i.contacts},${i.products},${i.opps},${i.leads},${i.quotes},${i.orders}]::uuid[];
+begin
+  perform {schema}.vendas_clear_sample();
+  -- E-mails of demo orders are not part of the clear; archive them so the loop below can drop them.
+  delete from {schema}.order_emails where deleted_at is null and order_id = any(v_ids);
+  foreach v_tbl in array array['order_emails','deliveries','order_events','order_line_requirements','order_payments','sales_order_lines','sales_orders',
+    'quote_lines','quotes','activities','leads','opportunities','account_contacts','addresses','bom_lines','contacts','accounts','products'] loop
+    for v_id in execute format('select id from {schema}.%I where deleted_at is not null and (id = any($1) or %s)', v_tbl,
+      ${DEMO_CHILD}) using v_ids loop
+      v_used := false;
+      if v_tbl in ('contacts', 'accounts', 'products') then
+        for v_fk in select c.conrelid::regclass as child, a.attname as col from pg_constraint c
+          join pg_attribute a on a.attrelid = c.conrelid and a.attnum = c.conkey[1]
+          where c.contype = 'f' and c.confrelid = format('{schema}.%I', v_tbl)::regclass loop
+          execute format('select exists (select 1 from %s where %I = $1)', v_fk.child, v_fk.col) into v_used using v_id;
+          exit when v_used;
+        end loop;
+      end if;
+      if v_used then
+        execute format('update {schema}.%I set deleted_at = null, deleted_by = null where id = $1', v_tbl) using v_id;
+      else
+        execute format('delete from {schema}.%I where id = $1', v_tbl) using v_id;
+      end if;
+    end loop;
+  end loop;
+  return true;
+end; $purge$;`;
 }
 
 // ---------------- Inventory ----------------
@@ -449,8 +499,15 @@ where not exists (select 1 from {schema}.downtime_events d where d.client_ref = 
 
 // ---------------- Marketing ----------------
 function marketing() {
+  const campaignIds = `array[${f.campaigns.map((c) => `'${f.campaignId(c.n)}'`).join(',')}]::uuid[]`;
   const o: string[] = [];
   o.push(`if exists (select 1 from {schema}.campaigns where client_ref = '${f.campaignId(1)}' and deleted_at is null) then return true; end if;`);
+  o.push(`if exists (select 1 from {schema}.campaigns where client_ref = '${f.campaignId(1)}') then
+  perform {schema}.marketing_clear_sample(); -- archives what is still live
+  delete from {schema}.channel_metrics where campaign_id = any(${campaignIds});
+  delete from {schema}.campaigns_events where campaign_id = any(${campaignIds});
+  delete from {schema}.campaigns where id = any(${campaignIds});
+end if;`);
   o.push(`insert into {schema}.stages (entity, key, label, color, wip_limit, position, is_done) values
   ('campaigns', 'ideia', 'Ideia', '#8B95A5', null, 0, false), ('campaigns', 'briefing', 'Briefing', '#4C8DF6', null, 1, false),
   ('campaigns', 'producao', 'Produção', '#F4B740', 4, 2, false), ('campaigns', 'aprovacao', 'Aprovação', '#A78BFA', 3, 3, false), ('campaigns', 'no_ar', 'No ar', '#2FBF71', null, 4, true)
@@ -565,7 +622,7 @@ const apps = path.resolve(import.meta.dirname, '../apps');
 const SALES_TABLES = ['deliveries', 'order_events', 'order_line_requirements', 'order_payments', 'sales_order_lines', 'sales_orders', 'quote_lines', 'quotes', 'activities', 'leads', 'opportunities', 'account_contacts', 'addresses', 'bom_lines', 'contacts', 'accounts', 'products'];
 export const specs: Spec[] = [
   { file: 'sales', start: 'create or replace function {schema}.vendas_seed_sample()', end: "      - |\n        create or replace function {schema}.sales_seed_if_empty()",
-    blocks: () => [sales(), salesClear(), reseed('sales', 'vendas_seed_sample', SALES_TABLES)] },
+    blocks: () => [sales(), salesClear(), salesPurge(), reseed('sales', 'vendas_seed_sample', SALES_TABLES)] },
   { file: 'inventory', start: 'create or replace function {schema}.lumina_seed_sample()', end: "      - |\n        create or replace function {schema}.inventory_seed_if_empty()",
     blocks: () => [inventory(), inventoryClear(), reseed('inventory', 'lumina_seed_sample', ['line_progress', 'purchase_draft_lines', 'purchase_drafts', 'stock_movements', 'reservations', 'shortages', 'supplier_items', 'supplier_contacts', 'items', 'suppliers'], 'lumina_clear_sample', ['count_session_lines', 'count_sessions'])] },
   { file: 'billing', start: 'create or replace function {schema}.billing_seed_sample()', end: '        -- p_aliases: ids of companies merged',

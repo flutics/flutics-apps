@@ -1,7 +1,7 @@
 manifest: 1
 name: Marketing
 slug: marketing
-version: 0.2.3
+version: 0.2.4
 description: Campanhas, canais, leads e funil de conversão em um só lugar.
 category: Marketing
 color: "#B0286B"
@@ -26,6 +26,12 @@ tables:
         declare v_yy text := to_char(now(), 'YY');
         begin
         if exists (select 1 from {schema}.campaigns where client_ref = '3a7d0000-0000-4000-8000-000000000001' and deleted_at is null) then return true; end if;
+        if exists (select 1 from {schema}.campaigns where client_ref = '3a7d0000-0000-4000-8000-000000000001') then
+          perform {schema}.marketing_clear_sample(); -- archives what is still live
+          delete from {schema}.channel_metrics where campaign_id = any(array['3a7d0000-0000-4000-8000-000000000001','3a7d0000-0000-4000-8000-000000000002','3a7d0000-0000-4000-8000-000000000003','3a7d0000-0000-4000-8000-000000000004','3a7d0000-0000-4000-8000-000000000005','3a7d0000-0000-4000-8000-000000000006','3a7d0000-0000-4000-8000-000000000007','3a7d0000-0000-4000-8000-000000000008']::uuid[]);
+          delete from {schema}.campaigns_events where campaign_id = any(array['3a7d0000-0000-4000-8000-000000000001','3a7d0000-0000-4000-8000-000000000002','3a7d0000-0000-4000-8000-000000000003','3a7d0000-0000-4000-8000-000000000004','3a7d0000-0000-4000-8000-000000000005','3a7d0000-0000-4000-8000-000000000006','3a7d0000-0000-4000-8000-000000000007','3a7d0000-0000-4000-8000-000000000008']::uuid[]);
+          delete from {schema}.campaigns where id = any(array['3a7d0000-0000-4000-8000-000000000001','3a7d0000-0000-4000-8000-000000000002','3a7d0000-0000-4000-8000-000000000003','3a7d0000-0000-4000-8000-000000000004','3a7d0000-0000-4000-8000-000000000005','3a7d0000-0000-4000-8000-000000000006','3a7d0000-0000-4000-8000-000000000007','3a7d0000-0000-4000-8000-000000000008']::uuid[]);
+        end if;
         insert into {schema}.stages (entity, key, label, color, wip_limit, position, is_done) values
           ('campaigns', 'ideia', 'Ideia', '#8B95A5', null, 0, false), ('campaigns', 'briefing', 'Briefing', '#4C8DF6', null, 1, false),
           ('campaigns', 'producao', 'Produção', '#F4B740', 4, 2, false), ('campaigns', 'aprovacao', 'Aprovação', '#A78BFA', 3, 3, false), ('campaigns', 'no_ar', 'No ar', '#2FBF71', null, 4, true)

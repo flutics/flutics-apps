@@ -16,6 +16,7 @@ set_cost() { # a purchase receipt sets the item's moving-average cost to the lin
   act inventory generate_purchase_drafts "{\"scope\":\"low_stock\",\"supplier_id\":\"$sup\"}" >/dev/null
   local d=$(qry inventory drafts_list | jq -r "select(.supplier==\"$name\")|.id" | head -1)
   local l=$(qry inventory draft_lines "{\"draft_id\":\"$d\"}" | jq -r .id | head -1)
+  prep_draft_receive "$d"
   # The line orders 10 and receipts are capped by the tolerance, so the other 10 units arrive as a plain receipt.
   act inventory receive_draft_line "{\"line_id\":\"$l\",\"item_id\":\"$1\",\"qty\":10,\"location_id\":\"$LOC\"}" >/dev/null
   act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$1\",\"to_location_id\":\"$LOC\",\"qty\":10,\"client_ref\":\"$(uuid)\"}" >/dev/null
@@ -40,6 +41,12 @@ fails() { act "$@" >/dev/null 2>&1 && echo accepted || echo rejected; } # fails 
 MAT=$(mk_item PM raw_material); set_cost "$MAT" 2000       # material costs 20,00 a unit
 FIN=$(mk_item PF finished_good)
 read O L N < <(new_make_order PF "$FIN" 10 9000)
+for _ in $(seq 40); do
+  W0=$(qry sales production_work_orders | jq -r "select(.sales_order_line_id==\"$L\")|.work_order_id" | head -1)
+  [[ -n $W0 ]] && break
+  sleep 0.5
+done
+[[ -n $W0 ]] && act production cancel_work_order "{\"id\":\"$W0\"}" >/dev/null
 
 # 1. the confirmed make line is waiting for a work order, and the overview says production is needed but not started
 expect "make line listed without work order" "$(qry sales make_lines_without_work_order | jq -r "select(.line_id==\"$L\")|.line_id" | wc -l | tr -d ' ')" "1"

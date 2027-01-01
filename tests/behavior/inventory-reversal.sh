@@ -14,6 +14,7 @@ act inventory save_item "{\"sku\":\"RV-$T\",\"name\":\"Estorno $T\",\"min_qty\":
 act inventory generate_purchase_drafts "{\"scope\":\"low_stock\",\"supplier_id\":\"$SUP\"}" >/dev/null
 DRAFT=$(qry inventory drafts_list | jq -r "select(.supplier==\"$SUPN\")|.id" | head -1)
 LINE=$(qry inventory draft_lines "{\"draft_id\":\"$DRAFT\"}" | jq -r '.id' | head -1)
+prep_draft_receive "$DRAFT"
 on_hand() { qry inventory item_balances "{\"item_id\":\"$ITEM\"}" | jq -r "select(.location_id==\"$1\")|.on_hand" | head -1 | cut -d. -f1; }
 mvid() { qry inventory reversible_movements | jq -r "select(.sku==\"RV-$T\" and .kind==\"$1\" and .reversed==false)|.id" | head -1; }
 status() { qry inventory drafts_list | jq -r "select(.id==\"$DRAFT\")|.status"; }

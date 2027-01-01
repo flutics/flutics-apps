@@ -14,6 +14,7 @@ set_cost() { # item cost: a purchase receipt sets the moving-average cost
   act inventory generate_purchase_drafts "{\"scope\":\"low_stock\",\"supplier_id\":\"$sup\"}" >/dev/null
   local d=$(qry inventory drafts_list | jq -r "select(.supplier==\"$name\")|.id" | head -1)
   local l=$(qry inventory draft_lines "{\"draft_id\":\"$d\"}" | jq -r .id | head -1)
+  prep_draft_receive "$d"
   act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$1\",\"to_location_id\":\"$LOC\",\"qty\":4,\"client_ref\":\"$(uuid)\"}" >/dev/null
   act inventory receive_draft_line "{\"line_id\":\"$l\",\"item_id\":\"$1\",\"qty\":4,\"location_id\":\"$LOC\"}" >/dev/null
 }

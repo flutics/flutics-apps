@@ -12,6 +12,7 @@ act inventory save_supplier_item "{\"supplier_id\":\"$SUP\",\"item_id\":\"$ITEM\
 act inventory generate_purchase_drafts "{\"scope\":\"low_stock\",\"supplier_id\":\"$SUP\"}" >/dev/null
 DRAFT=$(qry inventory drafts_list | jq -r "select(.supplier==\"$SUPNAME\")|.id" | head -1)
 LINE=$(qry inventory draft_lines "{\"draft_id\":\"$DRAFT\"}" | jq -r '.id' | head -1)
+prep_draft_receive "$DRAFT"
 cost() { qry inventory item_detail "{\"item_id\":\"$ITEM\"}" | jq -r ".std_cost_minor"; }
 expect "no cost before the first receipt" "$(cost)" "null"
 act inventory post_movement "{\"kind\":\"receipt\",\"item_id\":\"$ITEM\",\"to_location_id\":\"$LOC\",\"qty\":6,\"client_ref\":\"$(uuid)\"}" >/dev/null
