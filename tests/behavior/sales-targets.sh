@@ -2,6 +2,7 @@
 # Behavior: a monthly target per salesperson is compared with the value won in the month (gap 13).
 source "$(dirname "$0")/lib.sh"
 T=$(date +%s%N | tail -c 9)
+export TZ=America/Sao_Paulo # Sales counts months in this zone
 THIS=$(date +%Y-%m-01)
 OP=$(uuid)
 act sales save_opportunity "{\"id\":\"$OP\",\"title\":\"Meta $T\",\"stage\":\"lead\",\"value_minor\":120000}" >/dev/null
